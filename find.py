@@ -21,7 +21,9 @@ params = {
     "FACES_DB": "faces_db.json",
     "TOLERANCE": 0.6,  # Default: 0.6
     "KNOWN_FACES_DIR": "known_faces/",
-    "HASH_ID": False
+    "HASH_ID": False,
+    "TO_DELETE": [],
+    "FIND_NAME": f"search_{datetime.now().isoformat()}"
 }
 FACES_DB = params["FACES_DB"]
 
@@ -103,7 +105,6 @@ def tag_one(image_path, tags, input_dir):
             metadata = pyexiv2.Image(target_path)
             metadata.modify_exif({"Exif.Image.XPKeywords": "; ".join(tags)})
             metadata.close()
-            print(f"Tagged {image_path} with {tags}")
         return True
 
     except Exception as e:
@@ -115,8 +116,7 @@ def tag_one(image_path, tags, input_dir):
         if temp_file and os.path.exists(temp_file):
             os.rename(temp_file, image_path)
         raise KeyboardInterrupt
-        
-        
+              
 
 def delete_tags(input_dir, tagged, path_hash, to_delete):
     print("Deleting all tags...")
@@ -138,10 +138,8 @@ def delete_tags(input_dir, tagged, path_hash, to_delete):
                 tags.extend(path_hash[image_path]["tags"][search])
 
         res = tag_one(image_path, tags, input_dir)
-        print(res)
         if res:
             # remove to_delete from tagged
-            print(f"Deleting tags from database {image_path}")
             for search in to_delete:
                 if search in path_hash[image_path]["tags"]:
                     del path_hash[image_path]["tags"][search]
@@ -209,7 +207,6 @@ def find_matching_faces(find_dir, faces_db, path_hash, tolerance, known_faces_di
     return matches
 
 
-
 def find(faces_db, path_hash, tagged, params):
     """Main function to find matching faces in images."""
     INPUT_DIR = params["INPUT_DIR"]
@@ -220,8 +217,6 @@ def find(faces_db, path_hash, tagged, params):
     if not faces_db:
         print("Face database is empty or not found. Please process images first.")
         return
-    # Delete all tags
-    #tagged = delete_all_tags(INPUT_DIR, tagged)
     
     # Find matching faces
     try:
@@ -239,14 +234,16 @@ def find(faces_db, path_hash, tagged, params):
         print(f"Error processing images: {e}")
         return
     
-    now = datetime.now().isoformat()
-    search_name = f"search_{now}"
+
+    search_name = params["FIND_NAME"]
     tagged[search_name] = 0 
 
     try:
         for image_path, matching_images in tqdm(matches.items(), desc="Tagging", unit="image", file=sys.stdout):
             try:
-                #tag(image_path, tagged, path_hash, search_name, list(set(matching_images)))
+                if image_path not in path_hash:
+                    c_date = datetime.fromtimestamp(os.path.getctime(image_path)).isoformat()
+                    path_hash[image_path] = {"c_date": c_date, "hash": compute_file_hash(image_path), "tags": {}}
                 tags = []
                 for search in path_hash[image_path]["tags"]:
                     tags.extend(path_hash[image_path]["tags"][search])
@@ -267,7 +264,7 @@ def find(faces_db, path_hash, tagged, params):
 
 if __name__ == "__main__":
     faces_db, path_hash, tagged = load_faces_db(FACES_DB)
-    delete_tags(params["INPUT_DIR"], tagged, path_hash, [search for search in tagged])
-    exit()
+    #delete_tags(params["INPUT_DIR"], tagged, path_hash, [search for search in tagged])
+    #exit()
     find(faces_db, path_hash, tagged, params)
     save_faces_db(FACES_DB, faces_db, path_hash, tagged)

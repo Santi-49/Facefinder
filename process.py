@@ -14,7 +14,8 @@ import sys
 params = {
     "INPUT_DIR": "input/",
     "FACES_DB": "faces_db.json",
-    "HASH_ID": False
+    "HASH_ID": False,
+    "PROCESS": 1
 }
 FACES_DB = params["FACES_DB"]
 
@@ -153,12 +154,13 @@ def process(faces_db, path_hash, params):
     else:
         images_to_process = get_images_to_process_path(INPUT_DIR, path_hash)
     
-    print("Do you want to process the images? (y/n): ")
-    inp = input()
+    if params["PROCESS"] == 2:
+        print("Do you want to process the images? (y/n): ")
+        inp = input()
 
-    if inp.lower() == "n":
-        print("Processing cancelled.")
-        return
+        if inp.lower() == "n":
+            print("Processing cancelled.")
+            return
     
     # Process images
     try:
