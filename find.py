@@ -23,8 +23,9 @@ params = {
     "KNOWN_FACES_DIR": "known_faces/",
     "HASH_ID": False,
     "TO_DELETE": [],
-    "FIND_NAME": f"search_{datetime.now().isoformat()}"
+    "FIND_NAME": None
 }
+params["FIND_NAME"] = f"find_{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}_{params['INPUT_DIR']}"
 FACES_DB = params["FACES_DB"]
 
 def get_encoding_to_find(dir):

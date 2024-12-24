@@ -1,9 +1,13 @@
 from process import *  # type: ignore
 from find import *  # type: ignore
+import warnings
+
+warnings.filterwarnings("ignore", category=FutureWarning)
+warnings.filterwarnings("ignore", category=DeprecationWarning)
 
 
 params = {
-    "INPUT_DIR": "input/",
+    "INPUT_DIR": "Favoritas/",
     "FACES_DB": "faces_db.json",
     "TOLERANCE": 0.6,  # Default: 0.6
     "KNOWN_FACES_DIR": "known_faces/",
@@ -45,7 +49,7 @@ def questions(tagged):
         print("\nWhat name do you want the find to be saved as? (default: find_'date')")
         choice = input(" > ")
         if choice == "":
-            params["FIND_NAME"] = f"find_{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}"
+            params["FIND_NAME"] = f"find_{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}_{params['INPUT_DIR']}"
         elif choice not in tagged:
             params["FIND_NAME"] = choice
         else:
@@ -97,4 +101,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:
+        print(f"Error: {e}")
+        exit(0) 
