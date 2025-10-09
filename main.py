@@ -22,7 +22,16 @@ FACES_DB = params["FACES_DB"]
 
 
 def questions(tagged):
-    """Ask the user if they want to process or find faces."""
+    """Interactively asks the user for processing, finding, and deletion options.
+
+    This function prompts the user with a series of questions to configure the
+    run parameters, such as whether to process new images, find faces, name the
+    find operation, and which tags to delete. The responses update the global
+    `params` dictionary.
+
+    Args:
+        tagged (dict): The tagged searches database, used to display existing find names.
+    """
     print("\nDo you want to process the missing images in the database? (\033[4my\033[0m/n/w):") 
     choice = input(" > ")
     if choice.lower() == "n":
@@ -85,7 +94,16 @@ def questions(tagged):
 
 
 def main():
-    """Main function to find matching faces in images."""
+    """The main function to run the face processing and finding application.
+
+    It orchestrates the entire workflow:
+    1. Loads the existing face databases.
+    2. Asks the user for runtime parameters via the `questions` function.
+    3. Optionally processes new images to update the face database.
+    4. Optionally deletes specified tags from images and the database.
+    5. Optionally finds and tags faces in the image directory.
+    6. Saves the updated databases.
+    """
     # Load the faces database
     faces_db, path_hash, tagged = load_faces_db(FACES_DB)
     questions(tagged)

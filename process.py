@@ -21,7 +21,14 @@ FACES_DB = params["FACES_DB"]
 
 
 def compute_file_hash_2(file_path):
-    """Compute the SHA256 hash of a file excluding metadata."""
+    """Computes the SHA256 hash of a file excluding metadata.
+
+    Args:
+        file_path (str): The path to the file.
+
+    Returns:
+        str: The SHA256 hash of the file.
+    """
     hash_func = hashlib.sha256()
     with open(file_path, "rb") as f:
         while chunk := f.read(8192):
@@ -30,7 +37,17 @@ def compute_file_hash_2(file_path):
 
 
 def compute_file_hash(file_path):
-    """Compute the SHA256 hash of a file."""
+    """Computes the SHA256 hash of a file's image data, ignoring metadata.
+
+    This is done by opening the image, saving it to a memory buffer without metadata,
+    and then computing the hash of the buffer.
+
+    Args:
+        file_path (str): The path to the image file.
+
+    Returns:
+        str: The SHA256 hash of the image data.
+    """
     hash_func = hashlib.sha256()
 
     # Open the image and strip metadata by saving it to memory (without EXIF or other metadata)
@@ -48,7 +65,19 @@ def compute_file_hash(file_path):
 
 
 def load_faces_db(db_path):
-    """Load the face database from a JSON file."""
+    """Loads the face database from a JSON file.
+
+    If the database file exists, it's loaded. Otherwise, empty dictionaries are returned.
+
+    Args:
+        db_path (str): The path to the database JSON file.
+
+    Returns:
+        tuple: A tuple containing:
+            - dict: The faces database.
+            - dict: The path hash database.
+            - dict: The tagged searches database.
+    """
     if os.path.exists(db_path):
         with open(db_path, "r") as db_file:
             return json.load(db_file)
@@ -57,14 +86,31 @@ def load_faces_db(db_path):
 
 
 def save_faces_db(db_path, db_face, db_path_hash, tagged):
-    """Save the face database to a JSON file."""
+    """Saves the face database to a JSON file.
+
+    Args:
+        db_path (str): The path to the database JSON file.
+        db_face (dict): The faces database.
+        db_path_hash (dict): The path hash database.
+        tagged (dict): The tagged searches database.
+    """
     print("Saving database...")
     with open(db_path, "w") as db_file:
         json.dump([db_face, db_path_hash, tagged], db_file, indent=4)
 
 
 def get_images_from_dir(directory):
-    """Get the list of image files from a directory, including subdirectories."""
+    """Recursively gets a list of image files from a directory.
+
+    It searches for .jpg, .jpeg, and .png files in the given directory
+    and all its subdirectories, excluding the $RECYCLE.BIN folder.
+
+    Args:
+        directory (str): The path to the directory to scan.
+
+    Returns:
+        list: A list of full paths to the image files found.
+    """
     image_files = []
 
     for root, _, files in os.walk(directory):
@@ -79,7 +125,19 @@ def get_images_from_dir(directory):
 
 
 def get_images_to_process_hash(input_dir, faces_db):
-    """Get the list of image files to process based on hashes."""
+    """Gets a list of images to process based on their hash.
+
+    It compares the hashes of images in the input directory with the hashes
+    in the faces database. Images not found in the database are added to a
+    list to be processed.
+
+    Args:
+        input_dir (str): The path to the directory of images.
+        faces_db (dict): The faces database.
+
+    Returns:
+        list: A list of image paths that need to be processed.
+    """
     print("Checking images to process...")
     all_images = get_images_from_dir(input_dir)
     to_process = []
@@ -98,7 +156,18 @@ def get_images_to_process_hash(input_dir, faces_db):
 
 
 def get_images_to_process_path(input_dir, path_hash):
-    """Get the list of image files to process based on hashes."""
+    """Gets a list of images to process based on their path and creation date.
+
+    It checks if an image's path is in the path_hash database and if its creation
+    date has changed. If either is true, the image is added to a list to be processed.
+
+    Args:
+        input_dir (str): The path to the directory of images.
+        path_hash (dict): The path hash database.
+
+    Returns:
+        list: A list of image paths that need to be processed.
+    """
     print("Checking images to process...")
     all_images = get_images_from_dir(input_dir)
     to_process = []
@@ -122,7 +191,20 @@ def get_images_to_process_path(input_dir, path_hash):
 
 
 def process_image(image_path):
-    """Process a single image to detect and encode faces."""
+    """Processes a single image to detect and encode faces.
+
+    It loads an image, finds all faces, and extracts their encodings.
+
+    Args:
+        image_path (str): The path to the image file.
+
+    Returns:
+        dict: A dictionary containing the image's file path, a list of face data
+              (encodings and locations), and the processing timestamp.
+
+    Raises:
+        Exception: If the image file cannot be loaded.
+    """
     image = cv2.imread(image_path)
 
     if image is None:
