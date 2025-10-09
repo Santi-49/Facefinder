@@ -29,7 +29,21 @@ params["FIND_NAME"] = f"find_{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}_{par
 FACES_DB = params["FACES_DB"]
 
 def get_encoding_to_find(dir):
-    """Get the face encodings of images in FIND_DIR."""
+    """Gets the face encodings of images in a specified directory.
+
+    This function scans a directory for images, extracts the face encodings from each,
+    and returns a list of dictionaries containing the encoding and image metadata.
+
+    Args:
+        dir (str): The path to the directory containing the images to be encoded.
+
+    Returns:
+        list: A list of dictionaries, where each dictionary represents a found face and contains:
+            - 'encoding': The face encoding.
+            - 'image_path': The path to the image where the face was found.
+            - 'image_name': The name of the parent directory of the image.
+            - 'found': An empty set to be populated with matching image paths.
+    """
     # Load images from find directory
     find_images = get_images_from_dir(dir)
 
@@ -59,7 +73,16 @@ def get_encoding_to_find(dir):
 
 
 def count_ocurrences(encodings, total_count):
-    """Count the number of ocurrences of each face."""
+    """Prints a report of face occurrences.
+
+    It shows how many times each face to be found (from the known faces directory)
+    has been matched in the target image set.
+
+    Args:
+        encodings (list): A list of dictionaries, where each dictionary represents a face to find.
+        total_count (dict): A dictionary where keys are face names and values are sets of
+                            file paths where the face was found.
+    """
     print()
     for encoding in encodings:
         name = encoding["image_path"].split("\\")[-2]
@@ -83,6 +106,20 @@ def count_ocurrences(encodings, total_count):
 
 
 def tag_one(image_path, tags, input_dir):
+    """Tags a single image file with keywords.
+
+    It writes the provided tags to the image's EXIF metadata (XPKeywords).
+    It also handles filename normalization to avoid issues with special characters.
+
+    Args:
+        image_path (str): The path to the image file to tag.
+        tags (list): A list of strings to use as tags.
+        input_dir (str): The root directory of the images being processed. The image
+                         must be within this directory.
+
+    Returns:
+        bool: True if tagging was successful, False otherwise.
+    """
     # not in input_dir
     if not os.path.exists(image_path) or not image_path.startswith(os.path.abspath(input_dir)):
         print(f"Error tagging {image_path}: Image not found in input directory.")
@@ -120,6 +157,20 @@ def tag_one(image_path, tags, input_dir):
               
 
 def delete_tags(input_dir, tagged, path_hash, to_delete):
+    """Deletes specified tags from images and updates the databases.
+
+    It identifies images that have tags scheduled for deletion, removes those tags
+    from the image metadata, and updates the path_hash and tagged databases.
+
+    Args:
+        input_dir (str): The root directory of the images.
+        tagged (dict): The tagged searches database.
+        path_hash (dict): The path hash database.
+        to_delete (list): A list of tag names (search names) to delete.
+
+    Returns:
+        dict: The updated tagged searches database.
+    """
     print("Deleting all tags...")
     images_to_process = []
     for image_path in path_hash:
@@ -159,7 +210,23 @@ def delete_tags(input_dir, tagged, path_hash, to_delete):
 
 
 def find_matching_faces(find_dir, faces_db, path_hash, tolerance, known_faces_dir, use_hash=True):
-    """Find images in FIND_DIR that match encodings in the faces database."""
+    """Finds images in a directory that contain faces from a known set.
+
+    It compares faces in the target directory against a database of known faces.
+    It can use either file hashes or file paths to identify images in the database.
+
+    Args:
+        find_dir (str): The directory to search for images.
+        faces_db (dict): The faces database, keyed by image hash.
+        path_hash (dict): The path hash database, for path-based lookups.
+        tolerance (float): The tolerance for face comparison. Lower is stricter.
+        known_faces_dir (str): The directory containing images of known faces to find.
+        use_hash (bool, optional): Whether to use file hashes for lookup. Defaults to True.
+
+    Returns:
+        dict: A dictionary where keys are paths to images with matching faces and
+              values are lists of the names of the known faces found in them.
+    """
     encodings = get_encoding_to_find(known_faces_dir)
 
     # Load images from input directory
