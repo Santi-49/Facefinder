@@ -1,4 +1,4 @@
-"""Bring the library of Google Cast for televisions, and all that it needs: python libraries.py <folder>."""
+"""Bring the library of Google Cast for televisions, and what it needs, to a folder."""
 
 import re
 import sys
