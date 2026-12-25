@@ -106,6 +106,9 @@ class Model:
         if provider == GPU:
             options.enable_mem_pattern = False
             options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        else:
+            # Otherwise its threads keep turning while they wait, and slow down the reading
+            options.add_session_config_entry("session.intra_op.allow_spinning", "0")
         return ort.InferenceSession(str(self._path), options, providers=[provider])
 
     @staticmethod
