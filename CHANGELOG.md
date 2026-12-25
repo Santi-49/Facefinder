@@ -1,0 +1,49 @@
+# Changelog
+
+## [1.1.0](https://github.com/Santi-49/Facefinder/compare/v1.0.0...v1.1.0) (2026-12-25)
+
+
+### Features
+
+* a screen that controls the television can go on alone ([24f71df](https://github.com/Santi-49/Facefinder/commit/24f71df57cb05ecbd5378a25fa9092daa74f22d0))
+* add the screensaver app for Android TV ([4f035b4](https://github.com/Santi-49/Facefinder/commit/4f035b499f10fd21c1dae78927d53103c02b3ea7))
+* ask less about people, and look for more photos of one of them ([e40bf80](https://github.com/Santi-49/Facefinder/commit/e40bf800caf5e803055244edcffb94bfa4c622f0))
+* choose all the guests at once in the search ([081afb5](https://github.com/Santi-49/Facefinder/commit/081afb574ec1245023e7eb5eed81fb083e475ff3))
+* choose any number of seconds for each photo ([a1e94d9](https://github.com/Santi-49/Facefinder/commit/a1e94d9f1cfaa6714284a126fa0135263d657270))
+* choose several photos of the search to download, and clear it with one touch ([028830a](https://github.com/Santi-49/Facefinder/commit/028830a3bc03e1751a6bbb70a3dc61781539ffb2))
+* choose which subfolders are used ([bd639a8](https://github.com/Santi-49/Facefinder/commit/bd639a84837d86322034d015b0a16e7362037a5f))
+* clearer buttons, with icons, a player and the filters in use at sight ([2ce1ae3](https://github.com/Santi-49/Facefinder/commit/2ce1ae3868fdb690e60c1432fa19240135c89dfe))
+* find people in photos and videos, and show them on the television ([a000d13](https://github.com/Santi-49/Facefinder/commit/a000d130bdf5a77753b7f6ca67fc54fd3e3ba250))
+* guide the first use, and refuse folders without photos ([7854352](https://github.com/Santi-49/Facefinder/commit/7854352468b9a6156f0245a78c42107108e51f20))
+* guides step by step for the television and the visits ([7e00f0e](https://github.com/Santi-49/Facefinder/commit/7e00f0ef067b8a6b90a5a52a5c13bc3776e8fa98))
+* icons to search and for the full screen in the other screens ([28b2510](https://github.com/Santi-49/Facefinder/commit/28b2510a039518cbdb7384e6d76a6996731ddd2b))
+* let the other screens control the photos, and search them all with the PIN ([eed47ea](https://github.com/Santi-49/Facefinder/commit/eed47ea1907524a9658c6969a2404fa39327693e))
+* name first who is in more photos and with more known people ([ddcf96f](https://github.com/Santi-49/Facefinder/commit/ddcf96f34c8e51ab8dcdd5636eec81763587091e))
+* one page for the phones of the guests and the other screens ([1655824](https://github.com/Santi-49/Facefinder/commit/165582460713c9cedd5a844f847d90b4f63ea942))
+* play, pause, next and previous with the remote ([7e91409](https://github.com/Santi-49/Facefinder/commit/7e914095280f429f48c4db083ecae4f32767a1a4))
+* queue photos for the television from the other screens ([1dccd22](https://github.com/Santi-49/Facefinder/commit/1dccd228d80f3b92628506ababa8dbc0d434e9bd))
+* recognise again after the program gets better at it ([785b745](https://github.com/Santi-49/Facefinder/commit/785b7457b0f53c94e7e758356c8f4972fe8c6b29))
+* search the photos of the guests from the other screens ([96aa2f8](https://github.com/Santi-49/Facefinder/commit/96aa2f8f6962a53cae0e867739a7711b5d72dd98))
+* stay in full screen when searching from the other screens ([6a13157](https://github.com/Santi-49/Facefinder/commit/6a1315789549dca17a2de1eb7052c1dc9dfa03ed))
+* the guests use the page of the other screens, with a link for one day ([ce92435](https://github.com/Santi-49/Facefinder/commit/ce9243514a6927df54b81c6d7f2f38fc81c3fbaa))
+* the other screens can go back, stop and download by themselves ([3830e98](https://github.com/Santi-49/Facefinder/commit/3830e987d89e2fe98cb34ba14f2f9d77b58057ee))
+* the phones of the house control the television, and keep the pin ([9a45d3c](https://github.com/Santi-49/Facefinder/commit/9a45d3c0af8f3e022fe69fbf807239a6e4a72bc4))
+* update the installed program from its releases ([0f9ba45](https://github.com/Santi-49/Facefinder/commit/0f9ba45fbf068eed2ad961d5016a08f7d43c0aba))
+
+
+### Bug Fixes
+
+* clear focus on the television, and help that does not cover the text ([57af21b](https://github.com/Santi-49/Facefinder/commit/57af21b01b4a0ebcd0268249072130f1d5fd20c2))
+* do not stop processing when the clock does not advance ([3e82722](https://github.com/Santi-49/Facefinder/commit/3e827225243930966b2f96ba78be17a60fd70e20))
+* phones always load the last version of the settings ([fb67731](https://github.com/Santi-49/Facefinder/commit/fb6773114aff4a6958c2c3cb59538aa8a6a62682))
+* say that a photo goes to the queue ([176dc38](https://github.com/Santi-49/Facefinder/commit/176dc38fce9cee35eb66486df2c55b6e4303f8ea))
+* the bar of the chosen photos fits on a phone, and marks those far below ([a3f5eb8](https://github.com/Santi-49/Facefinder/commit/a3f5eb8d31122b8101891a7865dbdcc32f50be36))
+* the caches of other programs are not photos ([b96de24](https://github.com/Santi-49/Facefinder/commit/b96de24b55f28f9853940f81ee1920aaf1b0a1d4))
+* the pointer is seen over the photo in the other screens ([a18a293](https://github.com/Santi-49/Facefinder/commit/a18a29337858228e38ebc5cb29b68ccaf3d46f4f))
+
+
+### Documentation
+
+* a readme for people who are not technical, and a guide to contribute ([5007166](https://github.com/Santi-49/Facefinder/commit/5007166633a8ccaeed96fee8408e54b7e1ad58f8))
+* Add comprehensive documentation and README ([7551719](https://github.com/Santi-49/Facefinder/commit/7551719f52a59c76179b188d111639802d6115b5))
+* Add comprehensive documentation and README ([417081c](https://github.com/Santi-49/Facefinder/commit/417081cd0554866e63f3b94aa7ee6b44579f6313))
