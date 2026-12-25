@@ -513,7 +513,7 @@ def test_recognises_what_was_left_when_the_computer_was_switched_off(con, family
     work.check_folder()
     work.wait()
     assert work.error == "" and person_of(con, face) == family[0]
-    assert con.execute("SELECT value FROM settings").fetchall() == [(0,)]
+    assert con.execute("SELECT value FROM settings WHERE key = 'unrecognised'").fetchall() == [(0,)]
 
 
 def test_pausing_in_the_middle_of_a_video_leaves_it_pending(con, photos, index):
