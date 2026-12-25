@@ -50,7 +50,9 @@ def open_app(ip: str, app: str) -> None:
     for answer in _talk(ip, {"type": "LAUNCH", "appId": app, "supportedAppTypes": ["ANDROID_TV"]}):
         if answer.get("type") == "LAUNCH_ERROR":
             raise CastError(f"La tele no ha podido abrirla ({answer.get('reason', 'sin motivo')}).")
-        apps = answer.get("status", {}).get("applications", [])
+        if answer.get("type") != "RECEIVER_STATUS":
+            continue  # before, it tells how the launch is going
+        apps = answer["status"].get("applications", [])
         if any(one.get("appId") == app for one in apps):
             return
     raise CastError("La tele no contesta. Vuelve a intentarlo.")

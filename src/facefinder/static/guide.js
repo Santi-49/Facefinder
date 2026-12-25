@@ -57,7 +57,7 @@ const TELEVISION = [
   {
     title: 'Ya está', key: '',
     screen: scene('beach', CAPTION),
-    text: 'Las fotos empiezan solas cuando nadie usa la tele. Para verlas ya, pulsa Poner en la tele, o abre Fotos de casa en la tele. Este ordenador tiene que estar encendido, con Facefinder abierto.',
+    text: 'Las fotos empiezan solas cuando nadie usa la tele. Para verlas ya, pulsa Poner en la tele, o abre Facefinder en la tele. Este ordenador tiene que estar encendido, con Facefinder abierto.',
   },
 ];
 
@@ -106,7 +106,7 @@ const CONSOLE = 'https://cast.google.com/publish/';
 const CAST = [
   {
     title: 'Mira si te interesa', key: '',
-    screen: '<div class="g-phone"><div class="g-notice"><b>Fotos de casa</b>Playa de Pals<p>&#9664;&#9664;&nbsp;&nbsp;&nbsp;&#10073;&#10073;&nbsp;&nbsp;&nbsp;&#9654;&#9654;</p></div></div>',
+    screen: '<div class="g-phone"><div class="g-notice"><b>Facefinder</b>Playa de Pals<p>&#9664;&#9664;&nbsp;&nbsp;&nbsp;&#10073;&#10073;&nbsp;&nbsp;&nbsp;&#9654;&#9654;</p></div></div>',
     text: 'Los móviles Android de casa muestran un aviso para pasar las fotos sin abrir nada. Todo lo demás ya funciona sin esto. Hacen falta una cuenta de Google, 5 $ que se pagan una sola vez y media hora. Google no devuelve ese dinero.',
     note: 'Está en pruebas: puede que en tu tele no funcione. Si solo quieres controlarla desde el móvil, abre los ajustes con el código que sale en la tele.',
   },
@@ -121,8 +121,8 @@ const CAST = [
     text: 'Pulsa Add new application y después Styled Media Receiver, que es el que no necesita una web propia.',
   },
   {
-    title: 'Rellena estos dos datos', key: '', copy: [['Name', 'Fotos de casa'], ['Package Name', 'es.facefinder.tv']],
-    screen: web('New Styled Media Receiver', [['line', 'Name', 'Fotos de casa'], ['line', 'Guest Mode', 'sin marcar'], ['line', 'Package Name', 'es.facefinder.tv'], ['press', 'Save']]),
+    title: 'Rellena estos dos datos', key: '', copy: [['Name', 'Facefinder'], ['Package Name', 'es.facefinder.tv']],
+    screen: web('New Styled Media Receiver', [['line', 'Name', 'Facefinder'], ['line', 'Guest Mode', 'sin marcar'], ['line', 'Package Name', 'es.facefinder.tv'], ['press', 'Save']]),
     text: 'Copia cada uno en su casilla. Desmarca Guest Mode, deja lo demás como está y pulsa Save.',
     note: 'No pulses Publish. No hace falta: así solo funciona en tus teles.',
   },

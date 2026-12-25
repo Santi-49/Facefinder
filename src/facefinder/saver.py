@@ -54,6 +54,7 @@ USUAL = 30  # the same, without guests
 # Share of the photos with one guest, two, three and more, when not all the photos fit
 SIZES = (0.1, 0.2, 0.3, 0.4)
 FIRST = 0.3  # share of the photos of the guests that can come at once: the others, bit by bit
+BRIEFLY = 60  # seconds that the television may be lost, as when the network fails
 PATIENCE = 10  # seconds waiting for the photo that was there when it was closed
 CLIP = 25  # seconds of a video that are shown
 MOST_CLIPS = 150  # kept on the system drive
@@ -1184,9 +1185,10 @@ class Saver:
             now = time.time()
             follows = only_look and now - self._watched < WATCHING
             if not only_look:
-                self._watched = now
+                away, self._watched = now - self._watched, now
                 if self._left_alone:  # the television is back
-                    self.pause(self._was_paused)
+                    # Who turns it on wants to see them, whatever was done the last time
+                    self.pause(self._was_paused and away < BRIEFLY)
                     self._left_alone = False
             elif not follows and not self._left_alone:
                 # Someone has taken the photos off the television. They can still go on by hand

@@ -412,7 +412,7 @@ let paused = false;
 function tell() {
   if (!window.Television || !seen.length) return;
   const [photo] = seen[seen.length - 1].photos;
-  window.Television.show(photo.place || photo.date || 'Fotos de casa', photo.place ? photo.date : '', Boolean(paused), allowed);
+  window.Television.show(photo.place || photo.date || 'Facefinder', photo.place ? photo.date : '', Boolean(paused), allowed);
 }
 
 function hold(on) {

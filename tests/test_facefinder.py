@@ -2504,8 +2504,15 @@ def test_reads_what_the_television_answers_about_cast(monkeypatch) -> None:
             yield {"responseType": question["type"], "availability": {"1A2B3C4D": "APP_AVAILABLE"}}
         elif question["type"] == "GET_STATUS":
             music = {"displayName": "Música", "appId": "CC", "isIdleScreen": False}
-            yield {"type": "RECEIVER_STATUS", "status": {"applications": [music]}}
+            yield {
+                "type": "RECEIVER_STATUS",
+                "status": {"applications": [music] if playing else []},
+            }
+        elif question["type"] == "LAUNCH":
+            yield {"type": "LAUNCH_STATUS", "status": "USER_ALLOWED"}
+            yield {"type": "RECEIVER_STATUS", "status": {"applications": [{"appId": "1A2B3C4D"}]}}
 
+    playing = True
     monkeypatch.setattr(cast, "_talk", talk)
     assert cast.clean_id(" 1a2b3c4d ") == "1A2B3C4D"
     with pytest.raises(cast.CastError):
@@ -2515,6 +2522,9 @@ def test_reads_what_the_television_answers_about_cast(monkeypatch) -> None:
     with pytest.raises(cast.CastError, match="Música"):
         cast.open_app("192.168.1.20", "1A2B3C4D")
     assert "LAUNCH" not in said  # it would stop the music
+    playing = False
+    cast.open_app("192.168.1.20", "1A2B3C4D")
+    assert "LAUNCH" in said
 
 
 def test_shows_what_was_sent_to_the_television_and_goes_on_as_before(saver) -> None:
@@ -2687,6 +2697,11 @@ def test_stops_when_the_television_leaves_and_goes_on_when_it_is_back(saver, mon
     assert not saver.watch(only_look=True)["paused"]
     saver.pause(True)
     assert not saver.watch()["paused"]
+    saver.pause(True)  # with the remote
+    for away, paused in ((WATCHING + 1, True), (3600, False)):  # the network, or another day
+        saver._watched -= away
+        saver.watch(only_look=True)
+        assert saver.watch()["paused"] == paused
 
 
 def test_going_back_to_a_video_plays_it_whole(saver, monkeypatch, tmp_path) -> None:

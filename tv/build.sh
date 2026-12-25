@@ -21,7 +21,7 @@ for library in "$libraries"/*.aar; do
 done
 cp "$libraries"/*.jar out/jars/
 "$tools/aapt2" link -I "$platform" --manifest src/main/AndroidManifest.xml --min-sdk-version 24 \
-    --target-sdk-version 34 --version-code 5 --version-name 1.4 --auto-add-overlay --no-version-vectors \
+    --target-sdk-version 34 --version-code 6 --version-name 1.5 --auto-add-overlay --no-version-vectors \
     --rename-manifest-package es.facefinder.tv --extra-packages "${packages#:}" --java out/java \
     --proguard out/kept.txt -o out/raw.apk $(printf -- '-R %s ' out/res/*.zip) -R out/res.zip
 javac -nowarn --release 11 -cp "$platform:$(printf '%s:' out/jars/*.jar)" -d out/classes \
@@ -33,6 +33,6 @@ java -cp "$tools/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 24 --li
 (cd out && zip -q raw.apk classes*.dex)
 "$tools/zipalign" -f 4 out/raw.apk out/aligned.apk
 [ -f key.jks ] || keytool -genkeypair -keystore key.jks -storepass facefinder -alias app \
-    -keyalg RSA -keysize 2048 -validity 20000 -dname "CN=Fotos de casa"
+    -keyalg RSA -keysize 2048 -validity 20000 -dname "CN=Facefinder"
 "$tools/apksigner" sign --ks key.jks --ks-pass pass:facefinder --out ../src/facefinder/static/fotos.apk out/aligned.apk
 "$tools/apksigner" verify ../src/facefinder/static/fotos.apk
