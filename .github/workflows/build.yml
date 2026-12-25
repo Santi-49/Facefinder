@@ -37,6 +37,19 @@ jobs:
           choco install innosetup --no-progress -y
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$(uv version --short)" tools/installer.iss
           if ($LASTEXITCODE -ne 0) { throw "The installer was not made" }
+      - name: Check that it installs, and that updating keeps the data
+        run: |
+          $setup = (Get-Item dist/Facefinder-Setup-*.exe).FullName
+          $where = "$env:RUNNER_TEMP\installed"
+          foreach ($time in 1, 2) {
+            Start-Process $setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART `"/DIR=$where`"" -Wait
+            Get-Process Facefinder -ErrorAction SilentlyContinue | Stop-Process -Force
+            Start-Sleep 5
+            $done = Start-Process "$where\Facefinder.exe" people -Wait -PassThru
+            if ($done.ExitCode -ne 0) { throw "It does not start once installed" }
+            if ($time -eq 1) { Set-Content "$where\data\mine.txt" "mine" }
+          }
+          if (-not (Test-Path "$where\data\mine.txt")) { throw "The data was lost" }
       - uses: actions/upload-artifact@v4
         with:
           name: Facefinder-Setup
