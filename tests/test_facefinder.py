@@ -2866,3 +2866,14 @@ def test_a_problem_while_closing_is_not_told_as_one_while_opening(monkeypatch) -
     with pytest.raises(RuntimeError):
         app_module.launch()
     assert told
+
+
+def test_forgets_only_what_was_seen_since_a_moment(con, saver) -> None:
+    now = time.time()
+    con.execute("INSERT INTO shown VALUES (900, ?), (901, ?)", (now - 7200, now - 60))
+    con.commit()
+    saver.forget_since(now - 3600)
+    left = [r[0] for r in con.execute("SELECT photo_id FROM shown WHERE photo_id >= 900")]
+    assert left == [900]
+    with pytest.raises(ValueError):
+        saver.forget_since(now + 3600)

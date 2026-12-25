@@ -968,6 +968,16 @@ class Saver:
             self._save()
             self._start_again()
 
+    def forget_since(self, moment: float) -> None:
+        """Forget what has been shown from a moment until now, as if nobody had seen it."""
+        if not 0 < moment < time.time():
+            raise ValueError("wrong moment")
+        with self._lock:
+            with self._con:
+                self._con.execute("DELETE FROM shown WHERE at >= ?", (moment,))
+            self._seen = set(_read_shown(self._con, self.settings.memory))
+            self._start_again()
+
     def stay_until(self, moment: float) -> None:
         """Change when the guests leave."""
         if not self._guests() or not 0 < moment - time.time() <= 24 * 3600:

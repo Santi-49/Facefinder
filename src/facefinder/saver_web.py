@@ -119,6 +119,7 @@ def controls(saver: Saver) -> APIRouter:
             "empty": lambda: saver.empty(),
             "stop": lambda: saver.stop_playing(),
             "again": lambda: saver.start_over(),
+            "forget": lambda: saver.forget_since(float(value)),
             "expect": lambda: saver.expect_guests(**value),
             "until": lambda: saver.stay_until(float(value)),
             "family": lambda: saver.set_usual(value),

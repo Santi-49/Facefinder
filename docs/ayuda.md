@@ -28,6 +28,7 @@ ordenador: sigue donde lo dejó.
 | Poner nombre, juntar o separar personas | «Personas» |
 | Elegir quién sale en la tele | «Salvapantallas», «Quién sale» |
 | Que salgan también fotos sin nadie de casa | «Salvapantallas», «Ajustes avanzados», «Cuando no hay invitados» |
+| Que vuelvan a salir las fotos vistas hace poco | «Salvapantallas», «Ajustes avanzados», «Recordar las vistas» |
 | Preparar una visita | «Salvapantallas», «Preparar invitados» |
 | Poner un PIN | «Salvapantallas», en los ajustes avanzados |
 | Añadir, quitar o mover una carpeta | «Biblioteca» |

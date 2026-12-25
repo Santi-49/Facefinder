@@ -343,6 +343,21 @@
       ${here ? `<div class="more">${content()}</div>` : ''}</div>`;
   }
 
+  // To forget what has been seen from a moment on, as this browser writes the hours
+  const opened = Date.now() - 3600000;
+  const local = (time) => new Date(time - new Date(time).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  let forgotten = '';
+  async function forget(hours) {
+    const from = hours ? Date.now() - hours * 3600000 : new Date(root.querySelector('[data-forget]').value).getTime();
+    if (!(from < Date.now())) { forgotten = 'Elige un momento que ya haya pasado.'; draw(); return; }
+    const fresh = () => (state.count || {}).new || 0;
+    const before = fresh();
+    await call('forget', from / 1000);
+    const some = fresh() - before;
+    forgotten = some > 0 ? `Hecho. ${some} ${some > 1 ? 'fotos pueden' : 'foto puede'} volver a salir.` : 'Desde entonces no había ninguna.';
+    draw();
+  }
+
   const named = (options, value) => (options.find(([one]) => one === value) || [0, ''])[1];
   const often = (key) => (state[key] ? state[`${key}_every`] : -1);
   const every = (key) => (state[key] ? `Cada ${named(EVERY, often(key))}`.replace('1 h', 'hora') : 'No');
@@ -400,6 +415,9 @@
         <p>Poco a poco: dos o tres fotos de cada momento y después otro cercano en el tiempo. Mezclado: salta de un año a otro.</p>`),
       line('memory', 'Recordar las vistas', named(MEMORY, state.memory), () => `${choices('memory', MEMORY, state.memory)}
         <p>Una foto que ya ha salido no vuelve hasta que pase este tiempo, si quedan otras.</p>
+        <div class="choice">Olvidar solo lo último<div class="row"><button class="btn" data-do="forget" data-value="1">Última hora</button><button class="btn" data-do="forget" data-value="24">Último día</button></div></div>
+        <label class="row">Desde <input class="field" type="datetime-local" data-forget value="${local(opened)}"> hasta ahora <button class="btn" data-do="forget">Olvidar</button></label>
+        <p role="status">${forgotten}</p>
         <button class="btn" data-do="again">Olvidar las vistas y empezar de cero</button>`),
       line('pairs', 'Antes y ahora', every('pairs'), () => `${choices('pairs', EVERY, often('pairs'))}
         <p>Las mismas personas en dos fotos con años de diferencia.</p>`),
@@ -585,6 +603,7 @@
     else if (MORE[action]) call('change', { [action]: value !== '-1', ...(value !== '-1' && { [MORE[action]]: Number(value) }) });
     else if (action === 'reject') { call('reject', Number(value)); tell(value); }
     else if (action === 'stop') call('stop');
+    else if (action === 'forget') forget(Number(value));
     else if (action === 'unask') call('unask', Number(value));
     else if (action === 'accept') { call('accept', Number(value)); put('note', ''); }
     else if (action === 'on' || action === 'pause') call(action, value === 'true');

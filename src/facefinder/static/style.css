@@ -481,3 +481,4 @@ input.title-field { border: 0; background: none; font-size: 34px; font-weight: 6
 .gap + .place { margin-top: 12px; }
 .order { position: relative; display: flex; align-items: center; } .order .icon { position: absolute; left: 14px; pointer-events: none; } .order select { min-height: 46px; padding: 0 16px 0 46px; border: 0; border-radius: 23px; background: var(--soft); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; appearance: none; } .order option { background: var(--bg); }
 .filters + div, .filters + p { margin-top: 24px; }
+.more .field[type="datetime-local"] { width: auto; min-width: 235px; }
