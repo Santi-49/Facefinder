@@ -15,7 +15,7 @@ const TELEVISION = [
   {
     title: 'Enciende la tele', key: '',
     screen: HOME,
-    text: 'Sirve cualquiera con Android TV o Google TV, como muchas de Sony, Philips, Xiaomi o TCL. Tiene que estar en el mismo wifi que este ordenador.',
+    text: 'Sirve cualquiera con Android TV o Google TV, como muchas de Sony, Philips, Xiaomi o TCL. Las Samsung y las LG necesitan un aparato con Google TV en el HDMI. La tele y este ordenador tienen que estar en el mismo wifi, no en el de invitados.',
   },
   {
     title: 'Abre los Ajustes', key: 'gear',
@@ -79,12 +79,12 @@ const VISITS = [
   },
   {
     title: 'Si les gusta una foto', key: 'ok',
-    screen: scene('garden', `<div class="g-take">${CODE}<b>Guardada</b></div>`),
+    screen: scene('garden', `<div class="g-take"><b>Guardada</b></div>`),
     text: 'Pulsa OK y se guarda para ellos. También la encuentran en su móvil, en Guardadas.',
   },
   {
     title: 'Para tenerlas en el móvil', key: 'ok', twice: true,
-    screen: scene('beach', `<div class="g-take large">${CODE}<b>Las fotos, en tu móvil</b></div>`),
+    screen: scene('beach', `<div class="g-take large">${CODE}<b>Ver y descargar las fotos</b></div>`),
     text: 'Pulsa OK dos veces seguidas y sale un código durante diez segundos. Lo escanean con el wifi de casa y eligen cuáles descargar. En Móviles y otras pantallas decides si buscan entre todas las suyas o solo entre las guardadas.',
   },
   {

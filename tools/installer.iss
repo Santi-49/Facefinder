@@ -10,7 +10,7 @@ AppId=Facefinder
 AppName=Facefinder
 AppVersion={#Version}
 DefaultDirName={localappdata}\Programs\Facefinder
-DisableDirPage=no
+DisableDirPage=auto
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -22,6 +22,8 @@ OutputBaseFilename=Facefinder-Setup-{#Version}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+WizardImageFile=installer-side.bmp
+WizardSmallImageFile=installer-corner.bmp
 
 [Languages]
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"

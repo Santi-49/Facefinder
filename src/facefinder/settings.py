@@ -1,5 +1,6 @@
 """The photos that are used, and the settings of the program itself."""
 
+import re
 import sys
 from collections.abc import Callable
 from html import escape
@@ -8,13 +9,41 @@ from pathlib import Path
 
 from nicegui import app, run, ui
 
-from . import folders, startup
+from . import config, folders, startup
 from .export import export
 from .nearby import Computer, computer_name, set_computer_name
 from .pages import choose_folder
 from .saver_web import local_address
 from .shell import Library, ask_folder, button, count, html, page, switch, tell, text_field
 from .viewer import show_file
+
+GUIDE = "https://github.com/Santi-49/Facefinder/blob/main/docs/ayuda.md"
+RAW_GUIDE = "https://raw.githubusercontent.com/Santi-49/Facefinder/main/docs/ayuda.md"
+
+
+def last_error(log: str) -> str:
+    """Return the kind of the last error, without its text, which may have names or folders."""
+    kinds = re.findall(r"^(?:\w+\.)*(\w+(?:Error|Exception))\b", log, re.MULTILINE)
+    return kinds[-1] if kinds else ""
+
+
+def question(log: str) -> str:
+    """Return what to say to an assistant so that it can help."""
+    error = last_error(log)
+    return (
+        f"Ayúdame a usar Facefinder {version('facefinder')} en Windows. Lee antes su guía:"
+        f" {RAW_GUIDE}\nExplícamelo paso a paso, con los nombres de los botones que pone allí, y no"
+        " te inventes ninguno. Si la guía no lo resuelve, dímelo.\n"
+        + (f"El último error del programa ha sido {error}.\n" if error else "")
+        + "Mi duda es: "
+    )
+
+
+def copy_question() -> None:
+    """Leave the question ready to be pasted."""
+    log = config.CACHE_DIR / "facefinder.log"
+    ui.clipboard.write(question(log.read_text("utf-8", "replace") if log.exists() else ""))
+    tell("Copiado. Pégalo en el asistente y escribe tu duda al final.")
 
 
 def library_page(lib: Library) -> None:
@@ -264,4 +293,11 @@ def settings_page(lib: Library) -> None:
         updates()
         if lib.updater:
             ui.timer(1, updates.refresh)
+        html("Ayuda", "h2").classes("gap")
+        html("Copia un texto con la guía de Facefinder, pégalo en ChatGPT, Claude u otro"
+             " asistente y escribe tu duda al final. No lleva fotos, nombres ni carpetas.",
+             "p").classes("mute").style("margin:4px 0 14px")  # fmt: skip
+        with ui.element("div").classes("row"):
+            button("Copiar para un asistente", copy_question)
+            button("Leer la guía", lambda: ui.navigate.to(GUIDE, new_tab=True), "plain")
         html("Lo de la tele, los móviles y el PIN está en Salvapantallas.", "p").classes("mute gap")

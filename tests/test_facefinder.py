@@ -82,6 +82,7 @@ from facefinder.saver import (
 from facefinder.saver import Photo as SaverPhoto
 from facefinder.saver_web import Network, network_app
 from facefinder.search import TextSearch, split_people
+from facefinder.settings import question
 from facefinder.suggest import next_pair, suggest
 from facefinder.television import Television, TelevisionError, find_serial, find_televisions
 from facefinder.upgrade import upgrade
@@ -2523,7 +2524,8 @@ def test_shows_what_was_sent_to_the_television_and_goes_on_as_before(saver) -> N
     while saver.watch()["slide"]["photos"][0]["id"] != first:  # once it is read, without waiting
         assert time.monotonic() < end
         time.sleep(0.02)
-    wait_for_photos(saver)
+    while second not in saver._ready and time.monotonic() < end:
+        time.sleep(0.02)
     assert saver.state()["playing"] == {"at": 1, "of": 2}
     saver.next()
     assert saver.state()["playing"] == {"at": 2, "of": 2} and not saver.watch()["ended"]
@@ -2766,3 +2768,9 @@ def test_goes_on_with_the_photo_that_was_there_when_it_was_closed(saver) -> None
         time.sleep(0.02)
     again.settings.on = False
     assert [photo["id"] for photo in slide["photos"]] == shown
+
+
+def test_the_question_for_an_assistant_tells_nothing_private() -> None:
+    log = "Traceback\nsqlite3.OperationalError: disk C:\\Users\\ana\nKeyError: 'Ana'\n"
+    text = question(log)
+    assert "KeyError" in text and "ana" not in text.lower().replace("ventana", "")

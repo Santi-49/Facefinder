@@ -1,0 +1,80 @@
+# Ayuda de Facefinder
+
+Todo lo que hace el programa y dónde está. Sirve para leerla o para dársela a un asistente de IA.
+Los nombres entre comillas son los que salen en la pantalla.
+
+## Qué es
+
+Facefinder es un programa de Windows que mira tus fotos y vídeos, reconoce quién sale y los pone de
+salvapantallas en la tele. Las fotos no se suben a internet, y nunca se mueven, cambian ni borran.
+
+## Empezar
+
+1. Descarga `Facefinder-Setup` de la [última versión](https://github.com/Santi-49/Facefinder/releases/latest) y ábrelo. Si Windows avisa de que no lo conoce, pulsa «Más información» y «Ejecutar de todas formas».
+2. Pulsa «Elegir la carpeta de mis fotos». Se usa también todo lo que tenga dentro.
+3. La primera vez descarga alrededor de 1 GB para reconocer las caras. Después no necesita internet, salvo para el mapa y las versiones nuevas.
+4. En «Personas», pon nombre a las caras. Con la familia y los amigos más cercanos basta.
+
+Mirar las fotos se hace una sola vez. Con muchas puede tardar horas. Se puede pausar o apagar el
+ordenador: sigue donde lo dejó.
+
+## Dónde está cada cosa
+
+| Quiero | Está en |
+|---|---|
+| Buscar a alguien, un lugar o algo que se ve | «Fotos», en el buscador de arriba |
+| Filtrar por año, mes, edad o solo vídeos | «Fotos», botón de filtros |
+| Poner nombre, juntar o separar personas | «Personas» |
+| Elegir quién sale en la tele | «Salvapantallas», «Quién sale» |
+| Preparar una visita | «Salvapantallas», «Preparar invitados» |
+| Poner un PIN | «Salvapantallas», en los ajustes avanzados |
+| Añadir, quitar o mover una carpeta | «Biblioteca» |
+| Ver las fotos de otro ordenador de casa | «Biblioteca», «Otros ordenadores de casa» |
+| Que se abra al encender el ordenador | «Ajustes», el botón de la rueda dentada |
+| Buscar una versión nueva | «Ajustes», «Versión» |
+| Ver cuánto falta por mirar | Arriba a la derecha, en el estado |
+
+## La tele
+
+Sirve cualquiera con Android TV o Google TV. Las Samsung y las LG usan otro sistema: necesitan un
+aparato con Google TV conectado al HDMI. La tele y el ordenador tienen que estar en el mismo wifi, y
+el ordenador encendido con Facefinder abierto.
+
+Se prepara en «Salvapantallas», «Preparar la tele». La guía enseña cada paso.
+
+| Botón del mando | Qué hace |
+|---|---|
+| Izquierda y derecha | Foto anterior y siguiente |
+| Arriba | Abre los ajustes |
+| Abajo | Esa foto no vuelve a salir. OK lo deshace |
+| OK | Guarda la foto |
+| OK dos veces seguidas | Muestra diez segundos el código para verlas y descargarlas en el móvil |
+| Atrás | Vuelve a la tele |
+
+## Problemas
+
+**La tele se queda en negro o no contesta.** Comprueba que el ordenador está encendido, con
+Facefinder abierto, y que los dos están en el mismo wifi. Un wifi de invitados o un amplificador con
+otro nombre suele ser otra red.
+
+**La guía no encuentra la tele.** Tiene que estar encendida y con la depuración activada. Si la has
+activado y sigue sin salir, apágala del todo y vuelve a encenderla.
+
+**No encuentra una carpeta.** Si está en un disco externo, conéctalo. Si la has movido, pulsa «Está
+en otro sitio» en «Biblioteca». No se pierde nada de lo hecho.
+
+**Alguien sale con el nombre de otro.** En esa foto, pulsa su cara y corrígelo. A los veinte segundos
+sin corregir nada, Facefinder vuelve a repasar el resto.
+
+**Va muy lento.** Sin tarjeta gráfica tarda bastante más. En «Procesar» pone cuál está usando.
+
+**«Facefinder ya está abierto».** Búscalo en la barra de tareas. Solo puede haber uno.
+
+**No llega la versión nueva.** Hace falta internet. Hasta la 1.2.0 no podía comprobarlo en algunos
+ordenadores: descarga la última a mano, una sola vez. Los datos se conservan.
+
+## Tus datos
+
+- Los nombres, las caras y los ajustes: `%LOCALAPPDATA%\Programs\Facefinder\data`.
+- Copias de los últimos siete días y el registro de errores: `%LOCALAPPDATA%\facefinder`.
+- Actualizar o desinstalar no borra ninguna de las dos.
