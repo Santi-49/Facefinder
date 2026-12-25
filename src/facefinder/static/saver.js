@@ -133,17 +133,18 @@
 
   function drawPlan() {
     const { later, people } = plan;
-    const seconds = 'seconds' in later ? later.seconds : 'same';
-    const loud = !('videos' in later) ? 'same' : later.videos ? later.volume : -1;
+    // What is chosen now stays, unless something else is chosen for the visit
+    const seconds = 'seconds' in later ? later.seconds : state.seconds;
+    const { videos, volume } = 'videos' in later ? later : state;
+    const times = named(DURATIONS, seconds) ? DURATIONS : [...DURATIONS, [seconds, `${seconds} s`]];
     put('plan-find', finder('person', ''));
     put('plan-people', plain(wanted) ? found(people) : groups(people));
     const { count } = plan;
-    const current = seconds === 'same' ? state.seconds : seconds;
     const since = next(plan.from);
-    put('plan-set', `<div class="choice">Vídeos${choices('plan-videos', [['same', 'Como ahora'], ...VOLUMES], loud)}</div>
-      <div class="choice">Cada foto${choices('plan-seconds', [['same', 'Como ahora'], ...DURATIONS], seconds)}</div>
+    put('plan-set', `<div class="choice">Vídeos${choices('plan-videos', VOLUMES, videos ? volume : -1)}</div>
+      <div class="choice">Cada foto${choices('plan-seconds', times, seconds)}</div>
       <p class="mute" role="status">${!people.length ? 'Elige a los invitados para ver cuántas fotos hay.' : !count ? 'Contando las fotos…'
-    : enough(count, current || count.seconds, !current, since, next(plan.to, since))}</p>`);
+    : enough(count, seconds || count.seconds, !seconds, since, next(plan.to, since))}</p>`);
     const many = people.length ? `${people.length} ${people.length > 1 ? 'personas' : 'persona'}` : '';
     put('plan-said', plan.problem || (many && !isToday(since) ? `${many}, para mañana` : many));
   }
@@ -449,13 +450,13 @@
     else if (action === 'plan-close') $('plan').firstChild.close();
     else if (action === 'plan-apply') applyPlan();
     else if (action === 'plan-seconds') {
-      if (value === 'same') delete plan.later.seconds; else plan.later.seconds = Number(value);
+      plan.later.seconds = Number(value);
       drawPlan();
     } else if (action === 'plan-videos') {
       delete plan.later.videos;
       delete plan.later.volume;
       if (value === '-1') plan.later.videos = false;
-      else if (value !== 'same') Object.assign(plan.later, { videos: true, volume: Number(value) });
+      else Object.assign(plan.later, { videos: true, volume: Number(value) });
       drawPlan();
     }
     else if (action === 'tv') install(button);
