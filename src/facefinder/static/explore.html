@@ -205,7 +205,7 @@ function change(way) {
 function drawPin(problem = '') {
   sheet.innerHTML = `${top('Buscar en todas las fotos')}<p class="mute" role="status">${problem || 'Escribe el PIN de los ajustes. Al cabo de una hora se vuelve a bloquear.'}</p>
     <form class="part"><input class="field" type="password" inputmode="numeric" autocomplete="off" aria-label="PIN" maxlength="8" style="min-height: 56px; font-size: 24px; text-align: center; letter-spacing: .3em">
-    <label class="row" style="margin-top: 16px"><input type="checkbox" style="width: 22px; height: 22px; accent-color: var(--accent)">Es mi móvil: no volver a preguntar</label>
+    <label class="row" style="margin-top: 16px"><input type="checkbox" style="width: 22px; height: 22px; accent-color: var(--accent)">No volver a preguntar</label>
     <div class="foot"><button class="btn main">Desbloquear</button></div></form>`;
   sheet.querySelector('form').onsubmit = async (event) => {
     event.preventDefault();

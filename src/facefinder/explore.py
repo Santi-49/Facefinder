@@ -124,19 +124,19 @@ def explore(
         headers = {"Cache-Control": "no-store"}
         return HTMLResponse((STATIC / "explore.html").read_text("utf-8"), headers=headers)
 
-    def ways() -> list[str]:
+    def ways(unlocked: bool) -> list[str]:
         """Return among which photos can be searched, with the PIN or without it."""
-        free = saver.settings.all_photos and saver.takers()
+        free = (saver.settings.all_photos or unlocked) and saver.takers()
         return ["guardadas"] + ["invitados"] * bool(free) + ["todas"] * bool(saver.settings.pin)
 
     @router.get("/find")
     def find(request: Request, unlocked: Everything) -> dict:
         way = request.query_params.get("ver", "")
-        possible = [one for one in ways() if one != "todas" or unlocked]
+        possible = [one for one in ways(unlocked) if one != "todas" or unlocked]
         if way not in possible:
             way = possible[-1]
         everything = way == "todas"
-        some = allowed() if way == "invitados" else saved()
+        some = saved() | theirs() if way == "invitados" else saved()
         with closing(sqlite3.connect(saver.database, timeout=30)) as con:
             born = dict(con.execute("SELECT id, born FROM people"))
             groups_of, away = {}, set()
@@ -190,7 +190,7 @@ def explore(
         return {
             "open": everything,
             "way": way,
-            "ways": ways(),
+            "ways": ways(unlocked),
             "locked": not unlocked,
             "too_many": too_many,
             "people": [
