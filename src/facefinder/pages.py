@@ -571,7 +571,7 @@ def photos_page(lib: Library, search: Search) -> None:
                 f'<button data-year="{y}" style="--n:{totals[y] / most:.3f}"'
                 f' class="{"in" if first <= y <= last else ""}"'
                 f' title="{y}: {count(totals[y], "foto", "fotos")}" aria-label="{y}"><i></i>'
-                f"<span>{'' if y % step else y}</span></button>"
+                f"<span>{'&nbsp;' if y % step else y}</span></button>"
                 for y in range(min(totals), max(totals) + 1)
             )
             html(bars).classes("years").props('title="Arrastra para elegir varios años"').on(
