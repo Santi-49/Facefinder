@@ -144,10 +144,14 @@ def build(lib: Library) -> None:
 
 def launch(native: bool = True, port: int | None = None) -> None:
     """Open the interface in its own window, or in the browser."""
+    app.state.opened = False
     try:
         app.state.lock = move.only_one(PORT)  # until the process ends, not only its window
         _launch(native, port)
     except Exception as error:
+        if app.state.opened:  # it was closing, and a message would only stop the new version
+            log.warning("Facefinder did not close well", exc_info=True)
+            return
         log.exception("Facefinder could not start")
         if sys.platform == "win32":  # there may be no console to read this in
             text = f"No se ha podido abrir. Si ya hay otra ventana abierta, ciérrala.\n\n{error}"
@@ -343,6 +347,7 @@ def _launch(native: bool, port: int | None) -> None:
     build_saver(lib, saver, network)
     if saver.settings.on:
         network.set(True)
+    app.on_startup(lambda: setattr(app.state, "opened", True))
     app.on_startup(work.check_folder)
     app.on_shutdown(_leave)
 

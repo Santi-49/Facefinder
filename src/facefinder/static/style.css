@@ -116,7 +116,7 @@ button, a { cursor: pointer; }
 .years i { display: block; height: calc(var(--n) * 58px + 2px); background: var(--bar); border-radius: 3px 3px 0 0; }
 .years button:hover i { background: var(--mute); }
 .years .in i { background: var(--accent); }
-.years span { font-size: 13px; color: var(--mute); text-align: center; }
+.years span { min-height: 1.2em; white-space: nowrap; font-size: 13px; color: var(--mute); text-align: center; }
 .years .in span { color: var(--ink); font-weight: 600; }
 
 /* Grids */

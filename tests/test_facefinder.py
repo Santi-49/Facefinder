@@ -27,6 +27,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from facefinder import app as app_module
 from facefinder import (
     cast,
     config,
@@ -2817,3 +2818,36 @@ def test_orders_the_photos_by_date() -> None:
            for order in ("", "antiguas", "nuevas")}  # fmt: skip
     assert ids == {"": [4, 5, 3, 1, 2], "antiguas": [1, 5, 4, 3, 2], "nuevas": [5, 4, 3, 2, 1]}
     assert [month_of(p) for p in photos[:4]] == ["Marzo de 2010", "", "2012", "Agosto de 2012"]
+
+
+def test_waits_for_the_installer_of_a_new_version(tmp_path, monkeypatch) -> None:
+    release = json.dumps({"tag_name": "v9.0.0", "assets": []}).encode()
+    monkeypatch.setattr(
+        "facefinder.update.urllib.request.urlopen", lambda url, timeout: io.BytesIO(release)
+    )
+    updater = update.Updater(tmp_path)
+    updater.start()
+    end = time.monotonic() + 5
+    while updater.looking or not updater.soon:
+        assert time.monotonic() < end
+        time.sleep(0.01)
+    assert updater.soon == "9.0.0" and not updater.failed and not updater.ready
+
+
+def test_a_problem_while_closing_is_not_told_as_one_while_opening(monkeypatch) -> None:
+    told = []
+    monkeypatch.setattr(app_module.move, "only_one", lambda port: None)
+    monkeypatch.setattr(app_module.log, "exception", told.append)
+
+    def fail(opened: bool) -> None:
+        app_module.app.state.opened = opened
+        raise RuntimeError("closed")
+
+    monkeypatch.setattr(app_module.sys, "platform", "linux")
+    monkeypatch.setattr(app_module, "_launch", lambda native, port: fail(True))
+    app_module.launch()
+    assert not told
+    monkeypatch.setattr(app_module, "_launch", lambda native, port: fail(False))
+    with pytest.raises(RuntimeError):
+        app_module.launch()
+    assert told

@@ -273,6 +273,8 @@ def settings_page(lib: Library) -> None:
                 state = f"Descargando la {updater.coming[0]}, {updater.coming[1]:.0%}"
             elif updater.looking:
                 state = "Buscando una versión nueva…"
+            elif updater.soon:
+                state = f"La {updater.soon} estará lista en unos minutos"
             else:
                 state = "No se ha podido comprobar" if updater.failed else "Es la última versión"
             html(f"{here}. {state}.", "span").classes("mute")
@@ -298,7 +300,7 @@ def settings_page(lib: Library) -> None:
             def tick() -> None:
                 nonlocal seen
                 updater = lib.updater
-                now = updater.ready, updater.coming, updater.looking, updater.failed
+                now = updater.ready, updater.coming, updater.looking, updater.failed, updater.soon
                 if now != seen:  # else a click could fall on a button that is being replaced
                     seen = now
                     updates.refresh()

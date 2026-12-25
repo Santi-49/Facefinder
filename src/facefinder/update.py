@@ -19,8 +19,12 @@ log = logging.getLogger(__name__)
 
 LATEST = "https://api.github.com/repos/Santi-49/Facefinder/releases/latest"
 EVERY = 6 * 3600  # seconds
-SOON = 10 * 60  # if it could not look
+SOON = 10 * 60  # if it could not look, or it is not ready
 PIECE = 1 << 20
+
+
+class ComingError(ValueError):
+    """There is a newer version, but its installer is still being made."""
 
 
 def _numbers(name: str) -> tuple[int, ...]:
@@ -40,8 +44,8 @@ def download_newer(
     if _numbers(name) <= _numbers(current):
         return None
     asset = next((a for a in release["assets"] if a["name"].endswith(".exe")), None)
-    if not asset:  # it is still being built
-        return None
+    if not asset:
+        raise ComingError(name)
     path = folder / f"Facefinder-Setup-{name}.exe"
     digest = asset["digest"].removeprefix("sha256:")
     if not path.exists() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
@@ -69,6 +73,7 @@ class Updater:
         self.coming: tuple[str, float] | None = None  # the version and how much has arrived
         self.looking = False
         self.failed = False
+        self.soon = ""  # a version whose installer is not ready yet
         self.hidden = False  # whether the user has closed the notice
 
     def start(self) -> None:
@@ -83,16 +88,19 @@ class Updater:
     def _watch(self) -> None:
         while not self.ready:
             self._now.clear()
-            self.looking, self.failed = True, False
+            self.looking, self.failed, self.soon = True, False, ""
             try:
                 self.ready = download_newer(self._folder, version("facefinder"), self._going)
                 log.info("Newer version: %s", self.ready[0] if self.ready else "none")
+            except ComingError as error:
+                log.info("The installer of %s is not ready yet", error)
+                self.soon = str(error)
             except (OSError, ValueError, KeyError) as error:  # there may be no internet
                 log.info("No updates: %s", error)
                 self.failed = True
             self.looking, self.coming = False, None
             if not self.ready:
-                self._now.wait(SOON if self.failed else EVERY)
+                self._now.wait(SOON if self.failed or self.soon else EVERY)
 
     def _going(self, name: str, done: float) -> None:
         self.coming = name, done
