@@ -149,9 +149,11 @@ const filmOrPhoto = (id, whole) => film(id, whole)
   .catch((error) => { if (whole && !mirror) { note('La tele no puede con este vídeo.', 5); go('next'); throw error; } return load(id); });
 
 function sound(video) {
-  if (video.whole) { video.volume = 1; video.muted = mirror; return; }  // it is what they want to see
+  // Two at once would sound like an echo, unless this screen goes on its own
+  if (mirror) { video.volume = 1; video.muted = !own; return; }
+  if (video.whole) { video.volume = 1; video.muted = false; return; }  // it is what they want to see
   video.volume = volume / 100;
-  video.muted = mirror || !volume;  // two at once would sound like an echo
+  video.muted = !volume;
 }
 
 // The app of the television says when it is turned up: a silent video is then heard, and only that one
@@ -462,6 +464,7 @@ function drawSearch({ search, over }) {
 }
 
 function drawOwn() {
+  document.querySelectorAll('.slide.on video').forEach(sound);
   $('live').hidden = !own && !tv.control;
   $('live').textContent = drives() ? 'Ver por mi cuenta' : 'Volver a la tele';
   $('before').hidden = !drives() && (own ? placeOf(own) < 1 : trail.length < 2);
