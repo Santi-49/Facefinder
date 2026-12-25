@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.0](https://github.com/Santi-49/Facefinder/compare/v1.3.0...v1.4.0) (2026-12-25)
+
+
+### Features
+
+* how a new version arrives is seen in a corner ([fff9adf](https://github.com/Santi-49/Facefinder/commit/fff9adfe9889559482bdc697bdd2c765381ee433))
+* photos wait for a television or for play, and going back to a video plays it whole ([bf09986](https://github.com/Santi-49/Facefinder/commit/bf09986150490ddf4fa927820fbce2f37ddbb2d8))
+
 ## [1.3.0](https://github.com/Santi-49/Facefinder/compare/v1.2.0...v1.3.0) (2026-12-25)
 
 
