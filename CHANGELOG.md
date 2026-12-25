@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.3.0](https://github.com/Santi-49/Facefinder/compare/v1.2.0...v1.3.0) (2026-12-25)
+
+
+### Features
+
+* how long each photo stays in Auto is always seen ([4958c5b](https://github.com/Santi-49/Facefinder/commit/4958c5b3d0f91cc55c0ae26915fcdc394d61336e))
+* the photos can be seen closer in the other screens, and they follow the television again ([15101f3](https://github.com/Santi-49/Facefinder/commit/15101f3f70144305aedc050006b3826caba54d8a))
+
+
+### Bug Fixes
+
+* the updates are found with the certificates of the computer ([3d1f32f](https://github.com/Santi-49/Facefinder/commit/3d1f32fdfe7e52bba885aed5729386336f732720))
+
 ## [1.2.0](https://github.com/Santi-49/Facefinder/compare/v1.1.0...v1.2.0) (2026-12-25)
 
 
