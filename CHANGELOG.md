@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.2.0](https://github.com/Santi-49/Facefinder/compare/v1.1.0...v1.2.0) (2026-12-25)
+
+
+### Features
+
+* a lesson on the television of what each button of the remote does ([eb8e182](https://github.com/Santi-49/Facefinder/commit/eb8e182bbc4d8bf08c7ddf79bd1e6dedd00a904d))
+* an advanced setting to use Google Cast, still being tried ([2fa5b75](https://github.com/Santi-49/Facefinder/commit/2fa5b75eaa6aff7e9b37c1f598e66897112972fc))
+* guests who are already here, and the right day for each hour ([962c330](https://github.com/Santi-49/Facefinder/commit/962c3304ab719415eb999e62d13933c5b38467f7))
+* leave the screenshots out of the screensaver unless someone asks for them ([c9ea782](https://github.com/Santi-49/Facefinder/commit/c9ea782db3aec329aa04481450063357345796bb))
+* send photos and whole videos from the search to the television ([a6c2110](https://github.com/Santi-49/Facefinder/commit/a6c2110c3bd92feb96c67bc77c5b7f08c6979b1d))
+* the installed program brings what was done from a folder ([3345c58](https://github.com/Santi-49/Facefinder/commit/3345c58a5db6449352b697638400d6682e4574e9))
+* the other screens play the sound of the videos when they go on their own ([6688131](https://github.com/Santi-49/Facefinder/commit/66881314d52794a582624631e74a787b4253fd88))
+* the settings that matter first, and the rest as advanced ([98b73e9](https://github.com/Santi-49/Facefinder/commit/98b73e97588e1fd615174a40096a6087b2bde0ed))
+* turning the television up lets a silent video be heard ([3b98107](https://github.com/Santi-49/Facefinder/commit/3b981079754d753cd167628dd561e078e5c85f0e))
+* with the PIN, only the photos of the guests can be chosen too ([1f70865](https://github.com/Santi-49/Facefinder/commit/1f70865c126415ccb089841ab4febc59a68cd988))
+
+
+### Bug Fixes
+
+* the photos stop when the television leaves, and the computer can pause them ([3cad2a9](https://github.com/Santi-49/Facefinder/commit/3cad2a91319bf16060809e3a3b9fb3e81d69d3cd))
+* the plan for guests starts with the settings chosen now ([994a926](https://github.com/Santi-49/Facefinder/commit/994a9269c70eed0b12c00af60e98c80e93363605))
+
 ## [1.1.0](https://github.com/Santi-49/Facefinder/compare/v1.0.0...v1.1.0) (2026-12-25)
 
 
