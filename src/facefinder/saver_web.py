@@ -12,6 +12,7 @@ import secrets
 import socket
 import threading
 import time
+from functools import partial
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -156,20 +157,31 @@ def _pictures(saver: Saver, media: Media) -> APIRouter:
     return router
 
 
+def _proof(saver: Saver) -> str:
+    """Return what a phone keeps to show that it knew the number."""
+    text = saver.settings.phone_key + saver.settings.pin
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _remember(saver: Saver, response: Response) -> None:
+    """Leave the proof in a device. Also for when its page is opened from another app."""
+    years = 10 * 365 * 24 * 3600
+    response.set_cookie("pin", _proof(saver), max_age=years, httponly=True, samesite="lax")
+
+
+def _is_ours(saver: Saver, request: Request) -> bool:
+    """Tell whether somebody has written the number of the settings in this device."""
+    known = request.cookies.get("pin", "").encode()
+    return bool(saver.settings.pin) and secrets.compare_digest(known, _proof(saver).encode())
+
+
 def _phones(saver: Saver, media: Media) -> APIRouter:
     """Return the settings for the phones, which may ask for a number the first time."""
     router = APIRouter(prefix=f"/ajustes/{saver.settings.phone_key}")
     one_by_one = threading.Lock()
 
-    def proof() -> str:
-        """Return what a phone keeps to show that it knew the number."""
-        text = saver.settings.phone_key + saver.settings.pin
-        return hashlib.sha256(text.encode()).hexdigest()
-
     def knows(request: Request) -> bool:
-        return not saver.settings.pin or secrets.compare_digest(
-            request.cookies.get("pin", "").encode(), proof().encode()
-        )
+        return not saver.settings.pin or _is_ours(saver, request)
 
     def check(request: Request) -> None:
         if not knows(request):
@@ -187,8 +199,7 @@ def _phones(saver: Saver, media: Media) -> APIRouter:
             if not secrets.compare_digest(value.encode(), saver.settings.pin.encode()):
                 time.sleep(1)
                 raise HTTPException(403)
-        years = 10 * 365 * 24 * 3600
-        response.set_cookie("pin", proof(), max_age=years, httponly=True, samesite="strict")
+        _remember(saver, response)
         return True
 
     for inside in (controls(saver), _pictures(saver, media)):
@@ -221,6 +232,11 @@ def _screens(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
         if item is not None and (is_late(key) or not saver.is_near(item)):
             raise HTTPException(404)
 
+    def may_control(key: str, request: Request) -> bool:
+        """Tell whether it can change the television: ours always, and the others if they may."""
+        ours = _is_ours(saver, request)
+        return ours or (saver.settings.screens_control and not is_late(key))
+
     router = APIRouter(prefix="/pantalla/{key}", dependencies=[Depends(door)])
 
     @router.get("/media/file/{item}", dependencies=[Depends(check)])
@@ -229,7 +245,8 @@ def _screens(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
         return _send(path, f"Foto {item}{path.suffix.lower()}" if path else None)
 
     router.include_router(_pictures(saver, media), dependencies=[Depends(check)])
-    router.include_router(explore(saver, media, text))
+    ours = partial(_is_ours, saver), partial(_remember, saver)
+    router.include_router(explore(saver, media, text, may_control, *ours))
 
     @router.get("/")
     def screen() -> HTMLResponse:
@@ -237,13 +254,13 @@ def _screens(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
         return HTMLResponse((STATIC / "tv.html").read_text("utf-8"), headers=headers)
 
     @router.get("/tv/state")
-    def look(key: str) -> dict:
+    def look(key: str, control: Annotated[bool, Depends(may_control)]) -> dict:
         page = (STATIC / "tv.html").stat().st_mtime
         free = saver.settings.all_photos and saver.takers()
         state = saver.watch(only_look=True) | {
             "page": page,
             "search": "open" if free else "locked" if saver.settings.pin else "",
-            "control": saver.settings.screens_control and not is_late(key),
+            "control": control,
             "over": is_late(key),
         }
         return state | {"slide": None, "next": []} if state["over"] else state
@@ -254,11 +271,11 @@ def _screens(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
 
     @router.post("/saver/{action}")
     def move(
-        key: str,
+        control: Annotated[bool, Depends(may_control)],
         action: Literal["next", "previous", "pause"],
         value: Annotated[Any, Body(embed=True)] = None,
     ) -> dict:
-        if not saver.settings.screens_control or is_late(key):
+        if not control:
             raise HTTPException(403)
         if action == "pause":
             saver.pause(bool(value))

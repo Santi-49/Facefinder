@@ -197,7 +197,7 @@ function drawWays() {
 
 function change(way) {
   if (way === found.way) return;
-  if (way === 'todas') { openSheet('pin'); return; }
+  if (way === 'todas' && found.locked) { openSheet('pin'); return; }
   query.set('ver', way);
   if (found.open) fetch('open', { method: 'DELETE' }).finally(startAgain); else startAgain();
 }
@@ -205,12 +205,14 @@ function change(way) {
 function drawPin(problem = '') {
   sheet.innerHTML = `${top('Buscar en todas las fotos')}<p class="mute" role="status">${problem || 'Escribe el PIN de los ajustes. Al cabo de una hora se vuelve a bloquear.'}</p>
     <form class="part"><input class="field" type="password" inputmode="numeric" autocomplete="off" aria-label="PIN" maxlength="8" style="min-height: 56px; font-size: 24px; text-align: center; letter-spacing: .3em">
+    <label class="row" style="margin-top: 16px"><input type="checkbox" style="width: 22px; height: 22px; accent-color: var(--accent)">Es mi móvil: no volver a preguntar</label>
     <div class="foot"><button class="btn main">Desbloquear</button></div></form>`;
   sheet.querySelector('form').onsubmit = async (event) => {
     event.preventDefault();
     const value = sheet.querySelector('input').value;
+    const keep = sheet.querySelector('[type="checkbox"]').checked;
     sheet.querySelector('.main').disabled = true;
-    const reply = await fetch('open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }) }).catch(() => null);
+    const reply = await fetch('open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value, keep }) }).catch(() => null);
     if (reply && reply.ok) { query.set('ver', 'todas'); sheet.close(); startAgain(); return; }
     drawPin(reply ? 'Ese no es el PIN.' : 'El ordenador no contesta.');
     sheet.querySelector('input').focus();

@@ -23,6 +23,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from facefinder import dates, db, families, metadata, people, places, update, video
+from facefinder.absorb import absorb, candidates
 from facefinder.duplicates import fingerprint, set_main, stack_photos
 from facefinder.engine import Face
 from facefinder.export import export
@@ -2303,3 +2304,81 @@ def test_finds_the_televisions_of_the_network(monkeypatch) -> None:
     monkeypatch.setattr("facefinder.television.socket.create_connection", connect)
     assert find_televisions("192.168.1.20") == ["192.168.1.30"]
     assert find_televisions("192.168.1.30") == []  # not this computer
+
+
+def test_groups_that_are_clearly_somebody_known_are_given_to_them(con, family) -> None:
+    ana, _ = family
+
+    def group(spread: float, name: str, source: str = "reference") -> int:
+        made = people.new_group(con)
+        for i in range(6):
+            add_face(con, f"{name}{i}.jpg", unit(1, spread, 60 + i), made, source)
+        con.commit()
+        return made
+
+    clear, doubtful = group(0.5, "clear"), group(2.6, "doubtful")
+    apart, by_hand = group(0.5, "apart"), group(0.5, "hand", "manual")
+    people.tell_apart(con, apart, ana)
+    before = con.execute("SELECT COUNT(*) FROM faces WHERE person_id = ?", (ana,)).fetchone()[0]
+    assert absorb(con) == 1
+    left = {p for (p,) in con.execute("SELECT DISTINCT person_id FROM faces")}
+    assert clear not in left and {doubtful, apart, by_hand} <= left
+    after = con.execute("SELECT COUNT(*) FROM faces WHERE person_id = ?", (ana,)).fetchone()[0]
+    assert after == before + 6
+
+
+def test_offers_to_put_away_those_who_go_with_people_of_no_interest(con) -> None:
+    away, mate, friend, ana = (people.new_group(con) for _ in range(4))
+    people.rename(con, ana, "Ana")
+    for i in range(4):
+        for person in (away, mate):
+            add_face(con, f"class{i}.jpg", unit(person), person, "reference")
+        for person in (friend, ana):
+            add_face(con, f"party{i}.jpg", unit(person), person, "reference")
+    con.commit()
+    assert db.of_no_interest(con) == []
+    people.hide(con, away)
+    assert db.of_no_interest(con) == [mate]
+    assert db.share_named(con) == 0.5
+
+
+def test_looks_for_more_faces_of_a_person_until_they_are_refused(con, family) -> None:
+    ana, _ = family
+    group = people.new_group(con)
+    for i in range(3):
+        add_face(con, f"group{i}.jpg", unit(1, 0.8, 70 + i), group, "reference")
+    alone = add_face(con, "alone.jpg", unit(1, 1.2, 80))
+    add_face(con, "other.jpg", unit(7))
+    con.execute("UPDATE faces SET w = 80")
+    con.commit()
+    found = candidates(con, ana)
+    assert [(one.group, len(one.faces)) for one in found] == [(group, 3), (None, 1)]
+    people.tell_apart(con, group, ana)
+    change = people.refuse(con, ana, [alone])
+    assert candidates(con, ana) == []
+    people.undo(con, change)
+    assert [one.faces for one in candidates(con, ana)] == [[alone]]
+
+
+def test_the_phones_that_know_the_pin_always_control_the_television(saver, monkeypatch) -> None:
+    monkeypatch.setattr("facefinder.saver_web.time.sleep", lambda _: None)
+    saver.settings.key = "secret"
+    saver.set_pin("4821")
+    app = network_app(saver, saver._media, TextSearch(Path()))
+    ours, other = TestClient(app), TestClient(app)
+    settings = f"/ajustes/{saver.settings.phone_key}"
+    assert ours.post(f"{settings}/pin", json={"value": "4821"}).status_code == 200
+    screen = f"/pantalla/{saver.settings.screen_key}"
+    for client, may in ((ours, True), (other, False)):
+        assert client.get(f"{screen}/tv/state").json()["control"] is may
+        assert client.get(f"{screen}/fotos/queue").json()["control"] is may
+        code = client.post(f"{screen}/saver/next", json={}).status_code
+        assert code == (200 if may else 403)
+    search = f"{screen}/fotos"
+    assert not ours.get(f"{search}/find").json()["locked"]  # nor does it ask in the search
+    assert other.get(f"{search}/find").json()["locked"]
+    other.post(f"{search}/open", json={"value": "4821", "keep": True})
+    other.delete(f"{search}/open")
+    assert not other.get(f"{search}/find").json()["locked"]
+    saver.set_pin("")  # without a number, nobody has shown to be of the house
+    assert not ours.get(f"{screen}/tv/state").json()["control"]

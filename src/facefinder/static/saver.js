@@ -335,6 +335,7 @@
         <div class="choice">Qué pueden buscar${choices('all_photos', TAKE, state.all_photos)}</div>
         <p>${state.all_photos ? 'Todas en las que salga algún invitado, y de nadie más.' : 'Solo las que guardes con OK en el mando o con el botón Guardar.'} Con el PIN, cualquiera.</p>
         <div class="choice">Qué hacen en la tele${choices('screens_control', SCREENS, state.screens_control)}</div>
+        ${state.screens_control ? '' : '<p>Los móviles que hayan escrito el PIN de los ajustes pueden cambiarla siempre.</p>'}
         ${state.kept.length ? `<div class="saver-next">${state.kept.map((id) => `<div class="shot"><img src="${media}/thumb/${id}" alt="">
           <button class="away" data-do="unkeep" data-value="${id}" title="Quitar" aria-label="Quitar">${CROSS}</button></div>`).join('')}</div>
         <button class="btn" data-do="empty">Vaciar las guardadas</button>` : ''}

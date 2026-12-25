@@ -464,3 +464,5 @@ input.title-field { border: 0; background: none; font-size: 34px; font-weight: 6
 .welcome li { counter-increment: step; position: relative; padding-left: 56px; color: var(--mute); } .welcome li::before { content: counter(step); position: absolute; left: 0; top: 2px; width: 38px; height: 38px; border-radius: 30%; background: var(--tint); color: var(--accent); font-weight: 600; line-height: 38px; text-align: center; }
 .welcome li b { display: block; color: var(--ink); font-size: 18px; font-weight: 600; } .welcome .btn { min-height: 48px; padding-inline: 20px; }
 .disclose { margin-left: -8px; } .disclose .icon { transition: transform .15s; } .disclose[aria-expanded="true"] .icon { transform: rotate(90deg); } .listed { max-height: 260px; overflow: auto; font-size: 15px; overflow-wrap: anywhere; }
+
+.tip { margin-top: 32px; max-width: 62ch; } .tip summary { min-height: 40px; cursor: pointer; font-weight: 600; } .tip p { color: var(--mute); }

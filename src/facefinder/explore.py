@@ -5,7 +5,7 @@ import sqlite3
 import threading
 import time
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,7 +40,14 @@ class Known:
         return self.known
 
 
-def explore(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
+def explore(
+    saver: Saver,
+    media: Media,
+    text: TextSearch,
+    may_control: Callable[..., bool],
+    is_ours: Callable[[Request], bool],
+    remember: Callable[[Response], None],
+) -> APIRouter:
     """Return the page of the search and what it asks for."""
     router = APIRouter(prefix="/fotos")
     one_film = threading.Lock()
@@ -52,7 +59,7 @@ def explore(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
     def is_open(request: Request) -> bool:
         """Tell whether this screen has written the PIN, and can see all the photos."""
         key = request.cookies.get("open", ""), saver.settings.pin
-        return bool(key[1]) and opened.get(key, 0) > time.time()
+        return is_ours(request) or (bool(key[1]) and opened.get(key, 0) > time.time())
 
     Everything = Annotated[bool, Depends(is_open)]
 
@@ -77,12 +84,18 @@ def explore(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
             raise HTTPException(404)
 
     @router.post("/open")
-    def unlock(response: Response, value: Annotated[str, Body(embed=True)]) -> None:
+    def unlock(
+        response: Response,
+        value: Annotated[str, Body(embed=True)],
+        keep: Annotated[bool, Body(embed=True)] = False,
+    ) -> None:
         pin = saver.settings.pin
         with one_by_one:  # and slowly, so that trying them all takes hours
             if not pin or not secrets.compare_digest(value.encode(), pin.encode()):
                 time.sleep(1)
                 raise HTTPException(403)
+        if keep:
+            remember(response)
         now = time.time()
         for old in [key for key, until in opened.items() if until < now]:
             del opened[old]
@@ -205,33 +218,35 @@ def explore(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
             ],
         }
 
-    def may_control() -> None:
-        if not saver.settings.screens_control:
+    Control = Annotated[bool, Depends(may_control)]
+
+    def check_control(control: Control) -> None:
+        if not control:
             raise HTTPException(403)
 
     @router.get("/queue")
-    def queue(everything: Everything) -> dict:
+    def queue(everything: Everything, control: Control) -> dict:
         waiting = [photo for photo in saver.asked() if everything or photo in allowed()]
         dates = saver.dates(waiting)
         return {
-            "control": saver.settings.screens_control,
+            "control": control,
             "photos": [{"id": photo, "text": dates.get(photo, "")} for photo in waiting],
         }
 
-    @router.post("/queue", dependencies=[Depends(may_control)])
+    @router.post("/queue", dependencies=[Depends(check_control)])
     def ask(value: Annotated[int, Body(embed=True)], everything: Everything) -> dict:
         check(value, everything)
         try:
             saver.ask(value)
         except ValueError as error:
             raise HTTPException(409, str(error)) from None
-        return queue(everything)
+        return queue(everything, control=True)
 
-    @router.delete("/queue/{item}", dependencies=[Depends(may_control)])
+    @router.delete("/queue/{item}", dependencies=[Depends(check_control)])
     def unask(item: int, everything: Everything) -> dict:
         check(item, everything)
         saver.unask(item)
-        return queue(everything)
+        return queue(everything, control=True)
 
     @router.get("/media/face/{person}")
     def face(person: int, everything: Everything) -> FileResponse:
