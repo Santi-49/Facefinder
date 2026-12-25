@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="../static/leaflet.css">
 <link rel="stylesheet" href="../static/style.css">
 <style>
+.rest.on i { box-shadow: 0 0 0 3px var(--bg), 0 0 0 7px var(--accent); }
 .explore { padding-top: 0; } .explore .bar-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; margin: 0 -40px; padding: 14px 40px; background: var(--bg); } .explore .finder { flex: 1; margin: 0; max-width: 720px; }
 .bar-top .btn { background: none; color: inherit; text-decoration: none; } .bar-top .btn:hover { background: var(--soft); } .bar-top > a { margin-left: -12px; }
 .explore .strip { margin: 14px 0 22px; } .explore #head { min-height: 48px; margin: 12px 0 0; } .explore #photos { margin-top: 16px; transition: opacity .15s; } .looking { opacity: .35; } .explore .picking .check { opacity: 1; } .explore .tile { -webkit-touch-callout: none; user-select: none; } .explore .tile img { pointer-events: none; }
@@ -27,7 +28,7 @@
 @media (hover: none) { #large .left, #large .right { display: none; } }
 @media (max-width: 800px) {
   .explore .bar-top { margin: 0 -18px; padding: 10px 18px; } .explore .tiles { --size: 108px; }
-  .explore .strip { flex-wrap: nowrap; overflow-x: auto; margin: 6px -18px 14px; padding: 8px 18px; gap: 8px; scrollbar-width: none; } .explore .strip::-webkit-scrollbar { display: none; } .explore .who { flex: none; width: 78px; } .explore .who img { width: 62px; } .explore .who b { font-size: 14px; }
+  .explore .strip { flex-wrap: nowrap; overflow-x: auto; margin: 6px -18px 14px; padding: 8px 18px; gap: 8px; scrollbar-width: none; } .explore .strip::-webkit-scrollbar { display: none; } .explore .who { flex: none; width: 78px; } .explore .who img { width: 62px; } .explore .rest i { width: 62px; height: 62px; } .explore .who b { font-size: 14px; }
   .sheet { width: 100%; margin: auto 0 0; border-radius: 22px 22px 0 0; }
 }
 </style>
@@ -145,7 +146,7 @@ function draw() {
   }
   document.querySelector('.finder').style.visibility = '';
   $('people').className = found.open ? 'folds' : 'strip';
-  $('people').innerHTML = found.open ? groups(people) : found.people.map(face).join('');
+  $('people').innerHTML = found.open ? groups(people) : everybody() + found.people.map(face).join('');
   const many = all();
   const located = many.some((photo) => photo.at);
   if (!located) onMap = false;
@@ -166,6 +167,11 @@ function face(person) {
     <img src="media/face/${person.id}" alt="" loading="lazy"><b>${safe(person.name)}</b><small>${person.photos.toLocaleString('es')}</small></button>`;
 }
 
+// Everyone in a group, or all the guests, and then whoever is not wanted is taken out
+const ofGroup = (name) => found.people.filter((person) => person.group === name && !person.away).map((person) => person.id);
+const areAll = (name) => ofGroup(name).every((id) => chosen().includes(id));
+const everybody = () => (found.people.length < 2 ? '' : `<button class="who rest ${areAll('') ? 'on' : ''}" data-group="" aria-pressed="${areAll('')}"><i>${found.people.length}</i><b>Todos</b></button>`);
+
 // With all the photos there are too many people for a line: they are in their groups, as in the program
 function groups(people) {
   const names = [...new Set(found.people.map((person) => person.group))];
@@ -175,7 +181,7 @@ function groups(people) {
     const on = some.filter((person) => people.includes(person.id)).length;
     const open = name === unfolded;
     return `<section class="${open ? 'unfolded' : ''}"><button class="btn fold ${on === some.length ? 'main' : on ? 'some' : ''}" data-fold="${safe(name)}" aria-expanded="${open}"
-      data-amount="${on && on < some.length ? `${on} de ` : ''}${some.length}">${safe(name)}</button><div class="inside"><div class="strip">${some.map(face).join('')}</div></div></section>`;
+      data-amount="${on && on < some.length ? `${on} de ` : ''}${some.length}">${safe(name)}</button><div class="inside">${ofGroup(name).length > 1 ? `<button class="btn" data-group="${safe(name)}">${areAll(name) ? 'Quitar a todos' : 'Elegir a todos'}</button>` : ''}<div class="strip">${some.map(face).join('')}</div></div></section>`;
   }).join('') + (here.length && here.length <= 8 ? `<div class="strip chosen">${here.map(face).join('')}</div>` : '');
 }
 
@@ -443,6 +449,10 @@ document.addEventListener('click', ({ target }) => {
     const here = people.indexOf(Number(person));
     here < 0 ? people.push(Number(person)) : people.splice(here, 1);
     look({ p: people.join(',') });
+  } else if ('group' in button.dataset) {
+    const some = ofGroup(button.dataset.group);
+    const people = areAll(button.dataset.group) ? chosen().filter((one) => !some.includes(one)) : [...new Set([...chosen(), ...some])];
+    look({ p: people.join(','), alguna: people.length > 1 ? 1 : '' });  // hardly ever are all of them together
   } else if (set) look({ [set]: value });
   else if ('fold' in button.dataset) { unfolded = unfolded === button.dataset.fold ? '' : button.dataset.fold; draw(); }
   else if (['filters', 'queue', 'pin'].includes(button.dataset.do)) openSheet(button.dataset.do);
