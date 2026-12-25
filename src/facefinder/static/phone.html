@@ -15,6 +15,10 @@ const paint = () => document.body.classList.toggle('body--dark', dark.matches);
 dark.addEventListener('change', paint);
 paint();
 </script>
-<script src="static/saver.js"></script>
+<script>
+// Always the last one, as the browser of a phone may keep an old one for hours
+document.body.appendChild(document.createElement('script')).src = `static/saver.js?${Date.now()}`;
+document.querySelector('link[rel="stylesheet"]').href = `static/style.css?${Date.now()}`;
+</script>
 </body>
 </html>
