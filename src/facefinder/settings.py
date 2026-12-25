@@ -277,7 +277,8 @@ def settings_page(lib: Library) -> None:
                 state = "No se ha podido comprobar" if updater.failed else "Es la última versión"
             html(f"{here}. {state}.", "span").classes("mute")
             if not updater.looking:
-                button("Buscar actualizaciones", updater.look)
+                with ui.element("div").style("margin-top:14px"):
+                    button("Buscar actualizaciones", updater.look)
 
         html("Ajustes", "h1")
         html("Nombre de este ordenador", "h2").classes("gap")

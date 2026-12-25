@@ -15,6 +15,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import date
 from pathlib import Path
 
+import cv2
 import numpy as np
 
 from . import db
@@ -34,6 +35,9 @@ REMEMBERED = 200  # slides to go back to
 WATCHING = 12  # seconds without news from the television that mean that it is off
 TRIES = 4  # photos compared for each slide: more would spend the best ones too soon
 FAR = 90  # pixels: a smaller face is someone passing by
+KINDS = Path(__file__).parent / "static" / "kinds.npz"  # see tools/build_kinds.py
+SHARP = 30  # of the photos with nobody known. The good ones are nearly always over 60
+DARK = 25  # out of 255
 POOR = 17.5  # quality of a face too dark or blurred, measured when processing the photo
 APART = 6  # years between the two photos of 'then and now'
 EVERY_VIDEO = 7  # one slide in so many
@@ -105,6 +109,7 @@ class Settings:
     years: list[int] = field(default_factory=list)  # only these, or all if there are none
     hidden: list[int] = field(default_factory=list)  # folders whose photos are not shown
     avoid: list[int] = field(default_factory=list)  # people who never have to appear
+    everything: bool = False  # without guests, any good photo, even with nobody in it
     seconds: int = 60  # or 0, to share out the time of the guests among their photos
     memory: int = 0  # days that a photo seen is remembered, or 0 for ever
     calm: bool = True  # going through the years little by little
@@ -140,6 +145,7 @@ class Photo:
     quality: float = 0  # the average of the faces of these people
     extra: int = 0  # how many more people are in it, known or not
     whole: bool = False  # a video that is played from beginning to end
+    nobody: bool = False  # nobody known is in it, so it has to be good by itself
     place_in_time: str = ""  # a date like taken, for those that have none
 
     @property
@@ -227,10 +233,12 @@ def load_photos(
     videos: bool = False,
     hidden: Iterable[int] = (),
     avoid: Iterable[int] = (),
+    anyone: bool = False,
 ) -> dict[int, Photo]:
     """Return the photos with some of these people, one of each group of almost equal ones.
 
-    The screenshots are left out: they are only shown when someone asks for them.
+    The screenshots are left out: they are only shown when someone asks for them. With anyone, it
+    also returns the photos with nobody known, unless their faces came out badly.
     """
     marks = ",".join(str(int(person)) for person in people) or "NULL"
     never = ",".join(str(int(person)) for person in avoid) or "NULL"
@@ -255,7 +263,26 @@ def load_photos(
               AND p.id NOT IN (SELECT photo_id FROM faces
                                WHERE person_id IN ({never}) AND photo_id IS NOT NULL)
             GROUP BY p.id"""
-    )
+    ).fetchall()
+    if anyone:
+        rows += con.execute(
+            f"""SELECT p.id, COALESCE(p.stack, p.id), p.year, p.taken, p.place, p.path,
+                       '', p.duration, '[]', 0, 0, 0
+                FROM album p
+                WHERE p.hash IS NOT NULL AND (p.duration IS NULL OR {int(videos)})
+                  AND EXISTS (
+                    SELECT 1 FROM files x JOIN folders d ON d.id = x.folder_id AND d.active
+                    WHERE x.photo_id = p.id AND x.state != 3 AND d.id NOT IN ({away}))
+                  AND COALESCE(p.stack, p.id) NOT IN (
+                    SELECT COALESCE(o.stack, o.id)
+                    FROM unwanted u JOIN photos o ON o.id = u.photo_id)
+                  AND NOT EXISTS (SELECT 1 FROM faces f
+                                  WHERE f.photo_id = p.id AND f.person_id IN ({marks}, {never}))
+                  AND COALESCE((SELECT MAX(COALESCE(f.quality, {POOR})) FROM faces f
+                                WHERE f.photo_id = p.id), {POOR}) >= {POOR}"""
+        ).fetchall()
+        plain = _plain(con)
+        rows = [row for row in rows if row[6] or row[0] not in plain]
     screenshots = _screenshots(con)
     best: dict[int, Photo] = {}
     for item, stack, year, taken, place, path, names, duration, seconds, *more in rows:
@@ -264,7 +291,7 @@ def load_photos(
         others, quality, faces = more
         event = event_name(path)
         when = (taken or str(year))[: 7 if event else 10]
-        who = frozenset(map(int, names.split(",")))
+        who = frozenset(int(name) for name in names.split(",") if name)
         photo = Photo(
             id=item,
             who=who,
@@ -275,12 +302,34 @@ def load_photos(
             duration=duration or 0,
             moments=_moments(seconds),
             others=bool(others),
+            nobody=not who,
             quality=quality or 0,
             extra=max(0, faces - len(who)),
         )
         if stack not in best or len(photo.who) > len(best[stack].who):
             best[stack] = photo
     return {photo.id: photo for photo in best.values()}
+
+
+def _plain(con) -> set[int]:
+    """Return the photos of papers, screens and the like, by how they look."""
+    looks = load_looks(con)
+    if not looks:
+        return set()
+    kinds = np.load(KINDS)
+    photos = list(looks)
+    seen = np.array([looks[photo] for photo in photos], np.float32)
+    plain, good = ((seen @ kinds[k].T.astype(np.float32)).max(axis=1) for k in ("plain", "good"))
+    return {photos[i] for i in np.flatnonzero(plain > good)}
+
+
+def is_sharp(thumb: Path) -> bool:
+    """Tell whether a photo is neither blurred nor almost black, from its thumbnail."""
+    image = cv2.imread(str(thumb), cv2.IMREAD_GRAYSCALE)
+    if image is None:
+        return True  # it is not known
+    small = cv2.resize(image, (256, 256), interpolation=cv2.INTER_AREA)
+    return cv2.Laplacian(small, cv2.CV_64F).var() >= SHARP and small.mean() >= DARK
 
 
 def _read_shown(con, days: int = 0) -> dict[int, float]:
@@ -298,11 +347,15 @@ def _read_shown(con, days: int = 0) -> dict[int, float]:
     )
 
 
-def load_looks(con, photos: Iterable[int]) -> dict[int, np.ndarray]:
-    """Return what is seen in each photo, as vectors that can be compared."""
-    wanted = set(photos)
+def load_looks(con, photos: Iterable[int] | None = None) -> dict[int, np.ndarray]:
+    """Return what is seen in some photos, or in all, as vectors that can be compared."""
+    wanted = None if photos is None else set(photos)
     rows = con.execute("SELECT photo_id, vector FROM looks WHERE second IS NULL")
-    return {photo: np.frombuffer(v, np.float16) for photo, v in rows if photo in wanted}
+    return {
+        photo: np.frombuffer(v, np.float16)
+        for photo, v in rows
+        if wanted is None or photo in wanted
+    }
 
 
 class Chooser:
@@ -474,7 +527,11 @@ class Chooser:
         """Let photos repeat only when all of them have been seen: the oldest ones first."""
         there = self.guests if self._for_guests else self.people
         some = self.photos or self.videos
-        times = sorted(self.shown.get(i, 0) for i, p in some.items() if not p.who.isdisjoint(there))
+        times = sorted(
+            self.shown.get(i, 0)
+            for i, p in some.items()
+            if not p.who.isdisjoint(there) or self._everyone and not self._for_guests
+        )
         soon = time.time() - REST
         self._limit = min(times[len(times) // 3], soon) if times and times[0] else 0.0
 
@@ -544,13 +601,13 @@ class Chooser:
         """Return who has been seen the least, among those who are in these photos."""
         there = set().union(*(photo.who for photo in photos))
         people = there & self.guests if self._for_guests else there
-        return min(people or there, key=lambda p: (self.seen[p], random.random()))
+        return min(people or there or {0}, key=lambda p: (self.seen[p], random.random()))
 
     def _company(self, photo: Photo, turn: int) -> float:
         """Return how good the people in a photo are for now."""
         if self._everyone or self._for_guests:  # otherwise it would be always the same ones
             people = photo.who if self._everyone else photo.who & self.guests
-            fresh = [1 / (1 + self.seen[person]) for person in people]
+            fresh = [1 / (1 + self.seen[person]) for person in people] or [0.5]
             return sum(fresh) / max(1, len(fresh)) * (1 + (turn in photo.who))
         return len(photo.who) + 2 * (turn in photo.who)
 
@@ -885,7 +942,8 @@ class Saver:
     def show_people(self, people: list[int]) -> None:
         """Show these people for a while. With nobody, or the usual ones, go back to normal."""
         with self._lock:
-            usual = not people or set(people) == set(self.settings.family)
+            alone = not self.settings.everything and set(people) == set(self.settings.family)
+            usual = not people or alone
             if usual:
                 self.settings.until = 0
                 self.settings.later = {}
@@ -1113,7 +1171,9 @@ class Saver:
         return time.time() - self._watched < WATCHING
 
     def _chosen(self) -> list[int]:
-        return self.settings.guests if self._guests() else self.settings.family
+        if self._guests():
+            return self.settings.guests
+        return [] if self.settings.everything else self.settings.family
 
     def watch(self, only_look: bool = False) -> dict:
         """Tell the television what to show. It asks every few seconds.
@@ -1342,6 +1402,8 @@ class Saver:
     def _load(self, photo: Photo) -> bool:
         """Leave a copy on the system drive. Return whether it could be read."""
         if not photo.duration:
+            if photo.nobody and not is_sharp(self._media.path("thumb", photo.id)):
+                return False
             return self._media.get("preview", photo.id) is not None
         if photo.whole:
             film = self._media.film(photo.id, lambda done: self.settings.on)
@@ -1386,6 +1448,7 @@ class Saver:
         show = self.settings
         return (
             tuple(self._chosen()), tuple(self._visiting()), self._guests() and show.until,
+            show.everything,
             tuple(show.years), tuple(show.hidden), tuple(show.avoid), tuple(self._away()),
             show.videos, show.calm, show.seconds,
             show.pairs and show.pairs_every, show.birthdays and show.birthdays_every,
@@ -1581,7 +1644,12 @@ class Saver:
         usable = {
             i: photo
             for i, photo in load_photos(
-                self._con, people, show.videos, show.hidden, show.avoid + self._away()
+                self._con,
+                people,
+                show.videos,
+                show.hidden,
+                show.avoid + self._away(),
+                show.everything and not self._guests(),
             ).items()
             if i not in self._lost and (not years or photo.year in years)
         }

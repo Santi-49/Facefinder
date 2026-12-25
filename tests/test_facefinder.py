@@ -66,7 +66,7 @@ from facefinder.media import Media, thumbnail
 from facefinder.model import Model, explain
 from facefinder.nearby import Doors, Nearby
 from facefinder.pack import pack
-from facefinder.pages import Search, find_with
+from facefinder.pages import Search, find_with, month_of
 from facefinder.processing import Processor
 from facefinder.saver import (
     STEP,
@@ -76,6 +76,7 @@ from facefinder.saver import (
     Slide,
     event_name,
     is_screenshot,
+    is_sharp,
     load_photos,
     short_place,
 )
@@ -2774,3 +2775,45 @@ def test_the_question_for_an_assistant_tells_nothing_private() -> None:
     log = "Traceback\nsqlite3.OperationalError: disk C:\\Users\\ana\nKeyError: 'Ana'\n"
     text = question(log)
     assert "KeyError" in text and "ana" not in text.lower().replace("ventana", "")
+
+
+def test_without_guests_any_good_photo_may_come_if_it_is_chosen(con, saver) -> None:
+    landscape = add_photo(con, "sea.jpg")
+    con.execute("UPDATE photos SET hash = randomblob(32) WHERE id = ?", (landscape,))
+    con.commit()
+    ana, _ = saver.people()
+    saver.settings.family = [ana]
+    assert landscape not in load_photos(con, [ana])
+    assert landscape in load_photos(con, [ana], anyone=True)
+    assert saver.people() == [ana]
+    saver.change(everything=True)
+    assert len(saver.people()) == 2
+    saver.show_people([ana])  # with guests, only their photos
+    assert saver.people() == [ana]
+    saver.show_people([])
+    photos = load_photos(con, saver.people(), anyone=True)
+    chooser = Chooser(photos, saver.people(), {}, everyone=True)
+    came = {photo.id for _ in range(20) for photo in chooser.choose().photos}
+    assert landscape in came
+
+
+def test_leaves_out_the_blurred_and_the_dark(tmp_path) -> None:
+    noise = np.random.default_rng(0).integers(0, 255, (320, 320, 3), np.uint8)
+    pictures = {"good": noise, "blurred": cv2.GaussianBlur(noise, (0, 0), 9), "dark": noise // 20}
+    for name, picture in pictures.items():
+        cv2.imwrite(str(tmp_path / f"{name}.jpg"), picture)
+    assert [name for name in pictures if is_sharp(tmp_path / f"{name}.jpg")] == ["good"]
+
+
+def test_orders_the_photos_by_date() -> None:
+    def photo(item: int, year: int | None, taken: str | None) -> db.Photo:
+        return db.Photo(item, "", "", year, taken, None, 0, None, None, None, None)
+
+    photos = [
+        photo(1, 2010, "2010-03-01"), photo(2, None, None), photo(3, 2012, "2012"),
+        photo(4, 2012, "2012-08-01"), photo(5, 2012, "2012-01-01"),
+    ]  # fmt: skip
+    ids = {order: [p.id for p in Search([], order=order).sort(photos)]
+           for order in ("", "antiguas", "nuevas")}  # fmt: skip
+    assert ids == {"": [4, 5, 3, 1, 2], "antiguas": [1, 5, 4, 3, 2], "nuevas": [5, 4, 3, 2, 1]}
+    assert [month_of(p) for p in photos[:4]] == ["Marzo de 2010", "", "2012", "Agosto de 2012"]

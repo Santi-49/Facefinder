@@ -11,6 +11,7 @@
   const MEMORY = [[1, '1 día'], [7, '1 semana'], [30, '1 mes'], [365, '1 año'], [0, 'Siempre']];
   const VOLUMES = [[-1, 'No'], [0, 'Mudo'], [20, 'Bajo'], [50, 'Medio'], [100, 'Alto']];
   const ORDER = [[true, 'Poco a poco'], [false, 'Mezclado']];
+  const USUALLY = [[false, 'Con los de siempre'], [true, 'Todas las fotos']];
   const TAKE = [[false, 'Solo las guardadas'], [true, 'Todas las suyas']];
   const SCREENS = [[false, 'Solo ver'], [true, 'Ver y controlar']];
   const WORDS = [['place', 'Lugar'], ['date', 'Fecha'], ['clock', 'Hora']];
@@ -388,7 +389,9 @@
       state.tv_ip ? '' : television,
     ];
     const rest = [
-      line('family', 'Los de siempre', state.family.length ? names(state.family) : 'Todos', () => `<p>Los que salen cuando no hay invitados. Si no eliges a nadie, salen fotos de todos.</p>
+      line('everything', 'Cuando no hay invitados', named(USUALLY, state.everything), () => `${choices('everything', USUALLY, state.everything)}
+        <p>${state.everything ? 'Salen todas las fotos, también las de paisajes o de nadie conocido. Se saltan las borrosas, las oscuras, las capturas y los papeles.' : 'En todas sale alguien de Los de siempre.'} Con invitados no cambia nada.</p>`),
+      state.everything ? '' : line('family', 'Los de siempre', state.family.length ? names(state.family) : 'Todos', () => `<p>Los que salen cuando no hay invitados. Si no eliges a nadie, salen fotos de todos.</p>
         ${finder('usual', usual)}<div class="strip saver-people" data-usual>${usualFaces()}</div>`),
       home ? line('folders', 'Carpetas', folders.length === state.folders.length ? 'Todas' : folders.map((f) => safe(f.name)).join(', ') || 'Ninguna', () => `<div class="row">${
         state.folders.map((f) => `<button class="btn ${folders.includes(f) ? 'main' : ''}" data-do="folder" data-value="${f.id}" aria-pressed="${folders.includes(f)}">${safe(f.name)}</button>`).join('')}</div>
@@ -576,7 +579,7 @@
     else if (action === 'cast-try') askCast('/try', '', 'Abriéndola en la tele…');
     else if (action === 'cast-off') askCast('', '', '');
     else if (action === 'fold') { unfolded = unfolded === value ? '' : value; draw(); }
-    else if (action === 'calm' || action === 'all_photos' || action === 'screens_control') call('change', { [action]: value === 'true' });
+    else if (action === 'calm' || action === 'everything' || action === 'all_photos' || action === 'screens_control') call('change', { [action]: value === 'true' });
     else if (action === 'pin') setPin(value === 'none' ? '' : root.querySelector('[data-pin]').value);
     else if (action === 'seconds' || action === 'memory') call('change', { [action]: Number(value) });
     else if (MORE[action]) call('change', { [action]: value !== '-1', ...(value !== '-1' && { [MORE[action]]: Number(value) }) });

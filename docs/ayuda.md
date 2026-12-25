@@ -23,9 +23,11 @@ ordenador: sigue donde lo dejó.
 | Quiero | Está en |
 |---|---|
 | Buscar a alguien, un lugar o algo que se ve | «Fotos», en el buscador de arriba |
+| Ver todas las fotos, o cambiar el orden | «Fotos», sin elegir a nadie. El orden está junto a los filtros |
 | Filtrar por año, mes, edad o solo vídeos | «Fotos», botón de filtros |
 | Poner nombre, juntar o separar personas | «Personas» |
 | Elegir quién sale en la tele | «Salvapantallas», «Quién sale» |
+| Que salgan también fotos sin nadie de casa | «Salvapantallas», «Ajustes avanzados», «Cuando no hay invitados» |
 | Preparar una visita | «Salvapantallas», «Preparar invitados» |
 | Poner un PIN | «Salvapantallas», en los ajustes avanzados |
 | Añadir, quitar o mover una carpeta | «Biblioteca» |
