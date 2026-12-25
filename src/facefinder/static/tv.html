@@ -55,6 +55,7 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 .side { z-index: 6; position: absolute; top: 50%; left: 20px; width: 60px; height: 60px; margin: -30px 0 0; transition: opacity .4s; } #after { left: auto; right: 20px; }
 .screen.idle #tools, .screen.idle .side { opacity: 0; pointer-events: none; } .screen { cursor: default; } .screen.idle { cursor: none; }
 @media (max-width: 900px) { .screen body { font-size: 18px; } }
+#finder { z-index: 8; position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; background: #1b211e; }
 #paused { z-index: 3; position: absolute; top: 3.2vw; left: 3.2vw; width: .7vw; height: 2.2vw; border: solid #fff; border-width: 0 .65vw; opacity: .85; filter: drop-shadow(0 0 .4vw rgba(0,0,0,.7)); }
 #hour { position: absolute; left: 3.2vw; bottom: 3vw; font-size: 2.2em; font-weight: 600; color: #6f7a74; }
 [hidden] { display: none !important; }
@@ -265,7 +266,7 @@ async function ask() {
     pace = state.pace || pace;
     begun = Date.now() - (state.gone || 0) * 1000;
     due = Date.now() + (state.left === undefined ? pace : state.left) * 1000;
-    if (page && page !== state.page) { location.reload(); return; }
+    if (page && page !== state.page && !$('finder')) { location.reload(); return; }
     page = state.page;
     $('search').hidden = !state.search;
     $('before').hidden = $('after').hidden = !state.control;  // only the other screens are told
@@ -617,6 +618,24 @@ if (mirror) {
   page.classList.add('screen');
   $('help').hidden = true;
   $('tools').hidden = false;
+  // Inside this page, as to go to another one would leave the full screen
+  $('search').addEventListener('click', (event) => {
+    event.preventDefault();
+    // A new one each time: to change the address of one that is there would be another step back
+    const finder = document.createElement('iframe');
+    finder.id = 'finder';
+    finder.title = 'Buscar fotos';
+    finder.allow = 'fullscreen';
+    finder.src = 'fotos/';
+    document.body.appendChild(finder).focus();
+    history.pushState('search', '');
+  });
+  window.closeSearch = () => history.back();
+  window.addEventListener('popstate', () => {
+    if ($('finder')) $('finder').remove();
+    window.focus();
+    move();
+  });
   $('before').addEventListener('click', () => go('previous'));
   $('after').addEventListener('click', () => go('next'));
   $('full').hidden = !enter;  // an iPhone cannot
