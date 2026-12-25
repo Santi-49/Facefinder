@@ -1204,7 +1204,7 @@ def processing_page(lib: Library) -> None:
         @ui.refreshable
         def places() -> None:
             html("Carpetas", "h2").classes("gap")
-            html("Al quitar una carpeta no se borra nada. Si vuelve, sigue como estaba.",
+            html("Al quitar una carpeta o dejarla sin incluir no se borra nada.",
                  "p").classes("mute").style("margin:4px 0 14px")  # fmt: skip
             for folder in folders.list_folders(lib.con):
                 with ui.element("div").classes("place"):
@@ -1212,11 +1212,59 @@ def processing_page(lib: Library) -> None:
                         detail = count(folder.photos, "archivo", "archivos")
                     else:
                         detail = "No está en este equipo, o el disco no está conectado"
+                    left_out = folders.list_ignored(lib.con, folder.id)
+                    if left_out:
+                        detail += "<br>Sin incluir: " + escape(", ".join(left_out))
                     html(f"<b>{escape(str(folder.path))}</b><small>{detail}</small>")
+                    here = (folder.id, "")
+                    text = "Cerrar" if here in opened else "Elegir subcarpetas"
+                    if folder.photos or left_out:
+                        button(text, lambda here=here: unfold(here)).props(
+                            f"aria-expanded={str(here in opened).lower()}"
+                        )
                     if not folder.found:
                         button("Decir dónde está", lambda i=folder.id: relocate(i), "main")
                     button("Quitar", lambda i=folder.id: remove(i), "plain")
+                if here in opened:
+                    with ui.element("div").classes("branches"):
+                        branches(folder.id, "")
             button("Añadir carpeta", add).style("margin-top:10px")
+
+        def branches(folder: int, path: str, used: bool = True) -> None:
+            """Show the folders inside another one, and which are used."""
+            for one in folders.list_subfolders(lib.con, folder, path):
+                here, name = (folder, one.path), escape(one.path.rsplit("/", 1)[-1])
+                included = used and not one.ignored
+                with ui.element("div").classes("branch" if included else "branch out"):
+                    if one.inside:
+                        fold = button(f"Ver dentro de {name}", lambda here=here: unfold(here),
+                                      "plain only small", "right")  # fmt: skip
+                        fold.props(f"aria-expanded={str(here in opened).lower()}")
+                    detail = count(one.photos, "archivo", "archivos")
+                    if included and one.left_out:
+                        detail += f", {count(one.left_out, 'carpeta', 'carpetas')} sin incluir"
+                    html(f"<b>{name}</b><small>{detail if included else 'Sin incluir'}</small>")
+                    if used:
+                        box = (
+                            ui.element("button")
+                            .classes("tick")
+                            .on("click", lambda _, one=one: include(folder, one))
+                        )
+                        box.props(
+                            f"role=checkbox aria-checked={str(included).lower()}"
+                            f' aria-label="Incluir {name}"'
+                        )
+                if one.inside and here in opened:
+                    with ui.element("div").classes("branches"):
+                        branches(folder, one.path, included)
+
+        def unfold(here: tuple[int, str]) -> None:
+            opened.symmetric_difference_update({here})
+            places.refresh()
+
+        def include(folder: int, one: folders.Subfolder) -> None:
+            folders.set_ignored(lib.con, folder, one.path, not one.ignored)
+            changed()
 
         def changed() -> None:
             places.refresh()
@@ -1249,6 +1297,7 @@ def processing_page(lib: Library) -> None:
             tell(f"Copia guardada en {target.parent.name}.", "Abrir carpeta",
                  lambda: show_file(target))  # fmt: skip
 
+        opened: set[tuple[int, str]] = set()  # the folders whose inside is seen
         status()
         places()
         coverage()

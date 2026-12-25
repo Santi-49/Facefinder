@@ -9,7 +9,7 @@ import sqlite3
 import threading
 import time
 from collections import defaultdict, deque
-from collections.abc import Iterable, Iterator
+from collections.abc import Container, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -22,6 +22,7 @@ from .dates import best_date, folder_date
 from .db import DONE, MISSING, PENDING, UNREADABLE, to_blob
 from .duplicates import fingerprint
 from .engine import Engine, Face, decode
+from .folders import list_ignored
 from .look import Looker, shrink_view
 from .media import Media, face_crop, thumbnail
 from .metadata import Position, read_photo
@@ -39,7 +40,7 @@ TOO_SLOW = 10  # seconds after which a photo is given up
 SAME = 0.5  # likeness between two faces of one person in a video
 
 
-def list_files(root: Path) -> tuple[dict[str, tuple[int, int]], bool]:
+def list_files(root: Path, ignored: Container[str] = ()) -> tuple[dict[str, tuple[int, int]], bool]:
     """Return the size and date of every photo, and whether all the folders could be read."""
     found: dict[str, tuple[int, int]] = {}
     folders, complete = [root], True
@@ -52,7 +53,8 @@ def list_files(root: Path) -> tuple[dict[str, tuple[int, int]], bool]:
             continue
         for entry in entries:
             if entry.is_dir(follow_symlinks=False):
-                if entry.name not in SKIPPED and not entry.name.startswith("."):
+                skipped = entry.name in SKIPPED or entry.name.startswith(".")
+                if not skipped and Path(entry.path).relative_to(root).as_posix() not in ignored:
                     folders.append(Path(entry.path))
             elif Path(entry.name).suffix.lower() in EXTENSIONS:
                 stat = entry.stat()
@@ -68,7 +70,7 @@ def scan_folders(con: sqlite3.Connection) -> None:
     for folder, root in con.execute("SELECT id, path FROM folders WHERE active").fetchall():
         if not Path(root).is_dir():
             continue  # a drive that is not connected: its photos are not gone
-        found, complete = list_files(Path(root))
+        found, complete = list_files(Path(root), list_ignored(con, folder))
         known = {
             path: (file, (size, mtime), state)
             for file, path, size, mtime, state in con.execute(

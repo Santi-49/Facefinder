@@ -26,7 +26,16 @@ from facefinder import dates, db, families, metadata, people, places, update, vi
 from facefinder.duplicates import fingerprint, set_main, stack_photos
 from facefinder.engine import Face
 from facefinder.export import export
-from facefinder.folders import add_folder, find_moved, list_folders, move_folder, remove_folder
+from facefinder.folders import (
+    add_folder,
+    find_moved,
+    list_folders,
+    list_ignored,
+    list_subfolders,
+    move_folder,
+    remove_folder,
+    set_ignored,
+)
 from facefinder.group import cluster, group_unnamed
 from facefinder.identify import identify, recognise, similar_photos
 from facefinder.index import index_photos, progress, scan_folders
@@ -2232,3 +2241,26 @@ def test_guests_do_not_go_back_to_photos_from_before_they_came(saver, monkeypatc
     saver._queue.clear()
     saver._current = None  # with so few photos, it may be the same one again
     assert saver.past() == [] and not saver.is_near(first)
+
+
+def test_subfolders_can_be_left_out_and_come_back(con, photos, index) -> None:
+    (photos / "2012" / "WhatsApp" / "Enviadas").mkdir(parents=True)
+    (photos / "2012" / "WhatsApp" / "c.png").write_bytes(PNG(200))
+    (photos / "2012" / "WhatsApp" / "Enviadas" / "d.png").write_bytes(PNG(100))
+    index()
+    folder = list_folders(con)[0].id
+    done = progress(con)[db.DONE]
+    (top,) = [one for one in list_subfolders(con, folder) if one.path == "2012"]
+    assert top.inside and not top.ignored
+    set_ignored(con, folder, "2012/WhatsApp/Enviadas", True)
+    assert progress(con)[db.DONE] == done - 1  # at once, without looking at the drive
+    (top,) = [one for one in list_subfolders(con, folder) if one.path == "2012"]
+    assert top.left_out == 1
+    set_ignored(con, folder, "2012/WhatsApp", True)  # it takes the place of the one inside
+    assert list_ignored(con, folder) == ["2012/WhatsApp"]
+    scan_folders(con)
+    assert progress(con)[db.DONE] == done - 2 and progress(con)[db.PENDING] == 0
+    assert [one.ignored for one in list_subfolders(con, folder, "2012")] == [True]
+    set_ignored(con, folder, "2012/WhatsApp", False)
+    scan_folders(con)
+    assert progress(con)[db.DONE] == done  # nothing is processed again

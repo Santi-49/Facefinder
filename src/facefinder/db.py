@@ -44,6 +44,11 @@ CREATE TABLE IF NOT EXISTS folders (
     path TEXT NOT NULL UNIQUE,      -- the only absolute path: it changes between computers
     active INTEGER NOT NULL DEFAULT 1
 );
+CREATE TABLE IF NOT EXISTS ignored (  -- what the user leaves out of a folder
+    folder_id INTEGER NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+    path TEXT NOT NULL,             -- relative to it, with forward slashes
+    PRIMARY KEY (folder_id, path)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS photos ( -- a picture, wherever its files are
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     hash BLOB UNIQUE,               -- SHA-256 of the file, once processed

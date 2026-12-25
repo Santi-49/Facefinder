@@ -54,6 +54,61 @@ def remove_folder(con: sqlite3.Connection, folder: int) -> None:
         con.execute("UPDATE folders SET active = 0 WHERE id = ?", (folder,))
 
 
+@dataclass
+class Subfolder:
+    """A folder inside another one, with how many photos it has in all."""
+
+    path: str  # relative to the one the user added, with forward slashes
+    photos: int
+    ignored: bool
+    inside: bool  # whether it has more folders
+    left_out: int  # how many of those are ignored
+
+
+def list_ignored(con: sqlite3.Connection, folder: int) -> list[str]:
+    """Return what is left out of a folder."""
+    rows = con.execute("SELECT path FROM ignored WHERE folder_id = ? ORDER BY path", (folder,))
+    return [path for (path,) in rows]
+
+
+def set_ignored(con: sqlite3.Connection, folder: int, path: str, ignored: bool) -> None:
+    """Leave a subfolder out, or use it again. Nothing is deleted, nor what is known of it.
+
+    Its photos disappear at once. To come back, they have to be found first.
+    """
+    inside = "folder_id = ? AND substr(path, 1, ?) = ?"
+    values = (folder, len(path) + 1, f"{path}/")
+    with con:
+        if not ignored:
+            con.execute("DELETE FROM ignored WHERE folder_id = ? AND path = ?", (folder, path))
+            return
+        con.execute(f"DELETE FROM ignored WHERE {inside}", values)
+        con.execute("INSERT OR IGNORE INTO ignored VALUES (?, ?)", (folder, path))
+        con.execute(f"UPDATE files SET state = {MISSING} WHERE {inside}", values)
+
+
+def list_subfolders(con: sqlite3.Connection, folder: int, path: str = "") -> list[Subfolder]:
+    """Return the folders with photos right inside another one."""
+    start = f"{path}/" if path else ""
+    ignored = list_ignored(con, folder)
+    found: dict[str, Subfolder] = {}
+    for file, state in con.execute(
+        "SELECT path, state FROM files WHERE folder_id = ? AND substr(path, 1, ?) = ?",
+        (folder, len(start), start),
+    ):
+        name, *rest = file[len(start) :].split("/")
+        if not rest:
+            continue
+        one = start + name
+        if one not in found:
+            left_out = sum(other.startswith(f"{one}/") for other in ignored)
+            found[one] = Subfolder(one, 0, one in ignored, False, left_out)
+        found[one].photos += state != MISSING or found[one].ignored
+        found[one].inside |= len(rest) > 1
+    there = [one for one in found.values() if one.photos or one.left_out]
+    return sorted(there, key=lambda one: one.path.casefold())
+
+
 def move_folder(con: sqlite3.Connection, folder: int, path: Path) -> None:
     """Say where a folder is now."""
     path = path.resolve()
