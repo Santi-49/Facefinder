@@ -46,7 +46,15 @@ from facefinder.model import Model, explain
 from facefinder.pack import pack
 from facefinder.pages import Search, find_with
 from facefinder.processing import Processor
-from facefinder.saver import STEP, Chooser, Saver, event_name, load_photos, short_place
+from facefinder.saver import (
+    STEP,
+    Chooser,
+    Saver,
+    event_name,
+    is_screenshot,
+    load_photos,
+    short_place,
+)
 from facefinder.saver import Photo as SaverPhoto
 from facefinder.saver_web import Network, network_app
 from facefinder.search import TextSearch, split_people
@@ -1281,6 +1289,63 @@ def test_leaves_out_the_hidden_folders(con, saver) -> None:
     )
     con.commit()
     assert list(load_photos(con, saver.people(), hidden=[folder])) == [photo]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "2020/Screenshot_20200314-101500_WhatsApp.jpg",
+        "2020/Screen Shot 2020-03-14 at 10.15.00.png",
+        "Simulator Screenshot - iPhone 15.png",
+        "2020/Captura de pantalla (12).png",
+        "2020/Captura de Pantalla 2020-03-14 a las 10.15.00.png",
+        "2020/Captura3.PNG",
+        "2020/IMG_1234.PNG",
+        "Pictures/Screenshots/20200314.jpg",
+        "Capturas de pantalla/a.jpg",
+        "Captures de pantalla/a.jpg",
+        "C:\\Users\\me\\Screenshots/a.jpg",
+    ],
+)
+def test_knows_the_names_of_the_screenshots(path) -> None:
+    assert is_screenshot(path)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "2020/IMG_1234.JPG",
+        "2020/IMG_20200314_101500.png",
+        "2020/Captura del pulpo.jpg",
+        "2020/Captura.jpg",
+        "2020/Recapturada.png",
+        "Capturas/a.jpg",
+        "2020/Pantalla de cine.jpg",
+        "2020/Fotos y capturas de pantalla/a.jpg",
+        "2020/Screen.png",
+    ],
+)
+def test_other_photos_are_not_screenshots(path) -> None:
+    assert not is_screenshot(path)
+
+
+def test_screenshots_only_come_when_someone_asks(con, saver) -> None:
+    people = saver.people()
+    renamed, shot, version, missing = sorted(load_photos(con, people))[:4]
+    copy = "INSERT INTO files(folder_id, path, photo_id, state) VALUES (9, ?, ?, ?)"
+    con.execute(copy, ("Screenshot_1.jpg", renamed, db.DONE))
+    con.execute("UPDATE files SET path = 'Screenshot_2.jpg' WHERE photo_id = ?", (shot,))
+    con.execute("UPDATE photos SET stack = ? WHERE id IN (?, ?)", (shot, shot, version))
+    con.execute(copy, ("Screenshot_3.jpg", missing, db.MISSING))  # the user gave it another name
+    con.commit()
+    left = load_photos(con, people)
+    assert renamed not in left and shot not in left
+    assert version in left and missing in left  # the photo that was on the screen stays
+    assert shot in [photo.id for photo in db.all_photos(con)]
+    saver.ask(shot)
+    assert saver.asked() == [shot]
+    saver.play([renamed])
+    assert saver._queue[0].photos[0].id == renamed
 
 
 def test_changes_at_once_when_the_people_change(saver) -> None:

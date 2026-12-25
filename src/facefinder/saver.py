@@ -62,6 +62,14 @@ DULL = re.compile(
     r"|favoritas|imagenes|media|camera|dcim|foto|fotos|sin|copia|verificar)\b",
     re.IGNORECASE,
 )
+# How phones and computers name what was on their screen, or the folder where they keep it. An
+# iPhone only does it with the type: its camera never makes a PNG
+SCREENSHOT = re.compile(
+    r"screen[ _-]?shot[^/]*$|captur(as?|es) de pantalla[^/]*$|pantallazo[^/]*$"
+    r"|/(screen[ _-]?shots?|captur(as?|es) de pantalla|pantallazos)/"
+    r"|/(captura ?\(?\d*\)?|img_\d{4}( ?\(\d+\))?)\.png$",
+    re.IGNORECASE,
+)
 SECRET = (
     "on",
     "key",
@@ -179,6 +187,20 @@ def event_name(path: str) -> str:
     return ""
 
 
+def is_screenshot(path: str) -> bool:
+    """Tell whether the name of a file, or of a folder where it is, is that of a screenshot."""
+    return bool(SCREENSHOT.search("/" + path.replace("\\", "/")))
+
+
+def _screenshots(con) -> set[int]:
+    """Return the photos with a file named as a screenshot. Its copies are identical."""
+    rows = con.execute(
+        """SELECT f.photo_id, d.path || '/' || f.path FROM files f
+           JOIN folders d ON d.id = f.folder_id WHERE f.state != 3"""
+    )
+    return {photo for photo, path in rows if is_screenshot(path)}
+
+
 def short_place(place: str | None) -> str:
     """Return the town, and the country when it is abroad."""
     town, *_, country = (place or "").split(", ") * 2
@@ -205,7 +227,10 @@ def load_photos(
     hidden: Iterable[int] = (),
     avoid: Iterable[int] = (),
 ) -> dict[int, Photo]:
-    """Return the photos with some of these people, one of each group of almost equal ones."""
+    """Return the photos with some of these people, one of each group of almost equal ones.
+
+    The screenshots are left out: they are only shown when someone asks for them.
+    """
     marks = ",".join(str(int(person)) for person in people) or "NULL"
     never = ",".join(str(int(person)) for person in avoid) or "NULL"
     away = ",".join(str(int(folder)) for folder in hidden) or "-1"
@@ -230,8 +255,11 @@ def load_photos(
                                WHERE person_id IN ({never}) AND photo_id IS NOT NULL)
             GROUP BY p.id"""
     )
+    screenshots = _screenshots(con)
     best: dict[int, Photo] = {}
     for item, stack, year, taken, place, path, names, duration, seconds, *more in rows:
+        if item in screenshots:
+            continue
         others, quality, faces = more
         event = event_name(path)
         when = (taken or str(year))[: 7 if event else 10]
