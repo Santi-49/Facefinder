@@ -56,7 +56,7 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 #tools > *, .side { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; margin-left: 10px; padding: 0; border: 0; border-radius: 50%; background: rgba(20, 26, 23, .8); color: #fff; cursor: pointer; }
 #tools > *:hover, .side:hover { background: rgba(60, 70, 65, .9); } #tools svg, .side svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .side { z-index: 6; position: absolute; top: 50%; left: 20px; width: 60px; height: 60px; margin: -30px 0 0; transition: opacity .4s; } #after { left: auto; right: 20px; }
-.screen.idle #tools, .screen.idle .side, .screen.idle #live { opacity: 0; pointer-events: none; } .screen { cursor: default; } .screen.idle { cursor: none; }
+.screen.idle #tools, .screen.idle .side, .screen.idle #live { opacity: 0; pointer-events: none; } .screen, .screen body { cursor: default; } .screen.idle, .screen.idle body { cursor: none; }
 @media (max-width: 900px) { .screen body { font-size: 18px; } #live { bottom: 96px; } }
 #finder { z-index: 8; position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; background: #1b211e; }
 #paused { z-index: 3; position: absolute; top: 3.2vw; left: 3.2vw; width: .7vw; height: 2.2vw; border: solid #fff; border-width: 0 .65vw; opacity: .85; filter: drop-shadow(0 0 .4vw rgba(0,0,0,.7)); }
@@ -694,7 +694,7 @@ if (mirror) {
   const wake = () => {
     page.classList.remove('idle');
     clearTimeout(idle);
-    idle = setTimeout(() => page.classList.add('idle'), 3000);
+    idle = setTimeout(() => (document.querySelector('button:hover, a:hover') && matchMedia('(hover: hover)').matches ? wake() : page.classList.add('idle')), 2000);
   };
   const switchFull = () => (isFull() ? (document.exitFullscreen || document.webkitExitFullscreen).call(document) : enter.call(page));
   page.classList.add('screen');
