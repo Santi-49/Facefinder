@@ -145,6 +145,12 @@ def backup(con: sqlite3.Connection, folder: Path) -> None:
     target.close()
 
 
+def library(con: sqlite3.Connection) -> str:
+    """Return the folder of the cache for this database, which has none if it is the first one."""
+    row = con.execute("SELECT value FROM settings WHERE key = 'library'").fetchone()
+    return row[0] if row else ""
+
+
 def to_blob(embedding: np.ndarray) -> bytes:
     """Pack an embedding for storage."""
     return embedding.astype(np.float16).tobytes()

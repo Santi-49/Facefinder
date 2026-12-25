@@ -7,6 +7,8 @@ import random
 import shutil
 import socket
 import sqlite3
+import subprocess
+import sys
 import threading
 import time
 import zipfile
@@ -23,7 +25,20 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from facefinder import cast, dates, db, families, metadata, people, places, update, video
+from facefinder import (
+    cast,
+    config,
+    dates,
+    db,
+    families,
+    metadata,
+    move,
+    people,
+    places,
+    startup,
+    update,
+    video,
+)
 from facefinder.absorb import absorb, candidates
 from facefinder.duplicates import fingerprint, set_main, stack_photos
 from facefinder.engine import Face
@@ -2514,3 +2529,126 @@ def test_a_whole_video_goes_on_where_the_television_says(saver, monkeypatch, tmp
     assert saver.watch()["left"] > 3590
     saver.reached(1, 1800.0)
     assert 1700 < saver.watch()["left"] < 1820
+
+
+@pytest.fixture
+def installed(tmp_path, monkeypatch):
+    """An installed program that has never been opened, on a computer of its own."""
+    root = tmp_path / "home" / "programs" / "Facefinder"
+    monkeypatch.setattr(config, "ROOT", root)
+    monkeypatch.setattr(config, "DATA_DIR", root / "data")
+    monkeypatch.setattr(config, "DB_PATH", root / "data" / "faces.db")
+    monkeypatch.setattr(config, "MODELS_DIR", root / "data" / "models")
+    monkeypatch.setattr(config, "CACHE_DIR", tmp_path / "home" / "cache")
+    monkeypatch.setattr(startup, "ROOT", root)
+    monkeypatch.setenv("APPDATA", str(tmp_path / "home" / "roaming"))
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    return root
+
+
+@pytest.fixture
+def before(tmp_path):
+    """The folder where the program was used before. It stays open, as if it were in use."""
+    folder = tmp_path / "home" / "Facefinder"
+    old = db.connect(folder / "data" / "faces.db")
+    add_face(old, "ana.jpg", unit(1), db.person_id(old, "Ana", create=True), "manual")
+    old.execute('INSERT INTO settings VALUES (\'saver\', \'{"key": "abc", "pin": "1234"}\')')
+    old.execute("INSERT INTO settings VALUES ('tv_ip', '192.0.2.7')")
+    old.commit()
+    (folder / "data" / "models").mkdir()
+    (folder / "data" / "models" / "one.onnx").write_bytes(b"model")
+    (folder / "data" / "models" / "half.part").write_bytes(b"mo")
+    yield folder
+    old.close()
+
+
+def test_brings_everything_from_the_folder_used_before(installed, before) -> None:
+    data = before / "data"
+    was = {path: path.read_bytes() for path in data.rglob("*") if path.suffix in (".db", ".onnx")}
+    assert (data / "faces.db-wal").stat().st_size  # the last changes are not in the file yet
+    assert move.find_folder() == before
+    move.bring(before)
+
+    con = db.connect(config.DB_PATH)
+    move.finish(con)
+    old = db.connect(data / "faces.db")
+    for table in ("people", "photos", "files", "faces", "folders", "settings"):
+        everything = f"SELECT * FROM {table} ORDER BY 1"
+        assert con.execute(everything).fetchall() == old.execute(everything).fetchall()
+    assert db.library(con) == ""  # it goes on with the same small copies
+    first = con.execute("SELECT MAX(id) FROM photos").fetchone()[0]
+    assert add_photo(con, "new.jpg") > first + 1000  # and never writes on those of the folder
+    old.close()
+    con.close()
+    assert {path: path.read_bytes() for path in was} == was
+    assert [path.name for path in config.MODELS_DIR.iterdir()] == ["one.onnx"]
+    assert not (config.DATA_DIR / move.BROUGHT).exists()
+
+
+def test_what_is_brought_never_replaces_what_is_there(installed, before) -> None:
+    move.bring(before)
+    con = db.connect(config.DB_PATH)
+    db.person_id(con, "Ben", create=True)
+    con.commit()
+    move.finish(con)
+    assert [name for (name,) in con.execute("SELECT name FROM people")] == ["Ben"]
+    con.close()
+
+
+def test_only_brings_from_a_folder_with_photos(installed, tmp_path) -> None:
+    db.connect(tmp_path / "empty" / "data" / "faces.db").close()
+    broken = tmp_path / "broken" / "data" / "faces.db"
+    broken.parent.mkdir(parents=True)
+    broken.write_bytes(b"not a database" * 100)
+    for folder in ("nothing", "empty", "broken"):
+        with pytest.raises(ValueError):
+            move.bring(tmp_path / folder)
+    assert not list(config.DATA_DIR.glob("*.db"))
+    assert move.find_folder() is None
+
+
+def test_the_one_that_opens_by_itself_is_found_and_becomes_the_installed(
+    installed, before, tmp_path, monkeypatch
+) -> None:
+    elsewhere = tmp_path / "disco de fotos" / "Programa"
+    shutil.copytree(before, elsewhere)
+    startup._file().parent.mkdir(parents=True)
+    monkeypatch.setattr(startup, "ROOT", elsewhere)
+    startup.set_on(True)
+    monkeypatch.setattr(startup, "ROOT", installed)
+    assert move.find_folder() == elsewhere
+    move.bring(elsewhere)
+    con = db.connect(config.DB_PATH)
+    move.finish(con)
+    con.close()
+    assert startup.folder() == installed
+
+
+def test_the_interface_loads_on_its_own() -> None:
+    """The other tests load the modules in another order, which hides those that need each other."""
+    subprocess.run([sys.executable, "-c", "import facefinder.app"], check=True)
+
+
+def test_the_program_is_only_open_once(installed, monkeypatch) -> None:
+    monkeypatch.setattr(move, "LEAVING", 0)
+    lock = move.only_one(0)
+    with pytest.raises(move.AlreadyOpenError):
+        move.only_one(0)
+    lock.close()
+    move.only_one(0).close()
+
+
+def test_notices_an_older_version_that_is_open(installed, saver, monkeypatch) -> None:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    monkeypatch.setattr(config, "FROZEN", True)
+    move.only_one(port).close()
+    network = Network(saver, saver._media, None, port)
+    network.set(True)
+    end = time.monotonic() + 10
+    while not network._answers() and time.monotonic() < end:
+        time.sleep(0.05)
+    with pytest.raises(move.AlreadyOpenError):
+        move.only_one(port)
+    network.set(False)

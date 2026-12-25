@@ -9,12 +9,13 @@ import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import Annotated, Literal
+from uuid import uuid4
 
 from fastapi import Body, HTTPException, Request
 from fastapi.responses import FileResponse
 from nicegui import app, ui
 
-from . import config, db, pages
+from . import config, db, move, pages
 from .atlas import map_page
 from .cast import CastError, clean_id, is_ready, open_app
 from .folders import find_moved, list_folders
@@ -22,7 +23,7 @@ from .lookup import lookup_page
 from .media import Media
 from .processing import Processor
 from .saver import Saver
-from .saver_web import Network, controls, local_address, television_address
+from .saver_web import PORT, Network, controls, local_address, television_address
 from .shell import STATIC, Library, html, page
 from .television import Television, TelevisionError, find_adb, find_televisions, set_up
 from .update import Updater
@@ -126,11 +127,14 @@ def build(lib: Library) -> None:
 def launch(native: bool = True, port: int | None = None) -> None:
     """Open the interface in its own window, or in the browser."""
     try:
+        app.state.lock = move.only_one(PORT)  # until the process ends, not only its window
         _launch(native, port)
     except Exception as error:
         log.exception("Facefinder could not start")
         if sys.platform == "win32":  # there may be no console to read this in
             text = f"No se ha podido abrir. Si ya hay otra ventana abierta, ciérrala.\n\n{error}"
+            if isinstance(error, move.AlreadyOpenError):
+                text = "Facefinder ya está abierto. Búscalo abajo, en la barra de tareas."
             ctypes.windll.user32.MessageBoxW(0, text, "Facefinder", 0x10)
         raise
 
@@ -296,11 +300,15 @@ def _launch(native: bool, port: int | None) -> None:
     # writing it down to the system. The background work still makes sure that it is.
     con.execute("PRAGMA cache_size = -200000")  # KB
     con.execute("PRAGMA synchronous = NORMAL")
-    db.backup(con, config.CACHE_DIR / "backup")
+    move.finish(con)
+    if move.is_new(con):  # the cache may already have the copies of another one
+        with con:
+            con.execute("INSERT OR IGNORE INTO settings VALUES ('library', ?)", (uuid4().hex[:8],))
+    cache = config.CACHE_DIR / db.library(con)
+    db.backup(con, cache / "backup")
     find_moved(con)
     db.choose_covers(con)
-    row = con.execute("SELECT value FROM settings WHERE key = 'library'").fetchone()
-    media = Media(config.DB_PATH, config.CACHE_DIR / (row[0] if row else ""))
+    media = Media(config.DB_PATH, cache)
     work = Processor(config.DB_PATH, config.MODELS_DIR, media)
     lib = Library(con, media, work, config.MODELS_DIR, config.DB_PATH)
     build(lib)

@@ -1,6 +1,7 @@
 """Open the program by itself when the computer is turned on."""
 
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -15,6 +16,14 @@ def _file() -> Path:
 def is_on() -> bool:
     """Whether it opens by itself."""
     return _file().exists()
+
+
+def folder() -> Path | None:
+    """Return the folder of the program that opens by itself, if any does."""
+    if "APPDATA" not in os.environ or not is_on():
+        return None
+    found = re.search(r'/d "(.+)"', _file().read_text(encoding="utf-8", errors="replace"))
+    return Path(found[1]) if found else None
 
 
 def set_on(on: bool) -> None:

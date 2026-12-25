@@ -92,7 +92,8 @@ def set_television(con, ip: str, remove: bool) -> None:
     from .saver import Saver
     from .saver_web import television_address
 
-    saver = Saver(config.DB_PATH, Media(config.DB_PATH, config.CACHE_DIR))
+    media = Media(config.DB_PATH, config.CACHE_DIR / db.library(con))
+    saver = Saver(config.DB_PATH, media)
     if not saver.settings.on and not remove:
         raise SystemExit("Primero abre Facefinder y enciende el salvapantallas en su pestaña.")
     print("Si la tele lo pregunta, marca «Permitir siempre» y acepta.")
@@ -116,7 +117,7 @@ def run(args: argparse.Namespace, con) -> None:
     elif args.command == "index":
         scan_folders(con)
         pending = progress(con)[db.PENDING]
-        media = Media(config.DB_PATH, config.CACHE_DIR)
+        media = Media(config.DB_PATH, config.CACHE_DIR / db.library(con))
         engine = Engine(config.MODELS_DIR)
         looker = Looker(config.MODELS_DIR)
         with tqdm(total=min(pending, args.limit or pending), unit="file") as bar:

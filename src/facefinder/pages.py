@@ -16,7 +16,7 @@ from urllib.parse import quote
 
 from nicegui import app, run, ui
 
-from . import config, dates, db, families, folders, people, startup
+from . import config, dates, db, families, folders, move, people, startup
 from .absorb import Candidate, candidates
 from .export import export
 from .family_menu import FamilyMenu
@@ -46,6 +46,7 @@ from .shell import (
     tiles,
 )
 from .suggest import next_pair
+from .update import restart
 from .viewer import Viewer, show_file
 
 GROUPS_SHOWN = 24
@@ -1302,10 +1303,41 @@ def welcome_page(lib: Library, here: str) -> None:
             "<li><b>Pon nombre a las caras</b>Junta las de cada persona y tú dices quién es.</li>",
             "ol",
         )
+        found = config.FROZEN and move.is_new(lib.con) and bring_before()
         with ui.element("div").classes("row"):
-            button("Elegir la carpeta de mis fotos", lambda: choose_folder(lib), "main")
+            kind = "" if found else "main"
+            button("Elegir la carpeta de mis fotos", lambda: choose_folder(lib), kind)
             if pictures.is_dir():
                 button("Usar Imágenes", lambda: choose_folder(lib, pictures))
+
+
+def bring_before() -> bool:
+    """Offer to go on with what was done before in a folder. Return whether it was found."""
+    found = move.find_folder()
+
+    async def bring(folder: Path | None) -> None:
+        folder = folder or await ask_folder()
+        if not folder:
+            return
+        box.set_visibility(False)
+        tell("Trayendo tus datos. Al acabar, Facefinder se cierra y se vuelve a abrir.")
+        try:
+            await run.io_bound(move.bring, folder)
+        except (ValueError, OSError) as error:
+            tell(str(error))
+            box.set_visibility(True)
+            return
+        restart(app.shutdown)
+
+    with ui.element("div").style("margin-bottom:32px") as box:
+        html("¿Ya usabas Facefinder desde una carpeta? Trae los nombres, las caras y los ajustes."
+             " En esa carpeta no se cambia nada.",
+             "p").classes("mute").style("margin-bottom:14px")  # fmt: skip
+        with ui.element("div").classes("row"):
+            if found:
+                button(f"Traer lo de {found}", lambda: bring(found), "main")
+            button("Elegir otra" if found else "Elegir esa carpeta", lambda: bring(None))
+    return bool(found)
 
 
 def processing_page(lib: Library) -> None:

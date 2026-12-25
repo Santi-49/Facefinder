@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -71,12 +72,25 @@ class Updater:
 
     def install(self, leave: Callable[[], None]) -> None:
         """Close the program and install the new version, which opens at the end."""
-        order = (
-            f"Wait-Process -Id {os.getpid()} -ErrorAction SilentlyContinue; Start-Process"
-            f" '{self.ready[1]}' '/SILENT /SUPPRESSMSGBOXES /NORESTART \"/DIR={ROOT}\"'"
-        )
-        subprocess.Popen(
-            ["powershell", "-NoProfile", "-Command", order],
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-        leave()
+        options = f'/SILENT /SUPPRESSMSGBOXES /NORESTART "/DIR={ROOT}"'
+        _leave_and_start(leave, str(self.ready[1]), options)
+
+
+def restart(leave: Callable[[], None]) -> None:
+    """Close the program and open it again."""
+    _leave_and_start(leave, sys.executable, "app")
+
+
+def _leave_and_start(leave: Callable[[], None], program: str, options: str) -> None:
+    program, options = (text.replace("'", "''") for text in (program, options))
+    order = (
+        f"Wait-Process -Id {os.getpid()} -ErrorAction SilentlyContinue;"
+        f" Start-Process '{program}' '{options}'"
+    )
+    subprocess.Popen(
+        ["powershell", "-NoProfile", "-Command", order],
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        # Else the .exe would take itself for a part of the one that is closing
+        env=os.environ | {"PYINSTALLER_RESET_ENVIRONMENT": "1"},
+    )
+    leave()
