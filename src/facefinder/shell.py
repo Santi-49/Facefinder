@@ -2,7 +2,8 @@
 
 import sqlite3
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from functools import cached_property
 from html import escape
@@ -18,7 +19,9 @@ from .media import Media
 from .nearby import Doors, Nearby
 from .places import fold
 from .processing import Processor
+from .saver import Saver
 from .search import TextSearch
+from .trips import Trips
 from .update import Updater
 from .video import write_time
 
@@ -43,7 +46,9 @@ class Library:
     doors: Doors | None = field(default=None)  # who asks to see the photos of this computer
     nearby: Nearby | None = field(default=None)  # the other computers with Facefinder
     fetcher: Fetcher | None = field(default=None)  # downloads the models
+    saver: Saver | None = field(default=None)
     television: Callable[[list[int]], str] | None = None  # shows photos there, or says why not
+    trips: Trips = field(default_factory=Trips)
     opened: dict[str, str] = field(default_factory=dict)  # the group left open in each page
     _people: list[db.Person] = field(default_factory=list)
     _seen: tuple[int, int] | None = None
@@ -156,6 +161,16 @@ def button(text: str, on_click: Callable, kind: str = "", image: str = "") -> ui
     if "only" in kind.split():
         element.props(f'title="{escape(text)}" aria-label="{escape(text)}"')
     return element
+
+
+@contextmanager
+def menu(text: str) -> Iterator[None]:
+    """Create a round button that keeps what is not used so often. Fill it with plain buttons."""
+    with (
+        button(text, lambda: None, "only", "more"),
+        ui.menu().props("auto-close anchor='bottom right' self='top right'").classes("more-menu"),
+    ):
+        yield
 
 
 def switch(options: dict[str, object], current: object, on_choose: Callable) -> None:
@@ -279,6 +294,7 @@ def page(lib: Library, here: str) -> ui.element:
         for name, target in (
             ("Fotos", "/"),
             ("Personas", "/personas"),
+            ("Viajes", "/viajes"),
             ("Mapa", "/mapa"),
             ("Salvapantallas", "/salvapantallas"),
             ("Biblioteca", "/biblioteca"),

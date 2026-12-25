@@ -30,6 +30,11 @@ def _towns() -> tuple[np.ndarray, list[tuple[str, str, str]]]:
     return np.array([row[:2] for row in rows], np.float32), [tuple(row[2:]) for row in rows]
 
 
+def town_names() -> list[tuple[str, str, str]]:
+    """Return every town with its region and its country, the largest ones first."""
+    return _towns()[1]
+
+
 def name_place(latitude: float, longitude: float) -> str | None:
     """Return the closest town, its region and its country."""
     points, names = _towns()

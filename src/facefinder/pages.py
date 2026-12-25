@@ -238,6 +238,33 @@ def find_with(lib: Library, search: Search) -> list[db.Photo]:
     return [p for p in photos if search.allows(p)]
 
 
+async def watch_photos(lib: Library, photos: list[db.Photo]) -> bool:
+    """Show some photos on the television, in the order in which they are seen here."""
+    some = photos[:MOST_WATCHED]
+    tell("Poniéndolo en la tele…")
+    problem = await run.io_bound(lib.television, [p.id for p in some])
+    if problem:
+        tell(problem)
+        return False
+    text = f"En la tele: {count(len(some), 'foto o vídeo', 'fotos y vídeos')}."
+    if len(some) < len(photos):
+        text += f" Solo caben los {len(some)} primeros."
+    tell(text, "Controlarla", lambda: ui.navigate.to("/salvapantallas"))
+    return True
+
+
+async def copy_out(title: str, photos: list[db.Photo]) -> None:
+    """Copy some photos to a folder with that name."""
+    folder = config.EXPORT_DIR / re.sub(r'[<>:"/\\|?*]', "", title)[:120].strip(". ")
+    tell(f"Copiando {count(len(photos), 'foto', 'fotos')}…")
+    failed = await run.io_bound(copy_photos, photos, folder)
+    done = count(len(photos) - failed, "foto copiada", "fotos copiadas")
+    text = f"{done} en {folder.name}."
+    if failed:
+        text += f" {count(failed, 'no se ha podido leer', 'no se han podido leer')}."
+    tell(text, "Abrir carpeta", lambda: show_file(folder))
+
+
 def photos_page(lib: Library, search: Search) -> None:
     """Find photos by choosing the people in them."""
     parts = lib.families()
@@ -631,30 +658,13 @@ def photos_page(lib: Library, search: Search) -> None:
             selection.refresh()
 
         async def watch(photos: list[db.Photo]) -> None:
-            """Show them on the television, in the order in which they are seen here."""
-            some = photos[:MOST_WATCHED]
-            tell("Poniéndolo en la tele…")
-            problem = await run.io_bound(lib.television, [p.id for p in some])
-            if problem:
-                tell(problem)
-                return
-            text = f"En la tele: {count(len(some), 'foto o vídeo', 'fotos y vídeos')}."
-            if len(some) < len(photos):
-                text += f" Solo caben los {len(some)} primeros."
-            tell(text, "Controlarla", lambda: ui.navigate.to("/salvapantallas"))
-            unselect()
+            if await watch_photos(lib, photos):
+                unselect()
 
         async def copy_to(names: str, photos: list[db.Photo]) -> None:
             named = search.people or search.text  # otherwise the years are already in the title
             title = names + (" {}-{}".format(*search.years) if named and search.years else "")
-            folder = config.EXPORT_DIR / re.sub(r'[<>:"/\\|?*]', "", title)[:120].strip(". ")
-            tell(f"Copiando {count(len(photos), 'foto', 'fotos')}…")
-            failed = await run.io_bound(copy_photos, photos, folder)
-            done = count(len(photos) - failed, "foto copiada", "fotos copiadas")
-            text = f"{done} en {folder.name}."
-            if failed:
-                text += f" {count(failed, 'no se ha podido leer', 'no se han podido leer')}."
-            tell(text, "Abrir carpeta", lambda: show_file(folder))
+            await copy_out(title, photos)
             unselect()
 
         content()

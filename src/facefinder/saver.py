@@ -23,6 +23,8 @@ from .families import in_order, list_families
 from .folders import list_folders
 from .kept import Kept, is_from_before
 from .media import Media
+from .names import event_name, is_screenshot
+from .trips import Trips, find_again
 from .video import make_clip
 
 log = logging.getLogger(__name__)
@@ -46,6 +48,7 @@ WALK = 3 * 365  # days that it goes in one direction, at least
 SAME_SCENE = 0.92  # likeness of two photos of the same moment, whatever the framing
 SAME_PHOTO = 0.95  # the same, but with other dates: a copy in another folder
 NEAR = 45  # days
+PLACE_EVERY = 3  # photos of people of a trip for each one of the place
 CROWD = 30  # photos still to come of the same days for which one more is seen each time
 VISIT = 8 * 3600  # seconds that the guests stay, until the user says when they leave
 REST = 3 * 3600  # seconds until a photo may come back
@@ -64,20 +67,6 @@ PEOPLE_EVERY = 60  # seconds between two looks at who appears with whom
 MONTHS = (
     "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre"
 ).split()
-# Names of folders that say nothing about what happened
-DULL = re.compile(
-    r"\b(varios|ni[ñn]os|ni@os|organizar|provisional|m[oó]vil|whatsapp|watsapp|img|dsc|bis"
-    r"|favoritas|imagenes|media|camera|dcim|foto|fotos|sin|copia|verificar)\b",
-    re.IGNORECASE,
-)
-# How phones and computers name what was on their screen, or the folder where they keep it. An
-# iPhone only does it with the type: its camera never makes a PNG
-SCREENSHOT = re.compile(
-    r"screen[ _-]?shot[^/]*$|captur(as?|es) de pantalla[^/]*$|pantallazo[^/]*$"
-    r"|/(screen[ _-]?shots?|captur(as?|es) de pantalla|pantallazos)/"
-    r"|/(captura ?\(?\d*\)?|img_\d{4}( ?\(\d+\))?)\.png$",
-    re.IGNORECASE,
-)
 SECRET = (
     "on",
     "key",
@@ -110,6 +99,7 @@ class Settings:
     until: float = 0
     later: dict = field(default_factory=dict)  # settings that change when they come
     years: list[int] = field(default_factory=list)  # only these, or all if there are none
+    trips: list[str] = field(default_factory=list)  # the same with the trips
     hidden: list[int] = field(default_factory=list)  # folders whose photos are not shown
     avoid: list[int] = field(default_factory=list)  # people who never have to appear
     everything: bool = False  # without guests, any good photo, even with nobody in it
@@ -123,6 +113,7 @@ class Settings:
     place: bool = True
     date: bool = True
     clock: bool = False
+    scenery: bool = True  # between the photos of a trip, some of the places
     videos: bool = False
     volume: int = 0  # percentage
     all_photos: bool = False  # whether the guests can look for all theirs, not only those kept
@@ -182,24 +173,6 @@ class Slide:
     birthday: int = 0  # the person whose birthday is today
     asked: bool = False  # whether someone put it in the queue
     picked: bool = False  # whether it is part of what was sent to the television together
-
-
-def event_name(path: str) -> str:
-    """Return what the name of a file or its folder says: '1405 MARRAKECH (7).jpg' is Marrakech."""
-    folder, _, name = path.rpartition("/")
-    for text in (name.rpartition(".")[0], folder.rpartition("/")[2]):
-        found = re.match(r"\d{4}(?:-\d)?\s+(\D*?[^\W\d_]{3}.*?)[\s(]*\d*[\s)]*$", text)
-        if found and not DULL.search(found[1]):
-            words = found[1].replace("@", "ñ").split()
-            small = {"de", "del", "la", "las", "el", "los", "a", "y", "en", "of", "con"}
-            text = " ".join(w.lower() if w.lower() in small else w.capitalize() for w in words)
-            return text[:1].upper() + text[1:]
-    return ""
-
-
-def is_screenshot(path: str) -> bool:
-    """Tell whether the name of a file, or of a folder where it is, is that of a screenshot."""
-    return bool(SCREENSHOT.search("/" + path.replace("\\", "/")))
 
 
 def _screenshots(con) -> set[int]:
@@ -284,7 +257,7 @@ def load_photos(
                   AND COALESCE((SELECT MAX(COALESCE(f.quality, {POOR})) FROM faces f
                                 WHERE f.photo_id = p.id), {POOR}) >= {POOR}"""
         ).fetchall()
-        plain = _plain(con)
+        plain = _plain(con, [row[0] for row in rows if not row[6]])
         rows = [row for row in rows if row[6] or row[0] not in plain]
     screenshots = _screenshots(con)
     best: dict[int, Photo] = {}
@@ -314,9 +287,10 @@ def load_photos(
     return {photo.id: photo for photo in best.values()}
 
 
-def _plain(con) -> set[int]:
+def _plain(con, photos: Iterable[int]) -> set[int]:
     """Return the photos of papers, screens and the like, by how they look."""
-    looks = load_looks(con)
+    photos = list(photos)
+    looks = load_looks(con, photos) if photos else {}
     if not looks:
         return set()
     kinds = np.load(KINDS)
@@ -328,7 +302,7 @@ def _plain(con) -> set[int]:
 
 def is_sharp(thumb: Path) -> bool:
     """Tell whether a photo is neither blurred nor almost black, from its thumbnail."""
-    image = cv2.imread(str(thumb), cv2.IMREAD_GRAYSCALE)
+    image = cv2.imread(str(thumb), cv2.IMREAD_GRAYSCALE) if thumb.exists() else None
     if image is None:
         return True  # it is not known
     small = cv2.resize(image, (256, 256), interpolation=cv2.INTER_AREA)
@@ -378,6 +352,7 @@ class Chooser:
         seconds: int = 60,
         since: float = 0,
         everyone: bool = False,
+        scenery: Iterable[list[Photo]] = (),
     ) -> None:
         self.videos = {i: photo for i, photo in photos.items() if photo.duration}
         photos = {i: photo for i, photo in photos.items() if not photo.duration}
@@ -428,6 +403,10 @@ class Chooser:
         self._turn_of = dice.random()
         self._everyone = everyone  # nobody was chosen
         self.seconds = seconds or USUAL
+        self._trip_of = {photo.id: some for some in scenery for photo in some}
+        self.places = {p.id for some in scenery for p in some if p.nobody}
+        self._without = 0  # photos of people since the last one of a place
+        self._last: Photo | None = None
         if self.guests and until:
             self._spread(until - time.time(), seconds)
 
@@ -543,6 +522,8 @@ class Chooser:
     ) -> Slide | None:
         """Return the next slide, or None if there is no photo of these people."""
         slide = self._birthday() if birthday else None
+        if not slide and not pair:
+            slide = self._place()
         if not slide and pair:
             slide = self._pair()
         if not slide and video and self.videos:
@@ -555,7 +536,22 @@ class Chooser:
             self._years[photo.year] += 1
             self.mark(photo.id)
             self._recent.append(photo.event)
+            self._last = photo
+            self._without = 0 if photo.id in self.places else self._without + 1
         return slide
+
+    def _place(self) -> Slide | None:
+        """Return a photo of the place where the last ones were taken, once in a while."""
+        if self._without < PLACE_EVERY or not self._last or self._last.id not in self._trip_of:
+            return None
+        some = [p for p in self._trip_of[self._last.id] if p.id in self.places]
+        some = [p for p in some if self._can_come(p.id)]
+        if not some:
+            return None
+        # The closest in time, and not always the first one of the day
+        near = min(abs(p.day - self._last.day) for p in some)
+        some = [p for p in some if abs(p.day - self._last.day) == near]
+        return Slide((random.choice(some),))
 
     def alike(self, photo: int) -> set[int]:
         """Return the photos of the same moment, this one included."""
@@ -680,6 +676,7 @@ class Chooser:
         """Go on from where another one was."""
         self.now, self._goal, self._way = before.now, before._goal, before._way
         self._years = before._years
+        self._last, self._without = before._last, before._without
 
     def _some_of(self, event: list[Photo]) -> list[Photo]:
         """Return some photos of an event, in order and of different moments.
@@ -802,7 +799,7 @@ class Chooser:
 class Saver:
     """The screensaver: what is on, what comes next, and what the user wants."""
 
-    def __init__(self, database: Path, media: Media) -> None:
+    def __init__(self, database: Path, media: Media, trips: Trips | None = None) -> None:
         self._media, self.database = media, database
         self._kept = Kept(media.path("kept", 0).parents[1])
         self._lock = threading.RLock()
@@ -836,6 +833,7 @@ class Saver:
         self._was_paused = False  # before that
         self._gone = 0.0  # seconds that the slide had been shown when it was paused
         self._chooser: Chooser | None = None
+        self._trips = trips or Trips()
         self._for: tuple = ()
         self._loaded = 0.0
         self._place = self._read_place()  # what was on the screen when the program was closed
@@ -885,7 +883,7 @@ class Saver:
             for name, value in self._checked(values).items():
                 setattr(self.settings, name, value)
             self._save()
-            if values.keys() & {"years", "hidden", "avoid", "memory"}:
+            if values.keys() & {"years", "trips", "scenery", "hidden", "avoid", "memory"}:
                 self._start_again()
 
     @staticmethod
@@ -901,6 +899,8 @@ class Saver:
             least = 0 if name in ("seconds", "memory") else 1
             if name.endswith(("_every", "seconds", "memory")) and value < least:
                 raise ValueError(f"wrong setting: {name}")
+            if name == "trips" and not all(isinstance(key, str) for key in value):
+                raise ValueError("wrong trips")
             if name in ("years", "hidden", "avoid"):
                 value = sorted({int(item) for item in value})
             known[name] = value
@@ -928,7 +928,7 @@ class Saver:
         con = sqlite3.connect(self.database, timeout=30)  # it takes a while: without the lock
         try:
             photos = load_photos(con, people, False, show.hidden, show.avoid + away)
-            photos = {i: p for i, p in photos.items() if not show.years or p.year in show.years}
+            photos = self._chosen_ones(con, photos, show)
             shown = _read_shown(con, show.memory)
             looks = load_looks(con, photos.keys() | shown.keys())
         finally:
@@ -1507,7 +1507,8 @@ class Saver:
         return (
             tuple(self._chosen()), tuple(self._visiting()), self._guests() and show.until,
             show.everything,
-            tuple(show.years), tuple(show.hidden), tuple(show.avoid), tuple(self._away()),
+            tuple(show.years), tuple(show.trips), show.scenery,
+            tuple(show.hidden), tuple(show.avoid), tuple(self._away()),
             show.videos, show.calm, show.seconds,
             show.pairs and show.pairs_every, show.birthdays and show.birthdays_every,
         )  # fmt: skip
@@ -1623,7 +1624,7 @@ class Saver:
         if slide.asked or not self._chooser or self._wanted() != self._for:
             return True  # or it is not known yet
         guests = set(self._visiting())
-        usable = self._chooser.photos.keys() | self._chooser.videos.keys()
+        usable = self._chooser.photos.keys() | self._chooser.videos.keys() | self._chooser.places
         return all(p.id in usable and (not guests or p.who & guests) for p in slide.photos)
 
     def _start_again(self) -> None:
@@ -1790,19 +1791,24 @@ class Saver:
             "SELECT person_id, year FROM birthdays WHERE day = ?", (date.today().isoformat(),)
         ).fetchall()
         done += [(s.birthday, s.photos[0].year) for s in self._queue if s.birthday]
-        years = show.years
-        usable = {
-            i: photo
-            for i, photo in load_photos(
-                self._con,
-                people,
-                show.videos,
-                show.hidden,
-                show.avoid + self._away(),
-                show.everything and not self._guests(),
-            ).items()
-            if i not in self._lost and (not years or photo.year in years)
-        }
+        alone = not self._guests()
+        photos = load_photos(
+            self._con,
+            people,
+            show.videos,
+            show.hidden,
+            show.avoid + self._away(),
+            alone and (show.everything or show.scenery or bool(show.trips)),
+        )
+        usable = self._chosen_ones(
+            self._con, {i: p for i, p in photos.items() if i not in self._lost}, show
+        )
+        # With only some trips, everything good in them is shown
+        travelling = show.trips and usable.keys() <= self._trips.photos(self._con, show.trips)
+        scenery: list[list[Photo]] = []
+        if alone and not show.everything and not travelling:
+            scenery = self._scenery(usable) if show.scenery else []
+            usable = {i: photo for i, photo in usable.items() if not photo.nobody}
         looks = load_looks(self._con, usable.keys() | shown.keys())
         self._chooser = Chooser(
             usable,
@@ -1817,6 +1823,7 @@ class Saver:
             show.seconds,
             show.since,
             not self._chosen(),
+            scenery,
         )
         for slide in self._queue:
             for photo in slide.photos:
@@ -1826,6 +1833,36 @@ class Saver:
             self._chooser.go_on(before)
         elif not self._resumed:
             self._resume()
+
+    def _chosen_ones(self, con, photos: dict[int, Photo], show: Settings) -> dict[int, Photo]:
+        """Leave only the photos of the years and the trips that the user wants."""
+        if show.years:
+            photos = {i: photo for i, photo in photos.items() if photo.year in show.years}
+        if show.trips:
+            inside = self._trips.photos(con, show.trips)
+            # The guests may not have been there: then, any of theirs
+            photos = {i: photo for i, photo in photos.items() if i in inside} or photos
+        return photos
+
+    def _scenery(self, photos: dict[int, Photo]) -> list[list[Photo]]:
+        """Return the photos of each trip in which there is nobody, not even in the distance."""
+        crowded = {i for (i,) in self._con.execute("SELECT DISTINCT photo_id FROM faces")}
+        found = []
+        for trip in self._trips.list(self._con):
+            some = [photos[i] for i in trip.photos if i in photos]
+            some = [p for p in some if not p.nobody or not p.duration and p.id not in crowded]
+            if any(p.nobody for p in some) and not all(p.nobody for p in some):
+                found.append(some)
+        return found
+
+    def list_trips(self) -> list[dict]:
+        """Return the trips that can be chosen, and which ones are."""
+        with self._lock:
+            trips = self._trips.list(self._con)
+            chosen = {trip.key for key in self.settings.trips if (trip := find_again(key, trips))}
+        return [
+            {"key": t.key, "title": t.title, "when": t.when, "on": t.key in chosen} for t in trips
+        ]
 
     def _plan(self) -> Photo | None:
         """Choose what is missing, and return the next photo that has to be read."""

@@ -1,0 +1,343 @@
+"""Find the trips and the days out, by when and where the photos were taken.
+
+Nobody has to say where the house is: it is where there are photos in most months of a year. What
+is far from there is a trip. The old cameras do not know where they are, but the names of their
+folders often do: '1405 MARRAKECH'.
+"""
+
+import json
+import sqlite3
+import threading
+from collections import Counter, defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import date
+from functools import cache
+from itertools import groupby
+
+import numpy as np
+
+from .dates import MONTHS
+from .places import fold, town_names
+
+CELL = 0.2  # degrees, some 20 km: places so close are the same one
+FAR = 30  # kilometres from the house
+HOME_MONTHS = 3  # with photos in a place, at least, for someone to live there
+USUAL = 0.25  # of all the months: another house, or the one of the grandparents
+QUIET = 3  # days without photos that do not end a trip
+LEAST = 4  # photos of a day out
+LEAST_NAMED = 5  # photos in a folder with the name of a place
+WORLD = 6000  # cities abroad that a folder may be about: the smaller ones are called anything
+# Places that are not in the list of towns, or are called otherwise
+OTHERS = {
+    "laponia", "pirineos", "pirineo", "picos de europa", "costa brava", "alpes", "canarias",
+    "baleares", "disneyland", "disney", "eurodisney", "port aventura", "portaventura", "dolomitas",
+    "toscana", "bretana", "normandia", "provenza", "escocia", "selva negra", "euskadi", "caribe",
+    "patagonia", "nueva york", "new york", "costa rica", "holanda", "inglaterra", "estados unidos",
+}  # fmt: skip
+# Towns with the name of something else
+WORDS = {
+    "navidad", "reyes", "campo", "feria", "verano", "primavera", "otono", "invierno", "boda",
+    "piscina", "pueblo", "flores", "barca", "montana", "carmen", "rosa", "victoria", "santiago",
+    "granja", "playa", "puerto", "isla", "rio", "torre", "castillo", "fiesta", "cruz", "san juan",
+    "colegio", "bautizo", "comunion", "familia", "amigos", "casa", "parque", "nieve", "fuentes",
+    "belen", "paz", "pilar", "mercedes", "dolores", "lourdes", "consuelo", "angeles", "trinidad",
+}  # fmt: skip
+
+
+@dataclass(frozen=True)
+class Trip:
+    """Some days away from home."""
+
+    title: str
+    place: str  # the region or the country, if the title does not say it
+    first: str  # '2018-12-26' or, if the day is not known, '2018-12'
+    last: str
+    photos: tuple[int, ...]  # in order
+
+    @property
+    def key(self) -> str:
+        """Identify it, also when there are more photos of it: see find_again."""
+        return f"{self.first}|{self.last}|{self.title}"
+
+    @property
+    def is_day(self) -> bool:
+        """Whether it was only one day."""
+        return self.first == self.last and len(self.first) == 10
+
+    @property
+    def year(self) -> int:
+        return int(self.first[:4])
+
+    @property
+    def when(self) -> str:
+        """Write its dates: 'del 3 al 9 de agosto de 2018'."""
+        (year, month, *day), (other_year, other_month, *other_day) = (
+            [int(part) for part in value.split("-")] for value in (self.first, self.last)
+        )
+        start, end = MONTHS[month - 1], f"{MONTHS[other_month - 1]} de {other_year}"
+        if self.first == self.last:
+            return f"{day[0]} de {end}" if day else end
+        start = f"{start} de {year}" if year != other_year else start
+        if not day or not other_day:
+            return end if start == end else f"{start} a {end}"
+        if (year, month) == (other_year, other_month):
+            return f"{day[0]} al {other_day[0]} de {end}"
+        return f"{day[0]} de {start} al {other_day[0]} de {end}"
+
+
+@dataclass(frozen=True)
+class _Shot:
+    id: int
+    taken: str
+    lat: float | None
+    lon: float | None
+    place: str
+    name: str  # what its folder says
+
+    @property
+    def day(self) -> int:
+        return date.fromisoformat(self.taken).toordinal()
+
+    @property
+    def cell(self) -> tuple[int, int]:
+        return round(self.lat / CELL), round(self.lon / CELL)
+
+
+def find_trips(con: sqlite3.Connection) -> list[Trip]:
+    """Return all the trips and days out, the latest first."""
+    from .saver import event_name, is_screenshot  # it also needs this module
+
+    rows = con.execute(
+        "SELECT id, taken, lat, lon, place, path FROM album"
+        " WHERE taken IS NOT NULL AND LENGTH(taken) >= 7 AND hash IS NOT NULL"
+    )
+    shots = [
+        _Shot(photo, taken[:10], lat, lon, place or "", event_name(path))
+        for photo, taken, lat, lon, place, path in rows
+        if not is_screenshot(path)
+    ]
+    names = con.execute("SELECT name FROM people WHERE name NOT LIKE 'Grupo %'")
+    people = {word for (name,) in names for word in fold(name).split()}
+    found = _by_position(shots)
+    taken = {shot.id for some in found for shot in some}
+    left = [shot for shot in shots if shot.id not in taken]
+    found = _join_folders(found, left)
+    taken = {shot.id for some in found for shot in some}
+    found += _by_folder([shot for shot in left if shot.id not in taken], people)
+    trips = [_describe(some) for some in found]
+    return sorted(trips, key=lambda trip: (trip.first, trip.last), reverse=True)
+
+
+def _distance(shot: _Shot, cell: tuple[int, int]) -> float:
+    """Return the kilometres to the middle of a cell."""
+    lat, lon = cell[0] * CELL, cell[1] * CELL
+    across = ((shot.lon - lon + 180) % 360 - 180) * np.cos(np.radians(shot.lat))
+    return float(np.hypot(shot.lat - lat, across) * 111)
+
+
+def _homes(shots: list[_Shot]) -> dict[int, set[tuple[int, int]]]:
+    """Return where they lived each year. There may be several places."""
+    months: dict[tuple[int, int], set[str]] = defaultdict(set)
+    for shot in shots:
+        months[shot.cell].add(shot.taken[:7])
+    every = set().union(*months.values()) if months else set()
+    usual = {
+        cell for cell, some in months.items() if len(some) >= max(HOME_MONTHS, USUAL * len(every))
+    }
+    homes = {}
+    for year in {int(month[:4]) for month in every}:
+        near = {
+            cell: sum(abs(int(month[:4]) - year) <= 1 for month in some)
+            for cell, some in months.items()
+        }
+        most = max(near, key=near.get)
+        homes[year] = usual | ({most} if near[most] >= HOME_MONTHS else set())
+    return homes
+
+
+def _by_position(shots: list[_Shot]) -> list[list[_Shot]]:
+    """Group the photos of the days in a row that were spent far from home."""
+    placed = [shot for shot in shots if shot.lat is not None and len(shot.taken) == 10]
+    homes = _homes(placed)
+    away = {
+        shot.id: bool(homes[int(shot.taken[:4])])
+        and all(_distance(shot, home) > FAR for home in homes[int(shot.taken[:4])])
+        for shot in placed
+    }
+    days: dict[int, list[_Shot]] = defaultdict(list)
+    for shot in shots:
+        if len(shot.taken) == 10:
+            days[shot.day].append(shot)
+    trips: list[list[_Shot]] = []
+    trip: list[_Shot] = []
+    last = 0
+    for day in sorted(days):
+        known = [away[shot.id] for shot in days[day] if shot.id in away]
+        out = sum(known) * 2 >= len(known) if known else None  # or it is not known
+        if trip and (out is False or day - last > QUIET + 1):
+            trips.append(trip)
+            trip = []
+        if out:
+            # Someone may have stayed at home meanwhile
+            trip += [shot for shot in days[day] if away.get(shot.id, True)]
+            last = day
+        elif out is None and trip and day - last <= QUIET:
+            trip += days[day]
+    trips.append(trip)
+    return [some for some in map(_until_the_last_place, trips) if len(some) >= LEAST]
+
+
+def _until_the_last_place(trip: list[_Shot]) -> list[_Shot]:
+    """Leave out the days at the end that may have been at home."""
+    last = max((shot.taken for shot in trip if shot.lat is not None), default="")
+    return [shot for shot in trip if shot.taken <= last]
+
+
+def _join_folders(trips: list[list[_Shot]], left: list[_Shot]) -> list[list[_Shot]]:
+    """Add to each trip what is in its folder, although it does not say where, or which day."""
+    by_name: dict[tuple[str, str], list[_Shot]] = defaultdict(list)
+    for shot in left:
+        if shot.name and shot.lat is None:
+            by_name[shot.name, shot.taken[:7]].append(shot)
+    joined = []
+    for trip in trips:
+        name = _common([shot.name for shot in trip], 0.5)
+        months = sorted({shot.taken[:7] for shot in trip})
+        more = [shot for month in months for shot in by_name.pop((name, month), [])]
+        joined.append(trip + more)
+    return joined
+
+
+def _by_folder(shots: list[_Shot], people: set[str]) -> list[list[_Shot]]:
+    """Group the photos of the folders with the name of a place."""
+    named = [s for s in shots if s.name and s.lat is None and is_about_a_place(s.name, people)]
+    named.sort(key=lambda shot: (shot.name, shot.taken))
+    found = []
+    for _, some in groupby(named, key=lambda shot: shot.name):
+        trip: list[_Shot] = []
+        for shot in some:
+            if trip and _months(shot.taken) - _months(trip[-1].taken) > 1:
+                found.append(trip)
+                trip = []
+            trip.append(shot)
+        found.append(trip)
+    return [trip for trip in found if len(trip) >= LEAST_NAMED]
+
+
+def _months(taken: str) -> int:
+    return int(taken[:4]) * 12 + int(taken[5:7])
+
+
+@cache
+def _known_places() -> frozenset[str]:
+    names = set(OTHERS)
+    for order, (town, region, country) in enumerate(town_names()):
+        if country == "España" or order < WORLD:
+            names |= {fold(town), fold(region)}
+        names.add(fold(country))
+    return frozenset(name for name in names - WORDS if len(name) > 3)
+
+
+def is_about_a_place(name: str, people: Iterable[str] = ()) -> bool:
+    """Tell whether the name of a folder has that of a place, and not only that of a person."""
+    words = fold(name).split()
+    known = _known_places()
+    for size in range(min(4, len(words)), 0, -1):
+        for start in range(len(words) - size + 1):
+            some = words[start : start + size]
+            if " ".join(some) in known and not set(some) <= set(people):
+                return True
+    return False
+
+
+def _common(values: list[str], share: float) -> str:
+    """Return the value that most of them have, or nothing."""
+    if not values:
+        return ""
+    value, times = Counter(values).most_common(1)[0]
+    return value if times >= share * len(values) else ""
+
+
+def _describe(shots: list[_Shot]) -> Trip:
+    shots = sorted(shots, key=lambda shot: (shot.taken, shot.id))
+    places = [shot.place.split(", ") for shot in shots if shot.place]
+    town = _common([place[0] for place in places], 0.6)
+    region = _common([place[1] for place in places if len(place) > 2], 0.6)
+    lands = Counter(place[-1] for place in places).most_common()
+    lands = [land for land, times in lands if times >= 0.15 * len(places)]
+    where = town or region or " y ".join(lands[:2])
+    title = _common([shot.name for shot in shots], 0.5) or where or "Lugar sin nombre"
+    abroad = len(lands) == 1 and lands != ["España"]
+    place = "" if not lands else lands[0] if abroad else region or where
+    known = fold(title)
+    place = "" if fold(place) in known else place
+    # A folder may only say the month
+    days = [shot.taken for shot in shots if len(shot.taken) == 10]
+    months = [shot.taken[:7] for shot in shots]
+    dated = len(days) * 2 >= len(shots)
+    first, last = (min(days), max(days)) if dated else (min(months), max(months))
+    return Trip(title, place, first, last, tuple(shot.id for shot in shots))
+
+
+def find_again(key: str, trips: Iterable[Trip]) -> Trip | None:
+    """Return the trip with a key, or what it is now if more photos have been found since."""
+    first, _, rest = key.partition("|")
+    last, _, title = rest.partition("|")
+    best, most = None, 0.0
+    for trip in trips:
+        if trip.key == key:
+            return trip
+        # The dates may lack the day: '2018-12~' goes after every day of December
+        if trip.first <= last + "~" and first <= trip.last + "~":
+            same = sum(a == b for a, b in ((trip.first, first), (trip.last, last)))
+            worth = 1 + same + 2 * (trip.title == title)
+            if worth > most:
+                best, most = trip, worth
+    return best
+
+
+class Trips:
+    """Keeps the trips found until there are other photos."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._version: tuple = ()
+        self._found: list[Trip] = []
+
+    def list(self, con: sqlite3.Connection) -> list[Trip]:
+        """Return the trips, without those that the user says that are not."""
+        version = con.execute(
+            "SELECT COUNT(*), SUM(state), SUM(photo_id), (SELECT COUNT(*) FROM people),"
+            " (SELECT SUM(id) FROM folders WHERE active) FROM files"
+        ).fetchone()
+        with self._lock:
+            if version != self._version:
+                self._found, self._version = find_trips(con), version
+            found = self._found
+        wrong = {trip.key for key in _wrong(con) if (trip := find_again(key, found))}
+        return [trip for trip in found if trip.key not in wrong]
+
+    def photos(self, con: sqlite3.Connection, keys: Iterable[str]) -> set[int]:
+        """Return the photos of some trips, and those almost equal to them."""
+        trips = self.list(con)
+        chosen = [trip for key in keys if (trip := find_again(key, trips))]
+        photos = json.dumps(sorted({photo for trip in chosen for photo in trip.photos}))
+        rows = con.execute(
+            """SELECT value FROM json_each(?1) UNION SELECT id FROM photos WHERE stack IN (
+                 SELECT stack FROM photos WHERE id IN (SELECT value FROM json_each(?1)))""",
+            (photos,),
+        )
+        return {photo for (photo,) in rows}
+
+
+def _wrong(con: sqlite3.Connection) -> list[str]:
+    row = con.execute("SELECT value FROM settings WHERE key = 'not_trips'").fetchone()
+    return json.loads(row[0]) if row else []
+
+
+def set_wrong(con: sqlite3.Connection, key: str, wrong: bool = True) -> None:
+    """Remember that something found is not a trip, or that it is after all."""
+    keys = [other for other in _wrong(con) if other != key] + ([key] if wrong else [])
+    with con:
+        con.execute("INSERT OR REPLACE INTO settings VALUES ('not_trips', ?)", (json.dumps(keys),))

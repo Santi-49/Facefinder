@@ -26,8 +26,12 @@ ordenador: sigue donde lo dejó.
 | Ver todas las fotos, o cambiar el orden | «Fotos», sin elegir a nadie. El orden está junto a los filtros |
 | Filtrar por año, mes, edad o solo vídeos | «Fotos», botón de filtros |
 | Poner nombre, juntar o separar personas | «Personas» |
+| Ver un viaje o una salida | «Viajes». Se encuentran solos, por la fecha y el lugar de las fotos |
+| Quitar algo que no es un viaje | «Viajes», ábrelo, botón de los tres puntos, «No es un viaje» |
+| Que en la tele solo salga un viaje | Ábrelo en «Viajes», botón de los tres puntos. O «Salvapantallas», «Viajes» |
 | Elegir quién sale en la tele | «Salvapantallas», «Quién sale» |
 | Que salgan también fotos sin nadie de casa | «Salvapantallas», «Ajustes avanzados», «Cuando no hay invitados» |
+| Que salgan o no los paisajes de un viaje | «Salvapantallas», «Ajustes avanzados», «Paisajes de los viajes» |
 | Que vuelvan a salir las fotos vistas hace poco | «Salvapantallas», «Ajustes avanzados», «Recordar las vistas» |
 | Preparar una visita | «Salvapantallas», «Preparar invitados» |
 | Poner un PIN | «Salvapantallas», en los ajustes avanzados |
@@ -81,6 +85,10 @@ avisa de que ya está abierto: búscalo en la barra de tareas.
 **No llega la versión nueva.** Hace falta internet. En «Ajustes», «Versión» siempre pone qué pasa: si
 está buscando, cuándo lo comprobó por última vez o cuánto lleva descargado. Hasta la 1.2.0 no podía comprobarlo en algunos
 ordenadores: descarga la última a mano, una sola vez. Los datos se conservan.
+
+**No sale un viaje, o falta alguno.** Hace falta que las fotos guarden dónde se hicieron, como las del
+móvil, o que la carpeta tenga el nombre del sitio. Un viaje es lo que está a más de 30 km de donde hay
+fotos casi todos los meses.
 
 ## Tus datos
 

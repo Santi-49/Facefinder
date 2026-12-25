@@ -78,6 +78,10 @@ def controls(saver: Saver) -> APIRouter:
     def state() -> dict:
         return saver.state()
 
+    @router.get("/trips")
+    def trips() -> list[dict]:
+        return saver.list_trips()
+
     @router.get("/qr.svg")
     def code() -> Response:
         return _draw(address(saver))
