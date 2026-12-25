@@ -295,6 +295,7 @@ dependencies = [
     { name = "segno" },
     { name = "tokenizers" },
     { name = "tqdm" },
+    { name = "truststore" },
 ]
 
 [package.dev-dependencies]
@@ -316,6 +317,7 @@ requires-dist = [
     { name = "segno", specifier = ">=1.6.6" },
     { name = "tokenizers", specifier = ">=1.0.1" },
     { name = "tqdm", specifier = ">=4.66" },
+    { name = "truststore", specifier = ">=0.10" },
 ]
 
 [package.metadata.requires-dev]

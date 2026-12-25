@@ -4,6 +4,7 @@ import argparse
 import logging
 from pathlib import Path
 
+import truststore
 from tqdm import tqdm
 
 from . import config, db
@@ -70,6 +71,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> None:
     """Run a command."""
+    truststore.inject_into_ssl()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     args = build_parser().parse_args(argv)
     if args.command == "app":
