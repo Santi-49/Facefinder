@@ -131,7 +131,7 @@ class Viewer:
                 if self._index < len(self._photos) - 1:
                     self._arrow("chevron_right", "right:12px", "Foto siguiente", 1)
             with ui.element("aside").classes("side"):
-                button("Cerrar", self._dialog.close)
+                button("Cerrar", self._dialog.close, "only", "close").style("margin-left:auto")
                 html("Quién sale" if faces else "No se ha encontrado ninguna cara", "h2")
                 if faces:
                     html("Pulsa una cara para corregirla.", "p").classes("mute")
@@ -153,10 +153,10 @@ class Viewer:
                 html("<br>".join(escape(str(file)) for file in files), "p").classes("mute")
                 ui.element("div").style("height:12px")
                 if video:
-                    button("Abrir con el reproductor", lambda: open_file(files[0])).style(
-                        "margin-bottom:8px"
-                    )
-                button("Mostrar en la carpeta", lambda: show_file(files[0]))
+                    button(
+                        "Abrir con el reproductor", lambda: open_file(files[0]), "", "play"
+                    ).style("margin-bottom:8px")
+                button("Mostrar en la carpeta", lambda: show_file(files[0]), "", "folder")
             for item in self._photos[self._index + 1 : self._index + 2]:  # ready for the next step
                 html(f'<link rel="prefetch" as="image" href="/media/preview/{item}">')
 

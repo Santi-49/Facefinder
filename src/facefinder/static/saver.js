@@ -16,6 +16,8 @@
   const FEW = 9;  // faces at first
   const CHOSEN = 8;  // those seen without opening their group
   const ARROW = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="${home ? '/static' : 'static'}/icons.svg#${name}"></use></svg>`;
+  const round = (action, name, text, more = '', kind = '') => `<button class="btn only ${kind}" data-do="${action}" title="${text}" aria-label="${text}" ${more}>${icon(name)}</button>`;
   const CROSS = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
   let state = null, chosen = null, sending, drawn = {}, undo, said = '', tv = null, boot = null, pinned = '', unfolded = '', open = '', wanted = '', usual = '', plan = null, screens = '', copied = false;
   const START = [[5, '5 min'], [10, '10 min'], [15, '15 min'], [30, '30 min']];
@@ -39,11 +41,13 @@
   }
 
   const caption = (photo) => [photo.place, photo.date].filter(Boolean).join(', ');
-  const picture = (photo, kind) => `
-    <div class="shot${photo.video ? ' clip' : ''}"><img src="${media}/${photo.video ? 'thumb' : kind}/${photo.id}" alt="${safe(caption(photo))}">
-    <button class="away" data-do="reject" data-value="${photo.id}" title="No mostrar más"
-      aria-label="No mostrar más">${CROSS}</button></div>`;
-  const slide = (item, kind) => `<div class="scene">${item.photos.map((p) => picture(p, kind)).join('')}</div>`;
+  // What someone asked for is taken out of the queue; the rest, for ever
+  const picture = (photo, kind, asked) => {
+    const [action, text] = asked && kind === 'thumb' ? ['unask', 'Quitar de la cola'] : ['reject', 'No mostrar más'];
+    return `<div class="shot${photo.video ? ' clip' : ''}"><img src="${media}/${photo.video ? 'thumb' : kind}/${photo.id}" alt="${safe(caption(photo))}">
+      <button class="away" data-do="${action}" data-value="${photo.id}" title="${text}" aria-label="${text}">${CROSS}</button></div>`;
+  };
+  const slide = (item, kind) => `<div class="scene ${item.asked && kind === 'thumb' ? 'asked' : ''}">${item.photos.map((p) => picture(p, kind, item.asked)).join('')}</div>`;
   const choices = (action, options, current) => `<div class="switch">${options.map(([value, text]) =>
     `<button data-do="${action}" data-value="${value}" aria-pressed="${value === current}">${text}</button>`).join('')}</div>`;
 
@@ -89,7 +93,6 @@
     }
     if (!state.visitors) return `<p>Toca a los invitados si ya están aquí, o prepáralo para cuando lleguen.</p><button class="btn" data-do="plan">Preparar invitados</button>`;
     return `<label>Con invitados hasta las <input class="field" type="time" data-until value="${hour(state.until)}"></label><p>Quedan ${left()}.</p>
-      <button class="btn" data-do="again" title="Olvida las fotos que ya han salido">Empezar de cero</button>
       <button class="btn" data-do="back">Volver ya</button>`;
   }
 
@@ -264,10 +267,9 @@
     const away = home && state.tv_ip && !state.watching;
     put('bar', `<div><b>${current ? text || 'Sin fecha' : ''}</b><small class="${state.watching ? 'live' : ''}">${where}</small></div>
       ${away ? '<button class="btn main push" data-do="now">Poner en la tele</button>'
-    : `${current ? `<button class="btn push" data-do="keep" aria-pressed="${saved}">${saved ? 'Guardada' : 'Guardar'}</button>` : ''}
-      <button class="btn ${current ? '' : 'push'}" data-do="previous">Anterior</button>
-      <button class="btn" data-do="pause" data-value="${!state.paused}">${state.paused ? 'Seguir' : 'Pausar'}</button>
-      <button class="btn main" data-do="next">Siguiente</button>`}`);
+    : `<div class="player push">${round('keep', saved ? 'saved' : 'save', saved ? 'Quitar de las guardadas' : 'Guardar para llevar', `aria-pressed="${saved}" ${current ? '' : 'disabled'}`)}
+      ${round('previous', 'previous', 'Anterior')}${round('pause', state.paused ? 'play' : 'pause', state.paused ? 'Seguir' : 'Pausar', `data-value="${!state.paused}"`, 'main large')}
+      ${round('next', 'next', 'Siguiente')}</div>`}`);
     put('next', state.next.map((item) => slide(item, 'thumb')).join('') || `<p class="mute">${state.nothing ? 'No hay fotos con estos ajustes.' : 'Preparando las fotos…'}</p>`);
     put('who', who());
     const on = shown();
@@ -278,7 +280,7 @@
     if (home) {
       put('phone', `<section class="saver-phone"><img src="${api}/qr.svg" alt="Código para abrir los controles en el móvil">
         <div><h2>Desde el móvil</h2><p>Con el wifi de casa, escanea el código. Quien lo abra puede ver las fotos y cambiarlas.</p></div></section>
-        <button class="btn" data-do="on" data-value="false">Apagar el salvapantallas</button>`);
+        <button class="btn" data-do="on" data-value="false">${icon('power')}Apagar el salvapantallas</button>`);
     }
   }
 
@@ -311,7 +313,8 @@
         <p>Auto: con invitados, reparte sus fotos hasta que se vayan. En todas sale alguno de ellos, y ninguna se repite mientras queden otras.</p>
         ${state.count && state.visitors ? `<p>${enough(state.count, state.pace, !state.seconds, Date.now() / 1000, state.until)}</p>` : ''}`),
       line('memory', 'Recordar las vistas', named(MEMORY, state.memory), () => `${choices('memory', MEMORY, state.memory)}
-        <p>Una foto que ya ha salido no vuelve hasta que pase este tiempo, si quedan otras. Empezar de cero las olvida todas.</p>`),
+        <p>Una foto que ya ha salido no vuelve hasta que pase este tiempo, si quedan otras.</p>
+        <button class="btn" data-do="again">Olvidar las vistas y empezar de cero</button>`),
       line('family', 'Los de siempre', state.family.length ? names(state.family) : 'Todos', () => `<p>Los que salen cuando no hay invitados. Si no eliges a nadie, salen fotos de todos.</p>
         ${finder('usual', usual)}<div class="strip saver-people" data-usual>${usualFaces()}</div>`),
       line('pairs', 'Antes y ahora', every('pairs'), () => `${choices('pairs', EVERY, often('pairs'))}
@@ -475,6 +478,7 @@
     else if (action === 'seconds' || action === 'memory') call('change', { [action]: Number(value) });
     else if (MORE[action]) call('change', { [action]: value !== '-1', ...(value !== '-1' && { [MORE[action]]: Number(value) }) });
     else if (action === 'reject') { call('reject', Number(value)); tell(value); }
+    else if (action === 'unask') call('unask', Number(value));
     else if (action === 'accept') { call('accept', Number(value)); put('note', ''); }
     else if (action === 'on' || action === 'pause') call(action, value === 'true');
     else call(action);

@@ -30,6 +30,7 @@ from .shell import (
     duration,
     face_url,
     html,
+    icon,
     label,
     number,
     page,
@@ -258,11 +259,12 @@ def photos_page(lib: Library, search: Search) -> None:
     with page(lib, "Fotos"):
         viewer = Viewer(lib, lambda: content.refresh())
         with ui.element("div").classes("finder"):
+            html(icon("search")).style("display:contents")
             ui.element("input").classes("field").props(
                 'type=search aria-label="Buscar con palabras"'
                 ' placeholder="Busca con palabras: nieve, tarta, Burgos, un nombre…"'
             ).on("search", lambda e: look_for(e.args), js_handler="(e) => emit(e.target.value)")
-            button("Buscar con una foto", lambda: ui.navigate.to("/foto"))
+            button("Buscar con una foto", lambda: ui.navigate.to("/foto"), "only inside", "camera")
         if search.text:
             show_text()
 
@@ -303,13 +305,17 @@ def photos_page(lib: Library, search: Search) -> None:
                         search.match_any,
                         lambda value: update(match_any=value),
                     )
-                if search.years:
-                    button("Ver todos los años", lambda: update(years=None))
-                filters_button()
                 if any(p.lat is not None for p in shown) and not search.text:
-                    button("Ver en el mapa", lambda: ui.navigate.to(search.address("/mapa")))
+                    button(
+                        "Ver en el mapa",
+                        lambda: ui.navigate.to(search.address("/mapa")),
+                        "only",
+                        "map",
+                    )
+                filters_button()
                 if shown:
-                    button("Copiar a una carpeta", lambda: copy_to(names, shown), "main")
+                    button("Copiar a una carpeta", lambda: copy_to(names, shown), "", "copy")
+            chips()
             if show_filters:
                 filters(who)
             choose_years(Counter(p.year for p in photos if p.year))
@@ -334,10 +340,39 @@ def photos_page(lib: Library, search: Search) -> None:
             return not search.is_empty
 
         def filters_button() -> None:
-            amount = f" ({search.filters})" if search.filters else ""
-            button(f"Filtros{amount}", toggle_filters).props(
-                f"aria-expanded={str(show_filters).lower()}"
-            )
+            item = button("Filtros", toggle_filters, "only", "filter")
+            item.props(f"aria-expanded={str(show_filters).lower()}")
+            if search.filters:
+                item.props(f"data-amount={search.filters}")
+
+        def chips() -> None:
+            """Show what is being filtered. Touching it takes it out."""
+            used: list[tuple[str, dict]] = []
+            if search.years:
+                first, last = search.years
+                used.append((f"{first} a {last}" if first < last else str(first), {"years": None}))
+            if search.kind:
+                used.append((f"Solo {KINDS[search.kind].lower()}", {"kind": ""}))
+            if search.month:
+                used.append((dates.MONTHS[search.month - 1].capitalize(), {"month": 0}))
+            if search.alone:
+                used.append(("Sin nadie más", {"alone": False}))
+            if not search.piles:
+                used.append(("Con las repetidas", {"piles": True}))
+            for person, (low, high) in search.ages.items():
+                left = {other: ages for other, ages in search.ages.items() if other != person}
+                years = f"{low} a {high}" if low < high else str(low)
+                used.append((f"{label(known[person].name)}, {years} años", {"ages": left}))
+            if not used:
+                return
+            with ui.element("div").classes("chips").style("margin-top:14px"):
+                for text, change in used:
+                    chip = ui.element("button").classes("chip").props(f'title="Quitar: {text}"')
+                    chip.on("click", lambda _, change=change: update(**change))
+                    with chip:
+                        html(escape(text) + icon("close"), "span").classes("label").style(
+                            "display:inline-flex;align-items:center;gap:8px"
+                        )
 
         def clear_filters() -> None:
             update(alone=False, piles=True, ages={}, kind="", month=0)
@@ -427,8 +462,6 @@ def photos_page(lib: Library, search: Search) -> None:
                     lambda e: update(month=int(e.args)),
                     js_handler="(e) => emit(e.target.value)",
                 )
-                if search.filters:
-                    button("Quitar los filtros", clear_filters, "plain")
                 if names:
                     option(
                         f"Solo {names}, sin nadie más",
@@ -584,7 +617,7 @@ def people_page(lib: Library, limit: int) -> None:
                 return
             with ui.element("div").classes("row"):
                 html("Personas", "h1")
-                button("Nuevo grupo", lambda: change_family(families.Family("", [])))
+                button("Nuevo grupo", lambda: change_family(families.Family("", [])), image="plus")
                 html("Con el botón derecho en una cara, la mueves de grupo.", "span").classes(
                     "mute"
                 )

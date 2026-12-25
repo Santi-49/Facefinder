@@ -8,31 +8,44 @@
 <link rel="stylesheet" href="../static/leaflet.css">
 <link rel="stylesheet" href="../static/style.css">
 <style>
-.explore > .row { margin-bottom: 24px; } .explore a.btn { text-decoration: none; } .explore .btn { min-height: 48px; padding-inline: 20px; }
-.explore .finder .field { width: 100%; } .explore .strip { margin-bottom: 30px; } .explore .who small { display: block; }
-.explore .filters { margin: 18px 0 0; } .looking { opacity: .35; } .explore #head { margin-bottom: 0; } .explore .tiles { margin-top: 28px; } .explore .check { display: none; }
+.explore { padding-top: 0; } .explore .bar-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; margin: 0 -40px; padding: 14px 40px; background: var(--bg); } .explore .finder { flex: 1; margin: 0; max-width: 720px; }
+.bar-top .btn { background: none; color: inherit; text-decoration: none; } .bar-top .btn:hover { background: var(--soft); } .bar-top > a { margin-left: -12px; }
+.explore .strip { margin: 14px 0 22px; } .explore #head { min-height: 48px; margin: 12px 0 0; } .explore #photos { margin-top: 16px; transition: opacity .15s; } .looking { opacity: .35; } .explore .check { display: none; }
+.sheet { box-sizing: border-box; width: min(620px, 100%); max-width: none; max-height: 88dvh; margin: auto; padding: 24px; border: 0; border-radius: 22px; background: var(--bg); color: var(--ink); overflow: auto; overscroll-behavior: contain; }
+.sheet::backdrop { background: rgb(0 0 0 / .6); } .sheet .top-line { display: flex; align-items: center; justify-content: space-between; margin: -8px -8px 8px 0; } .sheet h2 { margin: 0; } .sheet .top-line .btn { background: none; }
+.sheet .part { margin-top: 22px; } .sheet .part > b { display: block; margin-bottom: 10px; } .sheet .switch { display: flex; } .sheet .switch button { flex: 1; min-height: 44px; } .sheet .years { margin: 0; } .sheet .option-box { display: block; min-height: 44px; } .sheet select { min-height: 48px; background: var(--soft); border-color: transparent; } .sheet select option { background: var(--bg); }
+.sheet .foot { position: sticky; bottom: -24px; display: flex; gap: 10px; margin: 26px -24px -24px; padding: 14px 24px calc(14px + env(safe-area-inset-bottom)); background: var(--bg); } .sheet .foot .btn { min-height: 48px; justify-content: center; } .sheet .foot .main { flex: 1; }
+.queued { display: flex; align-items: center; gap: 14px; padding: 8px 0; } .queued + .queued { border-top: 1px solid var(--line); } .queued img { width: 76px; height: 56px; object-fit: cover; } .queued span { flex: 1; } .queued small { display: block; color: var(--mute); } .queued .btn { background: none; }
 #large { box-sizing: border-box; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #000; color: #fff; }
-#large[open] { display: flex; flex-direction: column; } #large .shown { flex: 1; min-height: 0; display: grid; place-items: center; }
+#large[open] { display: flex; flex-direction: column; } #large .shown { flex: 1; min-height: 0; display: grid; place-items: center; touch-action: pan-y; }
 #large .shown > * { max-width: 100%; max-height: 100%; min-height: 0; } #large .shown > img { width: 100%; height: 100%; object-fit: contain; }
-#large .row { flex-wrap: nowrap; padding: 14px 18px calc(14px + env(safe-area-inset-bottom)); } #large .row span { flex: 1; } #large .btn { background: #333; color: #fff; } #large .btn:disabled { visibility: hidden; }
+#large .foot { display: flex; align-items: center; gap: 12px; padding: 12px 18px calc(14px + env(safe-area-inset-bottom)); } #large .foot span:first-child { flex: 1; }
+#large .btn { background: rgb(40 40 40 / .75); color: #fff; } #large .btn.main { min-height: 48px; padding-inline: 20px; background: #62d3a4; color: #10261c; } #large .main[aria-pressed="true"] { background: #24493a; color: #62d3a4; } #large .btn:disabled { visibility: hidden; }
+#large > .btn { position: absolute; z-index: 1; } #large .shut { top: 14px; right: 14px; } #large .left { left: 14px; top: calc(50% - 24px); } #large .right { right: 14px; top: calc(50% - 24px); }
+@media (hover: none) { #large .left, #large .right { display: none; } }
 @media (max-width: 800px) {
-  .explore .tiles { --size: 108px; } .explore .strip { flex-wrap: nowrap; overflow-x: auto; margin-inline: -18px; padding: 8px 18px; } .explore .who { flex: none; }
-  #large .row { flex-wrap: wrap; } #large .row span { flex: 0 0 100%; } #large .row .btn { flex: 1; justify-content: center; }
+  .explore .bar-top { margin: 0 -18px; padding: 10px 18px; } .explore .tiles { --size: 108px; }
+  .explore .strip { flex-wrap: nowrap; overflow-x: auto; margin: 6px -18px 14px; padding: 8px 18px; gap: 8px; scrollbar-width: none; } .explore .strip::-webkit-scrollbar { display: none; } .explore .who { flex: none; width: 78px; } .explore .who img { width: 62px; } .explore .who b { font-size: 14px; }
+  .sheet { width: 100%; margin: auto 0 0; border-radius: 22px 22px 0 0; }
 }
 </style>
 </head>
 <body>
 <main class="page explore">
-  <div class="row"><h1>Fotos de los invitados</h1><span class="push"></span><a class="btn main" href="../">Volver a la tele</a></div>
-  <div class="finder"><input class="field" type="search" aria-label="Buscar con palabras" placeholder="Busca con palabras: nieve, tarta, un lugar, un nombre…"></div>
+  <div class="bar-top"><a class="btn only" href="../" title="Volver a la tele" aria-label="Volver a la tele"><svg class="icon"><use href="../static/icons.svg#back"></use></svg></a>
+    <div class="finder"><svg class="icon"><use href="../static/icons.svg#search"></use></svg><input class="field" type="search" enterkeyhint="search" aria-label="Buscar en las fotos de los invitados" placeholder="Nieve, tarta, un lugar…">
+      <button class="btn only inside" data-do="filters" title="Filtros" aria-label="Filtros"><svg class="icon"><use href="../static/icons.svg#filter"></use></svg></button></div>
+    <button class="btn only" data-do="queue" title="Cola de la tele" aria-label="Cola de la tele" hidden><svg class="icon"><use href="../static/icons.svg#queue"></use></svg></button></div>
   <div class="strip" id="people"></div>
+  <div class="chips" id="chips"></div>
   <div class="row" id="head"></div>
-  <div id="filters"></div>
-  <div id="years"></div>
   <div id="map" class="map" hidden></div>
   <div class="tiles photos" id="photos"></div>
 </main>
-<dialog id="large"><div class="shown"></div><div class="row"><span></span><button class="btn" data-step="-1">Anterior</button><button class="btn" data-step="1">Siguiente</button><button class="btn" data-step="0">Cerrar</button></div></dialog>
+<dialog id="sheet" class="sheet"></dialog>
+<dialog id="large"><button class="btn only shut" data-step="0" title="Cerrar" aria-label="Cerrar"><svg class="icon"><use href="../static/icons.svg#close"></use></svg></button>
+  <button class="btn only left" data-step="-1" title="Anterior" aria-label="Anterior"><svg class="icon"><use href="../static/icons.svg#left"></use></svg></button><button class="btn only right" data-step="1" title="Siguiente" aria-label="Siguiente"><svg class="icon"><use href="../static/icons.svg#right"></use></svg></button>
+  <div class="shown"></div><div class="foot"><span></span><button class="btn main" data-do="ask"></button></div></dialog>
 <script src="../static/app.js"></script>
 <script src="../static/leaflet.js"></script>
 <script src="../static/map.js"></script>
@@ -45,13 +58,15 @@ paint();
 const $ = (id) => document.getElementById(id);
 const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="../static/icons.svg#${name}"></use></svg>`;
 const KINDS = [['', 'Todo'], ['fotos', 'Solo fotos'], ['videos', 'Solo vídeos']];
 const field = document.querySelector('.finder input');
 const large = $('large');
+const sheet = $('sheet');
 
 // What is looked for is in the address, with the same names as in the program
 const query = new URLSearchParams(location.search);
-let found = null, asked = 0, filters = false, onMap = false, inView = null, shown = [], at = 0;
+let found = null, asked = 0, open = '', queue = [], onMap = false, inView = null, shown = [], at = 0;
 
 const chosen = () => (query.get('p') || '').split(',').filter(Boolean).map(Number);
 const ages = () => Object.fromEntries((query.get('edad') || '').split(',').filter(Boolean).map((one) => one.split('.')));
@@ -61,7 +76,7 @@ async function look(changes = {}) {
   const turn = ++asked;
   $('photos').classList.add('looking');
   // The first search with words takes a few seconds
-  const slow = setTimeout(() => { if (turn === asked && found) $('head').querySelector('h2').textContent = 'Buscando…'; }, 700);
+  const slow = setTimeout(() => { if (turn === asked && found) $('head').querySelector('b').textContent = 'Buscando…'; }, 700);
   let answer = null;
   try {
     const reply = await fetch(`find?${query}`);
@@ -85,14 +100,13 @@ async function look(changes = {}) {
 }
 
 const all = () => found.groups.flatMap((group) => group.photos);
-const used = () => ['tipo', 'mes', 'solo', 'todas'].filter((name) => query.has(name)).length + Object.keys(ages()).length;
 
 function draw() {
   const people = chosen();
   const names = found.people.filter((person) => people.includes(person.id)).map((person) => safe(person.name));
   if (!found.people.length) {
     document.querySelector('.finder').hidden = $('head').hidden = true;
-    $('people').innerHTML = $('filters').innerHTML = $('years').innerHTML = '';
+    $('people').innerHTML = $('chips').innerHTML = '';
     $('photos').innerHTML = '<p class="mute">Ahora no hay invitados. Aquí solo se pueden buscar las fotos en las que salen ellos.</p>';
     return;
   }
@@ -104,42 +118,111 @@ function draw() {
   const many = all();
   const located = many.some((photo) => photo.at);
   if (!located) onMap = false;
-  const videos = query.get('tipo') === 'videos';
-  $('head').innerHTML = `<h2>${many.length.toLocaleString('es')} ${videos ? (many.length === 1 ? 'vídeo' : 'vídeos') : many.length === 1 ? 'foto' : 'fotos'}</h2><span class="push"></span>
+  $('head').innerHTML = `<b>${amount(many.length)}</b><span class="push"></span>
     ${people.length > 1 ? `<div class="switch"><button data-set="alguna" data-value="" aria-pressed="${!query.has('alguna')}">Juntos</button><button data-set="alguna" data-value="1" aria-pressed="${query.has('alguna')}">Cualquiera</button></div>` : ''}
-    ${query.has('a') ? '<button class="btn" data-set="a" data-value="">Ver todos los años</button>' : ''}
-    <button class="btn" data-do="filters" aria-expanded="${filters}">Filtros${used() ? ` (${used()})` : ''}</button>
-    ${located ? `<button class="btn" data-do="map" aria-pressed="${onMap}">${onMap ? 'Quitar el mapa' : 'Ver en el mapa'}</button>` : ''}`;
-  drawFilters(names);
-  drawYears();
+    ${located ? `<button class="btn only" data-do="map" aria-pressed="${onMap}" title="${onMap ? 'Quitar el mapa' : 'Ver en el mapa'}" aria-label="Mapa">${icon('map')}</button>` : ''}`;
+  drawChips();
+  if (open === 'filters') drawFilters(names, many.length);
   drawMap(many);
   drawPhotos();
 }
 
-function drawFilters(names) {
+const amount = (many) => {
+  const word = query.get('tipo') === 'videos' ? 'vídeo' : 'foto';
+  return `${many.toLocaleString('es')} ${word}${many === 1 ? '' : 's'}`;
+};
+
+// What is being filtered: touching one takes it out
+function drawChips() {
+  const used = [];
+  const [first, last] = (query.get('a') || '').split('-');
+  if (first) used.push([first === last ? first : `${first} a ${last}`, 'a', '']);
+  if (query.has('tipo')) used.push([Object.fromEntries(KINDS)[query.get('tipo')], 'tipo', '']);
+  if (query.has('mes')) used.push([MONTHS[query.get('mes') - 1], 'mes', '']);
+  if (query.has('solo')) used.push(['Sin nadie más', 'solo', '']);
+  if (query.has('todas')) used.push(['Con las repetidas', 'todas', '']);
+  const old = Object.entries(ages());
+  old.forEach(([id, text]) => {
+    const [low, high] = text.split('-');
+    const name = (found.people.find((person) => person.id === Number(id)) || {}).name;
+    used.push([`${name}, ${low === high ? low : `${low} a ${high}`} años`, 'edad', old.filter(([other]) => other !== id).map((one) => one.join('.')).join(',')]);
+  });
+  $('chips').innerHTML = used.map(([text, name, value]) => `<button class="chip" data-set="${name}" data-value="${value}" title="Quitar">${safe(text)}${icon('close')}</button>`).join('');
+  const button = document.querySelector('[data-do="filters"]');
+  used.length ? button.setAttribute('data-amount', used.length) : button.removeAttribute('data-amount');
+}
+
+const top = (title) => `<div class="top-line"><h2>${title}</h2><button class="btn only" data-do="shut" title="Cerrar" aria-label="Cerrar">${icon('close')}</button></div>`;
+
+function drawFilters(names, many) {
   const box = (name, on, value, text) => `<button class="option-box" role="checkbox" aria-checked="${on}" data-set="${name}" data-value="${value}"><span><i></i>${text}</span></button>`;
   const month = query.get('mes') || '';
   const old = ages();
-  $('filters').innerHTML = !filters ? '' : `<div class="filters">
+  const height = sheet.scrollTop;
+  const born = found.people.filter((person) => person.born && chosen().includes(person.id));
+  sheet.innerHTML = `${top('Filtros')}
     <div class="switch">${KINDS.map(([kind, text]) => `<button data-set="tipo" data-value="${kind}" aria-pressed="${(query.get('tipo') || '') === kind}">${text}</button>`).join('')}</div>
-    <select class="field" aria-label="Mes"><option value="">Cualquier mes</option>${MONTHS.map((name, i) => `<option value="${i + 1}" ${month === String(i + 1) ? 'selected' : ''}>${name}</option>`).join('')}</select>
-    ${names.length ? box('solo', query.has('solo'), query.has('solo') ? '' : 1, `Solo ${names.join(' y ')}, sin nadie más`) : ''}
-    ${box('todas', !query.has('todas'), query.has('todas') ? '' : 1, 'Agrupar las repetidas')}
-    ${found.people.filter((person) => person.born && chosen().includes(person.id)).map((person) => `<label class="age"><span>Edad de ${safe(person.name)}</span><input class="field" data-age="${person.id}" value="${safe(old[person.id] || '')}" placeholder="5 o 5-8"></label>`).join('')}
-    ${used() ? '<button class="btn plain" data-do="clear">Quitar los filtros</button>' : ''}</div>`;
+    ${years()}
+    <div class="part"><b>Mes</b><select class="field" aria-label="Mes"><option value="">Cualquiera</option>${MONTHS.map((name, i) => `<option value="${i + 1}" ${month === String(i + 1) ? 'selected' : ''}>${name}</option>`).join('')}</select></div>
+    ${born.length ? `<div class="part"><b>Edad</b>${born.map((person) => `<label class="age"><span>${safe(person.name)}</span><input class="field" data-age="${person.id}" value="${safe(old[person.id] || '')}" placeholder="5 o 5-8" inputmode="numeric"></label>`).join('')}</div>` : ''}
+    <div class="part">${names.length ? box('solo', query.has('solo'), query.has('solo') ? '' : 1, `Solo ${names.join(' y ')}, sin nadie más`) : ''}
+    ${box('todas', !query.has('todas'), query.has('todas') ? '' : 1, 'Agrupar las repetidas')}</div>
+    <div class="foot">${$('chips').childElementCount ? '<button class="btn" data-do="clear">Quitar todo</button>' : ''}<button class="btn main" data-do="shut">Ver ${amount(many)}</button></div>`;
+  sheet.scrollTop = height;
 }
 
-function drawYears() {
-  const years = Object.keys(found.years).map(Number);
+function years() {
+  const all = Object.keys(found.years).map(Number);
+  if (all.length < 2) return '';
   const most = Math.max(...Object.values(found.years));
   const [first, last] = (query.get('a') || '0-0').split('-').map(Number);
+  const [start, end] = [Math.min(...all), Math.max(...all)];
   let bars = '';
-  for (let year = Math.min(...years); years.length > 1 && year <= Math.max(...years); year += 1) {
-    const amount = found.years[year] || 0;
-    bars += `<button data-year="${year}" style="--n:${amount / most}" class="${year >= first && year <= last ? 'in' : ''}" title="${amount === 1 ? '1 foto' : `${amount} fotos`}"><i></i><span>${String(year).slice(innerWidth < 800 ? 2 : 0)}</span></button>`;
+  for (let year = start; year <= end; year += 1) {
+    const some = found.years[year] || 0;
+    const said = end - start < 9 || year % 5 === 0;  // all of them would not fit
+    bars += `<button data-year="${year}" style="--n:${some / most}" class="${year >= first && year <= last ? 'in' : ''}" title="${year}: ${amount(some)}"><i></i><span>${said ? year : '&nbsp;'}</span></button>`;
   }
-  $('years').innerHTML = bars && `<div class="years" title="Arrastra para elegir varios años">${bars}</div>`;
+  return `<div class="part"><b>Años${first ? `: ${first === last ? first : `${first} a ${last}`}` : ''}</b><div class="years" title="Arrastra para elegir varios años">${bars}</div></div>`;
 }
+
+function drawQueue() {
+  const button = document.querySelector('[data-do="queue"]');
+  button.hidden = !queue.length;
+  button.setAttribute('data-amount', queue.length);
+  if (large.open) drawAsk();
+  if (open !== 'queue') return;
+  if (!queue.length) { sheet.close(); return; }
+  sheet.innerHTML = `${top('Cola de la tele')}<p class="mute">Salen en este orden, después de la foto que hay ahora.</p>${queue.map(({ id, text }, i) => `<div class="queued"><img src="media/thumb/${id}" alt=""><span>${safe(text) || 'Sin fecha'}<small>${i ? `${i + 1}.ª` : 'La siguiente'}</small></span>
+    <button class="btn only" data-unask="${id}" title="Quitar de la cola" aria-label="Quitar de la cola">${icon('close')}</button></div>`).join('')}`;
+}
+
+function drawAsk() {
+  const here = queue.findIndex((photo) => photo.id === shown[at].id);
+  const button = large.querySelector('[data-do="ask"]');
+  button.setAttribute('aria-pressed', here >= 0);
+  button.title = here < 0 ? 'Saldrá en la tele después de la foto de ahora' : 'Quitar de la cola';
+  button.innerHTML = here < 0 ? `${icon('tv')}Poner en la tele` : `${icon('check')}${here ? `En la cola, ${here + 1}.ª` : 'Es la siguiente'}`;
+}
+
+// The queue is of everyone: others may change it, and the television goes taking from it
+async function ask(method = 'GET', id = 0) {
+  try {
+    const reply = await fetch(method === 'DELETE' ? `queue/${id}` : 'queue', method === 'POST'
+      ? { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: id }) } : { method });
+    if (reply.ok) { queue = await reply.json(); drawQueue(); }
+    else if (reply.status === 409) large.querySelector('.foot span').textContent = 'La cola está llena. Espera a que salgan algunas.';
+  } catch { if (method !== 'GET') large.querySelector('.foot span').textContent = 'El ordenador no contesta.'; }
+}
+
+function openSheet(name) {
+  open = name;
+  if (name === 'filters') draw(); else drawQueue();
+  if (open && !sheet.open) sheet.showModal();
+  document.activeElement.blur();
+}
+sheet.addEventListener('close', () => { open = ''; });
+sheet.addEventListener('click', (event) => { if (event.target === sheet) sheet.close(); });  // outside it
 
 function drawMap(photos) {
   if (map) { map.remove(); map = null; }
@@ -169,7 +252,7 @@ function show(position) {
   const photo = shown[at];
   const box = large.querySelector('.shown');
   box.querySelector('video')?.pause();
-  const text = large.querySelector('span');
+  const text = large.querySelector('.foot span');
   if (photo.video) {
     box.innerHTML = `<video controls autoplay playsinline poster="media/thumb/${photo.id}" src="media/video/${photo.id}#t=${photo.start}"></video>`;
     text.textContent = `${photo.text}. Preparando el vídeo…`;
@@ -181,6 +264,7 @@ function show(position) {
     text.textContent = photo.text;
     if (shown[at + 1] && !shown[at + 1].video) new Image().src = `media/preview/${shown[at + 1].id}`;
   }
+  drawAsk();
   large.querySelector('[data-step="-1"]').disabled = !at;
   large.querySelector('[data-step="1"]').disabled = at === shown.length - 1;
   if (!large.open) large.showModal();
@@ -209,9 +293,15 @@ document.addEventListener('click', ({ target }) => {
     here < 0 ? people.push(Number(person)) : people.splice(here, 1);
     look({ p: people.join(',') });
   } else if (set) look({ [set]: value });
-  else if (button.dataset.do === 'filters') { filters = !filters; draw(); }
+  else if (button.dataset.do === 'filters' || button.dataset.do === 'queue') openSheet(button.dataset.do);
+  else if (button.dataset.do === 'shut') sheet.close();
+  else if (button.dataset.unask) ask('DELETE', Number(button.dataset.unask));
+  else if (button.dataset.do === 'ask') {
+    const { id: photo } = shown[at];
+    ask(queue.some((one) => one.id === photo) ? 'DELETE' : 'POST', photo);
+  }
   else if (button.dataset.do === 'map') { onMap = !onMap; inView = null; draw(); }
-  else if (button.dataset.do === 'clear') look({ tipo: '', mes: '', solo: '', todas: '', edad: '' });
+  else if (button.dataset.do === 'clear') look({ tipo: '', mes: '', solo: '', todas: '', edad: '', a: '' });
   else if (by) Number(by) ? step(Number(by)) : large.close();
   else if (id) show(shown.findIndex((photo) => photo.id === Number(id)));
 });
@@ -229,6 +319,8 @@ document.addEventListener('change', ({ target }) => {
 field.addEventListener('search', () => look({ q: field.value.trim() }));
 field.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !('onsearch' in field)) look({ q: field.value.trim() }); });
 look();
+ask();
+setInterval(() => { if (!document.hidden) ask(); }, 4000);
 </script>
 </body>
 </html>

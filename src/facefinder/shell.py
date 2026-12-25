@@ -123,10 +123,19 @@ def label(name: str | None) -> str:
     return name if name and people.is_named(name) else "Sin nombre"
 
 
-def button(text: str, on_click: Callable, kind: str = "") -> ui.element:
-    """Create a button."""
+def icon(name: str) -> str:
+    """Return the markup of an icon of icons.svg."""
+    source = f"/static/icons.svg?{(STATIC / 'icons.svg').stat().st_mtime_ns}#{name}"
+    return f'<svg class="icon" aria-hidden="true"><use href="{source}"></use></svg>'
+
+
+def button(text: str, on_click: Callable, kind: str = "", image: str = "") -> ui.element:
+    """Create a button. When its icon is one that everybody knows, 'only' leaves out the text."""
     with ui.element("button").classes(f"btn {kind}").on("click", on_click) as element:
-        ui.html(escape(text), sanitize=False)
+        words = "" if "only" in kind.split() else escape(text)
+        html((icon(image) if image else "") + words, "span").classes("label")
+    if "only" in kind.split():
+        element.props(f'title="{escape(text)}" aria-label="{escape(text)}"')
     return element
 
 
