@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.1](https://github.com/Santi-49/Facefinder/compare/v1.7.0...v1.7.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* the phones see Facefinder and the date of the photos without a place ([e58ebd9](https://github.com/Santi-49/Facefinder/commit/e58ebd99853ecd8b440e4834901f5e22f558f629))
+
 ## [1.7.0](https://github.com/Santi-49/Facefinder/compare/v1.6.1...v1.7.0) (2026-12-25)
 
 
