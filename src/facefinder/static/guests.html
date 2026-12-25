@@ -9,7 +9,7 @@
 <style>
 .take { max-width: 1100px; margin: 0 auto; padding: 28px 18px 60px; }
 .take p { margin: 8px 0 20px; color: var(--mute); }
-.take .btn:not(.main) { color: inherit; } .take .btn { display: inline-flex; align-items: center; min-height: 48px; padding-inline: 20px; text-decoration: none; }
+.take .btn:not(.main) { color: inherit; } .take .btn { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding-inline: 20px; text-decoration: none; }
 #faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 18px 10px; margin: 20px 0 8px; }
 #faces .who { width: auto; } #faces .who[hidden] { display: none; }
 .take .field { width: 100%; max-width: 420px; box-sizing: border-box; min-height: 48px; font-size: 17px; }
@@ -83,7 +83,7 @@ function draw() {
   if (!some.length) return;
   const head = add(main, 'div', { className: 'head' });
   add(head, 'h2', { textContent: some.length === 1 ? '1 foto' : `${some.length} fotos` });
-  add(head, 'a', { className: 'btn main', download: '', href: `all.zip?person=${chosen}&year=${year}`, textContent: `Descargar todas (${weight(some)})` });
+  add(head, 'a', { className: 'btn main', download: '', href: `all.zip?person=${chosen}&year=${year}`, innerHTML: `<svg class="icon" aria-hidden="true"><use href="../static/icons.svg#download"></use></svg>Descargar todas (${weight(some)})` });
   const box = add(main, 'div', { className: 'shots' });
   for (const photo of some) {
     const button = add(box, 'button', { onclick: () => view(photo) });

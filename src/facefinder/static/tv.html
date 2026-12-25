@@ -20,22 +20,26 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 /* The old text goes before the new one comes, so that they are never seen together */
 .text { opacity: 0; transition: opacity .4s ease .5s; } .slide.on .text { opacity: 1; }
 .slide.off .text { opacity: 0; transition: opacity .15s; }
+/* What the buttons of the remote do does not cover the place and the date */
+.text, #clock { transition: opacity .4s ease .5s, transform .35s ease; } .helped .text, .helped #clock { transform: translateY(-4.4vw); }
 .text b { display: block; font-size: 1.35em; font-weight: 600; letter-spacing: -.01em; }
 #clock { position: absolute; right: 3.2vw; bottom: 3vw; font-size: 1.5em; font-weight: 600; text-shadow: 0 0 .5vw rgba(0,0,0,.6); }
 #note { z-index: 6; position: absolute; top: 3vw; left: 50%; transform: translateX(-50%); background: rgba(14,18,16,.88); padding: 1vw 1.8vw; border-radius: 1vw; font-size: .85em; white-space: nowrap; }
-#panel { z-index: 5; position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 2.4vw 5vw; background: rgba(20,26,23,.97); font-size: 1.7vw; }
+#panel { z-index: 5; position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 2.4vw 5vw; background: #141a17; font-size: 1.85vw; }
 #panel h1 { font-size: 1.7em; font-weight: 600; letter-spacing: -.02em; margin: 0 0 .3em; }
 #keys { position: absolute; right: 5vw; top: 3.4vw; font-size: .82em; }
 #panel p { margin: 0; color: #a3b0a9; }
 #faces { display: flex; margin: 1vw -1vw 1.4vw; overflow: hidden; height: 14vw; }
-.face { flex: none; width: 10.4vw; margin: 0 .6vw; padding-top: .8vw; text-align: center; font-size: .72em; color: #a3b0a9; }
+.face { flex: none; width: 10.4vw; margin: 0 .6vw; padding-top: .8vw; text-align: center; font-size: .74em; color: #a3b0a9; }
 .face img { display: block; width: 8vw; height: 8vw; margin: 0 auto .6vw; border-radius: 30%; object-fit: cover; border: .35vw solid transparent; padding: .25vw; }
 .many { box-sizing: border-box; width: 8vw; height: 8vw; margin: 0 auto .6vw; border-radius: 30%; background: #2f3b35 content-box; border: .35vw solid transparent; padding: .25vw; color: #fff; font-size: 3vw; font-weight: 600; line-height: 6.8vw; } .face.on .many { border-color: #62d3a4; }
 .face.on { color: #62d3a4; } .face.on img { border-color: #62d3a4; }
-.face.here { background: #2f3b35; border-radius: 1vw; color: #fff; }
+/* From the sofa, where one is has to be clear: it is the only thing with a light background */
+.face.here { background: #edf2ef; border-radius: 1vw; color: #18211d; } .face.here.on { color: #08734f; } .face.here .many { color: #fff; } .face.here img { border-color: #edf2ef; } .face.here.on img, .face.here.on .many { border-color: #08734f; }
 #rows { width: 52vw; }
-.option { display: flex; justify-content: space-between; padding: .22vw 1.2vw; margin: 0 -1.2vw; border-radius: .8vw; }
-.option span { color: #a3b0a9; } .option.here { background: #2f3b35; } .option.here span { color: #62d3a4; }
+.option { display: flex; justify-content: space-between; padding: .34vw 1.2vw; margin: 0 -1.2vw; border-radius: .8vw; }
+.option span { color: #a3b0a9; } .option.here { background: #edf2ef; color: #18211d; } .option.here span { color: #08734f; }
+.option.turns.here span::before { content: '\2039\00a0\00a0'; } .option.turns.here span::after { content: '\00a0\00a0\203a'; }
 #codes { position: absolute; right: 5vw; bottom: 3.4vw; width: 15vw; text-align: center; font-size: .82em; line-height: 1.25; }
 #codes div { width: 15vw; } #codes img { display: block; width: 15vw; height: 15vw; margin-bottom: .8vw; border-radius: .8vw; } #codes b { display: block; font-weight: 600; }
 #take { z-index: 4; position: absolute; right: 3.2vw; top: 3.2vw; display: flex; align-items: center; background: rgba(14,18,16,.9); border-radius: 1.2vw; padding: 1.2vw; font-size: .8em; }
@@ -343,8 +347,9 @@ function remind() {
   touched = Date.now();
   if (known) return;
   $('help').classList.add('on');
+  document.body.classList.add('helped');
   clearTimeout(reminding);
-  reminding = setTimeout(() => $('help').classList.remove('on'), 9000);
+  reminding = setTimeout(() => { $('help').classList.remove('on'); document.body.classList.remove('helped'); }, 9000);
 }
 
 // OK saves the photo and, twice in a row, shows the code. Some remotes cannot hold a button
@@ -382,7 +387,7 @@ const ROWS = [
   ['years', 'Años'], ['seconds', 'Cada foto', SECONDS], ['until', 'Los invitados se van'],
   ['calm', 'Poco a poco en el tiempo'], ['pairs', 'Antes y ahora', EVERY, 'pairs_every'],
   ['birthdays', 'Cumpleaños', EVERY, 'birthdays_every'], ['videos', 'Vídeos', VOLUMES, 'volume'],
-  ['place', 'Lugar'], ['date', 'Fecha'], ['clock', 'Reloj'],
+  ['words', 'Texto en la foto'],
 ];
 const valueOf = (key, more) => (more ? (settings[key] ? settings[more] : -1) : settings[key]);
 let settings = null, chosen = [], unfolded = '', row = 0, column = 0, sending, removed = null;
@@ -443,12 +448,16 @@ function draw() {
   });
   $('rows').textContent = '';
   ROWS.forEach(([key, name, values, more], i) => {
-    const line = element($('rows'), 'option' + (row === i + 1 ? ' here' : ''), name);
+    const line = element($('rows'), 'option' + (key === 'code' ? '' : ' turns') + (row === i + 1 ? ' here' : ''), name);
     const known = values && values.filter(([value]) => value === valueOf(key, more))[0];
     line.appendChild(document.createElement('span')).textContent =
-      key === 'code' ? (code ? 'Quitar' : 'Mostrar') : key === 'years' ? years() : key === 'until' ? (settings.visitors ? clock(settings.until) : 'Sin invitados') : values ? (known ? known[1] : '') : settings[key] ? 'Sí' : 'No';
+      key === 'code' ? (code ? 'Quitar' : 'Mostrar') : key === 'years' ? years() : key === 'words' ? (WORDS[wordsNow()] || ['Otro'])[0] : key === 'until' ? (settings.visitors ? clock(settings.until) : 'Sin invitados') : values ? (known ? known[1] : '') : settings[key] ? 'Sí' : 'No';
   });
 }
+
+// Other mixes are chosen on the phone
+const WORDS = [['Nada', false, false, false], ['Fecha', false, true, false], ['Lugar y fecha', true, true, false], ['Lugar, fecha y hora', true, true, true], ['Hora', false, false, true]];
+const wordsNow = () => WORDS.map((one) => one.slice(1).join()).indexOf([settings.place, settings.date, settings.clock].join());
 
 function years() {
   const some = settings.years;
@@ -483,6 +492,13 @@ function change(step) {
   if (key === 'code') {
     $('panel').hidden = true;
     showCode(!code);
+    return;
+  }
+  if (key === 'words') {
+    const [, place, date, clock] = WORDS[(wordsNow() + step + WORDS.length) % WORDS.length];
+    Object.assign(settings, { place, date, clock });
+    draw();
+    act('change', { place, date, clock }).catch(() => {});
     return;
   }
   let value = !settings[key];
