@@ -10,6 +10,8 @@ buttons as they are in the guide. To change the code, read the other two.
 
 - [Guide for users, in Spanish](https://raw.githubusercontent.com/Santi-49/Facefinder/main/docs/ayuda.md): where everything is, the television, and the usual problems
 
+- [Commands for agents](https://raw.githubusercontent.com/Santi-49/Facefinder/main/docs/agents.md): search, name faces and copy photos on the computer of the user, with a rehearsal first
+
 ## Change it
 
 - [README](https://raw.githubusercontent.com/Santi-49/Facefinder/main/README.md): what it does and how it works

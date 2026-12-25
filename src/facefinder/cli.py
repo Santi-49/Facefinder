@@ -1,13 +1,14 @@
 """Command line. Run it with --help to see the commands."""
 
 import argparse
+import json
 import logging
 from pathlib import Path
 
 import truststore
 from tqdm import tqdm
 
-from . import config, db
+from . import agents, config, db
 from .duplicates import stack_photos
 from .engine import Engine
 from .folders import add_folder
@@ -65,6 +66,10 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("ip", help="its address, such as 192.168.1.20")
     command.add_argument("--remove", action="store_true", help="put back the one it had")
 
+    command = commands.add_parser("agent", help="for AI agents: search, name and copy, in JSON")
+    command.add_argument("--out", type=Path, help="write the answer in a file")
+    agents.add_commands(command)
+
     commands.add_parser("gallery", help="save one face per person and year in data/people")
     return parser
 
@@ -112,7 +117,15 @@ def set_television(con, ip: str, remove: bool) -> None:
 
 def run(args: argparse.Namespace, con) -> None:
     """Dispatch a parsed command."""
-    if args.command == "tv":
+    if args.command == "agent":
+        text = json.dumps(agents.answer(args, con), ensure_ascii=False, indent=1)
+        if args.out and args.out.suffix != ".json":  # never on top of a photo
+            raise SystemExit("--out has to end in .json")
+        if args.out:  # the installed program has no console to write in
+            args.out.write_text(text, "utf-8")
+        else:
+            print(text)
+    elif args.command == "tv":
         set_television(con, args.ip, args.remove)
     elif args.command == "folder":
         add_folder(con, args.path)

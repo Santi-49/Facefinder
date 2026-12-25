@@ -159,15 +159,20 @@ def merge(con: sqlite3.Connection, source: int, target: int) -> Change:
     return change
 
 
-def rename(con: sqlite3.Connection, person: int, name: str) -> Change:
-    """Name a person. If the name already exists, even without its accents, they become one."""
+def same_name(con: sqlite3.Connection, person: int, name: str) -> int | None:
+    """Return who else has a name, even without its accents."""
     same = [
         (known != name, other)
         for other, known in con.execute("SELECT id, name FROM people WHERE id != ?", (person,))
         if fold(known) == fold(name)
     ]
-    if same:
-        return merge(con, person, min(same)[1])
+    return min(same)[1] if same else None
+
+
+def rename(con: sqlite3.Connection, person: int, name: str) -> Change:
+    """Name a person. If the name already exists, even without its accents, they become one."""
+    if (same := same_name(con, person, name)) is not None:
+        return merge(con, person, same)
     with con:
         change = _snapshot(con, person, [])
         con.execute("UPDATE people SET name = ?, hidden = 0 WHERE id = ?", (name, person))
