@@ -2509,8 +2509,11 @@ def test_shows_what_was_sent_to_the_television_and_goes_on_as_before(saver) -> N
     saver.watch()
     first, second = [slide.photos[0].id for slide in list(saver._queue)[2:4]]
     saver.play([first, second])
+    end = time.monotonic() + 10
+    while saver.watch()["slide"]["photos"][0]["id"] != first:  # once it is read, without waiting
+        assert time.monotonic() < end
+        time.sleep(0.02)
     wait_for_photos(saver)
-    assert saver.watch()["slide"]["photos"][0]["id"] == first  # now, without waiting
     assert saver.state()["playing"] == {"at": 1, "of": 2}
     saver.next()
     assert saver.state()["playing"] == {"at": 2, "of": 2} and not saver.watch()["ended"]

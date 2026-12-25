@@ -50,6 +50,8 @@
       <button class="away" data-do="${action}" data-value="${photo.id}" title="${text}" aria-label="${text}">${CROSS}</button></div>`;
   };
   const slide = (item, kind) => `<div class="scene ${item.asked && kind === 'thumb' ? 'asked' : ''}">${item.photos.map((p) => picture(p, kind, item.asked)).join('')}</div>`;
+  // How long each photo stays if it is automatic, once it is known
+  const automatic = (pace) => DURATIONS.map(([value, text]) => [value, value || !pace ? text : `${text} <small>(${Math.round(pace)} s)</small>`]);
   const choices = (action, options, current) => `<div class="switch">${options.map(([value, text]) =>
     `<button data-do="${action}" data-value="${value}" aria-pressed="${value === current}">${text}</button>`).join('')}</div>`;
 
@@ -176,7 +178,8 @@
     // What is chosen now stays, unless something else is chosen for the visit
     const seconds = 'seconds' in later ? later.seconds : state.seconds;
     const { videos, volume } = 'videos' in later ? later : state;
-    const times = named(DURATIONS, seconds) ? DURATIONS : [...DURATIONS, [seconds, `${seconds} s`]];
+    const times = automatic(plan.count && plan.count.seconds);
+    if (!named(DURATIONS, seconds)) times.push([seconds, `${seconds} s`]);
     put('plan-find', finder('person', ''));
     put('plan-people', plain(wanted) ? found(people) : groups(people));
     const { count } = plan;
@@ -356,7 +359,7 @@
         <p role="status">${pinned}</p>`) : '';
     const television = home ? line('tv', 'La tele', brief(), times) : '';
     const main = [
-      line('seconds', 'Cada foto', state.seconds ? named(DURATIONS, state.seconds) || `${state.seconds} s` : `Auto, ${state.pace} s`, () => `${choices('seconds', DURATIONS, state.seconds)}
+      line('seconds', 'Cada foto', state.seconds ? named(DURATIONS, state.seconds) || `${state.seconds} s` : `Auto, ${state.pace} s`, () => `${choices('seconds', automatic(!state.seconds && state.pace), state.seconds)}
         <label class="row">Otro tiempo <input class="field" type="number" data-seconds inputmode="numeric" min="3" max="3600" value="${named(DURATIONS, state.seconds) ? '' : state.seconds}" placeholder="8" style="width: 96px"> segundos</label>
         <p>Auto: con invitados, reparte sus fotos hasta que se vayan. En todas sale alguno de ellos, y ninguna se repite mientras queden otras.</p>
         ${state.count && state.visitors ? `<p>${enough(state.count, state.pace, !state.seconds, Date.now() / 1000, state.until)}</p>` : ''}`),

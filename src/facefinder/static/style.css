@@ -473,3 +473,4 @@ input.title-field { border: 0; background: none; font-size: 34px; font-weight: 6
 .tip { margin-top: 32px; max-width: 62ch; } .tip summary { min-height: 40px; cursor: pointer; font-weight: 600; } .tip p { color: var(--mute); }
 .saver-stop { margin-left: auto; } .row:has(> .saver-stop) { flex-wrap: wrap; } .row:has(> .saver-stop) > div:first-child { min-width: 150px; }
 .saver-plan > p { margin-bottom: 18px; color: var(--mute); max-width: 60ch; } .saver-advanced + .mute { margin: 2px 0 14px; }
+.switch small { font-size: .78em; font-weight: 500; opacity: .75; }

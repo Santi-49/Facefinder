@@ -743,7 +743,7 @@ function draw() {
     if (key === 'lesson') line.innerHTML = '<div><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.4a2.8 2.8 0 1 1 3.9 2.5c-.8.4-1.2.9-1.2 1.8M12 17v.1"/></svg>' + name + '</div>';
     const known = values && values.filter(([value]) => value === valueOf(key, more))[0];
     line.appendChild(document.createElement('span')).textContent =
-      key === 'lesson' ? 'Ver' : key === 'code' ? (code ? 'Quitar' : 'Mostrar') : key === 'years' ? years() : key === 'words' ? (WORDS[wordsNow()] || ['Otro'])[0] : key === 'until' ? (settings.visitors ? clock(settings.until) : 'Sin invitados') : values ? (known ? known[1] : settings[key] + ' segundos') : settings[key] ? 'Sí' : 'No';
+      key === 'seconds' && !settings.seconds && settings.pace ? 'Automático (' + Math.round(settings.pace) + ' s)' : key === 'lesson' ? 'Ver' : key === 'code' ? (code ? 'Quitar' : 'Mostrar') : key === 'years' ? years() : key === 'words' ? (WORDS[wordsNow()] || ['Otro'])[0] : key === 'until' ? (settings.visitors ? clock(settings.until) : 'Sin invitados') : values ? (known ? known[1] : settings[key] + ' segundos') : settings[key] ? 'Sí' : 'No';
   });
 }
 
