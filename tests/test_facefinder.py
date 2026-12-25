@@ -1918,7 +1918,7 @@ def test_only_offers_who_is_in_the_folders_shown(con, saver, tmp_path) -> None:
     families.save_family(con, "", families.Family("Friends", [friend]))
     assert face and friend in [p["id"] for p in saver.state()["people"]]
     assert saver.state()["families"] == [
-        {"name": "Friends", "everyone": [friend], "people": [friend]}
+        {"name": "Friends", "home": False, "everyone": [friend], "people": [friend]}
     ]
     saver.change(hidden=[77])
     state = saver.state()
