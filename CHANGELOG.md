@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.6.0](https://github.com/Santi-49/Facefinder/compare/v1.5.0...v1.6.0) (2026-12-25)
+
+
+### Features
+
+* all the photos are there from the start, in the order that is chosen ([6727a96](https://github.com/Santi-49/Facefinder/commit/6727a96240c92d53ad307168f0dc103ffbba9bcb))
+* help for people and for their assistants, and an installer with its own look ([d8d1636](https://github.com/Santi-49/Facefinder/commit/d8d1636e4b966b879b93ba5f2f0448b403ac75b3))
+* without guests, the television can show any good photo ([84c283f](https://github.com/Santi-49/Facefinder/commit/84c283f2008e92305161ada6aff4f071ea7e7d14))
+
+
+### Bug Fixes
+
+* the button to look for updates is not drawn again every second ([bf572b8](https://github.com/Santi-49/Facefinder/commit/bf572b883e5dceb38e13fe29e4ddcb8a3ae9a2b2))
+
 ## [1.5.0](https://github.com/Santi-49/Facefinder/compare/v1.4.0...v1.5.0) (2026-12-25)
 
 
