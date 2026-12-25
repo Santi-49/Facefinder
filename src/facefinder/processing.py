@@ -85,6 +85,11 @@ class Processor:
         """Process everything pending."""
         self._launch(self._index)
 
+    def use_new_folder(self) -> None:
+        """Look for its photos and process them, without having to ask for it."""
+        self.queued = True
+        self._launch(self._scan)
+
     def recognise(self) -> None:
         """Recognise again after the user's corrections, now or in the middle of the work."""
         self._corrected = self.running
@@ -121,7 +126,7 @@ class Processor:
 
     def _launch(self, work) -> None:
         if self.running:
-            self.queued = work == self._index and self.state in ("scanning", "recognising")
+            self.queued |= work == self._index and self.state in ("scanning", "recognising")
             return
         self._stop.clear()
         self.error = ""

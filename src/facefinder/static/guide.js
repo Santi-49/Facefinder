@@ -57,7 +57,7 @@ const TELEVISION = [
   {
     title: 'Ya está', key: '',
     screen: scene('beach', CAPTION),
-    text: 'Las fotos empiezan solas cuando nadie usa la tele. Para verlas en cualquier momento, pulsa Poner en la tele en este ordenador, o abre Fotos de casa en la tele.',
+    text: 'Las fotos empiezan solas cuando nadie usa la tele. Para verlas ya, pulsa Poner en la tele, o abre Fotos de casa en la tele. Este ordenador tiene que estar encendido, con Facefinder abierto.',
   },
 ];
 

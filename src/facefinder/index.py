@@ -18,6 +18,7 @@ from typing import NamedTuple
 import numpy as np
 
 from . import video
+from .config import CACHE_DIR, EXPORT_DIR, ROOT
 from .dates import best_date, folder_date
 from .db import DONE, MISSING, PENDING, UNREADABLE, to_blob
 from .duplicates import fingerprint
@@ -31,7 +32,8 @@ from .places import name_place
 log = logging.getLogger(__name__)
 
 EXTENSIONS = {".jpg", ".jpeg", ".png"} | video.EXTENSIONS
-SKIPPED = {"$RECYCLE.BIN", "System Volume Information", "Claude outputs", "node_modules", "_cache"}
+SKIPPED = {"$RECYCLE.BIN", "System Volume Information", "node_modules"}
+OURS = {ROOT, CACHE_DIR, EXPORT_DIR}  # the program and its copies, if they are among the photos
 JUMP = 4  # batches left for later when the disk is damaged, doubled each time
 CHUNK = 4  # photos saved at once: the most that a power cut can lose
 MOST_VIEWS = 40  # moments of a video that can be found with words
@@ -54,6 +56,7 @@ def list_files(root: Path, ignored: Container[str] = ()) -> tuple[dict[str, tupl
         for entry in entries:
             if entry.is_dir(follow_symlinks=False):
                 skipped = entry.name in SKIPPED or entry.name.startswith(".")
+                skipped = skipped or Path(entry.path) in OURS
                 if not skipped and Path(entry.path).relative_to(root).as_posix() not in ignored:
                     folders.append(Path(entry.path))
             elif Path(entry.name).suffix.lower() in EXTENSIONS:

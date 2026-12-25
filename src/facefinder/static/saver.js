@@ -242,7 +242,7 @@
   function draw() {
     if (!state.on) {
       root.innerHTML = `<div class="saver-off"><h1>Salvapantallas</h1>
-        <p class="mute">Muestra vuestras fotos en la tele. Se controla desde aquí o desde el móvil.</p>
+        <p class="mute">Tus fotos en la tele cuando nadie la usa. Tú eliges quién sale.</p>
         <button class="btn main" data-do="on" data-value="true">Encender</button></div>`;
       drawn = {};
       wanted = '';
@@ -263,12 +263,12 @@
     const current = state.current;
     put('now', current ? slide(current, 'preview') : '<div class="scene empty"><p>Las fotos aparecerán aquí al abrir el salvapantallas en la tele.</p></div>');
     const text = current ? current.photos.map(caption).filter(Boolean).map(safe).join(' y ') : '';
-    const where = !state.watching ? 'La tele no está conectada' : state.paused ? 'En pausa' : 'En la tele';
+    const where = !state.watching ? state.tv_ip || !home ? 'Ahora la tele no las está mostrando' : 'Falta preparar la tele, solo la primera vez' : state.paused ? 'En pausa' : 'En la tele';
     const saved = Boolean(current) && current.photos.every((p) => state.kept.includes(p.id));
     // The main button is what is missing: to put it on the television, or to go on
-    const away = home && state.tv_ip && !state.watching;
+    const away = home && !state.watching;
     put('bar', `<div><b>${current ? text || 'Sin fecha' : ''}</b><small class="${state.watching ? 'live' : ''}">${where}</small></div>
-      ${away ? '<button class="btn main push" data-do="now">Poner en la tele</button>'
+      ${away ? (state.tv_ip ? '<button class="btn main push" data-do="now">Poner en la tele</button>' : '<button class="btn main push" data-do="guide" data-value="television">Preparar la tele</button>')
     : `<div class="player push">${round('keep', saved ? 'saved' : 'save', saved ? 'Quitar de las guardadas' : 'Guardar para llevar', `aria-pressed="${saved}" ${current ? '' : 'disabled'}`)}
       ${round('previous', 'previous', 'Anterior')}${round('pause', state.paused ? 'play' : 'pause', state.paused ? 'Seguir' : 'Pausar', `data-value="${!state.paused}"`, 'main large')}
       ${round('next', 'next', 'Siguiente')}</div>`}`);

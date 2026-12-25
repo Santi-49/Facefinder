@@ -272,8 +272,10 @@ def page(lib: Library, here: str) -> ui.element:
             text = "Reconociendo caras"
         elif pending:
             text = f"{number(pending)} sin procesar"
-        else:
+        elif total:
             text = "Todo procesado"
+        else:
+            text = "Buscando fotos" if work.running else "Sin fotos"
         mark = " here" if here == "Procesar" else ""
         status.set_content(
             f'<a href="/procesar" class="status{mark}">'
@@ -306,7 +308,7 @@ async def ask_person(
     with ui.dialog() as dialog, ui.element("div").classes("ask"):
         html(escape(title), "h2")
         field = ui.element("input").classes("field").props(
-            'autofocus placeholder="Escribe un nombre" aria-label="Nombre"'
+            'autofocus maxlength=60 placeholder="Escribe un nombre" aria-label="Nombre"'
         )  # fmt: skip
 
         @ui.refreshable
@@ -324,7 +326,7 @@ async def ask_person(
                             f'<img src="{face_url(person.cover)}" alt="">{escape(person.name)}'
                             f"<small>{count(person.photos, 'foto', 'fotos')}</small>"
                         ).style("display:contents")
-                if text and not exact:
+                if text and not exact and people.is_named(text):
                     with ui.element("button").classes("option") as o:
                         o.on("click", lambda: dialog.submit(text))
                         html(f"Crear a {escape(text)}")
@@ -339,7 +341,8 @@ async def ask_person(
 
         def enter() -> None:
             if written:
-                dialog.submit(matches[0].name if matches else written)
+                if matches or people.is_named(written):
+                    dialog.submit(matches[0].name if matches else written)
 
         if remove:
             button(remove, lambda: dialog.submit("")).style("margin-top:14px")

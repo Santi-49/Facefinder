@@ -1,10 +1,11 @@
 """The folders with photos. Their location is the only thing that changes between computers."""
 
+import os
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
-from .config import ROOT
+from .config import CACHE_DIR, ROOT
 from .db import MISSING
 
 
@@ -33,14 +34,33 @@ def list_folders(con: sqlite3.Connection) -> list[Folder]:
     return [Folder(folder, Path(path), photos) for folder, path, photos in rows]
 
 
+def _check_sense(path: Path) -> None:
+    """Refuse the folders that someone may choose by mistake, full of pictures of programs."""
+    names = ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData")
+    system = [Path(os.environ[name]) for name in names if os.environ.get(name)]
+    if any(path.is_relative_to(other) for other in (*system, CACHE_DIR, ROOT)):
+        raise ValueError(
+            "En esa carpeta hay programas, no fotos. Elige la carpeta donde guardas tus fotos."
+        )
+    if Path.home().is_relative_to(path):
+        raise ValueError(
+            "Ahí está todo lo del ordenador. Elige solo la carpeta de tus fotos, como Imágenes."
+        )
+
+
 def add_folder(con: sqlite3.Connection, path: Path) -> None:
     """Start using a folder. One used before comes back with everything known about it."""
     path = path.resolve()
     if not path.is_dir():
         raise ValueError("Esa carpeta no existe.")
+    _check_sense(path)
     for other in list_folders(con):
-        if path.is_relative_to(other.path) or other.path.is_relative_to(path):
-            raise ValueError(f"Esa carpeta coincide con {other.path}, que ya está añadida.")
+        if path.is_relative_to(other.path):
+            raise ValueError(f"Esas fotos ya están: la carpeta forma parte de {other.path}.")
+        if other.path.is_relative_to(path):
+            raise ValueError(
+                f"Dentro está {other.path}, que ya está añadida. Para usar la grande, quita esa."
+            )
     with con:
         con.execute(
             "INSERT INTO folders(path) VALUES (?) ON CONFLICT(path) DO UPDATE SET active = 1",
@@ -69,6 +89,12 @@ def list_ignored(con: sqlite3.Connection, folder: int) -> list[str]:
     """Return what is left out of a folder."""
     rows = con.execute("SELECT path FROM ignored WHERE folder_id = ? ORDER BY path", (folder,))
     return [path for (path,) in rows]
+
+
+def restore_folder(con: sqlite3.Connection, folder: int) -> None:
+    """Use again a folder that was removed."""
+    with con:
+        con.execute("UPDATE folders SET active = 1 WHERE id = ?", (folder,))
 
 
 def set_ignored(con: sqlite3.Connection, folder: int, path: str, ignored: bool) -> None:

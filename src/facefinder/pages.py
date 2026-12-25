@@ -1095,6 +1095,41 @@ def person_page(lib: Library, person: int) -> None:
         selection()
 
 
+async def choose_folder(lib: Library, path: Path | None = None) -> None:
+    """Add a folder, asking for it if it is not said, and start with its photos."""
+    path = path or await ask_folder()
+    if not path:
+        return
+    try:
+        folders.add_folder(lib.con, path)
+    except ValueError as error:
+        tell(str(error))
+        return
+    lib.work.use_new_folder()
+    ui.navigate.to("/procesar")
+
+
+def welcome_page(lib: Library, here: str) -> None:
+    """Show how to begin, in any page, while there is no folder with photos."""
+    pictures = Path.home() / "Pictures"
+    with page(lib, here), ui.element("div").classes("welcome"):
+        html("Encuentra a cualquiera en tus fotos", "h1")
+        html("Y ponlas de salvapantallas en la tele. Todo se queda en este ordenador: nada se sube"
+             " a internet.", "p").classes("mute")  # fmt: skip
+        html(
+            "<li><b>Di dónde están tus fotos</b>Una carpeta de este ordenador o de un disco"
+            " externo. Se usa también todo lo que tenga dentro.</li>"
+            "<li><b>Deja que las mire</b>Lo hace una sola vez. Con muchas fotos puede tardar"
+            " horas, pero no hace falta que esperes delante.</li>"
+            "<li><b>Pon nombre a las caras</b>Junta las de cada persona y tú dices quién es.</li>",
+            "ol",
+        )
+        with ui.element("div").classes("row"):
+            button("Elegir la carpeta de mis fotos", lambda: choose_folder(lib), "main")
+            if pictures.is_dir():
+                button("Usar Imágenes", lambda: choose_folder(lib, pictures))
+
+
 def processing_page(lib: Library) -> None:
     """Show how much is processed, how long is left, and start or pause it."""
     work = lib.work
@@ -1119,6 +1154,10 @@ def processing_page(lib: Library) -> None:
             left += [count(videos, "vídeo", "vídeos")] if videos else []
             text = f"Faltan {' y '.join(left)}." if left else f"{number(done)} fotos y vídeos."
             html(f"{text} {remaining(pending)}", "p")
+            if pending:
+                html("Mira cada foto una sola vez, para saber quién sale y qué se ve. Mientras"
+                     " tanto puedes usar el programa, pausar o apagar el ordenador: sigue donde lo"
+                     " dejó.", "p").classes("mute")  # fmt: skip
             if indexing and work.uses_gpu is not None:
                 device = (
                     "la tarjeta gráfica" if work.uses_gpu else "el procesador, que es más lento"
@@ -1171,19 +1210,27 @@ def processing_page(lib: Library) -> None:
             return f"{verb} {hours}{duration(left)}{rest}."
 
         def unreadable(broken: int) -> None:
+            text = count(broken, "archivo no se puede leer", "archivos no se pueden leer")
+            fold = button(text, show_unreadable, "plain disclose", "right").classes("gap")
+            fold.props(f"aria-expanded={str(broken_seen).lower()}")
+            if not broken_seen:
+                return
             html(
-                count(broken, "archivo no se puede leer", "archivos no se pueden leer"), "h2"
-            ).classes("gap")
-            html(
-                "Los archivos pueden estar dañados. Si son muchos, haz una copia de seguridad del"
-                " disco cuanto antes.", "p",
-            ).classes("mute").style("margin:6px 0 14px")  # fmt: skip
-            rows = lib.con.execute(
-                "SELECT path FROM files WHERE state = ? ORDER BY path LIMIT 8", (db.UNREADABLE,)
-            )
-            html("<br>".join(escape(path) for (path,) in rows)).style("font-size:15px")
+                "Suelen ser fotos dañadas o copiadas a medias. El resto funciona igual. Si son"
+                " muchas, haz una copia de seguridad de tus fotos cuanto antes.", "p",
+            ).classes("mute").style("margin:4px 0 12px")  # fmt: skip
             if not work.running:
-                button("Volver a intentarlo", work.retry_unreadable).style("margin-top:14px")
+                button("Volver a intentarlo", work.retry_unreadable).style("margin-bottom:12px")
+            rows = lib.con.execute(
+                "SELECT path FROM files WHERE state = ? ORDER BY path LIMIT 100", (db.UNREADABLE,)
+            )
+            more = f"<br>Y {number(broken - 100)} más" if broken > 100 else ""
+            html("<br>".join(escape(path) for (path,) in rows) + more).classes("listed")
+
+        def show_unreadable() -> None:
+            nonlocal broken_seen
+            broken_seen = not broken_seen
+            status.refresh()
 
         @ui.refreshable
         def coverage() -> None:
@@ -1203,32 +1250,37 @@ def processing_page(lib: Library) -> None:
 
         @ui.refreshable
         def places() -> None:
-            html("Carpetas", "h2").classes("gap")
-            html("Al quitar una carpeta o dejarla sin incluir no se borra nada.",
+            html("Dónde están tus fotos", "h2").classes("gap")
+            html("Facefinder mira las fotos y los vídeos de estas carpetas, y de las que tengan"
+                 " dentro. Solo los mira: no los mueve, no los cambia y no los sube a internet.",
                  "p").classes("mute").style("margin:4px 0 14px")  # fmt: skip
             for folder in folders.list_folders(lib.con):
                 with ui.element("div").classes("place"):
                     if folder.found:
-                        detail = count(folder.photos, "archivo", "archivos")
+                        detail = count(folder.photos, "foto o vídeo", "fotos y vídeos")
+                        if not folder.photos and not work.running:
+                            detail = "No hay fotos dentro. Comprueba que es la carpeta correcta"
                     else:
-                        detail = "No está en este equipo, o el disco no está conectado"
+                        detail = "No la encuentro. Si está en un disco externo, conéctalo"
                     left_out = folders.list_ignored(lib.con, folder.id)
                     if left_out:
-                        detail += "<br>Sin incluir: " + escape(", ".join(left_out))
+                        detail += "<br>Menos estas: " + escape(", ".join(left_out))
                     html(f"<b>{escape(str(folder.path))}</b><small>{detail}</small>")
                     here = (folder.id, "")
-                    text = "Cerrar" if here in opened else "Elegir subcarpetas"
+                    text = "Cerrar" if here in opened else "Elegir qué se usa"
                     if folder.photos or left_out:
                         button(text, lambda here=here: unfold(here)).props(
                             f"aria-expanded={str(here in opened).lower()}"
                         )
                     if not folder.found:
-                        button("Decir dónde está", lambda i=folder.id: relocate(i), "main")
+                        button("Está en otro sitio", lambda i=folder.id: relocate(i), "main")
                     button("Quitar", lambda i=folder.id: remove(i), "plain")
                 if here in opened:
+                    html("Quita la marca de lo que no quieras ver aquí. No se borra nada.",
+                         "p").classes("mute")  # fmt: skip
                     with ui.element("div").classes("branches"):
                         branches(folder.id, "")
-            button("Añadir carpeta", add).style("margin-top:10px")
+            button("Añadir otra carpeta", add).style("margin-top:10px")
 
         def branches(folder: int, path: str, used: bool = True) -> None:
             """Show the folders inside another one, and which are used."""
@@ -1240,10 +1292,10 @@ def processing_page(lib: Library) -> None:
                         fold = button(f"Ver dentro de {name}", lambda here=here: unfold(here),
                                       "plain only small", "right")  # fmt: skip
                         fold.props(f"aria-expanded={str(here in opened).lower()}")
-                    detail = count(one.photos, "archivo", "archivos")
+                    detail = count(one.photos, "foto o vídeo", "fotos y vídeos")
                     if included and one.left_out:
-                        detail += f", {count(one.left_out, 'carpeta', 'carpetas')} sin incluir"
-                    html(f"<b>{name}</b><small>{detail if included else 'Sin incluir'}</small>")
+                        detail += f", {count(one.left_out, 'carpeta', 'carpetas')} sin usar"
+                    html(f"<b>{name}</b><small>{detail if included else 'No se usa'}</small>")
                     if used:
                         box = (
                             ui.element("button")
@@ -1252,7 +1304,7 @@ def processing_page(lib: Library) -> None:
                         )
                         box.props(
                             f"role=checkbox aria-checked={str(included).lower()}"
-                            f' aria-label="Incluir {name}"'
+                            f' aria-label="Usar {name}"'
                         )
                 if one.inside and here in opened:
                     with ui.element("div").classes("branches"):
@@ -1281,7 +1333,7 @@ def processing_page(lib: Library) -> None:
                 changed()
 
         async def add() -> None:
-            await pick(lambda path: folders.add_folder(lib.con, path))
+            await choose_folder(lib)
 
         async def relocate(folder: int) -> None:
             await pick(lambda path: folders.move_folder(lib.con, folder, path))
@@ -1290,6 +1342,12 @@ def processing_page(lib: Library) -> None:
             folders.remove_folder(lib.con, folder)
             changed()
 
+            def undo() -> None:
+                folders.restore_folder(lib.con, folder)
+                changed()
+
+            tell("Ya no se usa esa carpeta. Las fotos siguen en su sitio.", "Deshacer", undo)
+
         async def pack() -> None:
             target = Path.home() / "Downloads" / "Facefinder para otro equipo.zip"
             tell("Preparando la copia…")
@@ -1297,17 +1355,14 @@ def processing_page(lib: Library) -> None:
             tell(f"Copia guardada en {target.parent.name}.", "Abrir carpeta",
                  lambda: show_file(target))  # fmt: skip
 
+        broken_seen = False
         opened: set[tuple[int, str]] = set()  # the folders whose inside is seen
         status()
         places()
         coverage()
-        text = "Puedes pausar, cerrar el programa o apagar el ordenador: sigue donde lo dejó."
         if lib.con.execute("SELECT 1 FROM faces WHERE embedding IS NULL LIMIT 1").fetchone():
-            text += (
-                " Las fotos sin procesar ya se pueden buscar, pero con los nombres del programa"
-                " antiguo, que fallan más."
-            )
-        html(text, "p").classes("mute gap")
+            html("Las fotos sin procesar ya se pueden buscar, pero con los nombres del programa"
+                 " antiguo, que fallan más.", "p").classes("mute gap")  # fmt: skip
 
         html("Otro equipo", "h2").classes("gap")
         html("Crea un archivo con el programa, los nombres y las caras, pero sin las fotos. En el "

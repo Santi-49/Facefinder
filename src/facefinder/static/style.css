@@ -459,3 +459,8 @@ input.title-field { border: 0; background: none; font-size: 34px; font-weight: 6
 .g-find { display: grid; justify-items: start; gap: 16px; } .g-find summary { min-height: 32px; cursor: pointer; font-weight: 600; } .g-find .field { margin-top: 12px; }
 @media (max-width: 640px) { .guide header, .guide footer { padding-inline: 18px; } .g-body { padding-inline: 18px; } .g-scene { flex-direction: column; gap: 14px; } .g-remote { flex-direction: row; justify-content: center; width: auto; padding: 8px 18px; } .g-remote div { grid-template: repeat(3, 22px) / repeat(3, 24px); } }
 @media (prefers-reduced-motion: reduce) { .g-toast, .guide .g-remote .press { animation: none; } }
+
+.welcome { max-width: 640px; } .welcome > p { margin-top: 10px; font-size: 18px; } .welcome ol { display: grid; gap: 20px; margin: 32px 0; padding: 0; list-style: none; counter-reset: step; }
+.welcome li { counter-increment: step; position: relative; padding-left: 56px; color: var(--mute); } .welcome li::before { content: counter(step); position: absolute; left: 0; top: 2px; width: 38px; height: 38px; border-radius: 30%; background: var(--tint); color: var(--accent); font-weight: 600; line-height: 38px; text-align: center; }
+.welcome li b { display: block; color: var(--ink); font-size: 18px; font-weight: 600; } .welcome .btn { min-height: 48px; padding-inline: 20px; }
+.disclose { margin-left: -8px; } .disclose .icon { transition: transform .15s; } .disclose[aria-expanded="true"] .icon { transform: rotate(90deg); } .listed { max-height: 260px; overflow: auto; font-size: 15px; overflow-wrap: anywhere; }

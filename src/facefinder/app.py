@@ -16,7 +16,7 @@ from nicegui import app, ui
 
 from . import config, db, pages, startup
 from .atlas import map_page
-from .folders import find_moved
+from .folders import find_moved, list_folders
 from .lookup import lookup_page
 from .media import Media
 from .processing import Processor
@@ -82,18 +82,30 @@ def build(lib: Library) -> None:
 
     @ui.page("/", title="Fotos")
     def photos(request: Request) -> None:
+        if not list_folders(lib.con):
+            pages.welcome_page(lib, "Fotos")
+            return
         pages.photos_page(lib, pages.Search.read(lib, request.query_params))
 
     @ui.page("/mapa", title="Mapa")
     def atlas(request: Request) -> None:
+        if not list_folders(lib.con):
+            pages.welcome_page(lib, "Mapa")
+            return
         map_page(lib, pages.Search.read(lib, request.query_params))
 
     @ui.page("/foto", title="Buscar con una foto")
     def lookup() -> None:
+        if not list_folders(lib.con):
+            pages.welcome_page(lib, "Fotos")
+            return
         lookup_page(lib)
 
     @ui.page("/personas", title="Personas")
     def everyone(hasta: int = pages.GROUPS_SHOWN) -> None:
+        if not list_folders(lib.con):
+            pages.welcome_page(lib, "Personas")
+            return
         pages.people_page(lib, hasta)
 
     @ui.page("/persona/{person}", title="Persona")
@@ -102,6 +114,9 @@ def build(lib: Library) -> None:
 
     @ui.page("/procesar", title="Procesar")
     def processing() -> None:
+        if not list_folders(lib.con):
+            pages.welcome_page(lib, "Procesar")
+            return
         pages.processing_page(lib)
 
     app.timer(5, lib.learn)
@@ -186,6 +201,9 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
 
     @ui.page("/salvapantallas", title="Salvapantallas")
     def saver_page() -> None:
+        if not list_folders(lib.con):
+            pages.welcome_page(lib, "Salvapantallas")
+            return
         script = f"/static/saver.js?{(STATIC / 'saver.js').stat().st_mtime_ns}"
         with page(lib, "Salvapantallas"):
             html('<div id="saver" data-home></div>')
