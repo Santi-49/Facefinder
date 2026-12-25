@@ -41,7 +41,7 @@ The interface is in Spanish for now.
 3. Let it look at them. It does it once, and you can pause or turn the computer off.
 4. Name the faces that appear most. With your family and closest friends, most of the work is done.
 
-The first time, it downloads the models that recognise the faces (up to 650 MB). A graphics card
+The first time, it downloads the models that recognise the faces (about 1 GB). A graphics card
 makes it much faster, but it is not needed.
 
 > [!NOTE]

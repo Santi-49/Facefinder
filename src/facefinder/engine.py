@@ -18,6 +18,7 @@ DETECTOR_URL = (
     f"face_detection_yunet/{DETECTOR}"
 )
 RECOGNISER_URL = "https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_l.zip"
+ARCHIVE = "buffalo_l.zip"
 MAX_SIDE = 1600
 MIN_FACE = 28
 # Where ArcFace expects the eyes, nose and mouth corners in a 112x112 image
@@ -44,16 +45,26 @@ def decode(data: bytes) -> np.ndarray:
     return image
 
 
+_unpacking = threading.Lock()
+
+
 def download_models(folder: Path) -> None:
     """Download the models the first time."""
+    with _unpacking:
+        _download_models(folder)
+
+
+def _download_models(folder: Path) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     download(DETECTOR_URL, folder / DETECTOR)
     if not (folder / RECOGNISER).exists():
-        archive = folder / "buffalo_l.zip"
+        archive = folder / ARCHIVE
         download(RECOGNISER_URL, archive)
         with zipfile.ZipFile(archive) as zipped:
             name = next(n for n in zipped.namelist() if n.endswith(RECOGNISER))
-            (folder / RECOGNISER).write_bytes(zipped.read(name))
+            partial = folder / "recogniser.part"
+            partial.write_bytes(zipped.read(name))
+            partial.replace(folder / RECOGNISER)
         archive.unlink()
 
 

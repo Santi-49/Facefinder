@@ -13,6 +13,7 @@ from nicegui import app, ui
 from . import db, people
 from .engine import Engine
 from .families import Family, list_families, split
+from .fetch import Fetcher
 from .media import Media
 from .places import fold
 from .processing import Processor
@@ -38,6 +39,7 @@ class Library:
     corrected: float | None = field(default=None)
     before: dict[int, int] = field(default_factory=dict)  # photos of each, before learning
     updater: Updater | None = field(default=None)  # only in the installed program
+    fetcher: Fetcher | None = field(default=None)  # downloads the models
     television: Callable[[list[int]], str] | None = None  # shows photos there, or says why not
     opened: dict[str, str] = field(default_factory=dict)  # the group left open in each page
     _people: list[db.Person] = field(default_factory=list)
@@ -247,6 +249,12 @@ def tell_change(lib: Library, text: str, change: people.Change) -> None:
     tell(text, "Deshacer", undo)
 
 
+GEAR = (
+    '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor"'
+    ' stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/>'
+    '<circle cx="8" cy="17" r="2.6"/></svg>'
+)
 BACK = (
     '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor"'
     ' stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
@@ -268,10 +276,14 @@ def page(lib: Library, here: str) -> ui.element:
             ("Personas", "/personas"),
             ("Mapa", "/mapa"),
             ("Salvapantallas", "/salvapantallas"),
+            ("Biblioteca", "/biblioteca"),
         ):
             mark = " here" if name == here else ""
             html(f'<a href="{target}" class="{mark}">{name}</a>')
         status = html("").classes("status")
+        mark = " here" if here == "Ajustes" else ""
+        html(f'<a href="/ajustes" class="gear{mark}" title="Ajustes" aria-label="Ajustes">'
+             f"{GEAR}</a>")  # fmt: skip
     runs = lib.work.finished_runs
     recognised = lib.work.recognitions
     update_seen: tuple = ()

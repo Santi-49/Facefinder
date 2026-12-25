@@ -1,0 +1,193 @@
+"""The photos that are used, and the settings of the program itself."""
+
+import sys
+from collections.abc import Callable
+from html import escape
+from importlib.metadata import version
+from pathlib import Path
+
+from nicegui import app, run, ui
+
+from . import folders, startup
+from .export import export
+from .pages import choose_folder
+from .shell import Library, ask_folder, button, count, html, page, switch, tell
+from .viewer import show_file
+
+
+def library_page(lib: Library) -> None:
+    """Show where the photos are, and choose which are used."""
+    work = lib.work
+    with page(lib, "Biblioteca"), ui.element("div").classes("work"):
+
+        @ui.refreshable
+        def places() -> None:
+            html("Dónde están tus fotos", "h1")
+            html("Facefinder mira las fotos y los vídeos de estas carpetas, y de las que tengan"
+                 " dentro. Solo los mira: no los mueve, no los cambia y no los sube a internet.",
+                 "p").classes("mute").style("margin:4px 0 14px")  # fmt: skip
+            for folder in folders.list_folders(lib.con):
+                with ui.element("div").classes("place"):
+                    if folder.found:
+                        detail = count(folder.photos, "foto o vídeo", "fotos y vídeos")
+                        if not folder.photos and not work.running:
+                            detail = "No hay fotos dentro. Comprueba que es la carpeta correcta"
+                    else:
+                        detail = "No la encuentro. Si está en un disco externo, conéctalo"
+                    left_out = folders.list_ignored(lib.con, folder.id)
+                    if left_out:
+                        detail += "<br>Menos estas: " + escape(", ".join(left_out))
+                    html(f"<b>{escape(str(folder.path))}</b><small>{detail}</small>")
+                    here = (folder.id, "")
+                    text = "Cerrar" if here in opened else "Elegir qué se usa"
+                    if folder.photos or left_out:
+                        button(text, lambda here=here: unfold(here)).props(
+                            f"aria-expanded={str(here in opened).lower()}"
+                        )
+                    if not folder.found:
+                        button("Está en otro sitio", lambda i=folder.id: relocate(i), "main")
+                    button("Quitar", lambda i=folder.id: remove(i), "plain")
+                if here in opened:
+                    html("Quita la marca de lo que no quieras ver aquí. No se borra nada.",
+                         "p").classes("mute")  # fmt: skip
+                    with ui.element("div").classes("branches"):
+                        branches(folder.id, "")
+            button("Añadir otra carpeta", add).style("margin-top:10px")
+
+        def branches(folder: int, path: str, used: bool = True) -> None:
+            """Show the folders inside another one, and which are used."""
+            for one in folders.list_subfolders(lib.con, folder, path):
+                here, name = (folder, one.path), escape(one.path.rsplit("/", 1)[-1])
+                included = used and not one.ignored
+                with ui.element("div").classes("branch" if included else "branch out"):
+                    if one.inside:
+                        fold = button(f"Ver dentro de {name}", lambda here=here: unfold(here),
+                                      "plain only small", "right")  # fmt: skip
+                        fold.props(f"aria-expanded={str(here in opened).lower()}")
+                    detail = count(one.photos, "foto o vídeo", "fotos y vídeos")
+                    if included and one.left_out:
+                        detail += f", {count(one.left_out, 'carpeta', 'carpetas')} sin usar"
+                    html(f"<b>{name}</b><small>{detail if included else 'No se usa'}</small>")
+                    if used:
+                        box = (
+                            ui.element("button")
+                            .classes("tick")
+                            .on("click", lambda _, one=one: include(folder, one))
+                        )
+                        box.props(
+                            f"role=checkbox aria-checked={str(included).lower()}"
+                            f' aria-label="Usar {name}"'
+                        )
+                if one.inside and here in opened:
+                    with ui.element("div").classes("branches"):
+                        branches(folder, one.path, included)
+
+        def unfold(here: tuple[int, str]) -> None:
+            opened.symmetric_difference_update({here})
+            places.refresh()
+
+        def include(folder: int, one: folders.Subfolder) -> None:
+            folders.set_ignored(lib.con, folder, one.path, not one.ignored)
+            changed()
+
+        def changed() -> None:
+            places.refresh()
+            work.check_folder()
+
+        async def pick(action: Callable[[Path], None]) -> None:
+            """Ask for a folder and do something with it."""
+            path = await ask_folder()
+            if path:
+                try:
+                    action(path)
+                except ValueError as error:
+                    tell(str(error))
+                changed()
+
+        async def add() -> None:
+            await choose_folder(lib)
+
+        async def relocate(folder: int) -> None:
+            await pick(lambda path: folders.move_folder(lib.con, folder, path))
+
+        def remove(folder: int) -> None:
+            folders.remove_folder(lib.con, folder)
+            changed()
+
+            def undo() -> None:
+                folders.restore_folder(lib.con, folder)
+                changed()
+
+            tell("Ya no se usa esa carpeta. Las fotos siguen en su sitio.", "Deshacer", undo)
+
+        async def pack() -> None:
+            target = Path.home() / "Downloads" / "Facefinder para otro equipo.zip"
+            tell("Preparando la copia…")
+            await run.io_bound(export, target)
+            tell(f"Copia guardada en {target.parent.name}.", "Abrir carpeta",
+                 lambda: show_file(target))  # fmt: skip
+
+        opened: set[tuple[int, str]] = set()  # the folders whose inside is seen
+        places()
+        html("Otro equipo", "h2").classes("gap")
+        html("Crea un archivo con el programa, los nombres y las caras, pero sin las fotos. En el "
+             "otro equipo, descomprímelo, abre Facefinder y di dónde están allí las carpetas.",
+             "p").classes("mute").style("margin:4px 0 14px")  # fmt: skip
+        button("Preparar copia para otro equipo", pack)
+
+        def tick() -> None:
+            nonlocal ran
+            if ran and not work.running:
+                places.refresh()  # it has just counted them again
+            ran = work.running
+
+        ran = work.running
+        ui.timer(1, tick)
+
+
+def settings_page(lib: Library) -> None:
+    """Show the settings that are not about the photos or the television."""
+    with page(lib, "Ajustes"), ui.element("div").classes("work"):
+
+        @ui.refreshable
+        def boot() -> None:
+            html("Al encender el ordenador", "h2").classes("gap")
+            html("Si se abre solo, la tele tiene fotos sin que nadie se acuerde. Mientras el"
+                 " ordenador esté apagado, la tele se queda en negro.",
+                 "p").classes("mute").style("margin:4px 0 14px")  # fmt: skip
+            switch({"No hacer nada": False, "Abrir Facefinder": True}, startup.is_on(), set_boot)
+
+        def set_boot(on: bool) -> None:
+            startup.set_on(on)
+            boot.refresh()
+
+        @ui.refreshable
+        def updates() -> None:
+            html("Versión", "h2").classes("gap")
+            here = f"Facefinder {version('facefinder')}"
+            updater = lib.updater
+            if not updater:
+                html(here, "span").classes("mute")
+                return
+            if updater.ready:
+                html(here, "span").classes("mute")
+                button(f"Actualizar a la {updater.ready[0]}",
+                       lambda: updater.install(app.shutdown), "main")  # fmt: skip
+                return
+            if updater.coming:
+                state = f"Descargando la {updater.coming[0]}, {updater.coming[1]:.0%}"
+            elif updater.looking:
+                state = "Buscando una versión nueva…"
+            else:
+                state = "No se ha podido comprobar" if updater.failed else "Es la última versión"
+            html(f"{here}. {state}.", "span").classes("mute")
+            if not updater.looking:
+                button("Buscar actualizaciones", updater.look)
+
+        html("Ajustes", "h1")
+        if sys.platform == "win32":
+            boot()
+        updates()
+        if lib.updater:
+            ui.timer(1, updates.refresh)
+        html("Lo de la tele, los móviles y el PIN está en Salvapantallas.", "p").classes("mute gap")

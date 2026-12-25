@@ -25,11 +25,22 @@ def _unit(vector: np.ndarray) -> np.ndarray:
     return (vector / np.linalg.norm(vector)).astype(np.float32)
 
 
+def download_vision(models: Path) -> None:
+    """Download what describes the photos, the first time."""
+    download(SOURCE + "onnx/vision_model.onnx", models / VISION)
+
+
+def download_words(models: Path) -> None:
+    """Download what understands the words, the first time."""
+    download(SOURCE + "tokenizer.json", models / TOKENS)
+    download(SOURCE + "onnx/text_model_int8.onnx", models / TEXT)
+
+
 class Looker:
     """Turns photos into vectors that can be compared with those of a text."""
 
     def __init__(self, models: Path) -> None:
-        download(SOURCE + "onnx/vision_model.onnx", models / VISION)
+        download_vision(models)
         sizes = {"batch_size": 1, "num_channels": 3, "height": SIDE, "width": SIDE}
         sample = np.random.default_rng(0).uniform(-1, 1, (3, SIDE, SIDE)).astype(np.float32)
         self.model = Model(models / VISION, sizes, sample)
@@ -44,8 +55,7 @@ class Words:
     """Turns a text into a vector that can be compared with those of the photos."""
 
     def __init__(self, models: Path) -> None:
-        download(SOURCE + "tokenizer.json", models / TOKENS)
-        download(SOURCE + "onnx/text_model_int8.onnx", models / TEXT)
+        download_words(models)
         self._tokens = Tokenizer.from_file(str(models / TOKENS)).compile()
         sizes = {"batch_size": 1, "sequence_length": LENGTH}
         self._model = Model(models / TEXT, sizes, np.zeros(LENGTH, np.int64), gpu=False)

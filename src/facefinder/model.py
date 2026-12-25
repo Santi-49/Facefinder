@@ -37,14 +37,27 @@ def explain(error: Exception) -> str:
     return str(error)
 
 
+_turn = threading.Lock()  # one file at a time, and never the same one twice
+arrived: dict[str, float] = {}  # how much of each file has been downloaded, from 0 to 1
+
+
 def download(url: str, path: Path) -> None:
     """Download a file, without leaving half of it if it is interrupted."""
     if path.exists():
         return
+    with _turn:
+        if not path.exists():
+            _download(url, path)
+
+
+def _download(url: str, path: Path) -> None:
+    def going(pieces: int, size: int, total: int) -> None:
+        arrived[path.name] = min(1.0, pieces * size / total) if total > 0 else 0.0
+
     log.info("Downloading %s", path.name)
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_suffix(".part")
-    urllib.request.urlretrieve(url, partial)
+    urllib.request.urlretrieve(url, partial, going)
     partial.replace(path)
 
 

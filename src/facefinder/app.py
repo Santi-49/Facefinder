@@ -18,12 +18,14 @@ from nicegui import app, ui
 from . import config, db, move, pages
 from .atlas import map_page
 from .cast import CastError, clean_id, is_ready, open_app
+from .fetch import Fetcher
 from .folders import find_moved, list_folders
 from .lookup import lookup_page
 from .media import Media
 from .processing import Processor
 from .saver import Saver
 from .saver_web import PORT, Network, controls, local_address, television_address
+from .settings import library_page, settings_page
 from .shell import STATIC, Library, html, page
 from .television import Television, TelevisionError, find_adb, find_televisions, set_up
 from .update import Updater
@@ -120,6 +122,17 @@ def build(lib: Library) -> None:
             pages.welcome_page(lib, "Procesar")
             return
         pages.processing_page(lib)
+
+    @ui.page("/biblioteca", title="Biblioteca")
+    def library() -> None:
+        if not list_folders(lib.con):
+            pages.welcome_page(lib, "Biblioteca")
+            return
+        library_page(lib)
+
+    @ui.page("/ajustes", title="Ajustes")
+    def general() -> None:
+        settings_page(lib)
 
     app.timer(5, lib.learn)
 
@@ -312,6 +325,8 @@ def _launch(native: bool, port: int | None) -> None:
     work = Processor(config.DB_PATH, config.MODELS_DIR, media)
     lib = Library(con, media, work, config.MODELS_DIR, config.DB_PATH)
     build(lib)
+    lib.fetcher = Fetcher(config.MODELS_DIR)
+    lib.fetcher.start()
     if config.FROZEN and sys.platform == "win32":
         lib.updater = Updater(config.CACHE_DIR / "update")
         lib.updater.start()

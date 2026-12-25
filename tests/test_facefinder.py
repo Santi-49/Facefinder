@@ -30,7 +30,9 @@ from facefinder import (
     config,
     dates,
     db,
+    engine,
     families,
+    fetch,
     metadata,
     move,
     people,
@@ -43,6 +45,7 @@ from facefinder.absorb import absorb, candidates
 from facefinder.duplicates import fingerprint, set_main, stack_photos
 from facefinder.engine import Face
 from facefinder.export import export
+from facefinder.fetch import Fetcher
 from facefinder.folders import (
     add_folder,
     find_moved,
@@ -2685,3 +2688,13 @@ def test_going_back_to_a_video_plays_it_whole(saver, monkeypatch, tmp_path) -> N
     saver._past.append(Slide((video,)))
     saver.previous()
     assert saver.watch()["slide"]["photos"][0]["whole"] and saver._gone == 0
+
+
+def test_tells_how_much_of_the_models_is_missing(tmp_path, monkeypatch) -> None:
+    fetcher = Fetcher(tmp_path)
+    assert fetcher.share == 0 and "0%" in fetcher.text
+    monkeypatch.setitem(fetch.arrived, engine.ARCHIVE, 0.5)
+    assert 0.1 < fetcher.share < 0.2
+    for kept, *_ in fetch.FILES:
+        (tmp_path / kept).touch()
+    assert Fetcher(tmp_path).ended and Fetcher(tmp_path).text == ""

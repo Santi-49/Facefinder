@@ -3,12 +3,10 @@
 import copy
 import json
 import re
-import sys
 from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from html import escape
-from importlib.metadata import version
 from itertools import groupby
 from pathlib import Path
 from typing import Self
@@ -16,9 +14,8 @@ from urllib.parse import quote
 
 from nicegui import app, run, ui
 
-from . import config, dates, db, families, folders, move, people, startup
+from . import config, dates, db, families, folders, move, people
 from .absorb import Candidate, candidates
-from .export import export
 from .family_menu import FamilyMenu
 from .folds import FEW, Folds
 from .gallery import copy_photos
@@ -1309,6 +1306,9 @@ def welcome_page(lib: Library, here: str) -> None:
             button("Elegir la carpeta de mis fotos", lambda: choose_folder(lib), kind)
             if pictures.is_dir():
                 button("Usar Imágenes", lambda: choose_folder(lib, pictures))
+        if lib.fetcher and lib.fetcher.text:
+            coming = html(lib.fetcher.text, "p").classes("mute gap")
+            ui.timer(2, lambda: coming.set_content(lib.fetcher.text))
 
 
 def bring_before() -> bool:
@@ -1368,6 +1368,8 @@ def processing_page(lib: Library) -> None:
                 html("Mira cada foto una sola vez, para saber quién sale y qué se ve. Mientras"
                      " tanto puedes usar el programa, pausar o apagar el ordenador: sigue donde lo"
                      " dejó.", "p").classes("mute")  # fmt: skip
+            if lib.fetcher and lib.fetcher.text:
+                html(lib.fetcher.text, "p").classes("mute")
             if indexing and work.uses_gpu is not None:
                 device = (
                     "la tarjeta gráfica" if work.uses_gpu else "el procesador, que es más lento"
@@ -1395,6 +1397,7 @@ def processing_page(lib: Library) -> None:
                         start.props("disabled")
                 if not work.running:
                     button("Buscar fotos nuevas", work.check_folder)
+                button("Ver las carpetas", lambda: ui.navigate.to("/biblioteca"), "plain")
             if work.error:
                 html(f"Se ha parado por un error: {escape(work.error)}", "p").style(
                     "color:var(--bad); margin-top:16px"
@@ -1458,165 +1461,12 @@ def processing_page(lib: Library) -> None:
                     )
                 ).classes("coverage")
 
-        @ui.refreshable
-        def updates() -> None:
-            here = f"Facefinder {version('facefinder')}"
-            updater = lib.updater
-            if not updater:
-                html(here, "span").classes("mute")
-                return
-            if updater.ready:
-                html(here, "span").classes("mute")
-                button(f"Actualizar a la {updater.ready[0]}",
-                       lambda: updater.install(app.shutdown), "main")  # fmt: skip
-                return
-            if updater.coming:
-                state = f"Descargando la {updater.coming[0]}, {updater.coming[1]:.0%}"
-            elif updater.looking:
-                state = "Buscando una versión nueva…"
-            else:
-                state = "No se ha podido comprobar" if updater.failed else "Es la última versión"
-            html(f"{here}. {state}.", "span").classes("mute")
-            if not updater.looking:
-                button("Buscar actualizaciones", updater.look)
-
-        @ui.refreshable
-        def boot() -> None:
-            html("Al encender el ordenador", "h2").classes("gap")
-            html("Si se abre solo, la tele tiene fotos sin que nadie se acuerde. Mientras el"
-                 " ordenador esté apagado, la tele se queda en negro.",
-                 "p").classes("mute").style("margin:4px 0 14px")  # fmt: skip
-            switch({"No hacer nada": False, "Abrir Facefinder": True}, startup.is_on(), set_boot)
-
-        def set_boot(on: bool) -> None:
-            startup.set_on(on)
-            boot.refresh()
-
-        @ui.refreshable
-        def places() -> None:
-            html("Dónde están tus fotos", "h2").classes("gap")
-            html("Facefinder mira las fotos y los vídeos de estas carpetas, y de las que tengan"
-                 " dentro. Solo los mira: no los mueve, no los cambia y no los sube a internet.",
-                 "p").classes("mute").style("margin:4px 0 14px")  # fmt: skip
-            for folder in folders.list_folders(lib.con):
-                with ui.element("div").classes("place"):
-                    if folder.found:
-                        detail = count(folder.photos, "foto o vídeo", "fotos y vídeos")
-                        if not folder.photos and not work.running:
-                            detail = "No hay fotos dentro. Comprueba que es la carpeta correcta"
-                    else:
-                        detail = "No la encuentro. Si está en un disco externo, conéctalo"
-                    left_out = folders.list_ignored(lib.con, folder.id)
-                    if left_out:
-                        detail += "<br>Menos estas: " + escape(", ".join(left_out))
-                    html(f"<b>{escape(str(folder.path))}</b><small>{detail}</small>")
-                    here = (folder.id, "")
-                    text = "Cerrar" if here in opened else "Elegir qué se usa"
-                    if folder.photos or left_out:
-                        button(text, lambda here=here: unfold(here)).props(
-                            f"aria-expanded={str(here in opened).lower()}"
-                        )
-                    if not folder.found:
-                        button("Está en otro sitio", lambda i=folder.id: relocate(i), "main")
-                    button("Quitar", lambda i=folder.id: remove(i), "plain")
-                if here in opened:
-                    html("Quita la marca de lo que no quieras ver aquí. No se borra nada.",
-                         "p").classes("mute")  # fmt: skip
-                    with ui.element("div").classes("branches"):
-                        branches(folder.id, "")
-            button("Añadir otra carpeta", add).style("margin-top:10px")
-
-        def branches(folder: int, path: str, used: bool = True) -> None:
-            """Show the folders inside another one, and which are used."""
-            for one in folders.list_subfolders(lib.con, folder, path):
-                here, name = (folder, one.path), escape(one.path.rsplit("/", 1)[-1])
-                included = used and not one.ignored
-                with ui.element("div").classes("branch" if included else "branch out"):
-                    if one.inside:
-                        fold = button(f"Ver dentro de {name}", lambda here=here: unfold(here),
-                                      "plain only small", "right")  # fmt: skip
-                        fold.props(f"aria-expanded={str(here in opened).lower()}")
-                    detail = count(one.photos, "foto o vídeo", "fotos y vídeos")
-                    if included and one.left_out:
-                        detail += f", {count(one.left_out, 'carpeta', 'carpetas')} sin usar"
-                    html(f"<b>{name}</b><small>{detail if included else 'No se usa'}</small>")
-                    if used:
-                        box = (
-                            ui.element("button")
-                            .classes("tick")
-                            .on("click", lambda _, one=one: include(folder, one))
-                        )
-                        box.props(
-                            f"role=checkbox aria-checked={str(included).lower()}"
-                            f' aria-label="Usar {name}"'
-                        )
-                if one.inside and here in opened:
-                    with ui.element("div").classes("branches"):
-                        branches(folder, one.path, included)
-
-        def unfold(here: tuple[int, str]) -> None:
-            opened.symmetric_difference_update({here})
-            places.refresh()
-
-        def include(folder: int, one: folders.Subfolder) -> None:
-            folders.set_ignored(lib.con, folder, one.path, not one.ignored)
-            changed()
-
-        def changed() -> None:
-            places.refresh()
-            work.check_folder()
-
-        async def pick(action: Callable[[Path], None]) -> None:
-            """Ask for a folder and do something with it."""
-            path = await ask_folder()
-            if path:
-                try:
-                    action(path)
-                except ValueError as error:
-                    tell(str(error))
-                changed()
-
-        async def add() -> None:
-            await choose_folder(lib)
-
-        async def relocate(folder: int) -> None:
-            await pick(lambda path: folders.move_folder(lib.con, folder, path))
-
-        def remove(folder: int) -> None:
-            folders.remove_folder(lib.con, folder)
-            changed()
-
-            def undo() -> None:
-                folders.restore_folder(lib.con, folder)
-                changed()
-
-            tell("Ya no se usa esa carpeta. Las fotos siguen en su sitio.", "Deshacer", undo)
-
-        async def pack() -> None:
-            target = Path.home() / "Downloads" / "Facefinder para otro equipo.zip"
-            tell("Preparando la copia…")
-            await run.io_bound(export, target)
-            tell(f"Copia guardada en {target.parent.name}.", "Abrir carpeta",
-                 lambda: show_file(target))  # fmt: skip
-
         broken_seen = False
-        opened: set[tuple[int, str]] = set()  # the folders whose inside is seen
         status()
-        places()
         coverage()
         if lib.con.execute("SELECT 1 FROM faces WHERE embedding IS NULL LIMIT 1").fetchone():
             html("Las fotos sin procesar ya se pueden buscar, pero con los nombres del programa"
                  " antiguo, que fallan más.", "p").classes("mute gap")  # fmt: skip
-
-        if sys.platform == "win32":
-            boot()
-        html("Otro equipo", "h2").classes("gap")
-        html("Crea un archivo con el programa, los nombres y las caras, pero sin las fotos. En el "
-             "otro equipo, descomprímelo, abre Facefinder y di dónde están allí las carpetas.",
-             "p").classes("mute").style("margin:4px 0 14px")  # fmt: skip
-        button("Preparar copia para otro equipo", pack)
-        with ui.element("div").classes("row gap"):
-            updates()
 
         def tick() -> None:
             nonlocal seen
@@ -1627,15 +1477,12 @@ def processing_page(lib: Library) -> None:
                 work.stopping,
                 tuple(work.counts.values()),
                 work.error,
+                lib.fetcher and lib.fetcher.text,
             )
-            if lib.updater:
-                updates.refresh()
             if now != seen:
                 seen = now
                 status.refresh()
                 coverage.refresh()
-                if not work.running:
-                    places.refresh()
 
         seen = None
         ui.timer(1, tick)
