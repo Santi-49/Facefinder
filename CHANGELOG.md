@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.5.0](https://github.com/Santi-49/Facefinder/compare/v1.4.0...v1.5.0) (2026-12-25)
+
+
+### Features
+
+* another computer shows the photos of this one if it is let, and it goes on with the same photo ([b33a8d7](https://github.com/Santi-49/Facefinder/commit/b33a8d716e51113bdba1cd55ed21555bbb9c6e3b))
+* the code for the phones only comes when it is asked for, and counts down ([f83c8a7](https://github.com/Santi-49/Facefinder/commit/f83c8a729da555c8aaf792db8decff168a1abd66))
+* the photos and the settings have their own pages, and the models arrive at the start ([9cd0159](https://github.com/Santi-49/Facefinder/commit/9cd0159fe77a5d35bdd4bd5d2c08c4f2f66a1ba6))
+
 ## [1.4.0](https://github.com/Santi-49/Facefinder/compare/v1.3.0...v1.4.0) (2026-12-25)
 
 
