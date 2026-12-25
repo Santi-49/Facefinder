@@ -114,6 +114,7 @@ def controls(saver: Saver) -> APIRouter:
             "accept": lambda: saver.reject(int(value), unwanted=False),
             "people": lambda: saver.show_people([int(person) for person in value]),
             "saw": lambda: saver.saw([int(photo) for photo in value]),
+            "unask": lambda: saver.unask(int(value)),
             "keep": lambda: saver.keep([int(photo) for photo in value]),
             "empty": lambda: saver.empty(),
             "again": lambda: saver.start_over(),

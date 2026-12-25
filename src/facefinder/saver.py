@@ -28,6 +28,7 @@ log = logging.getLogger(__name__)
 
 AHEAD = 30  # slides ready in advance, so that a slow disk is never noticed
 SHOWN_NEXT = 6
+MOST_ASKED = 40  # photos in the queue
 WATCHING = 12  # seconds without news from the television that mean that it is off
 TRIES = 4  # photos compared for each slide: more would spend the best ones too soon
 FAR = 90  # pixels: a smaller face is someone passing by
@@ -150,6 +151,7 @@ class Slide:
 
     photos: tuple[Photo, ...]
     birthday: int = 0  # the person whose birthday is today
+    asked: bool = False  # whether someone put it in the queue
 
 
 def event_name(path: str) -> str:
@@ -1281,8 +1283,62 @@ class Saver:
 
     def _start_again(self) -> None:
         """Leave what was chosen to come next. The photo on the television ends its time."""
-        self._queue.clear()
+        self._leave_asked()
         self._loaded = 0
+
+    def _leave_asked(self) -> None:
+        """Leave in the queue only what someone asked for."""
+        self._queue = deque(slide for slide in self._queue if slide.asked)
+
+    def asked(self) -> list[int]:
+        """Return the photos that someone put in the queue, in order."""
+        with self._lock:
+            return [slide.photos[0].id for slide in self._queue if slide.asked]
+
+    def ask(self, photo: int) -> None:
+        """Put a photo or a video in the queue: after those asked for before, and then the rest."""
+        with self._lock:
+            waiting = self.asked()
+            if photo in waiting:
+                return
+            if len(waiting) >= MOST_ASKED:
+                raise ValueError("the queue is full")
+            row = self._con.execute(
+                """SELECT p.year, p.taken, p.place, p.duration, json_group_array(f.seconds)
+                   FROM photos p LEFT JOIN faces f ON f.photo_id = p.id
+                     AND f.person_id IN (SELECT value FROM json_each(?))
+                   WHERE p.id = ? GROUP BY p.id""",
+                (json.dumps(self.settings.guests), photo),
+            ).fetchone()
+            if not row:
+                raise ValueError("there is no such photo")
+            year, taken, place, duration, seconds = row
+            slide = Slide(
+                (
+                    Photo(
+                        id=photo,
+                        who=frozenset(),
+                        year=year or 0,
+                        taken=taken or "",
+                        title=short_place(place),
+                        event="",
+                        duration=duration or 0,
+                        moments=_moments(seconds),
+                    ),
+                ),
+                asked=True,
+            )
+            # If it was going to come later by itself, it does not come twice
+            self._queue = deque(
+                s for s in self._queue if s.asked or photo not in {p.id for p in s.photos}
+            )
+            after = [i for i, other in enumerate(self._queue, 1) if other.asked]
+            self._queue.insert(after[-1] if after else 0, slide)
+
+    def unask(self, photo: int) -> None:
+        """Take a photo out of the queue."""
+        with self._lock:
+            self._queue = deque(s for s in self._queue if not (s.asked and s.photos[0].id == photo))
 
     def _forget(self, photos: set[int]) -> None:
         """Take photos out of what comes next."""
@@ -1307,13 +1363,13 @@ class Saver:
                     "video": bool(photo.duration),
                 }
             )
-        return {"photos": photos}
+        return {"photos": photos, "asked": slide.asked}
 
     def _choose(self) -> Slide | None:
         """Choose the next slide, looking again at the photos when something changed."""
         wanted = self._wanted()
         if wanted != self._for:
-            self._queue.clear()
+            self._leave_asked()
             self._for = wanted
             self._loaded = 0
         if not self._chooser or time.time() - self._loaded > 900:

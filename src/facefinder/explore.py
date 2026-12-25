@@ -6,9 +6,9 @@ import time
 from collections import Counter
 from contextlib import closing
 from dataclasses import dataclass
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 
 from . import db
@@ -120,6 +120,27 @@ def explore(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
                 for group in groups
             ],
         }
+
+    @router.get("/queue")
+    def queue() -> list[dict]:
+        waiting = [photo for photo in saver.asked() if photo in allowed()]
+        dates = saver.dates(waiting)
+        return [{"id": photo, "text": dates.get(photo, "")} for photo in waiting]
+
+    @router.post("/queue")
+    def ask(value: Annotated[int, Body(embed=True)]) -> list[dict]:
+        check(value)
+        try:
+            saver.ask(value)
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from None
+        return queue()
+
+    @router.delete("/queue/{item}")
+    def unask(item: int) -> list[dict]:
+        check(item)
+        saver.unask(item)
+        return queue()
 
     @router.get("/media/face/{person}")
     def face(person: int) -> FileResponse:

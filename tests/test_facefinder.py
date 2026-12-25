@@ -1475,6 +1475,34 @@ def test_counts_who_is_known_in_the_photos_of_the_groups_without_name(con) -> No
     assert db.in_company(con) == {one: 3, two: 1}
 
 
+def test_the_queue_goes_first_in_order_and_survives_the_changes(con, saver) -> None:
+    wait_for_photos(saver)
+    ana, ben = saver.people()
+    first, second = (add_photo(con, name) for name in ("one.jpg", "two.jpg"))
+    for name in ("one.jpg", "two.jpg"):
+        add_face(con, name, unit(1), ben, "manual")
+    con.commit()
+    now = saver.watch()["slide"]
+    saver.show_people([ben])
+    saver.ask(first)
+    saver.ask(second)
+    saver.ask(first)  # it is already there
+    assert saver.asked() == [first, second]
+    saver.show_people([ana, ben])
+    saver.change(seconds=30)
+    assert saver.asked() == [first, second] and saver.watch()["slide"] == now
+    end = time.monotonic() + 10
+    while not {first, second} <= saver._ready and time.monotonic() < end:
+        time.sleep(0.02)
+    assert [slide["asked"] for slide in saver.state()["next"]][:3] == [True, True, False]
+    saver.next()
+    assert saver.watch()["slide"]["photos"][0]["id"] == first
+    assert saver.asked() == [second]
+    saver.unask(second)
+    saver.next()
+    assert saver.asked() == [] and saver.watch()["slide"]["photos"][0]["id"] != second
+
+
 def test_downloads_only_a_newer_version_that_arrives_whole(tmp_path, monkeypatch) -> None:
     setup = b"installer"
     release = {
@@ -1530,6 +1558,9 @@ def test_other_screens_only_search_among_the_photos_of_the_guests(con, saver, tm
         assert client.get(f"{place}/media/{kind}/{alone}").status_code == 404
     assert client.get(f"{place}/media/preview/{both}").content == b"copy"
     assert client.get(f"{place}/media/face/{ana}").status_code == 404
+    assert client.post(f"{place}/queue", json={"value": both}).json()[0]["id"] == both
+    assert client.post(f"{place}/queue", json={"value": alone}).status_code == 404
+    assert client.delete(f"{place}/queue/{both}").json() == []
     saver.change(avoid=[ana])  # nor with someone who must not be seen
     assert both not in find()[1]
     assert client.get(f"{place}/media/preview/{both}").status_code == 404
