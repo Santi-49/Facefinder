@@ -58,9 +58,9 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 .set .people { display: flex; margin: 1vw 0; } .set .people div { width: 5.4vw; margin-right: 1vw; padding: .5vw; border-radius: .8vw; text-align: center; color: #a3b0a9; font-size: .8em; } .set .people span { display: block; height: 4.4vw; margin-bottom: .4vw; border: .25vw solid transparent; border-radius: 30%; background: #3a4741; }
 .set .people .on { color: #62d3a4; } .set .people .on span { border-color: #62d3a4; } .set .people .here { background: #edf2ef; color: #18211d; }
 .set .menu { padding: .5vw 1vw; border-radius: .6vw; display: flex; justify-content: space-between; } .set .menu.here { background: #edf2ef; color: #18211d; }
-#take { z-index: 4; position: absolute; right: 3.2vw; top: 3.2vw; display: flex; align-items: center; background: rgba(14,18,16,.9); border-radius: 1.2vw; padding: 1.2vw; font-size: .8em; }
-#take img { width: 11vw; height: 11vw; border-radius: .7vw; margin-right: 1.4vw; } #take p { width: 17vw; margin: 0; color: #a3b0a9; } #take b { display: block; color: #fff; font-size: 1.15em; font-weight: 600; margin-bottom: .3vw; }
-#take.stay { font-size: 1em; padding: 1.5vw; } #take.stay img { width: 17vw; height: 17vw; } #take.stay p { width: 19vw; }
+#take { z-index: 4; position: absolute; right: 3.2vw; top: 3.2vw; display: flex; align-items: center; background: rgba(14,18,16,.9); border-radius: 1.2vw; padding: 1.5vw; }
+#take img { width: 17vw; height: 17vw; border-radius: .7vw; margin-right: 1.4vw; } #take p { width: 20vw; margin: 0; color: #a3b0a9; } #take b { display: block; color: #fff; font-size: 1.15em; font-weight: 600; margin-bottom: .3vw; }
+#take i { width: 5vw; font-style: normal; font-size: 2em; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
 .option svg { width: 1.15em; height: 1.15em; margin-right: .5em; vertical-align: -.2em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #wait { position: absolute; top: 50%; left: 0; right: 0; transform: translateY(-50%); text-align: center; color: #a3b0a9; }
 #help { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; flex-wrap: wrap; padding: 1.4vw 2vw; background: rgba(14,18,16,.94); font-size: .7em; transform: translateY(100%); transition: transform .35s ease; } #help.on { transform: none; }
@@ -97,7 +97,7 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 <button id="live" hidden>Volver a la tele</button>
 <div id="tools" hidden><button id="stop" title="Pausa" aria-label="Pausa"><svg aria-hidden="true"><use href="static/icons.svg#pause"></use></svg></button><button id="download" title="Descargar" aria-label="Descargar"><svg aria-hidden="true"><use href="static/icons.svg#download"></use></svg></button><a id="saved" href="fotos/?ver=guardadas" title="Fotos guardadas" aria-label="Fotos guardadas"><svg aria-hidden="true"><use href="static/icons.svg#save"></use></svg></a><a id="search" href="fotos/" title="Buscar fotos" aria-label="Buscar fotos" hidden><svg aria-hidden="true"><use href="static/icons.svg#search"></use></svg></a><button id="full" title="Pantalla completa" aria-label="Pantalla completa" hidden><svg aria-hidden="true"><use href="static/icons.svg#full"></use></svg></button></div>
 <button id="before" class="side" title="Anterior" aria-label="Anterior" hidden><svg aria-hidden="true"><use href="static/icons.svg#left"></use></svg></button><button id="after" class="side" title="Siguiente" aria-label="Siguiente" hidden><svg aria-hidden="true"><use href="static/icons.svg#right"></use></svg></button>
-<div id="take" hidden><img alt=""><p><b></b><span></span></p></div>
+<div id="take" hidden><img alt=""><p><b>Ver y descargar las fotos</b>Escanéalo con el móvil, en el wifi de casa</p><i></i></div>
 <div id="help"><div><i>&#9650;</i>Ajustes</div><div><i>&#9668;</i>Anterior</div><div><i>&#9658;</i>Siguiente</div><div><i>&#9660;</i>No mostrar más</div>
   <div><i>OK</i>Guardar</div><div><i>OK</i>Dos veces: ver el código</div><div><i>Atrás</i>Salir a la tele</div></div>
 <div id="line"></div>
@@ -365,7 +365,7 @@ async function ask() {
     if (mirror) follow(state);
     $('clock').hidden = !state.clock;
     if (!own && Boolean(state.paused) !== paused) hold(!paused);
-    farewell(state.code);
+    farewell(state.code, state.code_left);
     if (state.ended && !ended && !mirror) note('Se ha acabado lo que enviaste a la tele. Siguen las demás fotos.', 8);
     ended = state.ended;
     if (state.volume !== volume) {
@@ -387,7 +387,7 @@ async function ask() {
 const act = (action, value) => get('saver/' + action, {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }),
 });
-const ask1 = () => get('tv/state').then((s) => { farewell(s.code); return s.slide && show(s.slide); }).catch(() => {});
+const ask1 = () => get('tv/state').then((s) => { farewell(s.code, s.code_left); return s.slide && show(s.slide); }).catch(() => {});
 
 // Forwards or back. With several presses in a row, only the last one counts
 let steps = 0, waiting = 0;
@@ -594,35 +594,31 @@ function download() {
   }, i * 600));
 }
 
-let noting, taking, code = false;
+let noting, counting, code = false;
 
-// The code to take the photos home, for as long as they are saying goodbye
-function farewell(key) {
+// The code to take the photos home. It counts the seconds that are left, and goes away by itself
+function farewell(key, left) {
   if (key === code) return;
   code = key;
-  clearTimeout(taking);
+  clearInterval(counting);
   $('take').hidden = !code;
-  $('take').className = code ? 'stay' : '';
   if (!code) return;
+  $('note').hidden = true;
   $('take').querySelector('img').src = 'saver/guests.svg?' + code;
-  $('take').querySelector('b').textContent = 'Las fotos, en tu móvil';
-  $('take').querySelector('span').textContent = 'Conecta el móvil al wifi de casa y escanea el código para verlas y descargarlas';
+  const end = Date.now() + left * 1000;
+  const count = () => {
+    const seconds = Math.ceil((end - Date.now()) / 1000);
+    $('take').querySelector('i').textContent = Math.max(0, seconds);
+    if (seconds <= 0) { clearInterval(counting); $('take').hidden = true; }
+  };
+  count();
+  counting = setInterval(count, 200);
 }
 
 function keep(slide) {
   const ids = slide.photos.map((photo) => photo.id);
-  act('keep', ids).then((state) => {
-    if (code) { note(state.kept.includes(ids[0]) ? 'Guardada.' : 'Ya no está guardada.', 4); return; }
-    clearTimeout(taking);
-    $('take').hidden = !state.kept.includes(ids[0]);
-    if ($('take').hidden) { note('Ya no está guardada.', 4); return; }
-    $('note').hidden = true;
-    $('take').querySelector('img').src = 'saver/guests.svg?' + Date.now();
-    const many = state.kept.length;
-    $('take').querySelector('b').textContent = 'Guardada' + (many > 1 ? ', ya son ' + many : '');
-    $('take').querySelector('span').textContent = 'Conecta el móvil al wifi de casa y escanéalo para descargarla';
-    taking = setTimeout(() => { $('take').hidden = true; }, 10000);
-  }).catch(() => note('No se ha podido guardar.', 5));
+  act('keep', ids).then((state) => note(state.kept.includes(ids[0]) ? 'Guardada' : 'Ya no está guardada', 4))
+    .catch(() => note('No se ha podido guardar.', 5));
 }
 
 function showCode(on) {
@@ -764,7 +760,6 @@ function open() {
     row = column = 0;
     unfolded = '';
     $('ours').src = 'saver/qr.svg';
-    $('take').hidden = !code;
     $('note').hidden = true;
     $('panel').hidden = false;
     draw();
@@ -778,8 +773,8 @@ const SQUARES = '<svg viewBox="0 0 9 9"><path d="M1 1h2v2H1zM6 1h2v2H6zM1 6h2v2H
 const menu = (here) => ['Años', 'Cada foto', 'Vídeos'].map((name, i) => '<div class="menu' + (i === here ? ' here' : '') + '">' + name + '<span>' + (i === here ? '\u2039 30 segundos \u203a' : ['Todos', '30 segundos', 'Sin sonido'][i]) + '</span></div>').join('');
 const LESSONS = [
   ['Pasar de foto', 'left right', 'snow', SNOW, 'Izquierda vuelve a la anterior y derecha pasa a la siguiente. Si no tocas nada, cambian solas.'],
-  ['Guardar una foto', 'ok', '', BEACH + '<div class="card">' + SQUARES + 'Guardada</div>', 'Pulsa OK cuando os guste una. Queda en Guardadas, para verla y descargarla desde el móvil. Con OK otra vez se quita.'],
-  ['Las fotos, en el móvil', 'ok twice', 'snow', SNOW + '<div class="card">' + SQUARES + 'Las fotos,<br>en tu móvil</div>', 'Pulsa OK dos veces seguidas y sale un código durante diez segundos. Se escanea con la cámara del móvil, conectado al wifi de casa.'],
+  ['Guardar una foto', 'ok', '', BEACH + '<div class="says">Guardada</div>', 'Pulsa OK cuando os guste una. Queda en Guardadas, para verla y descargarla desde el móvil. Con OK otra vez se quita.'],
+  ['Las fotos, en el móvil', 'ok twice', 'snow', SNOW + '<div class="card">' + SQUARES + 'Ver y descargar<br>las fotos</div>', 'Pulsa OK dos veces seguidas y sale un código durante diez segundos. Se escanea con la cámara del móvil, conectado al wifi de casa.'],
   ['Que una foto no vuelva a salir', 'down', '', BEACH + '<div class="says">Esta foto no volverá a salir</div>', 'Pulsa abajo. La foto no se borra, solo deja de salir aquí. Si ha sido sin querer, pulsa OK mientras se ve el aviso.'],
   ['Abrir los ajustes', 'up', 'sheet', menu(-1), 'Pulsa arriba en cualquier foto. Los cambios se guardan solos.'],
   ['Elegir quién sale', 'left right ok', 'sheet', 'Quién sale<div class="people"><div class="here"><span></span>Familia</div><div class="on"><span></span>Ana</div><div class="on"><span></span>Marc</div><div><span></span>Eva</div></div>', 'Está arriba del todo de los ajustes. Con OK abres un grupo y marcas a los invitados: desde entonces, en todas las fotos sale alguno de ellos.'],
