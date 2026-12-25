@@ -23,6 +23,7 @@ from .suggest import suggest
 
 log = logging.getLogger(__name__)
 
+METHOD = 2  # raised when the way to recognise the faces gets better, to do it again
 MOST_WAIT = 15  # seconds left to the screensaver between two batches
 REVIEW_EVERY = 5000  # photos between two rounds of recognition
 LEARN_EVERY = 900  # seconds between two rounds because of corrections, as each takes minutes
@@ -168,8 +169,14 @@ class Processor:
             self.queued = False
             self._corrected = "unrecognised" in left
             self._index(con)
-        elif corrected or "unrecognised" in left:
+        elif corrected or "unrecognised" in left or self._is_outdated(con):
             self._recognise(con)
+
+    def _is_outdated(self, con: sqlite3.Connection) -> bool:
+        """Tell whether the faces were recognised by an older version of the program."""
+        row = con.execute("SELECT value FROM settings WHERE key = 'method'").fetchone()
+        known = con.execute("SELECT 1 FROM faces WHERE embedding IS NOT NULL LIMIT 1").fetchone()
+        return bool(known) and (not row or row[0] != METHOD)
 
     def _recognise(self, con: sqlite3.Connection) -> None:
         self.state = "recognising"
@@ -180,7 +187,7 @@ class Processor:
         group_unnamed(con)
         suggest(con)
         db.choose_covers(con)
-        self._remember(con, unrecognised=0)
+        self._remember(con, unrecognised=0, method=METHOD)
         self._recognised = time.monotonic()
         self.recognitions += 1
 
