@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fotos de los invitados</title>
+<link rel="icon" href="../static/facefinder.ico">
+<link rel="stylesheet" href="../static/leaflet.css">
+<link rel="stylesheet" href="../static/style.css">
+<style>
+.explore > .row { margin-bottom: 24px; } .explore a.btn { text-decoration: none; } .explore .btn { min-height: 48px; padding-inline: 20px; }
+.explore .finder .field { width: 100%; } .explore .strip { margin-bottom: 30px; } .explore .who small { display: block; }
+.explore .filters { margin: 18px 0 0; } .looking { opacity: .35; } .explore #head { margin-bottom: 0; } .explore .tiles { margin-top: 28px; } .explore .check { display: none; }
+#large { box-sizing: border-box; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #000; color: #fff; }
+#large[open] { display: flex; flex-direction: column; } #large .shown { flex: 1; min-height: 0; display: grid; place-items: center; }
+#large .shown > * { max-width: 100%; max-height: 100%; min-height: 0; } #large .shown > img { width: 100%; height: 100%; object-fit: contain; }
+#large .row { flex-wrap: nowrap; padding: 14px 18px calc(14px + env(safe-area-inset-bottom)); } #large .row span { flex: 1; } #large .btn { background: #333; color: #fff; } #large .btn:disabled { visibility: hidden; }
+@media (max-width: 800px) {
+  .explore .tiles { --size: 108px; } .explore .strip { flex-wrap: nowrap; overflow-x: auto; margin-inline: -18px; padding: 8px 18px; } .explore .who { flex: none; }
+  #large .row { flex-wrap: wrap; } #large .row span { flex: 0 0 100%; } #large .row .btn { flex: 1; justify-content: center; }
+}
+</style>
+</head>
+<body>
+<main class="page explore">
+  <div class="row"><h1>Fotos de los invitados</h1><span class="push"></span><a class="btn main" href="../">Volver a la tele</a></div>
+  <div class="finder"><input class="field" type="search" aria-label="Buscar con palabras" placeholder="Busca con palabras: nieve, tarta, un lugar, un nombre…"></div>
+  <div class="strip" id="people"></div>
+  <div class="row" id="head"></div>
+  <div id="filters"></div>
+  <div id="years"></div>
+  <div id="map" class="map" hidden></div>
+  <div class="tiles photos" id="photos"></div>
+</main>
+<dialog id="large"><div class="shown"></div><div class="row"><span></span><button class="btn" data-step="-1">Anterior</button><button class="btn" data-step="1">Siguiente</button><button class="btn" data-step="0">Cerrar</button></div></dialog>
+<script src="../static/app.js"></script>
+<script src="../static/leaflet.js"></script>
+<script src="../static/map.js"></script>
+<script type="module">  // apart, as app.js also has names such as 'draw'
+const dark = matchMedia('(prefers-color-scheme: dark)');
+const paint = () => document.body.classList.toggle('body--dark', dark.matches);
+dark.addEventListener('change', paint);
+paint();
+
+const $ = (id) => document.getElementById(id);
+const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+const KINDS = [['', 'Todo'], ['fotos', 'Solo fotos'], ['videos', 'Solo vídeos']];
+const field = document.querySelector('.finder input');
+const large = $('large');
+
+// What is looked for is in the address, with the same names as in the program
+const query = new URLSearchParams(location.search);
+let found = null, asked = 0, filters = false, onMap = false, inView = null, shown = [], at = 0;
+
+const chosen = () => (query.get('p') || '').split(',').filter(Boolean).map(Number);
+const ages = () => Object.fromEntries((query.get('edad') || '').split(',').filter(Boolean).map((one) => one.split('.')));
+
+async function look(changes = {}) {
+  Object.entries(changes).forEach(([name, value]) => (value ? query.set(name, value) : query.delete(name)));
+  const turn = ++asked;
+  $('photos').classList.add('looking');
+  // The first search with words takes a few seconds
+  const slow = setTimeout(() => { if (turn === asked && found) $('head').querySelector('h2').textContent = 'Buscando…'; }, 700);
+  let answer = null;
+  try {
+    const reply = await fetch(`find?${query}`);
+    answer = reply.ok ? await reply.json() : null;
+  } catch { /* said below */ }
+  clearTimeout(slow);
+  if (turn !== asked) return;  // something else has been asked for meanwhile
+  $('photos').classList.remove('looking');
+  if (!answer) {
+    $('photos').innerHTML = '<p class="mute">El ordenador no contesta. Vuelve a intentarlo en un momento.</p>';
+    return;
+  }
+  found = answer;
+  found.chosen.length ? query.set('p', found.chosen.join(',')) : query.delete('p');
+  found.text ? query.set('q', found.text) : query.delete('q');  // the names in it are now people
+  if (found.chosen.length < 1) ['solo', 'edad'].forEach((name) => query.delete(name));
+  history.replaceState(null, '', `?${query}`);
+  if (document.activeElement !== field || field.value !== found.text) field.value = found.text;
+  inView = null;
+  draw();
+}
+
+const all = () => found.groups.flatMap((group) => group.photos);
+const used = () => ['tipo', 'mes', 'solo', 'todas'].filter((name) => query.has(name)).length + Object.keys(ages()).length;
+
+function draw() {
+  const people = chosen();
+  const names = found.people.filter((person) => people.includes(person.id)).map((person) => safe(person.name));
+  if (!found.people.length) {
+    document.querySelector('.finder').hidden = $('head').hidden = true;
+    $('people').innerHTML = $('filters').innerHTML = $('years').innerHTML = '';
+    $('photos').innerHTML = '<p class="mute">Ahora no hay invitados. Aquí solo se pueden buscar las fotos en las que salen ellos.</p>';
+    return;
+  }
+  $('people').innerHTML = found.people.map((person) => {
+    const on = people.includes(person.id);
+    return `<button class="who ${on ? 'on' : person.photos ? '' : 'none'}" data-person="${person.id}" aria-pressed="${on}">
+      <img src="media/face/${person.id}" alt=""><b>${safe(person.name)}</b><small>${person.photos.toLocaleString('es')}</small></button>`;
+  }).join('');
+  const many = all();
+  const located = many.some((photo) => photo.at);
+  if (!located) onMap = false;
+  const videos = query.get('tipo') === 'videos';
+  $('head').innerHTML = `<h2>${many.length.toLocaleString('es')} ${videos ? (many.length === 1 ? 'vídeo' : 'vídeos') : many.length === 1 ? 'foto' : 'fotos'}</h2><span class="push"></span>
+    ${people.length > 1 ? `<div class="switch"><button data-set="alguna" data-value="" aria-pressed="${!query.has('alguna')}">Juntos</button><button data-set="alguna" data-value="1" aria-pressed="${query.has('alguna')}">Cualquiera</button></div>` : ''}
+    ${query.has('a') ? '<button class="btn" data-set="a" data-value="">Ver todos los años</button>' : ''}
+    <button class="btn" data-do="filters" aria-expanded="${filters}">Filtros${used() ? ` (${used()})` : ''}</button>
+    ${located ? `<button class="btn" data-do="map" aria-pressed="${onMap}">${onMap ? 'Quitar el mapa' : 'Ver en el mapa'}</button>` : ''}`;
+  drawFilters(names);
+  drawYears();
+  drawMap(many);
+  drawPhotos();
+}
+
+function drawFilters(names) {
+  const box = (name, on, value, text) => `<button class="option-box" role="checkbox" aria-checked="${on}" data-set="${name}" data-value="${value}"><span><i></i>${text}</span></button>`;
+  const month = query.get('mes') || '';
+  const old = ages();
+  $('filters').innerHTML = !filters ? '' : `<div class="filters">
+    <div class="switch">${KINDS.map(([kind, text]) => `<button data-set="tipo" data-value="${kind}" aria-pressed="${(query.get('tipo') || '') === kind}">${text}</button>`).join('')}</div>
+    <select class="field" aria-label="Mes"><option value="">Cualquier mes</option>${MONTHS.map((name, i) => `<option value="${i + 1}" ${month === String(i + 1) ? 'selected' : ''}>${name}</option>`).join('')}</select>
+    ${names.length ? box('solo', query.has('solo'), query.has('solo') ? '' : 1, `Solo ${names.join(' y ')}, sin nadie más`) : ''}
+    ${box('todas', !query.has('todas'), query.has('todas') ? '' : 1, 'Agrupar las repetidas')}
+    ${found.people.filter((person) => person.born && chosen().includes(person.id)).map((person) => `<label class="age"><span>Edad de ${safe(person.name)}</span><input class="field" data-age="${person.id}" value="${safe(old[person.id] || '')}" placeholder="5 o 5-8"></label>`).join('')}
+    ${used() ? '<button class="btn plain" data-do="clear">Quitar los filtros</button>' : ''}</div>`;
+}
+
+function drawYears() {
+  const years = Object.keys(found.years).map(Number);
+  const most = Math.max(...Object.values(found.years));
+  const [first, last] = (query.get('a') || '0-0').split('-').map(Number);
+  let bars = '';
+  for (let year = Math.min(...years); years.length > 1 && year <= Math.max(...years); year += 1) {
+    const amount = found.years[year] || 0;
+    bars += `<button data-year="${year}" style="--n:${amount / most}" class="${year >= first && year <= last ? 'in' : ''}" title="${amount === 1 ? '1 foto' : `${amount} fotos`}"><i></i><span>${String(year).slice(innerWidth < 800 ? 2 : 0)}</span></button>`;
+  }
+  $('years').innerHTML = bars && `<div class="years" title="Arrastra para elegir varios años">${bars}</div>`;
+}
+
+function drawMap(photos) {
+  if (map) { map.remove(); map = null; }
+  $('map').hidden = !onMap;
+  if (onMap) startMap(photos.filter((photo) => photo.at).map((photo) => [...photo.at, photo.id]), 'media');
+}
+
+function drawPhotos() {
+  const sections = [];
+  found.groups.forEach(({ reason, photos }) => photos.forEach((photo) => {
+    if (inView && !inView.has(photo.id)) return;
+    const title = reason || photo.year || 'Sin fecha';
+    if (sections.at(-1)?.title !== title) sections.push({ title, photos: [] });
+    sections.at(-1).photos.push(photo);
+  }));
+  shown = sections.flatMap((section) => section.photos);
+  // Drawn by app.js when it is about to be seen
+  $('photos').innerHTML = sections.map(({ title, photos }) => `<section style="--count:${photos.length}"><h2>${title}</h2><div class="grid" data-cells="${safe(photos.map(tile).join(''))}"></div></section>`).join('')
+    || `<p class="mute">${inView ? 'No hay fotos en esta zona. Aleja el mapa para encontrarlas.' : 'No se ha encontrado ninguna foto. Prueba a quitar algo de la búsqueda.'}</p>`;
+}
+
+const tile = (photo) => `<button class="tile ${photo.copies > 1 ? 'pile' : ''}" data-id="${photo.id}" title="${safe(photo.text)}"><img src="media/thumb/${photo.id}" loading="lazy" alt="${safe(photo.text)}">${
+  photo.video ? `<span class="length">${photo.video}</span>` : ''}${photo.copies > 1 ? `<span class="copies">${photo.copies}</span>` : ''}</button>`;
+
+function show(position) {
+  at = Math.max(0, Math.min(position, shown.length - 1));
+  const photo = shown[at];
+  const box = large.querySelector('.shown');
+  box.querySelector('video')?.pause();
+  const text = large.querySelector('span');
+  if (photo.video) {
+    box.innerHTML = `<video controls autoplay playsinline poster="media/thumb/${photo.id}" src="media/video/${photo.id}#t=${photo.start}"></video>`;
+    text.textContent = `${photo.text}. Preparando el vídeo…`;
+    const video = box.firstChild;
+    video.onloadeddata = () => { if (video.isConnected) text.textContent = photo.text; };
+    video.onerror = () => { if (video.isConnected) text.textContent = 'Este vídeo no se puede ver aquí.'; };
+  } else {
+    box.innerHTML = `<img src="media/preview/${photo.id}" alt="${safe(photo.text)}">`;
+    text.textContent = photo.text;
+    if (shown[at + 1] && !shown[at + 1].video) new Image().src = `media/preview/${shown[at + 1].id}`;
+  }
+  large.querySelector('[data-step="-1"]').disabled = !at;
+  large.querySelector('[data-step="1"]').disabled = at === shown.length - 1;
+  if (!large.open) large.showModal();
+}
+const step = (by) => { if (shown[at + by]) show(at + by); };
+large.addEventListener('close', () => { large.querySelector('.shown').innerHTML = ''; });
+large.addEventListener('keydown', (event) => {
+  if (event.target.tagName === 'VIDEO') return;  // there the arrows move the video
+  if (event.key === 'ArrowLeft') step(-1);
+  if (event.key === 'ArrowRight') step(1);
+});
+let from = null;
+large.addEventListener('touchstart', ({ touches, target }) => { from = touches.length === 1 && target.tagName !== 'VIDEO' ? touches[0].clientX : null; }, { passive: true });
+large.addEventListener('touchend', ({ changedTouches }) => {
+  const moved = from === null ? 0 : changedTouches[0].clientX - from;
+  if (Math.abs(moved) > 60) step(moved < 0 ? 1 : -1);
+});
+
+document.addEventListener('click', ({ target }) => {
+  const button = target.closest('button');
+  if (!button) return;
+  const { person, set, value, step: by, id } = button.dataset;
+  if (person) {
+    const people = chosen();
+    const here = people.indexOf(Number(person));
+    here < 0 ? people.push(Number(person)) : people.splice(here, 1);
+    look({ p: people.join(',') });
+  } else if (set) look({ [set]: value });
+  else if (button.dataset.do === 'filters') { filters = !filters; draw(); }
+  else if (button.dataset.do === 'map') { onMap = !onMap; inView = null; draw(); }
+  else if (button.dataset.do === 'clear') look({ tipo: '', mes: '', solo: '', todas: '', edad: '' });
+  else if (by) Number(by) ? step(Number(by)) : large.close();
+  else if (id) show(shown.findIndex((photo) => photo.id === Number(id)));
+});
+document.addEventListener('years', ({ detail }) => look({ a: detail.join('-') }));
+document.addEventListener('moved', ({ detail }) => { inView = new Set(detail.ids); drawPhotos(); }, true);
+document.addEventListener('change', ({ target }) => {
+  if (target.tagName === 'SELECT') look({ mes: target.value });
+  if (!target.dataset.age) return;
+  const old = ages();
+  const [, low, high] = target.value.match(/^\s*(\d{1,3})(?:\s*(?:-|a)\s*(\d{1,3}))?\s*(?:años)?\s*$/) || [];
+  if (low) old[target.dataset.age] = `${low}-${high || low}`;
+  else delete old[target.dataset.age];
+  look({ edad: Object.entries(old).map((one) => one.join('.')).join(',') });
+});
+field.addEventListener('search', () => look({ q: field.value.trim() }));
+field.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !('onsearch' in field)) look({ q: field.value.trim() }); });
+look();
+</script>
+</body>
+</html>

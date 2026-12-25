@@ -700,7 +700,7 @@ class Saver:
     """The screensaver: what is on, what comes next, and what the user wants."""
 
     def __init__(self, database: Path, media: Media) -> None:
-        self._media, self._database = media, database
+        self._media, self.database = media, database
         self._kept = Kept(media.path("kept", 0).parents[1])
         self._lock = threading.RLock()
         db.connect(database).close()
@@ -808,7 +808,7 @@ class Saver:
         with self._lock:
             show = replace(self.settings)
             away, home = [p for p in self._away() if p not in people], self._home()
-        con = sqlite3.connect(self._database, timeout=30)  # it takes a while: without the lock
+        con = sqlite3.connect(self.database, timeout=30)  # it takes a while: without the lock
         try:
             photos = load_photos(con, people, False, show.hidden, show.avoid + away)
             photos = {i: p for i, p in photos.items() if not show.years or p.year in show.years}
@@ -967,13 +967,15 @@ class Saver:
             takers = self._takers()
             return [p for p in self._people() if p["id"] in takers]
 
-    def photos_to_take(self, person: int = 0, photo: int = 0) -> list[tuple[int, int, int]]:
+    def photos_to_take(
+        self, person: int = 0, photo: int = 0, videos: bool = False
+    ) -> list[tuple[int, int, int]]:
         """Return the id, year and size of the photos of a guest, or of only one photo."""
         with self._lock:
             show = self.settings
             return self._con.execute(
                 """SELECT p.id, COALESCE(p.year, 0), COALESCE(p.size, 0) FROM album p
-                   WHERE p.duration IS NULL AND (?1 = 0 OR p.id = ?1)
+                   WHERE (?6 OR p.duration IS NULL) AND (?1 = 0 OR p.id = ?1)
                      AND p.id IN (SELECT f.photo_id FROM faces f JOIN people n ON n.id = f.person_id
                                   WHERE NOT n.hidden AND n.name NOT LIKE 'Grupo %'
                                     AND (?2 = 0 OR n.id = ?2)
@@ -992,6 +994,7 @@ class Saver:
                     json.dumps(show.avoid),
                     json.dumps(show.hidden),
                     json.dumps(sorted(self._takers())),
+                    videos,
                 ),
             ).fetchall()
 

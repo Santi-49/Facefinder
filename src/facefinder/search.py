@@ -1,6 +1,7 @@
 """Find photos with words: by the place, by the name of the file, and by what is seen."""
 
 import sqlite3
+import threading
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,6 +32,7 @@ class TextSearch:
         self._models = models
         self._words: Words | None = None
         self._version: tuple = ()
+        self._loading = threading.Lock()  # the other screens also search
 
     @property
     def ready(self) -> bool:
@@ -41,14 +43,19 @@ class TextSearch:
         """Load the model, downloading it the first time."""
         self._words = self._words or Words(self._models)
 
-    def _load(self, con: sqlite3.Connection) -> None:
+    def _load(self, con: sqlite3.Connection) -> tuple[np.ndarray, list[float | None], np.ndarray]:
+        """Return the photo, the second and the vector of everything that has been looked at."""
         version = con.execute("SELECT COUNT(*), MAX(rowid) FROM looks").fetchone()
-        if version != self._version:
-            rows = con.execute("SELECT photo_id, second, vector FROM looks").fetchall()
-            self._photos = np.array([row[0] for row in rows])
-            self._seconds = [row[1] for row in rows]
-            self._vectors = from_blobs([row[2] for row in rows], 768)
-            self._version = version
+        with self._loading:
+            if version != self._version:
+                rows = con.execute("SELECT photo_id, second, vector FROM looks").fetchall()
+                self._looks = (
+                    np.array([row[0] for row in rows]),
+                    [row[1] for row in rows],
+                    from_blobs([row[2] for row in rows], 768),
+                )
+                self._version = version
+            return self._looks
 
     def find(self, con: sqlite3.Connection, text: str, photos: Sequence[Photo]) -> list[Found]:
         """Search among some photos. Each one appears only once, for its best reason."""
@@ -64,22 +71,22 @@ class TextSearch:
         return [group for group in found if group.photos]
 
     def _by_look(self, con: sqlite3.Connection, text: str, photos: dict[int, Photo]) -> Found:
-        self._load(con)
-        rows = np.flatnonzero(np.isin(self._photos, list(photos)))
+        ids, seconds, vectors = self._load(con)
+        rows = np.flatnonzero(np.isin(ids, list(photos)))
         if not len(rows):
             return Found("Por lo que se ve", [])
         self.prepare()
-        likeness = self._vectors @ self._words.describe(text)
+        likeness = vectors @ self._words.describe(text)
         # What fits is closer to the best photo than to an ordinary one of the collection
         least = (likeness.max() + np.median(likeness)) / 2
         found, moments = [], {}
         for row in rows[np.argsort(-likeness[rows])]:
-            photo = photos[int(self._photos[row])]
+            photo = photos[int(ids[row])]
             if likeness[row] < least or len(found) >= MOST:
                 break
             if photo.id not in moments:
                 found.append(photo)
-                moments[photo.id] = self._seconds[row]
+                moments[photo.id] = seconds[row]
         return Found("Por lo que se ve", found, {i: s for i, s in moments.items() if s is not None})
 
 

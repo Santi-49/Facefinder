@@ -1,10 +1,10 @@
 // Photos on a map, gathered in piles that open as one gets closer
 let map = null;
 
-function startMap(points, tries = 0) {
+function startMap(points, media = '/media', tries = 0) {
   const box = document.getElementById('map');
   if ((!box || !window.L) && tries < 100) {
-    setTimeout(() => startMap(points, tries + 1), 50);
+    setTimeout(() => startMap(points, media, tries + 1), 50);
     return;
   }
   map = L.map(box, { worldCopyJump: true, zoomControl: false });
@@ -33,7 +33,7 @@ function startMap(points, tries = 0) {
       const icon = L.divIcon({
         className: 'pin',
         iconSize: [60, 60],
-        html: `<img src="/media/thumb/${ids[0]}" alt="">`
+        html: `<img src="${media}/thumb/${ids[0]}" alt="">`
           + (ids.length > 1 ? `<b>${ids.length.toLocaleString('es')}</b>` : ''),
       });
       const centre = [lat / ids.length, lon / ids.length];

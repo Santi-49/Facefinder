@@ -23,8 +23,10 @@ from fastapi import APIRouter, Body, Depends, FastAPI, HTTPException, Request, R
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+from .explore import explore
 from .media import Media
 from .saver import Saver
+from .search import TextSearch
 from .shell import STATIC
 
 log = logging.getLogger(__name__)
@@ -318,8 +320,11 @@ def _phones(saver: Saver, media: Media) -> APIRouter:
     return router
 
 
-def _screens(saver: Saver, media: Media) -> APIRouter:
-    """Return the page of the television for other screens, that cannot change anything."""
+def _screens(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
+    """Return the page of the television for other screens, that cannot change anything.
+
+    From there, the photos of the guests can also be searched.
+    """
 
     def check(item: int | None = None) -> None:
         if item is not None and not saver.is_near(item):  # not the rest of the photos
@@ -327,6 +332,7 @@ def _screens(saver: Saver, media: Media) -> APIRouter:
 
     router = APIRouter(prefix=f"/pantalla/{saver.settings.screen_key}")
     router.include_router(_pictures(saver, media), dependencies=[Depends(check)])
+    router.include_router(explore(saver, media, text))
 
     @router.get("/")
     def screen() -> HTMLResponse:
@@ -335,7 +341,8 @@ def _screens(saver: Saver, media: Media) -> APIRouter:
 
     @router.get("/tv/state")
     def look() -> dict:
-        return saver.watch(only_look=True) | {"page": (STATIC / "tv.html").stat().st_mtime}
+        page = (STATIC / "tv.html").stat().st_mtime
+        return saver.watch(only_look=True) | {"page": page, "search": bool(saver.takers())}
 
     @router.get("/saver/guests.svg")
     def guests_code() -> Response:
@@ -346,7 +353,7 @@ def _screens(saver: Saver, media: Media) -> APIRouter:
     return router
 
 
-def network_app(saver: Saver, media: Media) -> FastAPI:
+def network_app(saver: Saver, media: Media, text: TextSearch) -> FastAPI:
     """Create the server for the other devices."""
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     # The address of the television is never shown, so it needs no number
@@ -373,7 +380,7 @@ def network_app(saver: Saver, media: Media) -> FastAPI:
     for place in ("/take", phones, screens, f"/{saver.settings.key}"):  # before the keys
         app.mount(f"{place}/static", StaticFiles(directory=STATIC))
     app.include_router(_phones(saver, media))
-    app.include_router(_screens(saver, media))
+    app.include_router(_screens(saver, media, text))
     app.include_router(_guests(saver, media))
     return app
 
@@ -381,9 +388,10 @@ def network_app(saver: Saver, media: Media) -> FastAPI:
 class Network:
     """Runs that server while the screensaver is on, and again if it stops."""
 
-    def __init__(self, saver: Saver, media: Media, port: int = PORT) -> None:
+    def __init__(self, saver: Saver, media: Media, text: TextSearch, port: int = PORT) -> None:
         self._saver = saver
         self._media = media
+        self._text = text
         self._port = port
         self._server: uvicorn.Server | None = None
         self._thread: threading.Thread | None = None
@@ -417,7 +425,7 @@ class Network:
             return False
 
     def _start(self) -> None:
-        app = network_app(self._saver, self._media)
+        app = network_app(self._saver, self._media, self._text)
         options = uvicorn.Config(
             app, "0.0.0.0", self._port,
             log_config=None, access_log=False, timeout_graceful_shutdown=2,

@@ -45,8 +45,9 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 #help { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; flex-wrap: wrap; padding: 1.4vw 2vw; background: rgba(14,18,16,.94); font-size: .7em; transform: translateY(100%); transition: transform .35s ease; } #help.on { transform: none; }
 #help div { display: flex; align-items: center; margin: .4vw .85vw; } #help i { box-sizing: border-box; min-width: 2.7vw; height: 2.7vw; padding: 0 .7vw; margin-right: .7vw; border-radius: 1.35vw; background: #2f3b35; color: #62d3a4; font: 600 .85em/2.7vw "Familjen Grotesk", sans-serif; text-align: center; }
 #black { z-index: 5; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; opacity: 0; transition: opacity 2s; pointer-events: none; } #black.on { opacity: 1; }
-#full { z-index: 6; position: absolute; top: 20px; right: 20px; padding: 14px 22px; border: 0; border-radius: 14px; background: rgba(20, 26, 23, .8); color: #fff; font: 600 18px "Familjen Grotesk", sans-serif; cursor: pointer; transition: opacity .4s; }
-#full[hidden] { display: none; } .screen.idle #full { opacity: 0; pointer-events: none; } .screen { cursor: default; } .screen.idle { cursor: none; }
+#tools { z-index: 6; position: absolute; top: 20px; right: 20px; display: flex; transition: opacity .4s; }
+#tools > * { margin-left: 10px; text-decoration: none; padding: 14px 22px; border: 0; border-radius: 14px; background: rgba(20, 26, 23, .8); color: #fff; font: 600 18px "Familjen Grotesk", sans-serif; cursor: pointer; }
+.screen.idle #tools { opacity: 0; pointer-events: none; } .screen { cursor: default; } .screen.idle { cursor: none; }
 @media (max-width: 900px) { .screen body { font-size: 18px; } }
 #hour { position: absolute; left: 3.2vw; bottom: 3vw; font-size: 2.2em; font-weight: 600; color: #6f7a74; }
 [hidden] { display: none !important; }
@@ -57,7 +58,7 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 <div id="clock" hidden></div>
 <div id="black"><div id="hour"></div></div>
 <div id="note" hidden></div>
-<button id="full" hidden>Pantalla completa</button>
+<div id="tools" hidden><a id="search" href="fotos/" hidden>Buscar fotos</a><button id="full" hidden>Pantalla completa</button></div>
 <div id="take" hidden><img alt=""><p><b></b><span></span></p></div>
 <div id="help"><div><i>&#9650;</i>Ajustes</div><div><i>&#9668;</i>Anterior</div><div><i>&#9658;</i>Siguiente</div><div><i>&#9660;</i>No mostrar más</div>
   <div><i>OK</i>Guardar</div><div><i>OK</i>Dos veces: ver el código</div><div><i>Atrás</i>Salir a la tele</div></div>
@@ -257,6 +258,7 @@ async function ask() {
     due = Date.now() + (state.left === undefined ? pace : state.left) * 1000;
     if (page && page !== state.page) { location.reload(); return; }
     page = state.page;
+    $('search').hidden = !state.search;
     $('clock').hidden = !state.clock;
     farewell(state.code);
     if (state.volume !== volume) {
@@ -570,6 +572,7 @@ if (mirror) {
   const switchFull = () => (isFull() ? (document.exitFullscreen || document.webkitExitFullscreen).call(document) : enter.call(page));
   page.classList.add('screen');
   $('help').hidden = true;
+  $('tools').hidden = false;
   $('full').hidden = !enter;  // an iPhone cannot
   $('full').addEventListener('click', switchFull);
   document.addEventListener('dblclick', () => enter && switchFull());
