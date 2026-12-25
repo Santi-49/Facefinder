@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import os
@@ -21,7 +22,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from facefinder import dates, db, families, metadata, people, places, video
+from facefinder import dates, db, families, metadata, people, places, update, video
 from facefinder.duplicates import fingerprint, set_main, stack_photos
 from facefinder.engine import Face
 from facefinder.export import export
@@ -1042,7 +1043,7 @@ def test_an_unwanted_photo_never_comes_back_unless_it_is_allowed(con, saver):
 
 def test_other_devices_need_the_key_and_only_reach_the_screensaver(saver):
     saver.settings.key = "secret"
-    client = TestClient(network_app(saver, saver._media))
+    client = TestClient(network_app(saver, saver._media, TextSearch(Path())))
     assert client.get("/secret/tv/state").json()["slide"]
     assert client.post("/secret/saver/next", json={}).status_code == 200
     assert client.post("/secret/saver/change", json={"value": {"key": "x"}}).status_code == 400
@@ -1054,7 +1055,7 @@ def test_other_devices_need_the_key_and_only_reach_the_screensaver(saver):
 def test_phones_write_the_pin_once(saver, monkeypatch) -> None:
     monkeypatch.setattr("facefinder.saver_web.time.sleep", lambda seconds: None)
     saver.settings.key = "secret"
-    app = network_app(saver, saver._media)
+    app = network_app(saver, saver._media, TextSearch(Path()))
     place = f"/ajustes/{saver.settings.phone_key}"
     phone = TestClient(app)
     assert phone.get(f"{place}/saver/state").status_code == 200  # there is no number yet
@@ -1364,7 +1365,7 @@ def test_guests_take_the_photos_kept_for_them(con, saver, tmp_path, monkeypatch)
     while saver.kept()[first].read_bytes() != b"large" and time.monotonic() < end:
         time.sleep(0.02)
     saver.settings.key = "secret"
-    client = TestClient(network_app(saver, saver._media))
+    client = TestClient(network_app(saver, saver._media, TextSearch(Path())))
     place = f"/take/{saver.settings.guest_key}"
     assert [p["id"] for p in client.get(f"{place}/list").json()["photos"]] == [first]
     assert client.get(f"{place}/{first}/file").content == b"large"
@@ -1463,6 +1464,77 @@ def test_shows_someone_at_different_ages_the_latest_first(con, saver) -> None:
     assert (shown[0], shown[-1]) == (faces[2019], faces[2005])
 
 
+def test_counts_who_is_known_in_the_photos_of_the_groups_without_name(con) -> None:
+    ana, ben, one, two = (
+        db.person_id(con, n, create=True) for n in ("Ana", "Ben", "Grupo 1", "Grupo 2")
+    )
+    for photo, some in (("a.jpg", (ana, ben, one)), ("b.jpg", (ana, one, two)), ("c.jpg", (two,))):
+        add_photo(con, photo)
+        for person in some:
+            add_face(con, photo, unit(1), person, "manual")
+    assert db.in_company(con) == {one: 3, two: 1}
+
+
+def test_downloads_only_a_newer_version_that_arrives_whole(tmp_path, monkeypatch) -> None:
+    setup = b"installer"
+    release = {
+        "tag_name": "v1.10.0",
+        "assets": [{
+            "name": "Facefinder-Setup-1.10.0.exe", "browser_download_url": "setup",
+            "digest": f"sha256:{hashlib.sha256(setup).hexdigest()}",
+        }],
+    }  # fmt: skip
+    answers = {update.LATEST: json.dumps(release).encode(), "setup": setup}
+    monkeypatch.setattr(
+        "facefinder.update.urllib.request.urlopen", lambda url, timeout: io.BytesIO(answers[url])
+    )
+    assert update.download_newer(tmp_path, "1.10.0") is None
+    name, path = update.download_newer(tmp_path, "1.9.3")
+    assert name == "1.10.0" and path.read_bytes() == setup
+    answers["setup"] = b"half"
+    path.unlink()
+    with pytest.raises(ValueError):
+        update.download_newer(tmp_path, "1.9.3")
+    assert not list(tmp_path.glob("*.exe"))
+
+
+def test_other_screens_only_search_among_the_photos_of_the_guests(con, saver, tmp_path) -> None:
+    (tmp_path / "copy.jpg").write_bytes(b"copy")
+    saver._media.get = lambda kind, item: tmp_path / "copy.jpg"
+    ana, ben = saver.people()
+    both, alone = add_photo(con, "both.jpg"), add_photo(con, "alone.jpg")
+    for photo, person in (("both.jpg", ana), ("both.jpg", ben), ("alone.jpg", ana)):
+        add_face(con, photo, unit(1), person, "manual")
+    con.execute("UPDATE photos SET taken = '2012-05-01', place = 'Alp, Gerona, España'")
+    con.commit()
+    saver.turn_on(True)
+    saver.settings.key = "secret"
+    client = TestClient(network_app(saver, saver._media, TextSearch(Path())))
+    place = f"/pantalla/{saver.settings.screen_key}/fotos"
+
+    def find(query: str = "") -> tuple[list[int], set[int]]:
+        found = client.get(f"{place}/find?{query}").json()
+        photos = {photo["id"] for group in found["groups"] for photo in group["photos"]}
+        return [person["id"] for person in found["people"]], photos
+
+    assert find() == ([], set())  # without guests there is nothing to look at
+    assert client.get(f"{place}/media/preview/{both}").status_code == 404
+    saver.show_people([ben])
+    people, photos = find()
+    assert people == [ben] and both in photos and alone not in photos
+    for query in (f"p={ana}", "q=ben", "q=alone", "q=alp", "a=2012-2012", "mes=5"):
+        assert alone not in find(query)[1], query
+    assert both in find("q=alp")[1] and both in find("q=ana+en+alp")[1]
+    assert find("mes=6")[1] == find("tipo=videos")[1] == set()
+    for kind in ("thumb", "preview", "video"):
+        assert client.get(f"{place}/media/{kind}/{alone}").status_code == 404
+    assert client.get(f"{place}/media/preview/{both}").content == b"copy"
+    assert client.get(f"{place}/media/face/{ana}").status_code == 404
+    saver.change(avoid=[ana])  # nor with someone who must not be seen
+    assert both not in find()[1]
+    assert client.get(f"{place}/media/preview/{both}").status_code == 404
+
+
 def test_the_photos_seen_are_remembered_for_as_long_as_the_user_says(con, saver) -> None:
     ana, _ = saver.people()
     for name in ("old.jpg", "new.jpg"):
@@ -1492,7 +1564,7 @@ def test_guests_filter_by_who_is_in_the_photos_kept(con, saver, tmp_path) -> Non
         add_face(con, photo, unit(1), person, "manual")
     con.commit()
     saver.settings.key = "secret"
-    client = TestClient(network_app(saver, saver._media))
+    client = TestClient(network_app(saver, saver._media, TextSearch(Path())))
     saver.keep([alone])
     place = f"/take/{saver.settings.guest_key}"
 
@@ -1640,7 +1712,7 @@ def test_the_screensaver_answers_again_when_its_server_is_lost(saver, monkeypatc
     monkeypatch.setattr("facefinder.saver_web.CHECK", 0.1)
     taken = socket.create_server(("0.0.0.0", 0))
     port = taken.getsockname()[1]
-    network = Network(saver, saver._media, port)
+    network = Network(saver, saver._media, TextSearch(Path()), port)
 
     def answers() -> bool:
         end = time.monotonic() + 15
@@ -1979,7 +2051,7 @@ def test_then_and_now_has_nobody_else_if_possible() -> None:
 
 def test_other_screens_only_look_at_what_the_television_shows(saver, monkeypatch) -> None:
     saver.settings.key = "secret"
-    client = TestClient(network_app(saver, saver._media))
+    client = TestClient(network_app(saver, saver._media, TextSearch(Path())))
     place = f"/pantalla/{saver.settings.screen_key}"
     assert client.get(f"{place}/").status_code == 200
     assert client.get("/pantalla/other/").status_code == 404

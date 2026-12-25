@@ -39,6 +39,9 @@ If the program and the photos share an external drive, just plug it in.
   What is on, what comes next and the settings can also be changed from a phone in the same
   network. To install it: `uv run --no-sync faces tv 192.168.1.20`, with the address of the
   television, and `--remove` to go back. The app is in `tv/`, and `tv/build.sh` builds it.
+- **Other screens** of the house can show the same as the television, from the link in
+  Salvapantallas. While there are guests, they can also search all the photos of those guests,
+  and only those, with words, places, years and filters.
 - **Buscar con una foto**: bring any photo to find the people in it, named or not.
 - **Personas**: answer whether two groups are the same person, and name the groups found. Writing an existing name joins both.
   People can be put in groups, to choose them all at once here, in **Fotos** and on the
@@ -56,6 +59,9 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org): `fix
 last number of the version, `feat:` the second and `feat!:` the first. On `main`, Release Please
 keeps a pull request open with the next version and its changelog. Merging it creates the
 release, and GitHub builds `Facefinder-Setup-X.Y.Z.exe` and attaches it.
+
+The installed program looks for a new release every six hours, downloads it, checks its SHA-256
+and offers to update. That needs the repository to be public.
 
 `tools\build_exe.bat` builds the program in this computer, in `dist\Facefinder`. The data is
 next to the `.exe`, in `data`, and updating or uninstalling never touches it.

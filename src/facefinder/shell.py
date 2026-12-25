@@ -17,6 +17,7 @@ from .media import Media
 from .places import fold
 from .processing import Processor
 from .search import TextSearch
+from .update import Updater
 from .video import write_time
 
 STATIC = Path(__file__).parent / "static"
@@ -35,6 +36,7 @@ class Library:
     models: Path
     database: Path
     corrected: float | None = field(default=None)
+    updater: Updater | None = field(default=None)  # only in the installed program
     opened: dict[str, str] = field(default_factory=dict)  # the group left open in each page
     _people: list[db.Person] = field(default_factory=list)
     _seen: tuple[int, int] | None = None
@@ -272,6 +274,10 @@ def page(lib: Library, here: str) -> ui.element:
             runs = work.finished_runs
             if here != "Procesar":
                 tell("Hay caras nuevas reconocidas.", "Actualizar", ui.navigate.reload)
+        if lib.updater and lib.updater.ready and not lib.updater.told:
+            lib.updater.told = True
+            text = f"Facefinder {lib.updater.ready[0]} está lista. Se cierra y se vuelve a abrir."
+            tell(text, "Actualizar", lambda: lib.updater.install(app.shutdown))
 
     refresh()
     ui.timer(2, refresh)

@@ -24,6 +24,7 @@ from .saver import Saver
 from .saver_web import Network, controls, television_address
 from .shell import STATIC, Library, html, page
 from .television import Television, TelevisionError, find_adb, set_up
+from .update import Updater
 from .upgrade import upgrade
 
 log = logging.getLogger(__name__)
@@ -227,9 +228,12 @@ def _launch(native: bool, port: int | None) -> None:
     work = Processor(config.DB_PATH, config.MODELS_DIR, media)
     lib = Library(con, media, work, config.MODELS_DIR, config.DB_PATH)
     build(lib)
+    if config.FROZEN and sys.platform == "win32":
+        lib.updater = Updater(config.CACHE_DIR / "update")
+        lib.updater.start()
     saver = Saver(config.DB_PATH, media)
     work.give_way = lambda: saver.hungry
-    network = Network(saver, media)
+    network = Network(saver, media, lib.text)
     build_saver(lib, saver, network)
     if saver.settings.on:
         network.set(True)

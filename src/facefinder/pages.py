@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Self
 from urllib.parse import quote
 
-from nicegui import run, ui
+from nicegui import app, run, ui
 
 from . import config, dates, db, families, folders, people
 from .export import export
@@ -46,6 +46,7 @@ from .suggest import next_pair
 from .viewer import Viewer, show_file
 
 GROUPS_SHOWN = 24
+WORTH_NAMING = 20  # photos. Less in a small collection
 
 
 KINDS = {"fotos": "Fotos", "videos": "Vídeos"}
@@ -548,7 +549,7 @@ FILTER = (
 
 def people_page(lib: Library, limit: int) -> None:
     """Show everyone, and let the user name the groups found."""
-    show_hidden = False
+    show_hidden = show_few = False
     skipped: set[tuple[int, int]] = set()
     editing: families.Family | None = None
     old_name = ""  # of the family being changed
@@ -750,16 +751,26 @@ def people_page(lib: Library, limit: int) -> None:
         @ui.refreshable
         def groups() -> None:
             unnamed = [p for p in lib.people() if not people.is_named(p.name) and not p.hidden]
+            company = db.in_company(lib.con)
+            unnamed.sort(key=lambda p: -p.photos - company.get(p.id, 0))
+            enough = max(2, min(WORTH_NAMING, lib.work.counts[db.DONE] // 500))
+            few = [p for p in unnamed if p.photos < enough]
+            if not show_few:
+                unnamed = [p for p in unnamed if p.photos >= enough]
             names = [p.name for p in lib.people() if people.is_named(p.name)]
             html("".join(f'<option value="{escape(n)}">' for n in names), "datalist").props(
                 "id=names"
             )
             if not unnamed:
-                html("No queda nadie por nombrar", "h2")
+                html("No queda nadie importante por nombrar" if few else
+                     "No queda nadie por nombrar", "h2")  # fmt: skip
+                if few:
+                    offer(few)
                 return
             html(f"{count(len(unnamed), 'persona', 'personas')} por nombrar", "h2")
             html(
-                "Cada recuadro parece ser una persona. Si escribes un nombre que existe, se unen.",
+                "Primero, quienes salen en más fotos y con más gente que ya tiene nombre. Si"
+                " escribes un nombre que existe, se unen.",
                 "p",
             ).classes("mute")
             with ui.element("div").classes("groups"):
@@ -767,6 +778,20 @@ def people_page(lib: Library, limit: int) -> None:
                     group(person)
             if len(unnamed) > limit:
                 button("Ver más", more)
+            elif few and not show_few:
+                offer(few)
+
+        def offer(few: list[db.Person]) -> None:
+            """Say that there is no need to go on, and let the user do it."""
+            html("Los demás salen en pocas fotos: no hace falta ponerles nombre.", "p").classes(
+                "mute"
+            ).style("margin:10px 0 14px")
+            button(f"Ver a los que salen poco ({number(len(few))})", see_few)
+
+        def see_few() -> None:
+            nonlocal show_few
+            show_few = True
+            groups.refresh()
 
         def group(person: db.Person) -> None:
             with ui.element("div").classes("group") as box:
@@ -1207,7 +1232,13 @@ def processing_page(lib: Library) -> None:
              "otro equipo, descomprímelo, abre Facefinder y di dónde están allí las carpetas.",
              "p").classes("mute").style("margin:4px 0 14px")  # fmt: skip
         button("Preparar copia para otro equipo", pack)
-        html(f"Facefinder {version('facefinder')}", "p").classes("mute gap")
+        with ui.element("div").classes("row gap"):
+            html(f"Facefinder {version('facefinder')}", "span").classes("mute")
+            if lib.updater and lib.updater.ready:
+                button(
+                    f"Actualizar a la {lib.updater.ready[0]}",
+                    lambda: lib.updater.install(app.shutdown),
+                )
 
         def tick() -> None:
             nonlocal seen
