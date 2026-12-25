@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.0](https://github.com/Santi-49/Facefinder/compare/v1.7.1...v1.8.0) (2026-12-25)
+
+
+### Features
+
+* what has been seen since a moment can be forgotten ([b3d8138](https://github.com/Santi-49/Facefinder/commit/b3d81389ecdc5a7fdfc1a2ddad95e7cfbd712d4f))
+
 ## [1.7.1](https://github.com/Santi-49/Facefinder/compare/v1.7.0...v1.7.1) (2026-12-25)
 
 
