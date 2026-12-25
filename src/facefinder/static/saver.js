@@ -21,7 +21,7 @@
   const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="${home ? '/static' : 'static'}/icons.svg#${name}"></use></svg>`;
   const round = (action, name, text, more = '', kind = '') => `<button class="btn only ${kind}" data-do="${action}" title="${text}" aria-label="${text}" ${more}>${icon(name)}</button>`;
   const CROSS = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
-  let state = null, chosen = null, sending, drawn = {}, undo, said = '', tv = null, boot = null, pinned = '', unfolded = '', open = '', wanted = '', usual = '', plan = null, screens = '', copied = false, coded = false;
+  let state = null, chosen = null, sending, drawn = {}, undo, said = '', tv = null, boot = null, pinned = '', unfolded = '', open = '', wanted = '', usual = '', plan = null, screens = '', copied = false, coded = false, advanced = false, casting = '';
   const START = [[5, '5 min'], [10, '10 min'], [15, '15 min'], [30, '30 min']];
   const OFF = [[60, '1 h'], [120, '2 h'], [240, '4 h'], [480, '8 h'], [0, 'Nunca']];
 
@@ -283,7 +283,7 @@
     const current = state.current;
     put('now', current ? slide(current, 'preview') : '<div class="scene empty"><p>Las fotos aparecerán aquí al abrir el salvapantallas en la tele.</p></div>');
     const text = current ? current.photos.map(caption).filter(Boolean).map(safe).join(' y ') : '';
-    const where = !state.watching ? state.tv_ip || !home ? 'Ahora la tele no las está mostrando' : 'Falta preparar la tele, solo la primera vez' : state.paused ? 'En pausa' : 'En la tele';
+    const where = !state.watching ? state.tv_ip || !home ? 'Ahora la tele no las está mostrando' : 'Falta preparar la tele, solo la primera vez' : state.paused ? 'En pausa' : state.playing ? `En la tele, ${state.playing.at} de ${state.playing.of}` : 'En la tele';
     const saved = Boolean(current) && current.photos.every((p) => state.kept.includes(p.id));
     // The main button is what is missing: to put it on the television, or to go on
     const away = home && !state.watching;
@@ -291,7 +291,8 @@
       ${away ? (state.tv_ip ? '<button class="btn main push" data-do="now">Poner en la tele</button>' : '<button class="btn main push" data-do="guide" data-value="television">Preparar la tele</button>')
     : `<div class="player push">${round('keep', saved ? 'saved' : 'save', saved ? 'Quitar de las guardadas' : 'Guardar para llevar', `aria-pressed="${saved}" ${current ? '' : 'disabled'}`)}
       ${round('previous', 'previous', 'Anterior')}${round('pause', state.paused ? 'play' : 'pause', state.paused ? 'Seguir' : 'Pausar', `data-value="${!state.paused}"`, 'main large')}
-      ${round('next', 'next', 'Siguiente')}</div>`}`);
+      ${round('next', 'next', 'Siguiente')}</div>`}
+      ${state.playing ? '<button class="btn saver-stop" data-do="stop">Quitar lo que enviaste</button>' : ''}`);
     put('next', state.next.map((item) => slide(item, 'thumb')).join('') || `<p class="mute">${state.nothing ? 'No hay fotos con estos ajustes.' : 'Preparando las fotos…'}</p>`);
     put('who', who());
     const on = shown();
@@ -370,7 +371,31 @@
         <p role="status">${pinned}</p>`) : '',
       home && boot !== null ? line('boot', 'Al encender el ordenador', boot ? 'Se abre solo' : 'No se abre', () => `${choices('boot', [[false, 'No'], [true, 'Abrir Facefinder']], boot)}
         <p>Sigue como estaba, sin tocar nada. Mientras el ordenador esté apagado, la tele se queda en negro.</p>`) : '',
+      home && state.tv_ip ? `<button class="btn plain saver-advanced" data-do="advanced" aria-expanded="${advanced}">Ajustes avanzados ${ARROW}</button>` : '',
+      home && state.tv_ip && advanced ? line('cast', 'Google Cast', state.cast_id ? 'En pruebas' : 'No', cast) : '',
     ].join('');
+  }
+
+  function cast() {
+    return `<p>Con esto, los móviles Android que estén en el wifi de casa muestran un aviso mientras salen las fotos, con botones para pasarlas. Es el mismo que sale con Spotify o YouTube.</p>
+      <p>Google no dice qué móvil pulsa, así que los botones son para todos o para nadie: solo funcionan si en Móviles y otras pantallas dejas que cambien la tele. Quien tenga el PIN puede cambiarla siempre desde la página del móvil.</p>
+      <p><b>No hace falta para nada más.</b> Las fotos, los invitados, el código y ver la tele desde el móvil funcionan igual sin él. Pide una cuenta de desarrollador de Google, que cuesta 5 $ una sola vez, y media hora.</p>
+      ${state.cast_id ? `<p>Código de la aplicación: <b>${safe(state.cast_id)}</b></p>
+      <div class="row"><button class="btn" data-do="cast-check">Comprobar</button><button class="btn" data-do="cast-try">Probar en la tele</button><button class="btn" data-do="guide" data-value="cast">Ver los pasos</button><button class="btn" data-do="cast-off">Quitar</button></div>`
+    : '<button class="btn" data-do="guide" data-value="cast">Configurarlo paso a paso</button>'}
+      <p class="saver-said" role="status">${safe(casting)}</p>`;
+  }
+
+  async function askCast(path, value, busy) {
+    casting = busy;
+    draw();
+    const answer = await fetch(`${api}/cast${path}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }),
+    }).then((one) => one.json()).catch(() => ({ problem: 'No se ha podido. Vuelve a intentarlo.' }));
+    casting = answer.problem || (path ? 'La tele la ha abierto. Mira si sale el aviso en el móvil.' : !value ? ''
+      : answer.ready ? 'La tele ya la reconoce.' : 'La tele todavía no la reconoce. Tarda unos 15 minutos y después hay que reiniciarla.');
+    if (!path && !value) state.cast_id = '';
+    draw();
   }
 
   function brief() {
@@ -413,7 +438,7 @@
 
   async function guide(name) {
     const { openGuide } = await import(`./guide.js?${VERSION}`);
-    openGuide(name, { api, ip: state.tv_ip, onDone: (installed) => { if (installed) { tv = null; television({}); } } });
+    openGuide(name, { api, ip: state.tv_ip, cast: state.cast_id, onDone: (installed) => { if (installed) { tv = null; television({}); } } });
   }
 
   async function install(button) {
@@ -505,6 +530,10 @@
       const id = Number(value);
       call('change', { hidden: state.hidden.includes(id) ? state.hidden.filter((other) => other !== id) : [...state.hidden, id] });
     } else if (action === 'open') { open = open === value ? '' : value; draw(); }
+    else if (action === 'advanced') { advanced = !advanced; draw(); }
+    else if (action === 'cast-check') askCast('', state.cast_id, 'Preguntando a la tele…');
+    else if (action === 'cast-try') askCast('/try', '', 'Abriéndola en la tele…');
+    else if (action === 'cast-off') askCast('', '', '');
     else if (action === 'boot') {
       fetch(`${api}/boot`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: value === 'true' }) })
         .then((answer) => answer.json()).then((on) => { boot = on; draw(); });
@@ -515,6 +544,7 @@
     else if (action === 'seconds' || action === 'memory') call('change', { [action]: Number(value) });
     else if (MORE[action]) call('change', { [action]: value !== '-1', ...(value !== '-1' && { [MORE[action]]: Number(value) }) });
     else if (action === 'reject') { call('reject', Number(value)); tell(value); }
+    else if (action === 'stop') call('stop');
     else if (action === 'unask') call('unask', Number(value));
     else if (action === 'accept') { call('accept', Number(value)); put('note', ''); }
     else if (action === 'on' || action === 'pause') call(action, value === 'true');

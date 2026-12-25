@@ -1,5 +1,6 @@
 """Install the screensaver on an Android television, through the network."""
 
+import html
 import io
 import ipaddress
 import logging
@@ -23,6 +24,8 @@ APP = "es.facefinder.tv"
 DREAM = f"{APP}/{APP}.PhotosDream"
 BACKDROP = "com.google.android.backdrop/.Backdrop"
 FINE = {"connected", "authenticate"}  # the second one is waiting for the remote
+CAST = "com.google.android.settings.CAST_RECEIVER_SETTINGS"
+SCREEN = "/sdcard/facefinder.xml"
 WAIT = 90  # seconds to accept the computer with the remote
 
 
@@ -40,6 +43,21 @@ def find_televisions(address: str, port: int = 5555) -> list[str]:
     others = [str(ip) for ip in network.hosts() if str(ip) != address]
     with ThreadPoolExecutor(64) as pool:
         return [ip for ip, found in zip(others, pool.map(answers, others), strict=True) if found]
+
+
+def find_serial(screen: str) -> str:
+    """Return the serial number among the texts of a screen: letters and digits, all together."""
+    texts = [html.unescape(text) for text in re.findall(r' text="([^"]*)"', screen)]
+    return next(
+        (
+            text
+            for text in reversed(texts)
+            if re.fullmatch(r"[\w/-]{6,30}", text, re.ASCII)
+            and re.search(r"\d", text)
+            and re.search(r"[A-Za-z]", text)
+        ),
+        "",
+    )
 
 
 class TelevisionError(Exception):
@@ -133,6 +151,23 @@ class Television:
             self._shell(f"settings put system screen_off_timeout {int(start) * 60000}")
         if off is not None:  # zero is never
             self._shell(f"settings put secure sleep_timeout {int(off) * 60000 or -1}")
+
+    def cast_serial(self) -> str:
+        """Open the screen about Cast and read its serial number, or nothing if it is not seen."""
+        self._shell("input keyevent KEYCODE_WAKEUP")
+        answer = self._shell(f"am start -a {CAST}")
+        if "Error" in answer or "Exception" in answer:
+            log.info("The screen about Cast cannot be opened: %s", answer)
+            return ""
+        for _ in range(6):  # it takes a moment, and may be further down
+            time.sleep(1.5)
+            self._run("-s", self._name, "shell", f"uiautomator dump {SCREEN}", check=False)
+            found = find_serial(self._run("-s", self._name, "shell", f"cat {SCREEN}", check=False))
+            if found:
+                break
+            self._shell("input keyevent KEYCODE_DPAD_DOWN")
+        self._run("-s", self._name, "shell", f"rm -f {SCREEN}", check=False)
+        return found
 
     def install(self, address: str) -> None:
         """Install the app, tell it where the computer is and make it the screensaver."""

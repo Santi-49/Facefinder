@@ -117,6 +117,7 @@ def controls(saver: Saver) -> APIRouter:
             "code": lambda: saver.show_code(bool(value)),
             "keep": lambda: saver.keep([int(photo) for photo in value]),
             "empty": lambda: saver.empty(),
+            "stop": lambda: saver.stop_playing(),
             "again": lambda: saver.start_over(),
             "expect": lambda: saver.expect_guests(**value),
             "until": lambda: saver.stay_until(float(value)),
@@ -147,6 +148,10 @@ def _pictures(saver: Saver, media: Media) -> APIRouter:
     def clip(item: int) -> FileResponse:
         path = saver.clip_path(item)
         return _send(path if path.exists() else None)  # it sends only the part asked for
+
+    @router.get("/film/{item}")
+    def film(item: int) -> FileResponse:
+        return _send(saver.film_path(item))
 
     @router.get("/{kind}/{item}")
     def picture(kind: Literal["thumb", "face", "preview"], item: int) -> FileResponse:
@@ -320,9 +325,16 @@ def network_app(saver: Saver, media: Media, text: TextSearch) -> FastAPI:
         return HTMLResponse((STATIC / "tv.html").read_text("utf-8"))
 
     @inside.get("/tv/state")
-    def watch() -> dict:
+    def watch(video: int = 0, second: float = 0) -> dict:
+        if video:
+            saver.reached(video, second)
         # The television loads the page again when the program is updated
-        return saver.watch() | {"page": (STATIC / "tv.html").stat().st_mtime}
+        page = (STATIC / "tv.html").stat().st_mtime
+        return saver.watch() | {
+            "page": page,
+            "cast": saver.state()["cast_id"],
+            "allowed": saver.settings.screens_control,
+        }
 
     app.include_router(inside)
     phones = f"/ajustes/{saver.settings.phone_key}"

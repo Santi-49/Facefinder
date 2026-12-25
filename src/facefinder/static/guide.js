@@ -99,15 +99,59 @@ const VISITS = [
   },
 ];
 
+// The website where Cast is registered, with the names it uses, which are in English
+const web = (title, rows) => `<div class="g-web"><div class="g-bar">cast.google.com/publish</div><b>${title}</b>${rows.map(([kind, text, more = '']) =>
+  `<div class="g-${kind}">${text}${more ? `<span>${more}</span>` : ''}</div>`).join('')}</div>`;
+const CONSOLE = 'https://cast.google.com/publish/';
+const CAST = [
+  {
+    title: 'Mira si te interesa', key: '',
+    screen: '<div class="g-phone"><div class="g-notice"><b>Fotos de casa</b>Playa de Pals<p>&#9664;&#9664;&nbsp;&nbsp;&nbsp;&#10073;&#10073;&nbsp;&nbsp;&nbsp;&#9654;&#9654;</p></div></div>',
+    text: 'Los móviles Android de casa muestran un aviso para pasar las fotos sin abrir nada. Todo lo demás ya funciona sin esto. Hacen falta una cuenta de Google, 5 $ que se pagan una sola vez y media hora. Google no devuelve ese dinero.',
+    note: 'Está en pruebas: puede que en tu tele no funcione. Si solo quieres controlarla desde el móvil, abre los ajustes con el código que sale en la tele.',
+  },
+  {
+    title: 'Crea la cuenta de desarrollador', key: '', link: true,
+    screen: web('Google Cast SDK Developer Console', [['line', 'Cuenta de desarrollador'], ['line', 'Pago único', '5 $'], ['press', 'Continuar']]),
+    text: 'Entra con tu cuenta de Google, acepta las condiciones y paga. Google puede tardar hasta dos días en activarla. Cuando lo haga, sigue aquí.',
+  },
+  {
+    title: 'Crea la aplicación', key: '', link: true,
+    screen: web('New Receiver Application', [['line', 'Custom Receiver'], ['press', 'Styled Media Receiver']]),
+    text: 'Pulsa Add new application y después Styled Media Receiver, que es el que no necesita una web propia.',
+  },
+  {
+    title: 'Rellena estos dos datos', key: '', copy: [['Name', 'Fotos de casa'], ['Package Name', 'es.facefinder.tv']],
+    screen: web('New Styled Media Receiver', [['line', 'Name', 'Fotos de casa'], ['line', 'Guest Mode', 'sin marcar'], ['line', 'Package Name', 'es.facefinder.tv'], ['press', 'Save']]),
+    text: 'Copia cada uno en su casilla. Desmarca Guest Mode, deja lo demás como está y pulsa Save.',
+    note: 'No pulses Publish. No hace falta: así solo funciona en tus teles.',
+  },
+  {
+    title: 'Copia el código de la aplicación', key: '', code: true,
+    screen: web('Congratulations!', [['line', 'Application ID', '1A2B3C4D'], ['line', 'Status', 'Unpublished']]),
+    text: 'Es el Application ID, de 8 letras y números. También sale en la página principal. No es una contraseña.',
+  },
+  {
+    title: 'Registra tu tele', key: '', link: true, serial: true,
+    screen: web('Add Cast Receiver Device', [['line', 'Serial Number', 'aBc12dEf34GhI56jKl78'], ['line', 'Description', 'Tele del salón'], ['press', 'OK']]),
+    text: 'En la página principal, pulsa Add new device. Pega el número de serie de Cast, que no es el de la pegatina de la tele, ponle un nombre y pulsa OK.',
+  },
+  {
+    title: 'Espera, reinicia la tele y comprueba', key: '', check: true,
+    screen: list('Encendido', ['Apagar', 'Reiniciar'], 1),
+    text: 'Pasados unos 15 minutos, mantén pulsado el botón de encendido del mando y elige Reiniciar. Cuando se encienda, pulsa Comprobar.',
+  },
+];
+
 const REMOTE = `<div class="g-remote" aria-hidden="true"><i data-key="gear"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M5.6 18.4l2.2-2.2M16.2 7.8l2.2-2.2"/></svg></i>
   <div><i data-key="arrows">&#9650;</i><i data-key="arrows">&#9664;</i><i data-key="ok">OK</i><i data-key="arrows">&#9654;</i><i data-key="arrows">&#9660;</i></div>
   <i data-key="back">Atrás</i></div>`;
 
-export function openGuide(name, { api = '', ip = '', onDone = () => {} } = {}) {
-  const steps = name === 'television' ? TELEVISION : VISITS;
+export function openGuide(name, { api = '', ip = '', cast = '', onDone = () => {} } = {}) {
+  const steps = { television: TELEVISION, cast: CAST }[name] || VISITS;
   const box = document.body.appendChild(document.createElement('dialog'));
   box.className = 'guide';
-  let at = 0, address = ip, found = null, busy = false, said = '', installed = false;
+  let at = 0, address = ip, found = null, busy = false, said = '', installed = false, serial = null, copied = '';
 
   const post = (path, value) => fetch(`${api}/${path}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }),
@@ -126,12 +170,61 @@ export function openGuide(name, { api = '', ip = '', onDone = () => {} } = {}) {
         <input class="field" value="${safe(address)}" placeholder="192.168.1.20" inputmode="decimal" aria-label="Dirección IP de la tele"></details></div>`;
   }
 
+  const copy = (label, value) => `<div class="row g-copy"><span>${label}</span><b>${safe(value)}</b><button class="btn" data-copy="${safe(value)}">${copied === value ? 'Copiado' : 'Copiar'}</button></div>`;
+
+  // What each step to set Cast up needs, besides reading
+  function casting(step) {
+    const parts = [];
+    if (step.copy) parts.push(...step.copy.map(([label, value]) => copy(label, value)));
+    if (step.link) parts.push(`<a class="btn" href="${CONSOLE}" target="_blank" rel="noopener">Abrir la web de Google Cast</a>`);
+    if (step.code) parts.push(`<div class="row"><input class="field" data-code value="${safe(cast)}" maxlength="12" placeholder="1A2B3C4D" autocomplete="off" spellcheck="false" aria-label="Application ID"><button class="btn main" data-go="code">Guardar</button></div>`);
+    if (step.serial) {
+      parts.push(serial ? copy('Número de serie', serial) : `<button class="btn" data-go="serial" ${busy ? 'disabled' : ''}>Leer el número de mi tele</button>`);
+      if (serial === '') parts.push('<p>No lo he podido leer solo. Si la tele ha abierto la pantalla de Google Cast, cópialo de allí. Si no, búscalo en Ajustes, Preferencias del dispositivo o Sistema, Google Cast, Número de serie. Distingue mayúsculas y minúsculas.</p>');
+    }
+    if (step.check) parts.push(cast ? `<button class="btn" data-go="check" ${busy ? 'disabled' : ''}>Comprobar</button>` : '<p>Falta guardar el código de la aplicación, dos pasos atrás.</p>');
+    if (step.note) parts.push(`<p class="g-note">${step.note}</p>`);
+    if (said) parts.push(`<p role="status">${safe(said)}</p>`);
+    return parts.length ? `<div class="g-find g-cast">${parts.join('')}</div>` : '';
+  }
+
+  async function ask(path, value, busySaying) {
+    busy = true;
+    said = busySaying;
+    draw();
+    const answer = await post(path, value).catch(() => ({ problem: 'No se ha podido. Vuelve a intentarlo.' }));
+    busy = false;
+    said = answer.problem || '';
+    return answer;
+  }
+
+  async function saveCode() {
+    const code = box.querySelector('[data-code]').value.trim().toUpperCase();
+    if (!/^[0-9A-F]{8}$/.test(code)) { cast = code; said = 'El código tiene 8 letras y números, como 1A2B3C4D.'; draw(); return; }
+    cast = code;
+    await ask('cast', code, 'Guardando…');
+    said = 'Guardado.';  // the television does not know it yet, whatever it says
+    if (box.isConnected) draw();
+  }
+
+  async function readSerial() {
+    const answer = await ask('cast/serial', '', 'Leyéndolo. La tele abre sola la pantalla de Google Cast.');
+    if (!answer.problem) serial = answer.serial;
+    if (box.isConnected) draw();
+  }
+
+  async function check() {
+    const answer = await ask('cast', cast, 'Preguntando a la tele…');
+    if (!answer.problem) said = answer.ready ? 'La tele ya la reconoce. En Ajustes avanzados tienes Probar en la tele.' : 'La tele todavía no la reconoce. Espera un poco más y reiníciala. Si sigue igual, repasa el número de serie.';
+    if (box.isConnected) draw();
+  }
+
   function draw() {
     const step = steps[at], last = at === steps.length - 1;
     const waits = (step.find && !address) || (step.install && !installed);
     box.innerHTML = `<header><span>${at + 1} de ${steps.length}</span><button class="btn plain" data-go="close">Cerrar</button></header>
       <div class="g-body">${step.find ? '' : `<div class="g-scene"><div class="g-tv"><div class="g-screen">${step.screen}</div></div>${step.key ? REMOTE : ''}</div>`}
-      <h1 tabindex="-1">${step.title}</h1>${step.text ? `<p>${step.text}</p>` : ''}${step.find ? finder() : ''}
+      <h1 tabindex="-1">${step.title}</h1>${step.text ? `<p>${step.text}</p>` : ''}${step.find ? finder() : ''}${steps === CAST ? casting(step) : ''}
       ${step.install ? `<div class="row"><button class="btn ${installed ? '' : 'main'}" data-go="install" ${busy ? 'disabled' : ''}>${installed ? 'Volver a instalar' : 'Instalar'}</button><p role="status">${safe(said)}</p></div>` : ''}</div>
       <footer>${at ? '<button class="btn" data-go="back">Atrás</button>' : ''}
       ${waits ? '' : `<button class="btn main push" data-go="${last ? 'close' : 'next'}">${last ? 'Entendido' : 'Siguiente'}</button>`}</footer>`;
@@ -171,6 +264,7 @@ export function openGuide(name, { api = '', ip = '', onDone = () => {} } = {}) {
   box.addEventListener('click', (event) => {
     const button = event.target.closest('button');
     if (!button) return;
+    if (button.dataset.copy) { navigator.clipboard.writeText(button.dataset.copy).then(() => { copied = button.dataset.copy; draw(); }).catch(() => {}); return; }
     if (button.dataset.tv) { address = button.dataset.tv; draw(); return; }
     const { go: action } = button.dataset;
     if (action === 'close') box.close();
@@ -178,9 +272,12 @@ export function openGuide(name, { api = '', ip = '', onDone = () => {} } = {}) {
     else if (action === 'back') go(at - 1);
     else if (action === 'find') find();
     else if (action === 'install') install();
+    else if (action === 'code') saveCode();
+    else if (action === 'serial') readSerial();
+    else if (action === 'check') check();
   });
   box.addEventListener('change', ({ target }) => {
-    if (!target.matches('.field')) return;
+    if (!target.matches('.field') || target.matches('[data-code]')) return;
     address = target.value.trim();
     draw();
   });

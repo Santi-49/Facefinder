@@ -1,3 +1,4 @@
+import dataclasses
 import hashlib
 import io
 import json
@@ -22,7 +23,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from facefinder import dates, db, families, metadata, people, places, update, video
+from facefinder import cast, dates, db, families, metadata, people, places, update, video
 from facefinder.absorb import absorb, candidates
 from facefinder.duplicates import fingerprint, set_main, stack_photos
 from facefinder.engine import Face
@@ -50,7 +51,7 @@ from facefinder.saver import Photo as SaverPhoto
 from facefinder.saver_web import Network, network_app
 from facefinder.search import TextSearch, split_people
 from facefinder.suggest import next_pair, suggest
-from facefinder.television import Television, TelevisionError, find_televisions
+from facefinder.television import Television, TelevisionError, find_serial, find_televisions
 from facefinder.upgrade import upgrade
 
 
@@ -2382,3 +2383,69 @@ def test_the_phones_that_know_the_pin_always_control_the_television(saver, monke
     assert not other.get(f"{search}/find").json()["locked"]
     saver.set_pin("")  # without a number, nobody has shown to be of the house
     assert not ours.get(f"{screen}/tv/state").json()["control"]
+
+
+def test_finds_the_serial_number_of_cast_in_a_screen() -> None:
+    screen = (
+        '<node index="0" text="Google Cast" /><node text="Número de versión" />'
+        '<node text="3.74.1015734857.04" /><node text="Número de serie" />'
+        '<node text="aBc12dEf34GhI56jKl78" />'
+    )
+    assert find_serial(screen) == "aBc12dEf34GhI56jKl78"
+    assert find_serial('<node text="Número de serie" /><node text="3.74.10" />') == ""
+
+
+def test_reads_what_the_television_answers_about_cast(monkeypatch) -> None:
+    said = []
+
+    def talk(ip: str, question: dict):
+        said.append(question["type"])
+        yield {"type": "PING"}
+        if question["type"] == "GET_APP_AVAILABILITY":
+            yield {"responseType": question["type"], "availability": {"1A2B3C4D": "APP_AVAILABLE"}}
+        elif question["type"] == "GET_STATUS":
+            music = {"displayName": "Música", "appId": "CC", "isIdleScreen": False}
+            yield {"type": "RECEIVER_STATUS", "status": {"applications": [music]}}
+
+    monkeypatch.setattr(cast, "_talk", talk)
+    assert cast.clean_id(" 1a2b3c4d ") == "1A2B3C4D"
+    with pytest.raises(cast.CastError):
+        cast.clean_id("1A2B")
+    assert cast.is_ready("192.168.1.20", "1A2B3C4D")
+    assert not cast.is_ready("192.168.1.20", "00000000")
+    with pytest.raises(cast.CastError, match="Música"):
+        cast.open_app("192.168.1.20", "1A2B3C4D")
+    assert "LAUNCH" not in said  # it would stop the music
+
+
+def test_shows_what_was_sent_to_the_television_and_goes_on_as_before(saver) -> None:
+    wait_for_photos(saver)
+    saver.watch()
+    first, second = [slide.photos[0].id for slide in list(saver._queue)[2:4]]
+    saver.play([first, second])
+    wait_for_photos(saver)
+    assert saver.watch()["slide"]["photos"][0]["id"] == first  # now, without waiting
+    assert saver.state()["playing"] == {"at": 1, "of": 2}
+    saver.next()
+    assert saver.state()["playing"] == {"at": 2, "of": 2} and not saver.watch()["ended"]
+    saver.next()
+    assert saver.state()["playing"] is None and saver.watch()["ended"]
+
+    saver.play([first, second])
+    saver.stop_playing()
+    assert not any(slide.picked for slide in saver._queue)
+
+
+def test_a_whole_video_goes_on_where_the_television_says(saver, monkeypatch, tmp_path) -> None:
+    video = dataclasses.replace(saver._photo(1), duration=3600.0, whole=True)
+    monkeypatch.setattr(saver, "_photo", lambda photo, whole=False: video)
+    film = tmp_path / "film.mp4"
+    monkeypatch.setattr(saver._media, "film", lambda item, going: film)
+    assert saver._load(video) and saver.film_path(1) == film
+    saver.play([1])
+    saver._ready.add(video.copy)
+    slide = saver.watch()["slide"]
+    assert slide["photos"][0]["whole"]
+    assert saver.watch()["left"] > 3590
+    saver.reached(1, 1800.0)
+    assert 1700 < saver.watch()["left"] < 1820

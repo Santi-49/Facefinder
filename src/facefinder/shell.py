@@ -38,6 +38,7 @@ class Library:
     corrected: float | None = field(default=None)
     before: dict[int, int] = field(default_factory=dict)  # photos of each, before learning
     updater: Updater | None = field(default=None)  # only in the installed program
+    television: Callable[[list[int]], str] | None = None  # shows photos there, or says why not
     opened: dict[str, str] = field(default_factory=dict)  # the group left open in each page
     _people: list[db.Person] = field(default_factory=list)
     _seen: tuple[int, int] | None = None

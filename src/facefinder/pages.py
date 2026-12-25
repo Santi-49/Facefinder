@@ -48,10 +48,12 @@ from .suggest import next_pair
 from .viewer import Viewer, show_file
 
 GROUPS_SHOWN = 24
+MOST_WATCHED = 500  # photos sent to the television at once
 WORTH_NAMING = 20  # photos. Less in a small collection
 
 
-KINDS = {"fotos": "Fotos", "videos": "Vídeos"}
+LONG = 10 * 60  # seconds that make a video a long one
+KINDS = {"fotos": "Fotos", "videos": "Vídeos", "largos": "Vídeos largos"}
 NAMES_SHOWN = 4  # in the title of a search
 
 
@@ -143,7 +145,13 @@ class Search:
     @property
     def is_empty(self) -> bool:
         """Tell whether there is nothing to look for yet. All the photos would be too many."""
-        return not (self.people or self.text or self.years or self.month or self.kind == "videos")
+        return not (
+            self.people
+            or self.text
+            or self.years
+            or self.month
+            or self.kind in ("videos", "largos")
+        )
 
     def title(self, lib: Library) -> str:
         """Say what is being looked for."""
@@ -157,7 +165,9 @@ class Search:
 
     def allows(self, photo: db.Photo) -> bool:
         """Tell whether a photo is of the kind and the month asked for."""
-        if self.kind and (self.kind == "videos") != (photo.duration is not None):
+        if self.kind and (self.kind != "fotos") != (photo.duration is not None):
+            return False
+        if self.kind == "largos" and photo.duration < LONG:
             return False
         return not self.month or (photo.taken or "")[5:7] == f"{self.month:02}"
 
@@ -295,7 +305,9 @@ def photos_page(lib: Library, search: Search) -> None:
                 return
             who = search.names(lib) if search.people else ""
             names = search.title(lib)
-            words = ("vídeo", "vídeos") if search.kind == "videos" else ("foto", "fotos")
+            words = (
+                ("vídeo", "vídeos") if search.kind in ("videos", "largos") else ("foto", "fotos")
+            )
             with ui.element("div").classes("row"):
                 html(escape(names), "h1")
                 html(count(len(shown), *words), "span").classes("mute").style("font-size:20px")
@@ -316,6 +328,8 @@ def photos_page(lib: Library, search: Search) -> None:
                 filters_button()
                 if shown:
                     button("Copiar a una carpeta", lambda: copy_to(names, shown), "", "copy")
+                    if lib.television:
+                        button("Ver en la tele", lambda: watch(shown), "", "tv")
             chips()
             if show_filters:
                 filters(who)
@@ -550,6 +564,8 @@ def photos_page(lib: Library, search: Search) -> None:
                 chosen = [p for p in shown if p.id in set(picked)]
                 with ui.element("div").classes("bar"):
                     html(count(len(picked), "foto elegida", "fotos elegidas"), "span")
+                    if lib.television:
+                        button("Ver en la tele", lambda: watch(chosen), "main", "tv")
                     button("Copiar a una carpeta", lambda: copy_to(names, chosen))
                     button("Cancelar", unselect, "plain")
 
@@ -557,6 +573,20 @@ def photos_page(lib: Library, search: Search) -> None:
             picked.clear()
             ui.run_javascript("clearTiles()")
             selection.refresh()
+
+        async def watch(photos: list[db.Photo]) -> None:
+            """Show them on the television, in the order in which they are seen here."""
+            some = photos[:MOST_WATCHED]
+            tell("Poniéndolo en la tele…")
+            problem = await run.io_bound(lib.television, [p.id for p in some])
+            if problem:
+                tell(problem)
+                return
+            text = f"En la tele: {count(len(some), 'foto o vídeo', 'fotos y vídeos')}."
+            if len(some) < len(photos):
+                text += f" Solo caben los {len(some)} primeros."
+            tell(text, "Controlarla", lambda: ui.navigate.to("/salvapantallas"))
+            unselect()
 
         async def copy_to(names: str, photos: list[db.Photo]) -> None:
             named = search.people or search.text  # otherwise the years are already in the title

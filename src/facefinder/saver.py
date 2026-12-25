@@ -129,7 +129,13 @@ class Photo:
     others: bool = False  # whether it has someone known who was not chosen
     quality: float = 0  # the average of the faces of these people
     extra: int = 0  # how many more people are in it, known or not
+    whole: bool = False  # a video that is played from beginning to end
     place_in_time: str = ""  # a date like taken, for those that have none
+
+    @property
+    def copy(self) -> int:
+        """Identify what the television needs: of a video, all of it or only a piece."""
+        return -self.id if self.whole else self.id
 
     @property
     def day(self) -> int:
@@ -156,6 +162,7 @@ class Slide:
     photos: tuple[Photo, ...]
     birthday: int = 0  # the person whose birthday is today
     asked: bool = False  # whether someone put it in the queue
+    picked: bool = False  # whether it is part of what was sent to the television together
 
 
 def event_name(path: str) -> str:
@@ -746,6 +753,10 @@ class Saver:
         self._people_of: tuple = ()  # what the list was made from, and when
         self._people_at = 0.0
         self._code_until = 0.0
+        self._sent = 0  # how many photos were sent together to the television
+        self._begins = False  # whether they have to come now, without waiting
+        self._ended = 0.0  # when the last one ended
+        self._whole: dict[int, Path] = {}  # the files of the videos that are played whole
         self._planned = 0  # slides chosen since the screensaver was turned on
         self._threads: list[threading.Thread] = []
 
@@ -1066,7 +1077,10 @@ class Saver:
             if self._guests() and not self.settings.visited:
                 self.settings.visited = True
                 self._save()
-            if not self._current:
+            if self._begins and self._queue and self._is_ready(self._queue[0]):
+                self._begins = False
+                self._advance()
+            elif not self._current:
                 self._advance()
             elif not follows and not self._paused and now - self._since >= self._stay:
                 self._advance()
@@ -1087,6 +1101,7 @@ class Saver:
                 "clock": self.settings.clock,
                 "volume": self.settings.volume,
                 "code": self.settings.guest_key if self.shows_code else "",
+                "ended": time.time() - self._ended < WATCHING,
             }
 
     def is_near(self, photo: int) -> bool:
@@ -1143,9 +1158,11 @@ class Saver:
                 "watching": time.time() - self._watched < WATCHING,
                 "paused": self._paused,
                 "current": self._describe(self._current),
+                "playing": self._playing(),
                 "next": slides,
                 "chosen": self._chosen(),
                 "tv_ip": self._saved("tv_ip"),
+                "cast_id": self._saved("cast_id"),
                 "films": self._films(),
                 "nothing": bool(
                     self._chooser and not self._chooser.photos and not self._chooser.videos
@@ -1235,6 +1252,8 @@ class Saver:
     def _length(self, slide: Slide) -> float:
         """Return how long a slide stays: a video, until it ends."""
         first = slide.photos[0]
+        if first.whole:
+            return first.duration + 10  # the television says before when it has ended
         return first.clip[1] + 2 if first.duration else self._seconds()
 
     def _films(self) -> int:
@@ -1242,6 +1261,10 @@ class Saver:
         return self._con.execute(
             "SELECT COUNT(*) FROM photos WHERE duration IS NOT NULL AND hash IS NOT NULL"
         ).fetchone()[0]
+
+    def film_path(self, video: int) -> Path | None:
+        """Return the file of a video that is played whole, or is going to be."""
+        return self._whole.get(video)
 
     def clip_path(self, video: int) -> Path:
         """Return where the piece of a video is, for the television."""
@@ -1251,12 +1274,17 @@ class Saver:
         return self._chooser.alike(photo) if self._chooser else {photo}
 
     def _is_ready(self, slide: Slide) -> bool:
-        return all(photo.id in self._ready for photo in slide.photos)
+        return all(photo.copy in self._ready for photo in slide.photos)
 
     def _load(self, photo: Photo) -> bool:
         """Leave a copy on the system drive. Return whether it could be read."""
         if not photo.duration:
             return self._media.get("preview", photo.id) is not None
+        if photo.whole:
+            film = self._media.film(photo.id, lambda done: self.settings.on)
+            if film:
+                self._whole[photo.id] = film
+            return film is not None
         path = self.clip_path(photo.id)
         if path.exists():
             path.touch()  # so that it is not deleted as an old one
@@ -1314,6 +1342,8 @@ class Saver:
         if self._current:
             self._past.append(self._current)
         self._queue.remove(following)
+        if self._current and self._current.picked and not following.picked:
+            self._ended = time.time()
         self._current = following
         self._since, self._gone = time.time(), 0.0
         self._stay = self._length(following)  # changing the settings does not cut it short
@@ -1337,7 +1367,7 @@ class Saver:
     def asked(self) -> list[int]:
         """Return the photos that someone put in the queue, in order."""
         with self._lock:
-            return [slide.photos[0].id for slide in self._queue if slide.asked]
+            return [s.photos[0].id for s in self._queue if s.asked and not s.picked]
 
     def ask(self, photo: int) -> None:
         """Put a photo or a video in the queue: after those asked for before, and then the rest."""
@@ -1347,37 +1377,73 @@ class Saver:
                 return
             if len(waiting) >= MOST_ASKED:
                 raise ValueError("the queue is full")
-            row = self._con.execute(
-                """SELECT p.year, p.taken, p.place, p.duration, json_group_array(f.seconds)
-                   FROM photos p LEFT JOIN faces f ON f.photo_id = p.id
-                     AND f.person_id IN (SELECT value FROM json_each(?))
-                   WHERE p.id = ? GROUP BY p.id""",
-                (json.dumps(self.settings.guests), photo),
-            ).fetchone()
-            if not row:
-                raise ValueError("there is no such photo")
-            year, taken, place, duration, seconds = row
-            slide = Slide(
-                (
-                    Photo(
-                        id=photo,
-                        who=frozenset(),
-                        year=year or 0,
-                        taken=taken or "",
-                        title=short_place(place),
-                        event="",
-                        duration=duration or 0,
-                        moments=_moments(seconds),
-                    ),
-                ),
-                asked=True,
-            )
+            slide = Slide((self._photo(photo, whole=True),), asked=True)
             # If it was going to come later by itself, it does not come twice
             self._queue = deque(
                 s for s in self._queue if s.asked or photo not in {p.id for p in s.photos}
             )
             after = [i for i, other in enumerate(self._queue, 1) if other.asked]
             self._queue.insert(after[-1] if after else 0, slide)
+
+    def _photo(self, photo: int, whole: bool = False) -> Photo:
+        """Return a photo or a video that someone wants to see."""
+        row = self._con.execute(
+            """SELECT p.year, p.taken, p.place, p.duration, json_group_array(f.seconds)
+               FROM photos p LEFT JOIN faces f ON f.photo_id = p.id
+                 AND f.person_id IN (SELECT value FROM json_each(?))
+               WHERE p.id = ? GROUP BY p.id""",
+            (json.dumps(self.settings.guests), photo),
+        ).fetchone()
+        if not row:
+            raise ValueError("there is no such photo")
+        year, taken, place, duration, seconds = row
+        return Photo(
+            id=photo,
+            who=frozenset(),
+            year=year or 0,
+            taken=taken or "",
+            title=short_place(place),
+            event="",
+            duration=duration or 0,
+            moments=_moments(seconds),
+            whole=whole and bool(duration),
+        )
+
+    def play(self, photos: list[int]) -> None:
+        """Show some photos now, one after another, and the videos whole. Then it goes on as before.
+
+        They take the place of those sent before.
+        """
+        with self._lock:
+            slides = [
+                Slide((self._photo(photo, whole=True),), asked=True, picked=True)
+                for photo in dict.fromkeys(photos)
+            ]
+            self._queue = deque([*slides, *(s for s in self._queue if not s.picked)])
+            self._lost -= set(photos)
+            self._sent, self._begins, self._ended = len(slides), bool(slides), 0.0
+            self._paused = False
+
+    def stop_playing(self) -> None:
+        """Forget the rest of what was sent to the television, and go on as before."""
+        with self._lock:
+            self._queue = deque(s for s in self._queue if not s.picked)
+            self._begins = False
+            if self._current and self._current.picked:
+                self._advance()
+
+    def _playing(self) -> dict | None:
+        """Say which one is seen of those sent to the television."""
+        left = sum(slide.picked for slide in self._queue)
+        on = bool(self._current and self._current.picked)
+        return {"at": self._sent - left, "of": self._sent} if on or left else None
+
+    def reached(self, video: int, second: float) -> None:
+        """The television tells where it is in a video that is played whole."""
+        with self._lock:
+            if self._current and self._current.photos[0].copy == -video:
+                self._gone = second
+                self._since = time.time() - second
 
     def unask(self, photo: int) -> None:
         """Take a photo out of the queue."""
@@ -1405,6 +1471,7 @@ class Saver:
                     "place": photo.title if show.place else "",
                     "date": when if show.date else "",
                     "video": bool(photo.duration),
+                    "whole": photo.whole,
                 }
             )
         return {"photos": photos, "asked": slide.asked}
@@ -1487,8 +1554,8 @@ class Saver:
             self._queue.append(slide)
         for slide in self._queue:
             for photo in slide.photos:
-                if photo.id not in self._ready and photo.id not in self._loading:
-                    self._loading.add(photo.id)
+                if photo.copy not in self._ready and photo.copy not in self._loading:
+                    self._loading.add(photo.copy)
                     return photo
         return None
 
@@ -1505,7 +1572,7 @@ class Saver:
                 read = self._load(photo)
                 with self._lock:
                     if read:
-                        self._ready.add(photo.id)
+                        self._ready.add(photo.copy)
                     else:
                         self._lost.add(photo.id)
                         self._forget({photo.id})
@@ -1514,4 +1581,4 @@ class Saver:
                 time.sleep(5)
             finally:
                 with self._lock:
-                    self._loading.discard(photo.id if photo else 0)
+                    self._loading.discard(photo.copy if photo else 0)

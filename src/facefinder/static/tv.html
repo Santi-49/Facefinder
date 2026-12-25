@@ -65,6 +65,11 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 #wait { position: absolute; top: 50%; left: 0; right: 0; transform: translateY(-50%); text-align: center; color: #a3b0a9; }
 #help { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; flex-wrap: wrap; padding: 1.4vw 2vw; background: rgba(14,18,16,.94); font-size: .7em; transform: translateY(100%); transition: transform .35s ease; } #help.on { transform: none; }
 #help div { display: flex; align-items: center; margin: .4vw .85vw; } #help i { box-sizing: border-box; min-width: 2.7vw; height: 2.7vw; padding: 0 .7vw; margin-right: .7vw; border-radius: 1.35vw; background: #2f3b35; color: #62d3a4; font: 600 .85em/2.7vw "Familjen Grotesk", sans-serif; text-align: center; }
+#line { z-index: 3; position: absolute; left: 0; bottom: 0; width: 0; height: .28vw; background: rgba(255,255,255,.55); }
+#film { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; padding: 5vw 4vw 2vw; background: linear-gradient(transparent, rgba(0,0,0,.8) 45%); font-size: .85em; opacity: 0; transition: opacity .3s; pointer-events: none; } #film.on { opacity: 1; }
+#film div { display: flex; align-items: center; } #film b { font-weight: 600; } #film b, #film span { min-width: 7vw; } #film span { text-align: right; } #film u { flex: 1; height: .6vw; border-radius: .3vw; background: rgba(255,255,255,.3); overflow: hidden; } #film i { display: block; width: 0; height: 100%; background: #62d3a4; } #film p { margin: .8vw 0 0; color: #c3cec8; font-size: .8em; text-align: center; }
+/* What says where and when it was does not stay for an hour */
+.film .text, .film .half::after { animation: leave 1s 8s forwards; } .moving .film .text { visibility: hidden; } @keyframes leave { to { opacity: 0; } } .screen #film { display: none; }
 #black { z-index: 5; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; opacity: 0; transition: opacity 2s; pointer-events: none; } #black.on { opacity: 1; }
 /* Below the words is the photo, for the menu of the phone to share it when it is held */
 .screen .text, .screen .half::after { pointer-events: none; }
@@ -74,7 +79,7 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 #tools > *:hover, .side:hover { background: rgba(60, 70, 65, .9); } #tools svg, .side svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .side { z-index: 6; position: absolute; top: 50%; left: 20px; width: 60px; height: 60px; margin: -30px 0 0; transition: opacity .4s; } #after { left: auto; right: 20px; }
 .screen.idle #tools, .screen.idle .side, .screen.idle #live { opacity: 0; pointer-events: none; } .screen, .screen body { cursor: default; } .screen.idle, .screen.idle body { cursor: none; }
-#search.shut { position: relative; } #search.shut::after { content: ""; position: absolute; right: 9px; bottom: 9px; width: 16px; height: 16px; border-radius: 50%; background: #62d3a4 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 7.5h6v4H5zM6.2 7.5V6a1.8 1.8 0 0 1 3.6 0v1.5' fill='none' stroke='%2310261c' stroke-width='1.4'/%3E%3C/svg%3E"); }
+#search.shut { position: relative; } #search.shut::after { content: ""; position: absolute; left: 7px; bottom: 7px; width: 16px; height: 16px; border-radius: 50%; background: #62d3a4 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 7.5h6v4H5zM6.2 7.5V6a1.8 1.8 0 0 1 3.6 0v1.5' fill='none' stroke='%2310261c' stroke-width='1.4'/%3E%3C/svg%3E"); }
 @media (max-width: 420px) { #tools { top: 14px; right: 12px; } #tools > * { width: 48px; height: 48px; margin-left: 7px; } }
 @media (max-width: 900px) { .screen #take { display: none; } #wait { padding: 0 32px; } .screen body { font-size: 18px; } #live { bottom: 96px; } }
 #finder { z-index: 8; position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; background: #1b211e; }
@@ -95,6 +100,8 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 <div id="take" hidden><img alt=""><p><b></b><span></span></p></div>
 <div id="help"><div><i>&#9650;</i>Ajustes</div><div><i>&#9668;</i>Anterior</div><div><i>&#9658;</i>Siguiente</div><div><i>&#9660;</i>No mostrar más</div>
   <div><i>OK</i>Guardar</div><div><i>OK</i>Dos veces: ver el código</div><div><i>Atrás</i>Salir a la tele</div></div>
+<div id="line"></div>
+<div id="film"><div><b></b><u><i></i></u><span></span></div><p>&#9668; &#9658; 30 segundos&nbsp;&nbsp;&nbsp;&nbsp;OK pausa&nbsp;&nbsp;&nbsp;&nbsp;&#9660; Siguiente&nbsp;&nbsp;&nbsp;&nbsp;&#9650; Ajustes&nbsp;&nbsp;&nbsp;&nbsp;Atrás para salir</p></div>
 <div id="panel" hidden>
   <h1>Quién sale</h1><p id="keys">Flechas para moverte, OK para elegir, Atrás para salir</p><p id="who"></p><div id="faces"></div><div id="rows"></div>
   <div id="codes"><div><img id="ours" alt=""><b>Ajustes en el móvil</b><p>Con el wifi de casa</p></div>
@@ -110,7 +117,7 @@ let wanted = '', turn = 0;  // the slide on its way, which may not be the last o
 
 // Other screens open this same page to look at what the television shows, and nothing else
 const mirror = location.pathname.indexOf('/pantalla/') === 0;
-let volume = 0, begun = 0;
+let volume = 0, begun = 0, cast = null, allowed = false;
 
 // A television can only play one or two videos at once, also counting those that nobody sees
 const loading = [];
@@ -121,7 +128,7 @@ function release(video) {
   video.load();
 }
 
-function film(id) {
+function film(id, whole) {
   return new Promise((done, fail) => {
     const video = document.createElement('video');
     const failed = () => { release(video); fail(new Error('video ' + id)); };
@@ -130,17 +137,19 @@ function film(id) {
     video.poster = 'media/preview/' + id;
     video.oncanplay = () => { video.oncanplay = video.onerror = null; done(video); };
     video.onerror = failed;
-    video.src = 'media/clip/' + id;
-    setTimeout(() => { if (video.oncanplay) failed(); }, 8000);  // some never say anything
+    video.whole = whole;
+    video.src = 'media/' + (whole ? 'film/' : 'clip/') + id;
+    setTimeout(() => { if (video.oncanplay) failed(); }, whole ? 20000 : 8000);  // some never say anything
   });
 }
 
 // If it cannot be played, it may be for the one on the screen. And if not, a picture of it
-const filmOrPhoto = (id) => film(id)
-  .catch(() => { document.querySelectorAll('.slide video').forEach(release); return film(id); })
-  .catch(() => load(id));
+const filmOrPhoto = (id, whole) => film(id, whole)
+  .catch(() => { document.querySelectorAll('.slide video').forEach(release); return film(id, whole); })
+  .catch((error) => { if (whole && !mirror) { note('La tele no puede con este vídeo.', 5); go('next'); throw error; } return load(id); });
 
 function sound(video) {
+  if (video.whole) { video.volume = 1; video.muted = mirror; return; }  // it is what they want to see
   video.volume = volume / 100;
   video.muted = mirror || !volume;  // two at once would sound like an echo
 }
@@ -257,7 +266,7 @@ async function show(slide) {
   if (name === showing) return;
   let images;
   try {
-    images = await Promise.all(slide.photos.map((photo) => (photo.video ? filmOrPhoto : load)(photo.id)));
+    images = await Promise.all(slide.photos.map((photo) => (photo.video ? filmOrPhoto(photo.id, photo.whole) : load(photo.id))));
   } catch (error) {
     if (mine === turn) wanted = '';  // to try again
     return;
@@ -265,12 +274,16 @@ async function show(slide) {
   if (mine !== turn) return;
   const late = (Date.now() - begun) / 1000;
   if (mirror && !own && late > 1.5) images.filter((one) => one.tagName === 'VIDEO' && late < one.duration).forEach((one) => { one.currentTime = late; });
+  // A film goes on where it was, also when the page is opened again
+  if (!mirror && images[0].whole && late > 5 && late < images[0].duration - 5) images[0].currentTime = late;
   loading.length = 0;
   showing = name;
   seen.push(slide);
   if (seen.length > 25) seen.shift();
+  if (images[0].whole && !mirror) images[0].onended = () => { if (playing() === images[0]) go('next'); };
+  tell();
   const next = document.createElement('div');
-  next.className = 'slide';
+  next.className = 'slide' + (images[0].whole ? ' film' : '');
   slide.photos.forEach((photo, i) => next.append(half(photo, images[i])));
   document.body.insertBefore(next, $('clock'));
   $('wait').hidden = true;
@@ -284,6 +297,47 @@ async function show(slide) {
   }), 1300);
 }
 
+// A video that is played from beginning to end, sent from the computer. The remote is as in any other
+const playing = () => document.querySelector('.slide.on.film video');
+const slideNow = () => seen[seen.length - 1];
+const SKIP = 30;  // seconds
+let ended = false, hiding;
+const time = (seconds) => {
+  const all = Math.floor(seconds), hours = Math.floor(all / 3600), minutes = Math.floor(all / 60) % 60;
+  return (hours ? hours + ':' + String(minutes).padStart(2, '0') : minutes) + ':' + String(all % 60).padStart(2, '0');
+};
+function hideFilm() {
+  $('film').classList.remove('on');
+  document.body.classList.remove('moving');
+}
+function drawFilm(at) {
+  const video = playing();
+  if (!video) return;
+  const second = at === undefined ? video.currentTime : at;
+  $('film').querySelector('b').textContent = time(second);
+  $('film').querySelector('span').textContent = time(video.duration || 0);
+  $('film').querySelector('i').style.width = 100 * second / (video.duration || 1) + '%';
+  $('film').classList.add('on');
+  document.body.classList.add('moving');
+  clearTimeout(hiding);
+  hiding = setTimeout(() => { if (paused && playing()) drawFilm(); else hideFilm(); }, 4000);
+}
+// How much of a video is left: a thin line at the very bottom
+setInterval(() => {
+  const video = document.querySelector('.slide.on video');
+  $('line').style.width = video && video.duration ? 100 * video.currentTime / video.duration + '%' : 0;
+}, 500);
+function filmKey(key) {
+  const video = playing();
+  if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    const to = Math.max(0, Math.min(video.duration - 1, video.currentTime + (key === 'ArrowRight' ? SKIP : -SKIP)));
+    video.currentTime = to;
+    drawFilm(to);
+  } else if (key === 'Enter') { window.media('toggle'); drawFilm(); }
+  else if (key === 'ArrowDown') { hideFilm(); go('next'); }
+  else if (key === 'ArrowUp') open();
+}
+
 async function ask() {
   try {
     const before = steps;
@@ -293,8 +347,11 @@ async function ask() {
       await act('saw', told);
       alone.splice(0, told.length);
     }
-    const state = await get('tv/state');
+    const now = !mirror && playing();
+    const state = await get('tv/state' + (now ? '?video=' + slideNow().photos[0].id + '&second=' + now.currentTime.toFixed(1) : ''));
     heard = Date.now();
+    if (Boolean(state.allowed) !== allowed) { allowed = !allowed; tell(); }
+    if (window.Television && state.cast !== undefined && state.cast !== cast) { cast = state.cast; window.Television.register(cast); setTimeout(tell, 1000); }
     pace = state.pace || pace;
     begun = Date.now() - (state.gone || 0) * 1000;
     due = Date.now() + (state.left === undefined ? pace : state.left) * 1000;
@@ -306,6 +363,8 @@ async function ask() {
     $('clock').hidden = !state.clock;
     if (!own && Boolean(state.paused) !== paused) hold(!paused);
     farewell(state.code);
+    if (state.ended && !ended && !mirror) note('Se ha acabado lo que enviaste a la tele. Siguen las demás fotos.', 8);
+    ended = state.ended;
     if (state.volume !== volume) {
       volume = state.volume;
       document.querySelectorAll('.slide video').forEach(sound);
@@ -346,8 +405,16 @@ function go(action) {
 
 // The buttons to play of the remote. The app calls this, as the browser does not get them
 let paused = false;
+// For the phones of the house, if the app was registered in Google Cast. It says what the photo does
+function tell() {
+  if (!window.Television || !seen.length) return;
+  const [photo] = seen[seen.length - 1].photos;
+  window.Television.show(photo.place || photo.date || 'Fotos de casa', photo.place ? photo.date : '', Boolean(paused), allowed);
+}
+
 function hold(on) {
   paused = on;
+  tell();
   $('paused').hidden = !on;
   if (mirror) drawStop();
   document.querySelectorAll('.slide.on video').forEach((video) => (on ? video.pause() : play(video)));
@@ -753,7 +820,8 @@ document.addEventListener('keydown', (event) => {
     else if (key === 'ArrowRight' || key === 'Enter') change(1);
     else if (key === 'Escape') window.goBack();
     draw();
-  } else if (key === 'ArrowRight' || key === 'ArrowLeft') {
+  } else if (playing()) filmKey(key);
+  else if (key === 'ArrowRight' || key === 'ArrowLeft') {
     if (!event.repeat) go(key === 'ArrowRight' ? 'next' : 'previous');  // held, it would run away
   }
   else if (key === 'ArrowUp') open();
@@ -766,7 +834,7 @@ document.addEventListener('keydown', (event) => {
   } else if (key === 'Enter' && !event.repeat) {
     pressOk();
   }
-  if ($('panel').hidden && /^Arrow|^Enter/.test(key)) remind();
+  if ($('panel').hidden && !playing() && /^Arrow|^Enter/.test(key)) remind();
   event.preventDefault();
 });
 

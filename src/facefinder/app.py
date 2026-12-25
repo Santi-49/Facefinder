@@ -16,6 +16,7 @@ from nicegui import app, ui
 
 from . import config, db, pages, startup
 from .atlas import map_page
+from .cast import CastError, clean_id, is_ready, open_app
 from .folders import find_moved, list_folders
 from .lookup import lookup_page
 from .media import Media
@@ -179,6 +180,68 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
         except Exception as error:
             log.exception("The times of the television could not be read")
             return {"problem": f"No se ha podido: {error}"}
+
+    def play(photos: list[int]) -> str:
+        """Show some photos on the television now. Return what went wrong, if anything."""
+        ip = saver.state()["tv_ip"]
+        if not ip and not saver.state()["watching"]:
+            return "Primero hay que preparar la tele, en Salvapantallas."
+        if not saver.settings.on:
+            network.set(True)
+        saver.play(photos)
+        if saver.state()["watching"]:
+            return ""
+        try:
+            television = Television(find_adb(config.CACHE_DIR), ip)
+            television.connect(wait=5)
+            television.start()
+        except TelevisionError as error:
+            return str(error)
+        except Exception as error:
+            log.exception("The television could not be started")
+            return f"No se ha podido encender: {error}"
+        return ""
+
+    lib.television = play
+
+    @app.post("/saver/cast/serial")
+    def cast_serial() -> dict:
+        try:
+            television = Television(find_adb(config.CACHE_DIR), saver.state()["tv_ip"])
+            television.connect(wait=20)
+            return {"serial": television.cast_serial()}
+        except TelevisionError as error:
+            return {"problem": str(error)}
+        except Exception:
+            log.exception("The serial number of the television could not be read")
+            return {"serial": ""}  # it can still be copied by hand
+
+    @app.post("/saver/cast")
+    def set_cast(value: Annotated[str, Body(embed=True)]) -> dict:
+        """Keep the identifier, or forget it if there is none. It tells whether it already works."""
+        try:
+            code = clean_id(value) if value else ""
+        except CastError as error:
+            return {"problem": str(error)}
+        con = db.connect(config.DB_PATH)
+        try:
+            with con:
+                con.execute("INSERT OR REPLACE INTO settings VALUES ('cast_id', ?)", (code,))
+        finally:
+            con.close()
+        try:
+            return {"ready": bool(code) and is_ready(saver.state()["tv_ip"], code)}
+        except CastError as error:
+            return {"problem": str(error)}
+
+    @app.post("/saver/cast/try")
+    def try_cast() -> dict:
+        state = saver.state()
+        try:
+            open_app(state["tv_ip"], state["cast_id"])
+        except CastError as error:
+            return {"problem": str(error)}
+        return {}
 
     @app.post("/saver/pin")
     def set_pin(value: Annotated[str, Body(embed=True)]) -> dict:
