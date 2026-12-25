@@ -2,6 +2,9 @@ name: Installer
 
 on:
   workflow_dispatch:
+  push:  # to try the changes in how it is built
+    branches-ignore: [main]
+    paths: [tools/**, pyproject.toml, uv.lock, .github/workflows/build.yml]
   workflow_call:
     inputs:
       tag:
