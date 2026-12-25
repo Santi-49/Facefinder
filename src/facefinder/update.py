@@ -17,7 +17,7 @@ from .config import ROOT
 
 log = logging.getLogger(__name__)
 
-LATEST = "https://api.github.com/repos/Santi-49/Face-Recognition/releases/latest"
+LATEST = "https://api.github.com/repos/Santi-49/Facefinder/releases/latest"
 EVERY = 6 * 3600  # seconds
 
 
