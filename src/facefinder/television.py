@@ -1,15 +1,18 @@
 """Install the screensaver on an Android television, through the network."""
 
 import io
+import ipaddress
 import logging
 import os
 import re
 import shutil
+import socket
 import sqlite3
 import subprocess
 import time
 import urllib.request
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -21,6 +24,22 @@ DREAM = f"{APP}/{APP}.PhotosDream"
 BACKDROP = "com.google.android.backdrop/.Backdrop"
 FINE = {"connected", "authenticate"}  # the second one is waiting for the remote
 WAIT = 90  # seconds to accept the computer with the remote
+
+
+def find_televisions(address: str, port: int = 5555) -> list[str]:
+    """Return what lets itself be debugged in the network of this computer, usually televisions."""
+    network = ipaddress.ip_network(f"{address}/24", strict=False)
+
+    def answers(ip: str) -> bool:
+        try:
+            socket.create_connection((ip, port), timeout=1).close()
+            return True
+        except OSError:
+            return False
+
+    others = [str(ip) for ip in network.hosts() if str(ip) != address]
+    with ThreadPoolExecutor(64) as pool:
+        return [ip for ip, found in zip(others, pool.map(answers, others), strict=True) if found]
 
 
 class TelevisionError(Exception):

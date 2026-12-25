@@ -1,0 +1,196 @@
+// Guides step by step, each with a drawing of what is seen on the television and the key to press
+
+const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const DONE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+// The screens of a television, drawn with what matters in them
+const HOME = '<div class="g-apps"><i></i><i></i><i></i><i></i></div><div class="g-shows"><i></i><i></i><i></i></div>';
+const list = (title, items, here, end = '') => `${HOME}<div class="g-menu"><b>${title}</b>${items.map((item, i) =>
+  `<div class="${i === here ? 'here' : ''}">${item}${i === here ? end : ''}</div>`).join('')}</div>`;
+const scene = (kind, more = '') => `<div class="g-photo ${kind}"><i></i><i></i><i></i><i></i></div>${more}`;
+const CAPTION = '<div class="g-text"><b>Playa de Pals</b>Agosto de 2016</div>';
+const CODE = `<svg class="g-code" viewBox="0 0 9 9" aria-hidden="true"><path d="M0 0h3v3h-3zM6 0h3v3h-3zM0 6h3v3h-3zM4 0h1v2h-1zM4 3h2v1h-2zM0 4h2v1h-2zM3 5h2v1h-2zM6 4h1v2h-1zM8 4h1v1h-1zM4 7h1v2h-1zM6 7h2v1h-2zM8 8h1v1h-1z"/></svg>`;
+
+const TELEVISION = [
+  {
+    title: 'Enciende la tele', key: '',
+    screen: HOME,
+    text: 'Sirve cualquiera con Android TV o Google TV, como muchas de Sony, Philips, Xiaomi o TCL. Tiene que estar en el mismo wifi que este ordenador.',
+  },
+  {
+    title: 'Abre los Ajustes', key: 'gear',
+    screen: `${HOME}<div class="g-gear here">Ajustes</div>`,
+    text: 'Pulsa el botón de Ajustes del mando. Si no tiene, ve a la rueda dentada que hay arriba a la derecha.',
+  },
+  {
+    title: 'Entra en Preferencias del dispositivo', key: 'ok',
+    screen: list('Ajustes', ['Red e Internet', 'Cuentas', 'Aplicaciones', 'Preferencias del dispositivo'], 3),
+    text: 'Suele estar al final de la lista. En las teles con Google TV se llama Sistema.',
+  },
+  {
+    title: 'Entra en Información', key: 'ok',
+    screen: list('Preferencias del dispositivo', ['Información', 'Fecha y hora', 'Idioma', 'Sonido'], 0),
+    text: 'En algunas teles se llama Acerca de.',
+  },
+  {
+    title: 'Pulsa OK siete veces sobre Compilación', key: 'ok', often: true,
+    screen: list('Información', ['Nombre del dispositivo', 'Versión', 'Compilación'], 2, '<em class="g-seven"></em>')
+      + '<div class="g-toast">Ya eres desarrollador</div>',
+    text: 'Está abajo del todo, y puede llamarse Compilación del SO de Android TV. No abre nada: tú sigue pulsando hasta que salga el aviso.',
+  },
+  {
+    title: 'Vuelve atrás y entra en Opciones para desarrolladores', key: 'back',
+    screen: list('Preferencias del dispositivo', ['Información', 'Fecha y hora', 'Idioma', 'Opciones para desarrolladores'], 3),
+    text: 'Pulsa Atrás una vez. Es una opción nueva, que antes no salía.',
+  },
+  {
+    title: 'Activa la depuración', key: 'ok',
+    screen: list('Opciones para desarrolladores', ['Permanecer activo', 'Depuración ADB'], 1, '<em class="g-on"></em>'),
+    text: 'Se llama Depuración ADB o Depuración USB. Permite que este ordenador instale las fotos. Si la tele pide confirmarlo, acepta.',
+  },
+  { title: 'Busca tu tele', key: '', find: true },
+  {
+    title: 'Instala y acepta en la tele', key: 'ok', install: true,
+    screen: `${HOME}<div class="g-ask"><b>¿Permitir la depuración?</b><span class="g-box">${DONE}Permitir siempre desde este ordenador</span><span class="g-yes here">Aceptar</span></div>`,
+    text: 'Pulsa Instalar aquí y mira la tele: pregunta si confía en este ordenador. Marca Permitir siempre y acepta con el mando.',
+  },
+  {
+    title: 'Ya está', key: '',
+    screen: scene('beach', CAPTION),
+    text: 'Las fotos empiezan solas cuando nadie usa la tele. Para verlas en cualquier momento, pulsa Poner en la tele en este ordenador, o abre Fotos de casa en la tele.',
+  },
+];
+
+const VISITS = [
+  {
+    title: 'Antes de que lleguen', key: '',
+    screen: `<div class="g-card"><b>Preparar invitados</b><div class="g-faces"><i class="on">A</i><i class="on">M</i><i class="on">J</i><i>P</i></div><p><span>17:00</span> a <span>22:00</span></p></div>`,
+    text: 'En Quién sale, pulsa Preparar invitados. Elige quién viene y de qué hora a qué hora, y empieza solo. Si ya han llegado, toca sus caras y listo.',
+  },
+  {
+    title: 'Mientras están', key: '',
+    screen: scene('beach', CAPTION),
+    text: 'En todas las fotos sale alguno de ellos. No se repite ninguna mientras queden otras, y en Auto se reparten hasta la hora de irse.',
+  },
+  {
+    title: 'Con el mando de la tele', key: 'arrows',
+    screen: scene('snow', '<div class="g-text"><b>La Molina</b>Enero de 2012</div>'),
+    text: 'Izquierda y derecha cambian de foto. Arriba abre los ajustes. Abajo hace que esa foto no vuelva a salir, y con OK lo puedes deshacer.',
+  },
+  {
+    title: 'Si les gusta una foto', key: 'ok',
+    screen: scene('garden', `<div class="g-take">${CODE}<b>Guardada</b></div>`),
+    text: 'Pulsa OK y se guarda para ellos. También la encuentran en su móvil, en Guardadas.',
+  },
+  {
+    title: 'Para tenerlas en el móvil', key: 'ok', twice: true,
+    screen: scene('beach', `<div class="g-take large">${CODE}<b>Fotos para llevar</b></div>`),
+    text: 'Pulsa OK dos veces seguidas y sale un código durante diez segundos. Lo escanean con el wifi de casa y eligen cuáles descargar. En Móviles y otras pantallas decides si buscan entre todas las suyas o solo entre las guardadas.',
+  },
+  {
+    title: 'Desde el móvil', key: '',
+    screen: `<div class="g-phone">${scene('snow')}<span></span></div>`,
+    text: 'Ven lo mismo que en la tele y vuelven a fotos anteriores sin cambiarla. Tienen a mano las guardadas y el buscador, y descargan las que quieran.',
+  },
+  {
+    title: 'Cuando se van', key: '',
+    screen: scene('garden', '<div class="g-text"><b>En casa</b>Mayo de 2019</div>'),
+    text: 'A la hora que pusiste vuelven a salir los de siempre. Si se van antes, pulsa Volver ya. En sus móviles solo quedan las guardadas, hasta la mañana siguiente.',
+  },
+];
+
+const REMOTE = `<div class="g-remote" aria-hidden="true"><i data-key="gear"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M5.6 18.4l2.2-2.2M16.2 7.8l2.2-2.2"/></svg></i>
+  <div><i data-key="arrows">&#9650;</i><i data-key="arrows">&#9664;</i><i data-key="ok">OK</i><i data-key="arrows">&#9654;</i><i data-key="arrows">&#9660;</i></div>
+  <i data-key="back">Atrás</i></div>`;
+
+export function openGuide(name, { api = '', ip = '', onDone = () => {} } = {}) {
+  const steps = name === 'television' ? TELEVISION : VISITS;
+  const box = document.body.appendChild(document.createElement('dialog'));
+  box.className = 'guide';
+  let at = 0, address = ip, found = null, busy = false, said = '', installed = false;
+
+  const post = (path, value) => fetch(`${api}/${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }),
+  }).then((answer) => { if (!answer.ok) throw new Error(path); return answer.json(); });
+
+  function finder() {
+    const some = found && found.length;
+    return `<div class="g-find">${busy ? '<p role="status">Buscando en el wifi de casa…</p>' : some
+      ? `<p>${some > 1 ? 'Hay varias. Elige la tuya.' : 'La he encontrado.'}</p><div class="row">${found.map((one) =>
+        `<button class="btn ${one === address ? 'main' : ''}" data-tv="${safe(one)}" aria-pressed="${one === address}">Tele ${safe(one)}</button>`).join('')}</div>`
+      : found ? '<p role="status">No la encuentro. Mira que esté encendida, en el mismo wifi y con la depuración activada.</p>' : ''}
+      ${busy ? '' : `<button class="btn ${some ? '' : 'main'}" data-go="find">${found ? 'Buscar otra vez' : 'Buscar la tele'}</button>`}
+      <details ${found && !some ? 'open' : ''}><summary>Escribir su dirección a mano</summary>
+        <div class="g-tv small"><div class="g-screen">${list('Red e Internet', ['Casa', 'Dirección IP'], 1, '<em>192.168.1.20</em>')}</div></div>
+        <p>En la tele: Ajustes, Red e Internet, tu wifi. Copia el número que pone en Dirección IP.</p>
+        <input class="field" value="${safe(address)}" placeholder="192.168.1.20" inputmode="decimal" aria-label="Dirección IP de la tele"></details></div>`;
+  }
+
+  function draw() {
+    const step = steps[at], last = at === steps.length - 1;
+    const waits = (step.find && !address) || (step.install && !installed);
+    box.innerHTML = `<header><span>${at + 1} de ${steps.length}</span><button class="btn plain" data-go="close">Cerrar</button></header>
+      <div class="g-body">${step.find ? '' : `<div class="g-scene"><div class="g-tv"><div class="g-screen">${step.screen}</div></div>${step.key ? REMOTE : ''}</div>`}
+      <h1 tabindex="-1">${step.title}</h1>${step.text ? `<p>${step.text}</p>` : ''}${step.find ? finder() : ''}
+      ${step.install ? `<div class="row"><button class="btn ${installed ? '' : 'main'}" data-go="install" ${busy ? 'disabled' : ''}>${installed ? 'Volver a instalar' : 'Instalar'}</button><p role="status">${safe(said)}</p></div>` : ''}</div>
+      <footer>${at ? '<button class="btn" data-go="back">Atrás</button>' : ''}
+      ${waits ? '' : `<button class="btn main push" data-go="${last ? 'close' : 'next'}">${last ? 'Entendido' : 'Siguiente'}</button>`}</footer>`;
+    box.querySelectorAll(`[data-key="${step.key}"]`).forEach((key) => key.classList.add('press', ...(step.often ? ['often'] : step.twice ? ['twice'] : [])));
+  }
+
+  function go(to) {
+    at = to;
+    said = '';
+    draw();
+    box.scrollTop = 0;
+    box.querySelector('h1').focus();
+  }
+
+  async function find() {
+    busy = true;
+    draw();
+    found = await post('tv/find').catch(() => []);
+    busy = false;
+    if (found.length === 1) [address] = found;
+    if (box.isConnected) draw();
+  }
+
+  async function install() {
+    busy = true;
+    said = 'Conectando. Mira la tele y acepta.';
+    draw();
+    const answer = await post('tv', address).catch(() => ({ problem: 'No se ha podido. Vuelve a intentarlo.' }));
+    busy = false;
+    installed = !answer.problem;
+    said = answer.problem || '';
+    if (!box.isConnected) return;
+    if (installed) go(at + 1);
+    else draw();
+  }
+
+  box.addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    if (button.dataset.tv) { address = button.dataset.tv; draw(); return; }
+    const { go: action } = button.dataset;
+    if (action === 'close') box.close();
+    else if (action === 'next') go(at + 1);
+    else if (action === 'back') go(at - 1);
+    else if (action === 'find') find();
+    else if (action === 'install') install();
+  });
+  box.addEventListener('change', ({ target }) => {
+    if (!target.matches('.field')) return;
+    address = target.value.trim();
+    draw();
+  });
+  box.addEventListener('keydown', (event) => {
+    if (event.target.matches('input')) return;
+    const button = box.querySelector(event.key === 'ArrowRight' ? '[data-go="next"]' : event.key === 'ArrowLeft' ? '[data-go="back"]' : 'none');
+    if (button) button.click();
+  });
+  box.addEventListener('close', () => { box.remove(); onDone(installed); });
+  draw();
+  box.showModal();
+  box.querySelector('h1').focus();
+}
