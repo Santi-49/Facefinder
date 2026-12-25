@@ -88,10 +88,19 @@ document.addEventListener("error", ({ target }) => {
 }, true);
 document.addEventListener("load", ({ target }) => target.classList?.remove("waiting"), true);
 
+// A photo or a video, from the little that is sent of each one: see photo_tile
+function tile(text) {
+  const [, id, copies, length] = text.match(/^(\d+)(?:x(\d+))?(?:v(.+))?$/);
+  return `<button class="tile${copies ? ' pile' : ''}" data-id="${id}" aria-label="${length ? 'Vídeo' : 'Foto'}">
+    <img src="/media/thumb/${id}" loading="lazy" alt="">${length ? `<span class="length">${length}</span>` : ''}
+    ${copies ? `<span class="copies" title="${copies} casi iguales">${copies}</span>` : ''}<span class="check" data-check></span></button>`;
+}
+
 // Someone can be in thousands of photos: each year is drawn when it is about to be seen
 function draw(grid) {
   nearby.unobserve(grid);
-  grid.innerHTML = grid.dataset.cells;
+  const cells = grid.dataset.cells;
+  grid.innerHTML = cells.startsWith('<') ? cells : cells.split(' ').map(tile).join('');
   grid.removeAttribute('data-cells');
 }
 

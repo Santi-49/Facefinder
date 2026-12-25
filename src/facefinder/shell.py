@@ -184,13 +184,13 @@ def html(content: str, tag: str = "div") -> ui.html:
 
 
 def tiles(
-    items: Iterable[tuple[int | None, list[str]]], kind: str, handler: Callable, always: bool
+    items: Iterable[tuple[object, list[str]]], kind: str, handler: Callable, always: bool
 ) -> None:
-    """Show tiles in one section per year. app.js draws those near the view."""
+    """Show tiles in sections, usually one per year. app.js draws those near the view."""
     sections = "".join(
-        f'<section id="y{year}" style="--count:{len(cells)}"><h2>{year or "Sin fecha"}</h2>'
-        f'<div class="grid" data-cells="{escape("".join(cells))}"></div></section>'
-        for year, cells in items
+        f'<section id="y{name}" style="--count:{len(cells)}"><h2>{name or "Sin fecha"}</h2>'
+        f'<div class="grid" data-cells="{escape(" ".join(cells))}"></div></section>'
+        for name, cells in items
     )
     select = "always" if always else "check"
     html(sections).classes(f"tiles {kind}").props(f"data-select={select}").on(
@@ -199,11 +199,12 @@ def tiles(
 
 
 def photo_tile(photo: db.Photo, copies: int = 1) -> str:
-    """Return the tile of a photo or video. With copies, it looks like a pile of photos."""
-    badge = ""
-    if photo.duration:
-        badge = f'<span class="length">{write_time(photo.duration)}</span>'
-    return tile(photo.id, f"/media/thumb/{photo.id}", photo.path, badge, copies)
+    """Return what app.js needs to make a tile: all the photos are too many to send them whole.
+
+    '12x3' are three photos almost equal, and '14v2:05' is a video.
+    """
+    pile = f"x{copies}" if copies > 1 else ""
+    return f"{photo.id}{pile}" + (f"v{write_time(photo.duration)}" if photo.duration else "")
 
 
 def tile(item: int, source: str, title: str, extra: str = "", copies: int = 1) -> str:

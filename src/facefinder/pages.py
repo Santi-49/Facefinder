@@ -53,6 +53,8 @@ WORTH_NAMING = 20  # photos. Less in a small collection
 
 LONG = 10 * 60  # seconds that make a video a long one
 KINDS = {"fotos": "Fotos", "videos": "Vídeos", "largos": "Vídeos largos"}
+ORDERS = {"": "Más recientes", "antiguas": "Más antiguas", "nuevas": "Añadidas hace poco"}
+LONGEST = {"duracion": "Más largos"}  # only for videos
 NAMES_SHOWN = 4  # in the title of a search
 
 
@@ -76,6 +78,7 @@ class Search:
     text: str = ""
     kind: str = ""  # one of KINDS
     month: int = 0
+    order: str = ""  # one of ORDERS or LONGEST
 
     @classmethod
     def read(cls, lib: Library, query: Mapping[str, str]) -> Self:
@@ -93,6 +96,7 @@ class Search:
             query.get("q", "").strip(),
             query["tipo"] if query.get("tipo") in KINDS else "",
             int(query["mes"]) if query.get("mes") in map(str, range(1, 13)) else 0,
+            query["orden"] if query.get("orden") in ORDERS | LONGEST else "",
         )
 
     def address(self, page: str = "/") -> str:
@@ -107,6 +111,7 @@ class Search:
             "q": quote(self.text),
             "tipo": self.kind,
             "mes": str(self.month or ""),
+            "orden": self.order,
         }
         return f"{page}?" + "&".join(f"{key}={value}" for key, value in parts.items() if value)
 
@@ -143,7 +148,7 @@ class Search:
 
     @property
     def is_empty(self) -> bool:
-        """Tell whether there is nothing to look for yet. All the photos would be too many."""
+        """Tell whether there is nothing to look for yet."""
         return not (
             self.people
             or self.text
@@ -170,6 +175,24 @@ class Search:
             return False
         return not self.month or (photo.taken or "")[5:7] == f"{self.month:02}"
 
+    @property
+    def orders(self) -> dict[str, str]:
+        """Return the ways to order what is found."""
+        return ORDERS | (LONGEST if self.kind in ("videos", "largos") else {})
+
+    def sort(self, photos: list[db.Photo]) -> list[db.Photo]:
+        """Put the photos in order. Those without a date always go at the end."""
+        if self.order == "nuevas":
+            return sorted(photos, key=lambda p: -p.id)
+        if self.order in LONGEST and self.order in self.orders:
+            return sorted(photos, key=lambda p: -(p.duration or 0))
+        dated = [p for p in photos if p.year]
+        # Without a month they go with their year, after the others
+        end = "" if self.order != "antiguas" else "~"
+        dated.sort(key=lambda p: (p.year, _moment(p) or end, p.path),
+                   reverse=self.order != "antiguas")  # fmt: skip
+        return dated + [p for p in photos if not p.year]
+
     def right_age(self, photo: db.Photo, born: dict[int, str | None]) -> bool:
         """Tell whether everyone could be the age asked for in a photo."""
         for person, (low, high) in self.ages.items():
@@ -178,6 +201,21 @@ class Search:
                 if oldest < low or youngest > high:
                     return False
         return True
+
+
+def _moment(photo: db.Photo) -> str:
+    """Return the date, if at least the month is known, and it is that of the year it has."""
+    taken = photo.taken or ""
+    return taken if len(taken) >= 7 and taken[:4] == str(photo.year) else ""
+
+
+def month_of(photo: db.Photo) -> str:
+    """Write the month of a photo, or its year if that is all that is known."""
+    if not photo.year:
+        return ""
+    moment = _moment(photo)
+    month = f"{dates.MONTHS[int(moment[5:7]) - 1].capitalize()} de " if moment else ""
+    return f"{month}{photo.year}"
 
 
 def read_ages(text: str) -> tuple[int, int] | None:
@@ -242,9 +280,9 @@ def photos_page(lib: Library, search: Search) -> None:
 
     def find() -> list[Found]:
         """Return the photos of the search, in one group or in one for each reason."""
-        if search.is_empty:
-            return []
         photos = find_with(lib, search)
+        if not search.text:  # with words, what fits best goes first
+            photos = search.sort(photos)
         groups = lib.text.find(lib.con, search.text, photos) if search.text else [Found("", photos)]
         if search.piles:
             for group in groups:
@@ -289,18 +327,17 @@ def photos_page(lib: Library, search: Search) -> None:
                         "¿A quién buscas?" if everyone else "Todavía no hay nadie con nombre", "h1"
                     )
                     ui.element("span").classes("push")
+                    order_menu()
                     filters_button()
                 if show_filters:
                     filters("")
-                    choose_years(db.years(lib.con))
             choose_people(photos)
             if not searching_now():
-                html(
-                    "Elige a una persona, o a varias para ver las fotos en las que salen juntas."
-                    if everyone
-                    else "Procesa las fotos y pon nombre a las caras en Personas.",
-                    "p",
-                ).classes("mute")
+                if not everyone:
+                    html("Pon nombre a las caras en Personas.", "p").classes("mute")
+                choose_years(Counter(p.year for p in photos if p.year))
+                show(groups)
+                selection(search.title(lib), shown)
                 return
             who = search.names(lib) if search.people else ""
             names = search.title(lib)
@@ -324,6 +361,8 @@ def photos_page(lib: Library, search: Search) -> None:
                         "only",
                         "map",
                     )
+                if not search.text:
+                    order_menu()
                 filters_button()
                 if shown:
                     button("Copiar a una carpeta", lambda: copy_to(names, shown), "", "copy")
@@ -352,6 +391,19 @@ def photos_page(lib: Library, search: Search) -> None:
 
         def searching_now() -> bool:
             return not search.is_empty
+
+        def order_menu() -> None:
+            options = "".join(
+                f'<option value="{key}"{" selected" if key == search.order else ""}>{text}</option>'
+                for key, text in search.orders.items()
+            )
+            with ui.element("label").classes("order"):
+                html(icon("order")).style("display:contents")
+                html(options, "select").props('aria-label="Orden"').on(
+                    "change",
+                    lambda e: update(order=e.args),
+                    js_handler="(e) => emit(e.target.value)",
+                )
 
         def filters_button() -> None:
             item = button("Filtros", toggle_filters, "only", "filter")
@@ -533,8 +585,11 @@ def photos_page(lib: Library, search: Search) -> None:
                 photos = [p for p in group.photos if in_years(p)]
                 if group.reason:
                     sections += [(group.reason, photos)] if photos else []
+                elif search.order in ("nuevas", *LONGEST):
+                    sections += [(search.orders.get(search.order, ""), photos)]
                 else:
-                    sections += [(y, list(g)) for y, g in groupby(photos, key=lambda p: p.year)]
+                    key = month_of if search.is_empty else lambda p: p.year
+                    sections += [(name, list(some)) for name, some in groupby(photos, key=key)]
             shown = [p.id for _, photos in sections for p in photos]
             moments = {i: second for group in groups for i, second in group.moments.items()}
             tiles(
