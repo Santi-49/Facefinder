@@ -10,7 +10,9 @@
 <style>
 .explore { padding-top: 0; } .explore .bar-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; margin: 0 -40px; padding: 14px 40px; background: var(--bg); } .explore .finder { flex: 1; margin: 0; max-width: 720px; }
 .bar-top .btn { background: none; color: inherit; text-decoration: none; } .bar-top .btn:hover { background: var(--soft); } .bar-top > a { margin-left: -12px; }
-.explore .strip { margin: 14px 0 22px; } .explore #head { min-height: 48px; margin: 12px 0 0; } .explore #photos { margin-top: 16px; transition: opacity .15s; } .looking { opacity: .35; } .explore .check { display: none; }
+.explore .strip { margin: 14px 0 22px; } .explore #head { min-height: 48px; margin: 12px 0 0; } .explore #photos { margin-top: 16px; transition: opacity .15s; } .looking { opacity: .35; } .explore .picking .check { opacity: 1; } .explore .tile { -webkit-touch-callout: none; user-select: none; } .explore .tile img { pointer-events: none; }
+.explore .tiles h2 { display: flex; align-items: center; gap: 6px; min-height: 40px; } .explore .tiles h2 .btn { display: none; min-height: 40px; padding: 0 10px; font-size: 16px; color: var(--accent); } .explore .picking h2 .btn { display: inline-flex; }
+#picked { left: 0; right: 0; bottom: 0; transform: none; max-width: none; border-radius: 0; padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); justify-content: center; background: var(--soft); color: var(--ink); border-top: 1px solid var(--line); } #picked[hidden] { display: none; } @media (max-width: 480px) { #picked { gap: 6px; padding-inline: 10px; } #picked .btn:not(.only) { padding-inline: 13px; } } #picked b { margin-right: auto; } #picked .btn { min-height: 48px; } #picked .btn.main { background: var(--accent); }
 .sheet { box-sizing: border-box; width: min(620px, 100%); max-width: none; max-height: 88dvh; margin: auto; padding: 24px; border: 0; border-radius: 22px; background: var(--bg); color: var(--ink); overflow: auto; overscroll-behavior: contain; }
 .sheet::backdrop { background: rgb(0 0 0 / .6); } .sheet .top-line { display: flex; align-items: center; justify-content: space-between; margin: -8px -8px 8px 0; } .sheet h2 { margin: 0; } .sheet .top-line .btn { background: none; }
 .sheet .part { margin-top: 22px; } .sheet .part > b { display: block; margin-bottom: 10px; } .sheet .switch { display: flex; } .sheet .switch button { flex: 1; min-height: 44px; } .sheet .years { margin: 0; } .sheet .option-box { display: block; min-height: 44px; } .sheet select { min-height: 48px; background: var(--soft); border-color: transparent; } .sheet select option { background: var(--bg); }
@@ -32,20 +34,22 @@
 </head>
 <body>
 <main class="page explore">
-  <div class="bar-top"><a class="btn only" href="../" title="Volver a la tele" aria-label="Volver a la tele"><svg class="icon"><use href="../static/icons.svg#back"></use></svg></a>
+  <div class="bar-top"><a class="btn only" id="back" href="../" title="Volver a la tele" aria-label="Volver a la tele"><svg class="icon"><use href="../static/icons.svg#back"></use></svg></a>
     <div class="finder"><svg class="icon"><use href="../static/icons.svg#search"></use></svg><input class="field" type="search" enterkeyhint="search" aria-label="Buscar en las fotos de los invitados" placeholder="Nieve, tarta, un lugar…">
       <button class="btn only inside" data-do="filters" title="Filtros" aria-label="Filtros"><svg class="icon"><use href="../static/icons.svg#filter"></use></svg></button></div>
-    <button class="btn only" data-do="queue" title="Cola de la tele" aria-label="Cola de la tele" hidden><svg class="icon"><use href="../static/icons.svg#queue"></use></svg></button></div>
+    <button class="btn only" data-do="queue" title="Cola de la tele" aria-label="Cola de la tele" hidden><svg class="icon"><use href="../static/icons.svg#queue"></use></svg></button>
+    <button class="btn only" id="full" title="Pantalla completa" aria-label="Pantalla completa" hidden><svg class="icon"><use href="../static/icons.svg#full"></use></svg></button></div>
   <div class="strip" id="people"></div>
   <div class="chips" id="chips"></div>
   <div class="row" id="head"></div>
   <div id="map" class="map" hidden></div>
   <div class="tiles photos" id="photos"></div>
 </main>
+<div id="picked" class="bar" hidden></div>
 <dialog id="sheet" class="sheet"></dialog>
 <dialog id="large"><button class="btn only shut" data-step="0" title="Cerrar" aria-label="Cerrar"><svg class="icon"><use href="../static/icons.svg#close"></use></svg></button>
   <button class="btn only left" data-step="-1" title="Anterior" aria-label="Anterior"><svg class="icon"><use href="../static/icons.svg#left"></use></svg></button><button class="btn only right" data-step="1" title="Siguiente" aria-label="Siguiente"><svg class="icon"><use href="../static/icons.svg#right"></use></svg></button>
-  <div class="shown"></div><div class="foot"><span></span><button class="btn main" data-do="ask"></button></div></dialog>
+  <div class="shown"></div><div class="foot"><span></span><a class="btn only" id="file" download title="Descargar" aria-label="Descargar"><svg class="icon"><use href="../static/icons.svg#download"></use></svg></a><button class="btn main" data-do="ask"></button></div></dialog>
 <script src="../static/app.js"></script>
 <script src="../static/leaflet.js"></script>
 <script src="../static/map.js"></script>
@@ -55,10 +59,36 @@ const paint = () => document.body.classList.toggle('body--dark', dark.matches);
 dark.addEventListener('change', paint);
 paint();
 
+// The other screens open this page inside theirs, so that it is still in full screen
+const outside = window.parent;
+document.getElementById('back').addEventListener('click', (event) => {
+  if (outside === window) return;
+  event.preventDefault();
+  outside.closeSearch();
+});
+const full = document.getElementById('full');
+const whole = outside.document.documentElement;
+const enter = whole.requestFullscreen || whole.webkitRequestFullscreen;
+const paintFull = () => {
+  const on = Boolean(outside.document.fullscreenElement || outside.document.webkitFullscreenElement);
+  full.title = on ? 'Salir de pantalla completa' : 'Pantalla completa';
+  full.setAttribute('aria-label', full.title);
+  full.querySelector('use').setAttribute('href', `../static/icons.svg#${on ? 'small' : 'full'}`);
+  return on;
+};
+full.hidden = !enter;  // an iPhone cannot
+full.addEventListener('click', () => {
+  const page = outside.document;
+  paintFull() ? (page.exitFullscreen || page.webkitExitFullscreen).call(page) : enter.call(whole);
+});
+['fullscreenchange', 'webkitfullscreenchange'].forEach((name) => outside.document.addEventListener(name, paintFull));
+paintFull();
+
 const $ = (id) => document.getElementById(id);
 const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="../static/icons.svg#${name}"></use></svg>`;
+const FILTERS = ['tipo', 'mes', 'solo', 'todas', 'edad', 'a'];
 const KINDS = [['', 'Todo'], ['fotos', 'Solo fotos'], ['videos', 'Solo vídeos']];
 const field = document.querySelector('.finder input');
 const large = $('large');
@@ -66,7 +96,8 @@ const sheet = $('sheet');
 
 // What is looked for is in the address, with the same names as in the program
 const query = new URLSearchParams(location.search);
-let found = null, asked = 0, open = '', queue = [], control = false, onMap = false, inView = null, shown = [], at = 0, unfolded = '';
+let found = null, asked = 0, open = '', queue = [], control = false, onMap = false, inView = null, shown = [], at = 0, unfolded = '', picking = false;
+const picked = new Map();  // it goes on in other searches, to choose from several
 
 const chosen = () => (query.get('p') || '').split(',').filter(Boolean).map(Number);
 const ages = () => Object.fromEntries((query.get('edad') || '').split(',').filter(Boolean).map((one) => one.split('.')));
@@ -76,7 +107,7 @@ async function look(changes = {}) {
   const turn = ++asked;
   $('photos').classList.add('looking');
   // The first search with words takes a few seconds
-  const slow = setTimeout(() => { if (turn === asked && found) $('head').querySelector('b').textContent = 'Buscando…'; }, 700);
+  const slow = setTimeout(() => { if (turn === asked) (found ? $('head').querySelector('b') || $('photos') : $('photos')).textContent = 'Buscando…'; }, 700);
   let answer = null;
   try {
     const reply = await fetch(`find?${query}`);
@@ -118,9 +149,11 @@ function draw() {
   const many = all();
   const located = many.some((photo) => photo.at);
   if (!located) onMap = false;
-  $('head').innerHTML = `${found.too_many ? '' : `<b>${amount(many.length)}</b>`}<span class="push"></span>${scope()}
+  $('head').innerHTML = `${found.too_many ? '' : `<b>${amount(many.length)}</b>`}
+    ${['p', 'q', ...FILTERS].some((name) => query.has(name)) ? `<button class="btn plain" data-do="clean">${icon('close')}Limpiar</button>` : ''}<span class="push"></span>${scope()}
     ${people.length > 1 ? `<div class="switch"><button data-set="alguna" data-value="" aria-pressed="${!query.has('alguna')}">Juntos</button><button data-set="alguna" data-value="1" aria-pressed="${query.has('alguna')}">Cualquiera</button></div>` : ''}
-    ${located ? `<button class="btn only" data-do="map" aria-pressed="${onMap}" title="${onMap ? 'Quitar el mapa' : 'Ver en el mapa'}" aria-label="Mapa">${icon('map')}</button>` : ''}`;
+    ${located ? `<button class="btn only" data-do="map" aria-pressed="${onMap}" title="${onMap ? 'Quitar el mapa' : 'Ver en el mapa'}" aria-label="Mapa">${icon('map')}</button>` : ''}
+    ${many.length ? `<button class="btn only" data-do="pick" title="Elegir fotos para descargarlas" aria-label="Elegir fotos">${icon('select')}</button>` : ''}`;
   drawChips();
   if (open === 'filters') drawFilters(names, many.length);
   drawMap(many);
@@ -169,6 +202,7 @@ function drawPin(problem = '') {
 function startAgain() {
   ['p', 'q', 'a', 'solo', 'edad', 'alguna'].forEach((name) => query.delete(name));
   unfolded = '';
+  unpick();
   look();
   ask();
 }
@@ -278,8 +312,9 @@ function drawMap(photos) {
   if (onMap) startMap(photos.filter((photo) => photo.at).map((photo) => [...photo.at, photo.id]), 'media');
 }
 
+let sections = [];
 function drawPhotos() {
-  const sections = [];
+  sections = [];
   found.groups.forEach(({ reason, photos }) => photos.forEach((photo) => {
     if (inView && !inView.has(photo.id)) return;
     const title = reason || photo.year || 'Sin fecha';
@@ -288,12 +323,79 @@ function drawPhotos() {
   }));
   shown = sections.flatMap((section) => section.photos);
   // Drawn by app.js when it is about to be seen
-  $('photos').innerHTML = sections.map(({ title, photos }) => `<section style="--count:${photos.length}"><h2>${title}</h2><div class="grid" data-cells="${safe(photos.map(tile).join(''))}"></div></section>`).join('')
+  $('photos').classList.toggle('picking', picking);
+  $('photos').innerHTML = sections.map(({ title, photos }, i) => `<section style="--count:${photos.length}"><h2>${title}<button class="btn plain" data-all="${i}">Elegir</button></h2><div class="grid" data-cells="${safe(photos.map(tile).join(''))}"></div></section>`).join('')
     || `<p class="mute">${inView ? 'No hay fotos en esta zona. Aleja el mapa para encontrarlas.' : found.too_many ? 'Elige a alguien, escribe algo o pon un filtro.' : 'No se ha encontrado ninguna foto. Prueba a quitar algo de la búsqueda.'}</p>`;
+  drawPicked();
 }
 
-const tile = (photo) => `<button class="tile ${photo.copies > 1 ? 'pile' : ''}" data-id="${photo.id}" title="${safe(photo.text)}"><img src="media/thumb/${photo.id}" loading="lazy" alt="${safe(photo.text)}">${
-  photo.video ? `<span class="length">${photo.video}</span>` : ''}${photo.copies > 1 ? `<span class="copies">${photo.copies}</span>` : ''}</button>`;
+const tile = (photo) => `<button class="tile ${photo.copies > 1 ? 'pile' : ''} ${picked.has(photo.id) ? 'on' : ''}" data-id="${photo.id}" title="${safe(photo.text)}"><img src="media/thumb/${photo.id}" loading="lazy" alt="${safe(photo.text)}">${
+  photo.video ? `<span class="length">${photo.video}</span>` : ''}${photo.copies > 1 ? `<span class="copies">${photo.copies}</span>` : ''}<span class="check"></span></button>`;
+
+// Choosing photos to download them all at once: with the button, or by holding one
+function pick(photos, on) {
+  picking = true;
+  photos.forEach((photo) => (on ? picked.set(photo.id, photo) : picked.delete(photo.id)));
+  drawPicked();
+}
+
+function drawPicked() {
+  $('photos').classList.toggle('picking', picking);
+  document.querySelectorAll('#photos [data-id]').forEach((one) => {
+    const on = picked.has(Number(one.dataset.id));
+    one.classList.toggle('on', on);
+    if (picking) one.setAttribute('aria-pressed', on); else one.removeAttribute('aria-pressed');
+  });
+  document.querySelectorAll('[data-all]').forEach((one) => {
+    one.textContent = sections[one.dataset.all].photos.every((photo) => picked.has(photo.id)) ? 'Quitar' : 'Elegir';
+  });
+  const box = $('picked');
+  box.hidden = !picking;
+  if (!picking) return;
+  const size = [...picked.values()].reduce((sum, photo) => sum + photo.size, 0) / 1e6;
+  const weight = size > 1000 ? `${(size / 1000).toFixed(1).replace('.', ',')} GB` : `${Math.max(1, Math.round(size))} MB`;
+  const every = shown.length > 0 && shown.every((photo) => picked.has(photo.id));
+  box.innerHTML = `<button class="btn only" data-do="unpick" title="Cancelar" aria-label="Cancelar">${icon('close')}</button><b role="status">${picked.size || 'Ninguna'}</b>
+    <button class="btn" data-do="every" ${shown.length ? '' : 'disabled'}>${every ? 'Ninguna' : 'Todas'}</button>
+    <button class="btn main" data-do="download" ${picked.size ? '' : 'disabled'}>${icon('download')}Descargar${picked.size ? ` (${weight})` : ''}</button>`;
+}
+
+function unpick() {
+  picking = false;
+  picked.clear();
+  drawPicked();
+}
+
+async function download(button) {
+  const ids = [...picked.keys()];
+  if (ids.length === 1) { location.href = `media/file/${ids[0]}`; unpick(); return; }
+  button.disabled = true;
+  const reply = await fetch('zip', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: ids }) }).catch(() => null);
+  if (!reply || !reply.ok) {
+    button.disabled = false;
+    $('picked').querySelector('b').textContent = reply ? 'Alguna ya no se puede descargar' : 'El ordenador no contesta';
+    return;
+  }
+  location.href = `zip/${await reply.json()}`;  // it is a file, so the page stays
+  unpick();
+}
+
+let holding, held = false;
+$('photos').addEventListener('pointerdown', ({ target, button }) => {
+  const tile = target.closest('[data-id]');
+  held = false;
+  clearTimeout(holding);
+  if (!tile || button) return;
+  holding = setTimeout(() => {
+    held = true;
+    const photo = shown.find((one) => one.id === Number(tile.dataset.id));
+    pick([photo], !picked.has(photo.id));
+    navigator.vibrate?.(15);
+  }, 450);
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach((name) => $('photos').addEventListener(name, () => clearTimeout(holding)));
+addEventListener('scroll', () => clearTimeout(holding), { passive: true });
+$('photos').addEventListener('contextmenu', (event) => { if (held || picking) event.preventDefault(); });
 
 function show(position) {
   at = Math.max(0, Math.min(position, shown.length - 1));
@@ -313,6 +415,7 @@ function show(position) {
     if (shown[at + 1] && !shown[at + 1].video) new Image().src = `media/preview/${shown[at + 1].id}`;
   }
   drawAsk();
+  $('file').href = `media/file/${photo.id}`;
   large.querySelector('[data-step="-1"]').disabled = !at;
   large.querySelector('[data-step="1"]').disabled = at === shown.length - 1;
   if (!large.open) large.showModal();
@@ -351,8 +454,18 @@ document.addEventListener('click', ({ target }) => {
     ask(queue.some((one) => one.id === photo) ? 'DELETE' : 'POST', photo);
   }
   else if (button.dataset.do === 'map') { onMap = !onMap; inView = null; draw(); }
-  else if (button.dataset.do === 'clear') look({ tipo: '', mes: '', solo: '', todas: '', edad: '', a: '' });
+  else if (button.dataset.do === 'clear') look(Object.fromEntries(FILTERS.map((name) => [name, ''])));
+  else if (button.dataset.do === 'clean') look(Object.fromEntries(['p', 'q', 'alguna', ...FILTERS].map((name) => [name, ''])));
   else if (by) Number(by) ? step(Number(by)) : large.close();
+  else if (button.dataset.do === 'pick') pick([], true);
+  else if (button.dataset.do === 'unpick') unpick();
+  else if (button.dataset.do === 'every') pick(shown, !shown.every((photo) => picked.has(photo.id)));
+  else if (button.dataset.do === 'download') download(button);
+  else if (button.dataset.all) {
+    const { photos } = sections[button.dataset.all];
+    pick(photos, !photos.every((photo) => picked.has(photo.id)));
+  } else if (id && held) held = false;  // it has already been chosen by holding it
+  else if (id && (picking || target.closest('.check'))) pick([shown.find((photo) => photo.id === Number(id))], !picked.has(Number(id)));
   else if (id) show(shown.findIndex((photo) => photo.id === Number(id)));
 });
 document.addEventListener('years', ({ detail }) => look({ a: detail.join('-') }));

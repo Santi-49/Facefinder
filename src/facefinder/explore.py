@@ -5,15 +5,18 @@ import sqlite3
 import threading
 import time
 from collections import Counter
+from collections.abc import Iterator
 from contextlib import closing
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 
 from . import db, families
 from .media import Media
+from .pack import pack
 from .pages import Search, find_with
 from .people import is_named
 from .saver import Saver, short_place, write_date
@@ -43,6 +46,7 @@ def explore(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
     one_film = threading.Lock()
     remembered: tuple = ()
     one_by_one = threading.Lock()
+    asked_for: dict[str, tuple[float, list[int]]] = {}  # the photos of each zip, and until when
     opened: dict[tuple[str, str], float] = {}  # until when, by what the screen keeps and the PIN
 
     def is_open(request: Request) -> bool:
@@ -146,6 +150,7 @@ def explore(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
                 "text": ", ".join(filter(None, (when, short_place(photo.place)))),
                 "video": write_time(photo.duration) if photo.duration else "",
                 "start": group.moments.get(photo.id) or starts.get(photo.id, 0),
+                "size": photo.size,
                 "copies": sizes.get(photo.stack, 1),
                 "at": [photo.lat, photo.lon] if photo.lat is not None else None,
             }
@@ -228,6 +233,39 @@ def explore(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
         if not path:
             raise HTTPException(404)
         return FileResponse(path)  # it sends only the part that is asked for
+
+    def copies(item: int) -> Iterator[Path | None]:
+        yield media.original(item)
+        yield media.get("preview", item)
+
+    @router.get("/media/file/{item}")
+    def file(item: int, everything: Everything) -> FileResponse:
+        check(item, everything)
+        path = next(filter(None, copies(item)), None)
+        if not path:
+            raise HTTPException(404)
+        return FileResponse(path, filename=f"Foto {item}{path.suffix.lower()}")
+
+    @router.post("/zip")
+    def choose(value: Annotated[list[int], Body(embed=True)], everything: Everything) -> str:
+        """Keep which photos are wanted, as they do not fit in the address of a download."""
+        for item in value:
+            check(item, everything)
+        now = time.time()
+        for old in [key for key, (until, _) in asked_for.items() if until < now]:
+            del asked_for[old]
+        key = secrets.token_urlsafe(16)
+        asked_for[key] = now + OPEN_FOR, list(dict.fromkeys(value))
+        return key
+
+    @router.get("/zip/{key}")
+    def download(key: str) -> StreamingResponse:
+        until, items = asked_for.get(key, (0, []))
+        if until < time.time():
+            raise HTTPException(404)
+        headers = {"Content-Disposition": 'attachment; filename="Fotos.zip"'}
+        files = ((f"Foto {item}", copies(item)) for item in items)
+        return StreamingResponse(pack(files), media_type="application/zip", headers=headers)
 
     @router.get("/media/{kind}/{item}")
     def picture(

@@ -12,7 +12,6 @@ import secrets
 import socket
 import threading
 import time
-import zipfile
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -25,6 +24,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .explore import explore
 from .media import Media
+from .pack import pack
 from .saver import Saver
 from .search import TextSearch
 from .shell import STATIC
@@ -134,41 +134,6 @@ def controls(saver: Saver) -> APIRouter:
     return router
 
 
-class _Memory(io.BytesIO):
-    """A file that is sent as it is written, so only what is left to send is in memory."""
-
-    sent = 0
-
-    def tell(self) -> int:
-        return self.sent + super().tell()
-
-    def seek(self, offset: int, whence: int = 0) -> int:
-        return self.sent + super().seek(offset - self.sent if whence == 0 else offset, whence)
-
-    def take(self) -> bytes:
-        """Return what was written since the last time."""
-        data = self.getvalue()
-        self.sent += len(data)
-        super().seek(0)
-        self.truncate()
-        return data
-
-
-def _pack(files: Iterable[tuple[str, Iterable[Path | None]]]) -> Iterator[bytes]:
-    """Write a zip while it is sent, with the first copy of each file that can be read."""
-    out = _Memory()
-    with zipfile.ZipFile(out, "w") as pack:
-        for name, copies in files:
-            for path in filter(None, copies):
-                try:
-                    pack.writestr(f"{name}{path.suffix.lower()}", path.read_bytes())
-                    break
-                except OSError as error:
-                    log.warning("Skipped %s: %s", path, error)
-            yield out.take()
-    yield out.take()
-
-
 def _guests(saver: Saver, media: Media) -> APIRouter:
     """Return what the guests reach: the photos kept for them and who is in those.
 
@@ -242,7 +207,7 @@ def _guests(saver: Saver, media: Media) -> APIRouter:
                 if not person or person in who.get(i, ())
             )
         headers = {"Content-Disposition": 'attachment; filename="Fotos para llevar.zip"'}
-        return StreamingResponse(_pack(files), media_type="application/zip", headers=headers)
+        return StreamingResponse(pack(files), media_type="application/zip", headers=headers)
 
     @router.get("/{item}/{kind}")
     def photo(key: str, item: int, kind: Literal["thumb", "preview", "file"]) -> FileResponse:

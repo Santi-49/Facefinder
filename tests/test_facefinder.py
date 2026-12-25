@@ -32,6 +32,7 @@ from facefinder.identify import identify, recognise, similar_photos
 from facefinder.index import index_photos, progress, scan_folders
 from facefinder.media import Media, thumbnail
 from facefinder.model import Model, explain
+from facefinder.pack import pack
 from facefinder.pages import Search, find_with
 from facefinder.processing import Processor
 from facefinder.saver import STEP, Chooser, Saver, event_name, load_photos, short_place
@@ -1475,6 +1476,22 @@ def test_counts_who_is_known_in_the_photos_of_the_groups_without_name(con) -> No
     assert db.in_company(con) == {one: 3, two: 1}
 
 
+def test_a_zip_is_sent_in_pieces_with_the_first_copy_it_can_read(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr("facefinder.pack.PIECE", 100_000)
+    (tmp_path / "video.MP4").write_bytes(bytes(range(256)) * 4000)
+    (tmp_path / "small.jpg").write_bytes(b"small")
+    files = [
+        ("one", [None, tmp_path / "lost.jpg", tmp_path / "small.jpg"]),
+        ("two", [tmp_path / "video.MP4"]),
+        ("none", [tmp_path / "lost.jpg"]),
+    ]
+    pieces = list(pack(files))
+    assert max(map(len, pieces)) < 300_000
+    with zipfile.ZipFile(io.BytesIO(b"".join(pieces))) as zipped:
+        assert zipped.testzip() is None and zipped.namelist() == ["one.jpg", "two.mp4"]
+        assert zipped.read("two.mp4") == (tmp_path / "video.MP4").read_bytes()
+
+
 def test_a_pause_goes_on_where_it_was(saver) -> None:
     wait_for_photos(saver)
     saver.watch()
@@ -1582,6 +1599,15 @@ def test_other_screens_only_search_among_the_photos_of_the_guests(
     assert asked["control"] and [photo["id"] for photo in asked["photos"]] == [both]
     assert client.post(f"{place}/queue", json={"value": alone}).status_code == 404
     assert client.delete(f"{place}/queue/{both}").json()["photos"] == []
+    saver._media.original = lambda photo: None if photo == both else tmp_path / "gone.jpg"
+    assert client.get(f"{place}/media/file/{both}").content == b"copy"  # the best that there is
+    assert client.get(f"{place}/media/file/{alone}").status_code == 404
+    assert client.post(f"{place}/zip", json={"value": [both, alone]}).status_code == 404
+    key = client.post(f"{place}/zip", json={"value": [both, both]}).json()
+    with zipfile.ZipFile(io.BytesIO(client.get(f"{place}/zip/{key}").content)) as zipped:
+        assert zipped.testzip() is None and zipped.namelist() == [f"Foto {both}.jpg"]
+        assert zipped.read(f"Foto {both}.jpg") == b"copy"
+    assert client.get(f"{place}/zip/other").status_code == 404
     monkeypatch.setattr("facefinder.explore.time.sleep", lambda _: None)
     assert client.post(f"{place}/open", json={"value": ""}).status_code == 403  # there is no PIN
     saver.set_pin("4821")
