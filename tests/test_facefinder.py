@@ -49,7 +49,7 @@ from facefinder.saver import Photo as SaverPhoto
 from facefinder.saver_web import Network, network_app
 from facefinder.search import TextSearch, split_people
 from facefinder.suggest import next_pair, suggest
-from facefinder.television import Television, TelevisionError
+from facefinder.television import Television, TelevisionError, find_televisions
 from facefinder.upgrade import upgrade
 
 
@@ -1376,12 +1376,17 @@ def test_guests_take_the_photos_kept_for_them(con, saver, tmp_path, monkeypatch)
         time.sleep(0.02)
     saver.settings.key = "secret"
     client = TestClient(network_app(saver, saver._media, TextSearch(Path())))
-    place = f"/take/{saver.settings.guest_key}"
-    assert [p["id"] for p in client.get(f"{place}/list").json()["photos"]] == [first]
-    assert client.get(f"{place}/{first}/file").content == b"large"
-    assert client.get("/take/static/style.css").headers["cache-control"] == "no-cache"
-    for address in (f"{place}/{second}/preview", f"{place}/saver/state", "/take/other/list"):
-        assert client.get(address).status_code in (404, 422)
+    screen = f"/pantalla/{saver.settings.guest_key}"
+    place = f"{screen}/fotos"
+    found = client.get(f"{place}/find").json()
+    assert (found["way"], found["ways"]) == ("guardadas", ["guardadas"])
+    assert [p["id"] for group in found["groups"] for p in group["photos"]] == [first]
+    assert client.get(f"{place}/media/file/{first}").content == b"large"
+    assert client.get(f"{screen}/static/style.css").headers["cache-control"] == "no-cache"
+    for address in (
+        f"{place}/media/preview/{second}", f"{screen}/saver/state", "/pantalla/other/fotos/find"
+    ):  # fmt: skip
+        assert client.get(address).status_code in (404, 405, 422)
 
     saver.keep([first])  # again takes it out
     assert not saver.kept()
@@ -1392,7 +1397,11 @@ def test_guests_take_the_photos_kept_for_them(con, saver, tmp_path, monkeypatch)
     old = time.time() - 24 * 3600
     os.utime(path, (old, old))
     assert not saver.kept()  # the next day
-    assert client.get(f"{place}/list").status_code == 404
+    assert client.get(f"{place}/find").status_code == 404
+    screen = f"/pantalla/{saver.settings.guest_key}"
+    assert client.get(f"{screen}/tv/state").status_code == 200
+    saver.settings.guest_since = old  # also when nothing was kept
+    assert client.get(f"{screen}/tv/state").status_code == 404
 
 
 def test_the_best_photos_last_until_the_guests_leave(monkeypatch) -> None:
@@ -1586,6 +1595,7 @@ def test_other_screens_only_search_among_the_photos_of_the_guests(
         return [person["id"] for person in found["people"]], photos
 
     assert find() == ([], set())  # without guests there is nothing to look at
+    saver.change(all_photos=True)
     assert client.get(f"{place}/media/preview/{both}").status_code == 404
     saver.show_people([ben])
     people, photos = find()
@@ -1663,64 +1673,78 @@ def test_the_photos_seen_are_remembered_for_as_long_as_the_user_says(con, saver)
         saver.change(memory=-1)
 
 
-def test_guests_filter_by_who_is_in_the_photos_kept(con, saver, tmp_path) -> None:
-    (tmp_path / "original.jpg").write_bytes(b"large")
+def test_guests_see_those_kept_and_all_theirs_only_if_they_may(con, saver, tmp_path) -> None:
+    (tmp_path / "copy.jpg").write_bytes(b"large")
     saver._media.original = lambda photo: None
-    saver._media.get = lambda kind, item: tmp_path / "original.jpg"
     ana, ben = saver.people()
     both, alone = add_photo(con, "both.jpg"), add_photo(con, "alone.jpg")
     for photo, person in (("both.jpg", ana), ("both.jpg", ben), ("alone.jpg", ana)):
         add_face(con, photo, unit(1), person, "manual")
+    con.execute("UPDATE people SET cover_id = 1")
     con.commit()
+    saver._people_at = 0.0
     saver.settings.key = "secret"
     client = TestClient(network_app(saver, saver._media, TextSearch(Path())))
+
+    def look(query: str = "") -> tuple[str, list[int], set[int]]:
+        place = f"/pantalla/{saver.settings.guest_key}/fotos/find?{query}"
+        found = client.get(place).json()
+        photos = {photo["id"] for group in found["groups"] for photo in group["photos"]}
+        return found["way"], [person["id"] for person in found["people"]], photos
+
+    def code(address: str) -> int:
+        return client.get(f"/pantalla/{saver.settings.guest_key}/fotos/{address}").status_code
+
     saver.keep([alone])
-    place = f"/take/{saver.settings.guest_key}"
-
-    def names(address: str) -> list[str]:
-        return zipfile.ZipFile(io.BytesIO(client.get(f"{place}/{address}").content)).namelist()
-
-    state = client.get(f"{place}/list").json()
-    assert [p["id"] for p in state["people"]] == [ana]
-    assert [p["id"] for p in state["photos"]] == [alone]
-    assert client.get(f"{place}/face/{ana}").status_code == 200
-    assert client.get(f"{place}/face/{ben}").status_code == 404
-    assert client.get(f"{place}/{both}/file").status_code == 404
-
+    assert look() == ("guardadas", [ana], {alone})
+    assert code(f"media/face/{ana}") == 200 and code(f"media/face/{ben}") == 404
     saver.keep([both])
-    assert {p["id"] for p in client.get(f"{place}/list").json()["people"]} == {ana, ben}
-    assert len(names("all.zip")) == 2
-    assert names(f"all.zip?person={ben}") == [f"Foto {both}.jpg"]
-
-    saver.empty()  # and now, all their photos
-    place = f"/take/{saver.settings.guest_key}"
-    assert client.get(f"{place}/{alone}/file").status_code == 404
-    saver.change(all_photos=True)
-    state = client.get(f"{place}/list").json()  # without guests, nobody
-    assert (state["all"], state["people"], state["photos"]) == (False, [], [])
+    assert look(f"p={ben}") == ("guardadas", [ana, ben], {both})
     saver.show_people([ben])
-    people = client.get(f"{place}/list").json()["people"]
-    assert [p["id"] for p in people] == [ben]  # nothing of who was not chosen
-    assert client.get(f"{place}/face/{ana}").status_code == 404
-    theirs = {p["id"] for p in client.get(f"{place}/list?person={ben}").json()["photos"]}
-    assert both in theirs and alone not in theirs
-    assert client.get(f"{place}/list?person={ana}").json()["photos"] == []
-    assert client.get(f"{place}/{both}/file").status_code == 200
+    assert look() == ("guardadas", [ben], {both})  # nothing of who was not chosen
+    theirs = {i for i, *_ in saver.photos_to_take(ben)}
+    other = min(theirs - {both})
+    assert look("ver=invitados")[0] == "guardadas" and code(f"media/file/{other}") == 404
+    assert look("ver=todas")[0] == "guardadas"
+    saver.change(all_photos=True)
+    assert look() == ("invitados", [ben], theirs)
+    assert look("ver=guardadas")[2] == {both} and code(f"media/file/{other}") == 200
     for kind in ("file", "preview", "thumb"):
-        assert client.get(f"{place}/{alone}/{kind}").status_code == 404
-    assert len(names(f"all.zip?person={ben}")) == len(theirs)
-    assert names(f"all.zip?person={ana}") == []
-    saver.keep([alone, both])  # also among those kept
-    photos = client.get(f"{place}/list").json()["photos"]
-    assert [(p["id"], p["who"]) for p in photos] == [(both, [ben])]
+        assert code(f"media/{kind}/{alone}") == 404
     saver.settings.until = 0  # they have gone, but the link goes on for a while
-    assert [p["id"] for p in client.get(f"{place}/list").json()["people"]] == [ben]
+    assert look()[1] == [ben]
     families.save_family(con, "", families.Family("De casa", [ana, ben], home=True))
-    state = client.get(f"{place}/list").json()
-    assert (state["people"], state["photos"]) == ([], [])  # those of the house are never shown
+    assert look() == ("guardadas", [], set())  # those of the house are never shown
     families.save_family(con, "De casa", families.Family("De casa", [ana], home=True))
     saver.change(avoid=[ben])
-    assert client.get(f"{place}/{both}/file").status_code == 404
+    assert code(f"media/file/{both}") == 404
+
+
+def test_the_link_of_the_guests_shows_nothing_new_once_they_have_gone(saver, monkeypatch) -> None:
+    saver.settings.key = "secret"
+    client = TestClient(network_app(saver, saver._media, TextSearch(Path())))
+    wait_for_photos(saver)
+    saver.show_people(saver.people()[:1])
+    saver.change(screens_control=True)
+    wait_for_photos(saver)
+    ours = f"/pantalla/{saver.settings.screen_key}"
+    assert not saver.watch()["code"]
+    saver.show_code()
+    assert saver.watch()["code"] == saver.settings.guest_key
+    theirs = f"/pantalla/{saver.settings.guest_key}"
+    assert client.get(f"{theirs}/tv/state").json()["slide"]
+    now = time.time()
+    monkeypatch.setattr("facefinder.saver.time.time", lambda: now + 15)
+    assert not saver.watch()["code"]  # it goes away by itself
+    for leave in (lambda: setattr(saver.settings, "until", 0), lambda: saver.show_people([])):
+        leave()
+        state = client.get(f"{theirs}/tv/state").json()
+        assert state["over"] and state["slide"] is None and not state["next"]
+        assert client.get(f"{theirs}/tv/past").json() == []
+        assert client.post(f"{theirs}/saver/next", json={}).status_code == 403
+        shown = saver.watch()["slide"]["photos"][0]["id"]
+        assert client.get(f"{theirs}/media/preview/{shown}").status_code == 404
+        assert client.get(f"{ours}/tv/state").json()["slide"]
 
 
 def test_automatic_time_shares_out_the_photos_and_always_has_a_guest() -> None:
@@ -2264,3 +2288,18 @@ def test_subfolders_can_be_left_out_and_come_back(con, photos, index) -> None:
     set_ignored(con, folder, "2012/WhatsApp", False)
     scan_folders(con)
     assert progress(con)[db.DONE] == done  # nothing is processed again
+
+
+def test_finds_the_televisions_of_the_network(monkeypatch) -> None:
+    class Line:
+        def close(self) -> None:
+            pass
+
+    def connect(where: tuple[str, int], timeout: float) -> Line:
+        if where != ("192.168.1.30", 5555):
+            raise OSError
+        return Line()
+
+    monkeypatch.setattr("facefinder.television.socket.create_connection", connect)
+    assert find_televisions("192.168.1.20") == ["192.168.1.30"]
+    assert find_televisions("192.168.1.30") == []  # not this computer

@@ -20,7 +20,7 @@ import numpy as np
 from . import db
 from .families import in_order, list_families
 from .folders import list_folders
-from .kept import Kept
+from .kept import Kept, is_from_before
 from .media import Media
 from .video import make_clip
 
@@ -29,6 +29,7 @@ log = logging.getLogger(__name__)
 AHEAD = 30  # slides ready in advance, so that a slow disk is never noticed
 SHOWN_NEXT = 6
 MOST_ASKED = 40  # photos in the queue
+CODE_SHOWN = 10  # seconds
 REMEMBERED = 200  # slides to go back to
 WATCHING = 12  # seconds without news from the television that mean that it is off
 TRIES = 4  # photos compared for each slide: more would spend the best ones too soon
@@ -109,7 +110,8 @@ class Settings:
     volume: int = 0  # percentage
     all_photos: bool = False  # whether the guests can look for all theirs, not only those kept
     screens_control: bool = False  # whether the other screens can move on and use the queue
-    code: bool = False  # whether the television always shows how to take the photos home
+    guest_since: float = 0.0  # when the link of the guests was made
+    visited: bool = False  # whether the link of the guests has been used by a visit
 
 
 @dataclass(frozen=True)
@@ -743,6 +745,7 @@ class Saver:
         self._people_list: list[dict] = []
         self._people_of: tuple = ()  # what the list was made from, and when
         self._people_at = 0.0
+        self._code_until = 0.0
         self._planned = 0  # slides chosen since the screensaver was turned on
         self._threads: list[threading.Thread] = []
 
@@ -934,19 +937,35 @@ class Saver:
                 original = None if copy == clip else self._media.original(photo)
                 self._kept.add(photo, copy, original)
 
+    @property
+    def shows_code(self) -> bool:
+        """Whether the television has to show the code for the guests now."""
+        return time.time() < self._code_until
+
+    def show_code(self, shown: bool = True) -> None:
+        """Show the code for a moment: it goes away by itself."""
+        self.kept()  # the key changes when the photos are old
+        self._code_until = time.time() + CODE_SHOWN if shown else 0
+
+    @property
+    def is_over(self) -> bool:
+        """Whether the guests who have the link have gone. What comes now is not for them."""
+        return self.settings.visited and not self._guests()
+
     def empty(self) -> None:
         """Forget the photos of the guests, and what they had scanned."""
         self._kept.empty()
         with self._lock:
             self.settings.guest_key = secrets.token_urlsafe(6)
-            self.settings.code = False
+            self.settings.guest_since = time.time()
+            self.settings.visited = False
             self._save()
 
     # What the screens show
 
     def kept(self) -> dict[int, Path]:
         """Return the photos to take home and their copies."""
-        if self._kept.is_old() or not self.settings.guest_key:
+        if self._kept.is_old() or is_from_before(self.settings.guest_since):
             self.empty()
         return self._kept.files()
 
@@ -1044,6 +1063,9 @@ class Saver:
             follows = only_look and now - self._watched < WATCHING
             if not only_look:
                 self._watched = now
+            if self._guests() and not self.settings.visited:
+                self.settings.visited = True
+                self._save()
             if not self._current:
                 self._advance()
             elif not follows and not self._paused and now - self._since >= self._stay:
@@ -1064,7 +1086,7 @@ class Saver:
                 "pace": self._seconds(),
                 "clock": self.settings.clock,
                 "volume": self.settings.volume,
-                "code": self.settings.code and self.settings.guest_key,
+                "code": self.settings.guest_key if self.shows_code else "",
             }
 
     def is_near(self, photo: int) -> bool:

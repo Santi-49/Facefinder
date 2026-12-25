@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fotos de los invitados</title>
+<title>Fotos</title>
 <link rel="icon" href="../static/facefinder.ico">
 <link rel="stylesheet" href="../static/leaflet.css">
 <link rel="stylesheet" href="../static/style.css">
@@ -11,7 +11,7 @@
 .rest.on i { box-shadow: 0 0 0 3px var(--bg), 0 0 0 7px var(--accent); }
 .explore { padding-top: 0; } .explore .bar-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; margin: 0 -40px; padding: 14px 40px; background: var(--bg); } .explore .finder { flex: 1; margin: 0; max-width: 720px; }
 .bar-top .btn { background: none; color: inherit; text-decoration: none; } .bar-top .btn:hover { background: var(--soft); } .bar-top > a { margin-left: -12px; }
-.explore .strip { margin: 14px 0 22px; } .explore #head { min-height: 48px; margin: 12px 0 0; } .explore #photos { margin-top: 16px; transition: opacity .15s; } .looking { opacity: .35; } .explore .picking .check { opacity: 1; } .explore .tile { -webkit-touch-callout: none; user-select: none; } .explore .tile img { pointer-events: none; }
+#ways { margin: 4px 0 14px; } #ways[hidden] { display: none; } #ways button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; } #ways .icon { width: 18px; height: 18px; } .explore .strip { margin: 14px 0 22px; } .explore #head { min-height: 48px; margin: 12px 0 0; } .explore #photos { margin-top: 16px; transition: opacity .15s; } .looking { opacity: .35; } .explore .picking .check { opacity: 1; } .explore .tile { -webkit-touch-callout: none; user-select: none; } .explore .tile img { pointer-events: none; }
 .explore .tiles h2 { display: flex; align-items: center; gap: 6px; min-height: 40px; } .explore .tiles h2 .btn { display: none; min-height: 40px; padding: 0 10px; font-size: 16px; color: var(--accent); } .explore .picking h2 .btn { display: inline-flex; }
 #picked { left: 0; right: 0; bottom: 0; transform: none; max-width: none; border-radius: 0; padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); justify-content: center; background: var(--soft); color: var(--ink); border-top: 1px solid var(--line); } #picked[hidden] { display: none; } #picked small { margin-left: 8px; font-size: 16px; font-weight: 400; color: var(--mute); } #picked .only { background: none; margin-left: -10px; }
 @media (max-width: 600px) { #picked { flex-wrap: wrap; } #picked .main { flex: 1 0 100%; justify-content: center; } .explore:has(.picking) { padding-bottom: 190px; } } #picked b { margin-right: auto; } #picked .btn { min-height: 48px; } #picked .btn.main { background: var(--accent); }
@@ -37,10 +37,11 @@
 <body>
 <main class="page explore">
   <div class="bar-top"><a class="btn only" id="back" href="../" title="Volver a la tele" aria-label="Volver a la tele"><svg class="icon"><use href="../static/icons.svg#back"></use></svg></a>
-    <div class="finder"><svg class="icon"><use href="../static/icons.svg#search"></use></svg><input class="field" type="search" enterkeyhint="search" aria-label="Buscar en las fotos de los invitados" placeholder="Nieve, tarta, un lugar…">
+    <div class="finder"><svg class="icon"><use href="../static/icons.svg#search"></use></svg><input class="field" type="search" enterkeyhint="search" aria-label="Buscar en las fotos" placeholder="Nieve, tarta, un lugar…">
       <button class="btn only inside" data-do="filters" title="Filtros" aria-label="Filtros"><svg class="icon"><use href="../static/icons.svg#filter"></use></svg></button></div>
     <button class="btn only" data-do="queue" title="Cola de la tele" aria-label="Cola de la tele" hidden><svg class="icon"><use href="../static/icons.svg#queue"></use></svg></button>
     <button class="btn only" id="full" title="Pantalla completa" aria-label="Pantalla completa" hidden><svg class="icon"><use href="../static/icons.svg#full"></use></svg></button></div>
+  <div class="switch" id="ways" hidden></div>
   <div class="strip" id="people"></div>
   <div class="chips" id="chips"></div>
   <div class="row" id="head"></div>
@@ -137,12 +138,13 @@ const all = () => found.groups.flatMap((group) => group.photos);
 function draw() {
   const people = chosen();
   const names = found.people.filter((person) => people.includes(person.id)).map((person) => safe(person.name));
-  if (!found.people.length) {  // the PIN is the only way to go on
+  drawWays();
+  if (found.way === 'guardadas' && !all().length && !query.has('p') && !query.has('q') && !FILTERS.some((name) => query.has(name))) {
     document.querySelector('.finder').style.visibility = 'hidden';
-    $('head').innerHTML = scope();
+    $('head').innerHTML = '';
     $('map').hidden = true;
     $('people').innerHTML = $('chips').innerHTML = '';
-    $('photos').innerHTML = '<p class="mute">Ahora no hay invitados. Sin el PIN, aquí solo se pueden buscar las fotos en las que salen ellos.</p>';
+    $('photos').innerHTML = '<p class="mute">Todavía no hay ninguna guardada. Con una foto en la tele, pulsa OK en el mando y aparecerá aquí.</p>';
     return;
   }
   document.querySelector('.finder').style.visibility = '';
@@ -152,7 +154,7 @@ function draw() {
   const located = many.some((photo) => photo.at);
   if (!located) onMap = false;
   $('head').innerHTML = `${found.too_many ? '' : `<b>${amount(many.length)}</b>`}
-    ${['p', 'q', ...FILTERS].some((name) => query.has(name)) ? `<button class="btn plain" data-do="clean">${icon('close')}Limpiar</button>` : ''}<span class="push"></span>${scope()}
+    ${['p', 'q', ...FILTERS].some((name) => query.has(name)) ? `<button class="btn plain" data-do="clean">${icon('close')}Limpiar</button>` : ''}<span class="push"></span>
     ${people.length > 1 ? `<div class="switch"><button data-set="alguna" data-value="" aria-pressed="${!query.has('alguna')}">Juntos</button><button data-set="alguna" data-value="1" aria-pressed="${query.has('alguna')}">Cualquiera</button></div>` : ''}
     ${located ? `<button class="btn only" data-do="map" aria-pressed="${onMap}" title="${onMap ? 'Quitar el mapa' : 'Ver en el mapa'}" aria-label="Mapa">${icon('map')}</button>` : ''}
     ${many.length ? `<button class="btn only" data-do="pick" title="Elegir fotos para descargarlas" aria-label="Elegir fotos">${icon('select')}</button>` : ''}`;
@@ -186,9 +188,19 @@ function groups(people) {
   }).join('') + (here.length && here.length <= 8 ? `<div class="strip chosen">${here.map(face).join('')}</div>` : '');
 }
 
-// Whose photos are being searched. With the PIN, all of them for an hour
-const scope = () => (!found.pin ? '' : `<button class="btn" data-do="${found.open ? 'lock' : 'pin'}" title="${found.open ? 'Volver a buscar solo entre los invitados' : 'Buscar en todas las fotos, con el PIN'}">${
-  icon(found.open ? 'unlocked' : 'locked')}${found.open ? 'Todas las fotos' : 'Solo invitados'}</button>`);
+// Whose photos are these: those kept, those of the guests or, with the PIN, all of them for an hour
+const WAYS = { guardadas: 'Guardadas', invitados: 'De los invitados', todas: 'Todas' };
+function drawWays() {
+  $('ways').hidden = found.ways.length < 2;
+  $('ways').innerHTML = found.ways.map((way) => `<button data-way="${way}" aria-pressed="${way === found.way}">${way === 'todas' ? icon(found.open ? 'unlocked' : 'locked') : ''}${WAYS[way]}</button>`).join('');
+}
+
+function change(way) {
+  if (way === found.way) return;
+  if (way === 'todas') { openSheet('pin'); return; }
+  query.set('ver', way);
+  if (found.open) fetch('open', { method: 'DELETE' }).finally(startAgain); else startAgain();
+}
 
 function drawPin(problem = '') {
   sheet.innerHTML = `${top('Buscar en todas las fotos')}<p class="mute" role="status">${problem || 'Escribe el PIN de los ajustes. Al cabo de una hora se vuelve a bloquear.'}</p>
@@ -199,7 +211,7 @@ function drawPin(problem = '') {
     const value = sheet.querySelector('input').value;
     sheet.querySelector('.main').disabled = true;
     const reply = await fetch('open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }) }).catch(() => null);
-    if (reply && reply.ok) { sheet.close(); startAgain(); return; }
+    if (reply && reply.ok) { query.set('ver', 'todas'); sheet.close(); startAgain(); return; }
     drawPin(reply ? 'Ese no es el PIN.' : 'El ordenador no contesta.');
     sheet.querySelector('input').focus();
   };
@@ -461,7 +473,7 @@ document.addEventListener('click', ({ target }) => {
   } else if (set) look({ [set]: value });
   else if ('fold' in button.dataset) { unfolded = unfolded === button.dataset.fold ? '' : button.dataset.fold; draw(); }
   else if (['filters', 'queue', 'pin'].includes(button.dataset.do)) openSheet(button.dataset.do);
-  else if (button.dataset.do === 'lock') fetch('open', { method: 'DELETE' }).finally(startAgain);
+  else if (button.dataset.way) change(button.dataset.way);
   else if (button.dataset.do === 'shut') sheet.close();
   else if (button.dataset.unask) ask('DELETE', Number(button.dataset.unask));
   else if (button.dataset.do === 'ask') {
@@ -496,7 +508,8 @@ document.addEventListener('change', ({ target }) => {
 });
 field.addEventListener('search', () => look({ q: field.value.trim() }));
 field.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !('onsearch' in field)) look({ q: field.value.trim() }); });
-look();
+const wants = query.get('ver');
+look().then(() => { if (wants === 'todas' && found && !found.open && found.ways.includes('todas')) openSheet('pin'); });
 ask();
 setInterval(() => { if (!document.hidden) ask(); }, 4000);
 </script>

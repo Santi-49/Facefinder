@@ -12,19 +12,17 @@ import secrets
 import socket
 import threading
 import time
-from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import segno
 import uvicorn
 from fastapi import APIRouter, Body, Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from .explore import explore
 from .media import Media
-from .pack import pack
 from .saver import Saver
 from .search import TextSearch
 from .shell import STATIC
@@ -60,8 +58,8 @@ def screens_address(saver: Saver) -> str:
 
 
 def guests_address(saver: Saver) -> str:
-    """Return the address where the guests take the photos home."""
-    return f"http://{local_address()}:{PORT}/take/{saver.settings.guest_key}/"
+    """Return the address for the guests. It is the same page, but only until the next morning."""
+    return f"http://{local_address()}:{PORT}/pantalla/{saver.settings.guest_key}/"
 
 
 def _draw(link: str) -> Response:
@@ -115,6 +113,7 @@ def controls(saver: Saver) -> APIRouter:
             "people": lambda: saver.show_people([int(person) for person in value]),
             "saw": lambda: saver.saw([int(photo) for photo in value]),
             "unask": lambda: saver.unask(int(value)),
+            "code": lambda: saver.show_code(bool(value)),
             "keep": lambda: saver.keep([int(photo) for photo in value]),
             "empty": lambda: saver.empty(),
             "again": lambda: saver.start_over(),
@@ -130,95 +129,6 @@ def controls(saver: Saver) -> APIRouter:
         except (TypeError, ValueError) as error:
             raise HTTPException(400, str(error)) from None
         return saver.state()
-
-    return router
-
-
-def _guests(saver: Saver, media: Media) -> APIRouter:
-    """Return what the guests reach: the photos kept for them and who is in those.
-
-    If the user allows it, also all the photos of each person.
-    """
-    router = APIRouter(prefix="/take/{key}")
-
-    def kept(key: str) -> dict[int, Path]:
-        photos = saver.kept_for_guests()  # the key changes when they are old
-        if not secrets.compare_digest(key.encode(), saver.settings.guest_key.encode()):
-            raise HTTPException(404)
-        return photos
-
-    def people(photos: Iterable[int]) -> list[dict]:
-        return saver.takers() if saver.settings.all_photos else saver.who_is_in(photos)[1]
-
-    def copies(item: int) -> Iterator[Path | None]:
-        yield media.original(item)
-        yield media.get("preview", item)
-
-    @router.get("/")
-    def page(key: str) -> HTMLResponse:
-        return HTMLResponse((STATIC / "guests.html").read_text("utf-8"))
-
-    @router.get("/list")
-    def photos(key: str, person: int = 0) -> dict:
-        found = kept(key)
-        every = saver.settings.all_photos
-        if every and person:
-            some = [
-                {"id": i, "who": [person], "year": year, "size": size, "video": False}
-                for i, year, size in saver.photos_to_take(person)
-            ]
-        else:
-            who, _ = saver.who_is_in(found)
-            some = [
-                {
-                    "id": i,
-                    "who": who.get(i, []),
-                    "year": 0,
-                    "size": path.stat().st_size,
-                    "video": path.suffix == ".mp4",
-                }
-                for i, path in found.items()
-            ]
-        dates = saver.dates(photo["id"] for photo in some)
-        return {
-            "all": every and bool(saver.takers()),
-            "people": [{"id": p["id"], "name": p["name"]} for p in people(found)],
-            "photos": [photo | {"date": dates.get(photo["id"], "")} for photo in some],
-        }
-
-    @router.get("/face/{person}")
-    def face(key: str, person: int) -> FileResponse:
-        for one in people(kept(key)):
-            if one["id"] == person:
-                return _send(media.get("face", one["face"]))
-        raise HTTPException(404)
-
-    @router.get("/all.zip")
-    def everything(key: str, person: int = 0, year: int = 0) -> StreamingResponse:
-        found = kept(key)
-        if person and saver.settings.all_photos:
-            some = [i for i, when, _ in saver.photos_to_take(person) if year in (0, when)]
-            files = ((f"Foto {i}", copies(i)) for i in some)
-        else:
-            who, _ = saver.who_is_in(found)
-            files = (
-                (f"Foto {i}", [path])
-                for i, path in found.items()
-                if not person or person in who.get(i, ())
-            )
-        headers = {"Content-Disposition": 'attachment; filename="Fotos para llevar.zip"'}
-        return StreamingResponse(pack(files), media_type="application/zip", headers=headers)
-
-    @router.get("/{item}/{kind}")
-    def photo(key: str, item: int, kind: Literal["thumb", "preview", "file"]) -> FileResponse:
-        path = kept(key).get(item)
-        if not path and saver.settings.all_photos and saver.photos_to_take(photo=item):
-            path = next(filter(None, copies(item)), None)
-        if kind == "file":
-            return _send(path, f"Foto {item}{path.suffix}" if path else None)
-        if path and (kind == "thumb" or path.suffix != ".mp4"):
-            path = media.get(kind, item) or path
-        return _send(path)
 
     return router
 
@@ -292,11 +202,26 @@ def _screens(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
     From there, the photos of the guests can also be searched.
     """
 
-    def check(item: int | None = None) -> None:
-        if item is not None and not saver.is_near(item):  # not the rest of the photos
+    def is_same(key: str, other: str) -> bool:
+        return bool(other) and secrets.compare_digest(key.encode(), other.encode())
+
+    def door(key: str) -> None:
+        if is_same(key, saver.settings.screen_key):
+            return
+        saver.kept()  # the key of the guests changes when the photos are old
+        if not is_same(key, saver.settings.guest_key):
             raise HTTPException(404)
 
-    router = APIRouter(prefix=f"/pantalla/{saver.settings.screen_key}")
+    def is_late(key: str) -> bool:
+        """Tell whether it is the link of some guests who have gone."""
+        return saver.is_over and not is_same(key, saver.settings.screen_key)
+
+    def check(key: str, item: int | None = None) -> None:
+        # Not the rest of the photos
+        if item is not None and (is_late(key) or not saver.is_near(item)):
+            raise HTTPException(404)
+
+    router = APIRouter(prefix="/pantalla/{key}", dependencies=[Depends(door)])
 
     @router.get("/media/file/{item}", dependencies=[Depends(check)])
     def file(item: int) -> FileResponse:
@@ -312,24 +237,28 @@ def _screens(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
         return HTMLResponse((STATIC / "tv.html").read_text("utf-8"), headers=headers)
 
     @router.get("/tv/state")
-    def look() -> dict:
+    def look(key: str) -> dict:
         page = (STATIC / "tv.html").stat().st_mtime
-        return saver.watch(only_look=True) | {
+        free = saver.settings.all_photos and saver.takers()
+        state = saver.watch(only_look=True) | {
             "page": page,
-            "search": bool(saver.takers() or saver.settings.pin),
-            "control": saver.settings.screens_control,
+            "search": "open" if free else "locked" if saver.settings.pin else "",
+            "control": saver.settings.screens_control and not is_late(key),
+            "over": is_late(key),
         }
+        return state | {"slide": None, "next": []} if state["over"] else state
 
     @router.get("/tv/past")
-    def past() -> list[dict | None]:
-        return saver.past()
+    def past(key: str) -> list[dict | None]:
+        return [] if is_late(key) else saver.past()
 
     @router.post("/saver/{action}")
     def move(
+        key: str,
         action: Literal["next", "previous", "pause"],
         value: Annotated[Any, Body(embed=True)] = None,
     ) -> dict:
-        if not saver.settings.screens_control:
+        if not saver.settings.screens_control or is_late(key):
             raise HTTPException(403)
         if action == "pause":
             saver.pause(bool(value))
@@ -341,7 +270,7 @@ def _screens(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
 
     @router.get("/saver/guests.svg")
     def guests_code() -> Response:
-        if not saver.settings.code:
+        if not saver.shows_code:
             raise HTTPException(404)
         return _draw(guests_address(saver))
 
@@ -380,12 +309,10 @@ def network_app(saver: Saver, media: Media, text: TextSearch) -> FastAPI:
 
     app.include_router(inside)
     phones = f"/ajustes/{saver.settings.phone_key}"
-    screens = f"/pantalla/{saver.settings.screen_key}"
-    for place in ("/take", phones, screens, f"/{saver.settings.key}"):  # before the keys
+    for place in ("/pantalla/{key}", phones, f"/{saver.settings.key}"):  # before the keys
         app.mount(f"{place}/static", _Fresh(directory=STATIC))
     app.include_router(_phones(saver, media))
     app.include_router(_screens(saver, media, text))
-    app.include_router(_guests(saver, media))
     return app
 
 

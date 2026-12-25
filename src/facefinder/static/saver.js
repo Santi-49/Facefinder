@@ -1,6 +1,7 @@
 // The controls of the screensaver: the same in the program and in the phones.
 (() => {
   const root = document.getElementById('saver');
+  const VERSION = Date.now();
   if (!root) return;
   const home = root.hasAttribute('data-home');  // in the computer that has the photos
   const media = home ? '/media' : 'media';
@@ -10,7 +11,7 @@
   const MEMORY = [[1, '1 día'], [7, '1 semana'], [30, '1 mes'], [365, '1 año'], [0, 'Siempre']];
   const VOLUMES = [[-1, 'No'], [0, 'Mudo'], [20, 'Bajo'], [50, 'Medio'], [100, 'Alto']];
   const ORDER = [[true, 'Poco a poco'], [false, 'Mezclado']];
-  const TAKE = [[false, 'Las guardadas'], [true, 'Todas las suyas']];
+  const TAKE = [[false, 'Solo las guardadas'], [true, 'Todas las suyas']];
   const SCREENS = [[false, 'Solo ver'], [true, 'Ver y controlar']];
   const WORDS = [['place', 'Lugar'], ['date', 'Fecha'], ['clock', 'Hora']];
   const MORE = { pairs: 'pairs_every', birthdays: 'birthdays_every', videos: 'volume' };
@@ -20,7 +21,7 @@
   const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="${home ? '/static' : 'static'}/icons.svg#${name}"></use></svg>`;
   const round = (action, name, text, more = '', kind = '') => `<button class="btn only ${kind}" data-do="${action}" title="${text}" aria-label="${text}" ${more}>${icon(name)}</button>`;
   const CROSS = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
-  let state = null, chosen = null, sending, drawn = {}, undo, said = '', tv = null, boot = null, pinned = '', unfolded = '', open = '', wanted = '', usual = '', plan = null, screens = '', copied = false;
+  let state = null, chosen = null, sending, drawn = {}, undo, said = '', tv = null, boot = null, pinned = '', unfolded = '', open = '', wanted = '', usual = '', plan = null, screens = '', copied = false, coded = false;
   const START = [[5, '5 min'], [10, '10 min'], [15, '15 min'], [30, '30 min']];
   const OFF = [[60, '1 h'], [120, '2 h'], [240, '4 h'], [480, '8 h'], [0, 'Nunca']];
 
@@ -92,7 +93,7 @@
       return `<p>A ${at(state.since)} empiezan las fotos de ${fewNames(state.guests)}, hasta ${at(state.until)}.</p>
         <button class="btn" data-do="arrived">Ya están aquí</button><button class="btn" data-do="plan">Cambiar</button><button class="btn" data-do="back">Cancelar</button>`;
     }
-    if (!state.visitors) return `<p>Toca a los invitados si ya están aquí, o prepáralo para cuando lleguen.</p><button class="btn" data-do="plan">Preparar invitados</button>`;
+    if (!state.visitors) return `<p>Toca a los invitados si ya están aquí, o prepáralo para cuando lleguen.</p><button class="btn" data-do="plan">Preparar invitados</button><button class="btn plain" data-do="guide" data-value="visits">Cómo funciona</button>`;
     return `<label>Con invitados hasta las <input class="field" type="time" data-until value="${hour(state.until)}"></label><p>Quedan ${left()}.</p>
       <button class="btn" data-do="back">Volver ya</button>`;
   }
@@ -325,23 +326,22 @@
         <p>El día de su cumpleaños, una foto suya de cada año, sin repetir.</p>`),
       line('videos', 'Vídeos', state.videos ? (loud ? `Volumen ${named(VOLUMES, loud).toLowerCase()}` : 'Mudo') : 'No', () => `${choices('videos', VOLUMES, loud)}
         <p>${state.films ? 'De vez en cuando, 25 segundos de un vídeo donde salís.' : 'Todavía no hay ninguno procesado: van después de las fotos.'}</p>`),
-      line('kept', 'Fotos para llevar', state.kept.length || 'Ninguna', () => `<p>Guarda una foto con OK en la tele o con el botón Guardar. Para descargarlas, pulsa OK dos veces seguidas y los invitados escanean el código con el wifi de casa. Se borran a las 6:00.</p>
-        <div class="choice">Qué pueden descargar${choices('all_photos', TAKE, state.all_photos)}</div>
-        ${state.all_photos ? '<p>Quien escanee el código puede ver todas las fotos de los invitados elegidos, y de nadie más.</p>' : ''}
-        <button class="btn ${state.code ? 'main' : ''}" data-do="option" data-value="code" aria-pressed="${state.code}">${state.code ? 'Quitar el código de la tele' : 'Mostrar el código en la tele'}</button>
-        ${state.kept.length ? `<div class="saver-next">${state.kept.map((id) => `<div class="shot"><img src="${media}/thumb/${id}" alt="">
-          <button class="away" data-do="unkeep" data-value="${id}" title="Quitar" aria-label="Quitar">${CROSS}</button></div>`).join('')}</div>
-        <button class="btn" data-do="empty">Vaciar</button>` : ''}`),
       line('words', 'Texto en la foto', words.join(', ').toLowerCase().replace(/^./, (c) => c.toUpperCase()) || 'Nada', () => `<div class="row">${WORDS.map(([key, name]) =>
         `<button class="btn ${state[key] ? 'main' : ''}" data-do="option" data-value="${key}" aria-pressed="${state[key]}">${name}</button>`).join('')}</div>
         <p>El lugar solo sale si la foto guarda la ubicación.</p>`),
-      line('screens', 'Otras pantallas', named(SCREENS, state.screens_control), () => `${choices('screens_control', SCREENS, state.screens_control)}
-        <p>${state.screens_control ? 'Desde ellas se puede pasar a la foto anterior o a la siguiente. Con invitados, también buscar sus fotos y ponerlas en la cola.'
-    : 'Muestran lo mismo que la tele, sin sonido. Con invitados, también se pueden buscar sus fotos, pero no cambiar lo que sale.'}</p>
-        <p>Abre este enlace en otro ordenador, tableta o tele con el wifi de casa.</p>
+      line('screens', 'Móviles y otras pantallas', state.kept.length ? `${state.kept.length} ${state.kept.length > 1 ? 'guardadas' : 'guardada'}` : named(SCREENS, state.screens_control), () => `<p>Ven lo que sale en la tele, vuelven a fotos anteriores y descargan las que quieran.</p>
+        <button class="btn" data-do="code">${coded ? 'Ya está en la tele' : 'Mostrar el código en la tele'}</button>
+        <p>Sale diez segundos, para que los invitados lo escaneen con el wifi de casa. También con el mando, pulsando OK dos veces. El código deja de servir a las 6:00.</p>
+        <div class="choice">Qué pueden buscar${choices('all_photos', TAKE, state.all_photos)}</div>
+        <p>${state.all_photos ? 'Todas en las que salga algún invitado, y de nadie más.' : 'Solo las que guardes con OK en el mando o con el botón Guardar.'} Con el PIN, cualquiera.</p>
+        <div class="choice">Qué hacen en la tele${choices('screens_control', SCREENS, state.screens_control)}</div>
+        ${state.kept.length ? `<div class="saver-next">${state.kept.map((id) => `<div class="shot"><img src="${media}/thumb/${id}" alt="">
+          <button class="away" data-do="unkeep" data-value="${id}" title="Quitar" aria-label="Quitar">${CROSS}</button></div>`).join('')}</div>
+        <button class="btn" data-do="empty">Vaciar las guardadas</button>` : ''}
+        ${home ? `<p>Para una tableta u otro ordenador de casa, este enlace no caduca:</p>
         <div class="saver-screens"><img src="${api}/screens.svg" alt="Código para abrirlo en otra pantalla"><div>
         <p><a href="${safe(screens)}" target="_blank" rel="noopener">${safe(screens)}</a></p>
-        <div class="row">${navigator.clipboard ? `<button class="btn main" data-do="copy">${copied ? 'Copiado' : 'Copiar el enlace'}</button>` : ''}</div></div></div>`),
+        <div class="row">${navigator.clipboard ? `<button class="btn" data-do="copy">${copied ? 'Copiado' : 'Copiar el enlace'}</button>` : ''}</div></div></div>` : ''}`),
       home ? line('tv', 'La tele', brief(), times) : '',
       home ? line('pin', 'PIN para el móvil', state.pin ? 'Puesto' : 'No', () => `<p>Quien abra los ajustes desde el móvil lo escribe una vez, y ese móvil ya lo recuerda. No cambia hasta que tú lo cambies aquí.</p>
         <div class="row"><input class="field" data-pin inputmode="numeric" autocomplete="off" maxlength="8" placeholder="${state.pin ? 'PIN nuevo' : 'De 4 a 8 números'}" aria-label="PIN">
@@ -364,9 +364,10 @@
     return `${known ? `<div class="choice">Empieza sin tocarla${choices('start', START, tv.start)}</div>
       <div class="choice">Se apaga desde que se tocó${choices('off', OFF, tv.off)}</div>` : ''}
       ${tv && tv.problem ? `<p>${safe(tv.problem)}</p><button class="btn" data-do="ask">Volver a preguntar</button>` : ''}
+      <button class="btn ${state.tv_ip ? '' : 'main'}" data-do="guide" data-value="television">${state.tv_ip ? 'Ver los pasos para instalarlo' : 'Instalar paso a paso'}</button>
       <div class="row"><input class="field" value="${safe(state.tv_ip)}" placeholder="192.168.1.20" inputmode="decimal" aria-label="Dirección IP de la tele">
       <button class="btn" data-do="tv">${state.tv_ip ? 'Volver a instalar' : 'Instalar'}</button></div>
-      <p class="saver-said" role="status">${safe(said) || 'Para instalarlo, la tele tiene que estar encendida y con la Depuración ADB activada.'}</p>`;
+      <p class="saver-said" role="status">${safe(said) || 'Si ya sabes la dirección de la tele, escríbela aquí.'}</p>`;
   }
 
   async function setPin(value) {
@@ -387,6 +388,11 @@
       tv = await answer.json();
     } catch { tv = { problem: 'No se ha podido.' }; }
     draw();
+  }
+
+  async function guide(name) {
+    const { openGuide } = await import(`./guide.js?${VERSION}`);
+    openGuide(name, { api, ip: state.tv_ip, onDone: (installed) => { if (installed) { tv = null; television({}); } } });
   }
 
   async function install(button) {
@@ -435,7 +441,9 @@
     else if (action === 'copy') {
       navigator.clipboard.writeText(screens).then(() => { copied = true; draw(); setTimeout(() => { copied = false; draw(); }, 2500); });
     }
+    else if (action === 'code') { coded = true; call('code', true); setTimeout(() => { coded = false; draw(); }, 10000); }
     else if (action === 'arrived') call('people', state.guests);
+    else if (action === 'guide') guide(value);
     else if (action === 'plan') openPlan();
     else if (action === 'plan-close') $('plan').firstChild.close();
     else if (action === 'plan-apply') applyPlan();

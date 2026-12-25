@@ -21,9 +21,9 @@ from .lookup import lookup_page
 from .media import Media
 from .processing import Processor
 from .saver import Saver
-from .saver_web import Network, controls, television_address
+from .saver_web import Network, controls, local_address, television_address
 from .shell import STATIC, Library, html, page
-from .television import Television, TelevisionError, find_adb, set_up
+from .television import Television, TelevisionError, find_adb, find_televisions, set_up
 from .update import Updater
 from .upgrade import upgrade
 
@@ -140,6 +140,10 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
         finally:
             con.close()
         return {"problem": ""}
+
+    @app.post("/saver/tv/find")
+    def search_television() -> list[str]:
+        return find_televisions(local_address())
 
     @app.post("/saver/tv/times")
     def television_times(

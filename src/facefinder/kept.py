@@ -11,6 +11,15 @@ log = logging.getLogger(__name__)
 EMPTY_AT = 6  # o'clock
 
 
+def is_from_before(moment: float) -> bool:
+    """Tell whether something is from before this morning."""
+    now = datetime.now()
+    morning = now.replace(hour=EMPTY_AT, minute=0, second=0, microsecond=0)
+    if morning > now:
+        morning -= timedelta(days=1)
+    return moment < morning.timestamp()
+
+
 class Kept:
     """A folder with copies, one for each photo, named after its id."""
 
@@ -28,11 +37,7 @@ class Kept:
 
     def is_old(self) -> bool:
         """Whether what there is comes from before this morning."""
-        now = datetime.now()
-        morning = now.replace(hour=EMPTY_AT, minute=0, second=0, microsecond=0)
-        if morning > now:
-            morning -= timedelta(days=1)
-        return any(p.stat().st_mtime < morning.timestamp() for p in self._files().values())
+        return any(is_from_before(p.stat().st_mtime) for p in self._files().values())
 
     def add(self, photo: int, copy: Path, original: Path | None) -> None:
         """Keep a photo. The original replaces the copy later, as its disk may be slow."""

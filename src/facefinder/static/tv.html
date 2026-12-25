@@ -57,7 +57,9 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 #tools > *:hover, .side:hover { background: rgba(60, 70, 65, .9); } #tools svg, .side svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .side { z-index: 6; position: absolute; top: 50%; left: 20px; width: 60px; height: 60px; margin: -30px 0 0; transition: opacity .4s; } #after { left: auto; right: 20px; }
 .screen.idle #tools, .screen.idle .side, .screen.idle #live { opacity: 0; pointer-events: none; } .screen, .screen body { cursor: default; } .screen.idle, .screen.idle body { cursor: none; }
-@media (max-width: 900px) { .screen body { font-size: 18px; } #live { bottom: 96px; } }
+#search.shut { position: relative; } #search.shut::after { content: ""; position: absolute; right: 9px; bottom: 9px; width: 16px; height: 16px; border-radius: 50%; background: #62d3a4 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 7.5h6v4H5zM6.2 7.5V6a1.8 1.8 0 0 1 3.6 0v1.5' fill='none' stroke='%2310261c' stroke-width='1.4'/%3E%3C/svg%3E"); }
+@media (max-width: 420px) { #tools { top: 14px; right: 12px; } #tools > * { width: 48px; height: 48px; margin-left: 7px; } }
+@media (max-width: 900px) { .screen #take { display: none; } #wait { padding: 0 32px; } .screen body { font-size: 18px; } #live { bottom: 96px; } }
 #finder { z-index: 8; position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; background: #1b211e; }
 #paused { z-index: 3; position: absolute; top: 3.2vw; left: 3.2vw; width: .7vw; height: 2.2vw; border: solid #fff; border-width: 0 .65vw; opacity: .85; filter: drop-shadow(0 0 .4vw rgba(0,0,0,.7)); }
 #hour { position: absolute; left: 3.2vw; bottom: 3vw; font-size: 2.2em; font-weight: 600; color: #6f7a74; }
@@ -71,7 +73,7 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 <div id="note" hidden></div>
 <div id="paused" hidden></div>
 <button id="live" hidden>Volver a la tele</button>
-<div id="tools" hidden><button id="stop" title="Pausa" aria-label="Pausa"><svg aria-hidden="true"><use href="static/icons.svg#pause"></use></svg></button><button id="download" title="Descargar" aria-label="Descargar"><svg aria-hidden="true"><use href="static/icons.svg#download"></use></svg></button><a id="search" href="fotos/" title="Buscar fotos" aria-label="Buscar fotos" hidden><svg aria-hidden="true"><use href="static/icons.svg#search"></use></svg></a><button id="full" title="Pantalla completa" aria-label="Pantalla completa" hidden><svg aria-hidden="true"><use href="static/icons.svg#full"></use></svg></button></div>
+<div id="tools" hidden><button id="stop" title="Pausa" aria-label="Pausa"><svg aria-hidden="true"><use href="static/icons.svg#pause"></use></svg></button><button id="download" title="Descargar" aria-label="Descargar"><svg aria-hidden="true"><use href="static/icons.svg#download"></use></svg></button><a id="saved" href="fotos/?ver=guardadas" title="Fotos guardadas" aria-label="Fotos guardadas"><svg aria-hidden="true"><use href="static/icons.svg#save"></use></svg></a><a id="search" href="fotos/" title="Buscar fotos" aria-label="Buscar fotos" hidden><svg aria-hidden="true"><use href="static/icons.svg#search"></use></svg></a><button id="full" title="Pantalla completa" aria-label="Pantalla completa" hidden><svg aria-hidden="true"><use href="static/icons.svg#full"></use></svg></button></div>
 <button id="before" class="side" title="Anterior" aria-label="Anterior" hidden><svg aria-hidden="true"><use href="static/icons.svg#left"></use></svg></button><button id="after" class="side" title="Siguiente" aria-label="Siguiente" hidden><svg aria-hidden="true"><use href="static/icons.svg#right"></use></svg></button>
 <div id="take" hidden><img alt=""><p><b></b><span></span></p></div>
 <div id="help"><div><i>&#9650;</i>Ajustes</div><div><i>&#9668;</i>Anterior</div><div><i>&#9658;</i>Siguiente</div><div><i>&#9660;</i>No mostrar más</div>
@@ -273,6 +275,7 @@ async function ask() {
     if (page && page !== state.page && !$('finder')) { location.reload(); return; }
     page = state.page;
     $('search').hidden = !state.search;
+    if (mirror) drawSearch(state);
     if (mirror) follow(state);
     $('clock').hidden = !state.clock;
     if (!own && Boolean(state.paused) !== paused) hold(!paused);
@@ -345,6 +348,23 @@ function follow(state) {
   if (state.slide && (!trail.length || nameOf(trail[trail.length - 1]) !== nameOf(state.slide))) {
     trail = trail.filter((slide) => nameOf(slide) !== nameOf(state.slide)).concat(state.slide).slice(-200);
   }
+  drawOwn();
+}
+
+// Without leave to look for all the photos of the guests, the search asks for the PIN
+function drawSearch({ search, over }) {
+  const shut = search === 'locked';
+  $('search').href = shut ? 'fotos/?ver=todas' : 'fotos/';
+  $('search').title = shut ? 'Buscar fotos, con el PIN' : 'Buscar fotos';
+  $('search').setAttribute('aria-label', $('search').title);
+  $('search').classList.toggle('shut', shut);
+  $('stop').hidden = over;
+  if (!over) return;
+  own = null;
+  trail = [];
+  document.querySelectorAll('.slide').forEach((slide) => slide.remove());
+  $('wait').hidden = false;
+  $('wait').textContent = 'La visita ha terminado. Hasta mañana puedes ver y descargar las fotos guardadas.';
   drawOwn();
 }
 
@@ -422,7 +442,7 @@ function farewell(key) {
   if (!code) return;
   $('take').querySelector('img').src = 'saver/guests.svg?' + code;
   $('take').querySelector('b').textContent = 'Fotos para llevar';
-  $('take').querySelector('span').textContent = 'Conecta el móvil al wifi de casa y escanea el código para descargar las que se han guardado';
+  $('take').querySelector('span').textContent = 'Conecta el móvil al wifi de casa y escanea el código para verlas y descargarlas';
 }
 
 function keep(slide) {
@@ -437,12 +457,12 @@ function keep(slide) {
     const many = state.kept.length;
     $('take').querySelector('b').textContent = 'Guardada' + (many > 1 ? ', ya son ' + many : '');
     $('take').querySelector('span').textContent = 'Conecta el móvil al wifi de casa y escanéalo para descargarla';
-    taking = setTimeout(() => { $('take').hidden = true; }, 12000);
+    taking = setTimeout(() => { $('take').hidden = true; }, 10000);
   }).catch(() => note('No se ha podido guardar.', 5));
 }
 
 function showCode(on) {
-  act('change', { code: on }).then(ask1).catch(() => note('El ordenador no contesta.', 5));
+  act('code', on).then(ask1).catch(() => note('El ordenador no contesta.', 5));
 }
 
 // What each button does, for whoever has not used it for a while
@@ -703,17 +723,17 @@ if (mirror) {
   $('help').hidden = true;
   $('tools').hidden = false;
   // Inside this page, as to go to another one would leave the full screen
-  $('search').addEventListener('click', (event) => {
+  ['search', 'saved'].forEach((name) => $(name).addEventListener('click', (event) => {
     event.preventDefault();
     // A new one each time: to change the address of one that is there would be another step back
     const finder = document.createElement('iframe');
     finder.id = 'finder';
     finder.title = 'Buscar fotos';
     finder.allow = 'fullscreen';
-    finder.src = 'fotos/';
+    finder.src = $(name).href;
     document.body.appendChild(finder).focus();
     history.pushState('search', '');
-  });
+  }));
   window.closeSearch = () => history.back();
   window.addEventListener('popstate', () => {
     if ($('finder')) $('finder').remove();
