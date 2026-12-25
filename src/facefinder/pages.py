@@ -1459,6 +1459,28 @@ def processing_page(lib: Library) -> None:
                 ).classes("coverage")
 
         @ui.refreshable
+        def updates() -> None:
+            here = f"Facefinder {version('facefinder')}"
+            updater = lib.updater
+            if not updater:
+                html(here, "span").classes("mute")
+                return
+            if updater.ready:
+                html(here, "span").classes("mute")
+                button(f"Actualizar a la {updater.ready[0]}",
+                       lambda: updater.install(app.shutdown), "main")  # fmt: skip
+                return
+            if updater.coming:
+                state = f"Descargando la {updater.coming[0]}, {updater.coming[1]:.0%}"
+            elif updater.looking:
+                state = "Buscando una versión nueva…"
+            else:
+                state = "No se ha podido comprobar" if updater.failed else "Es la última versión"
+            html(f"{here}. {state}.", "span").classes("mute")
+            if not updater.looking:
+                button("Buscar actualizaciones", updater.look)
+
+        @ui.refreshable
         def boot() -> None:
             html("Al encender el ordenador", "h2").classes("gap")
             html("Si se abre solo, la tele tiene fotos sin que nadie se acuerde. Mientras el"
@@ -1594,12 +1616,7 @@ def processing_page(lib: Library) -> None:
              "p").classes("mute").style("margin:4px 0 14px")  # fmt: skip
         button("Preparar copia para otro equipo", pack)
         with ui.element("div").classes("row gap"):
-            html(f"Facefinder {version('facefinder')}", "span").classes("mute")
-            if lib.updater and lib.updater.ready:
-                button(
-                    f"Actualizar a la {lib.updater.ready[0]}",
-                    lambda: lib.updater.install(app.shutdown),
-                )
+            updates()
 
         def tick() -> None:
             nonlocal seen
@@ -1611,6 +1628,8 @@ def processing_page(lib: Library) -> None:
                 tuple(work.counts.values()),
                 work.error,
             )
+            if lib.updater:
+                updates.refresh()
             if now != seen:
                 seen = now
                 status.refresh()

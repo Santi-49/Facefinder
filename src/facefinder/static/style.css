@@ -474,3 +474,5 @@ input.title-field { border: 0; background: none; font-size: 34px; font-weight: 6
 .saver-stop { margin-left: auto; } .row:has(> .saver-stop) { flex-wrap: wrap; } .row:has(> .saver-stop) > div:first-child { min-width: 150px; }
 .saver-plan > p { margin-bottom: 18px; color: var(--mute); max-width: 60ch; } .saver-advanced + .mute { margin: 2px 0 14px; }
 .switch small { font-size: .78em; font-weight: 500; opacity: .75; }
+.update { position: fixed; right: 20px; bottom: 20px; z-index: 6000; box-sizing: border-box; width: 300px; max-width: calc(100vw - 40px); padding: 16px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); box-shadow: 0 8px 28px rgb(0 0 0 / .18); font-size: 15px; }
+.update p { margin: 4px 0 14px; color: var(--mute); } .update .row { gap: 8px; } .update b { font-weight: 600; } .update b + span { margin-left: auto; color: var(--mute); font-variant-numeric: tabular-nums; } .update .meter { margin: 12px 0 8px; } .update > .btn { min-height: 36px; padding-inline: 0; }

@@ -274,9 +274,10 @@ def page(lib: Library, here: str) -> ui.element:
         status = html("").classes("status")
     runs = lib.work.finished_runs
     recognised = lib.work.recognitions
+    update_seen: tuple = ()
 
     def refresh() -> None:
-        nonlocal runs, recognised
+        nonlocal runs, recognised, update_seen
         work = lib.work
         if work.recognitions != recognised and not (work.running and work.state == "recognising"):
             recognised = work.recognitions
@@ -304,11 +305,37 @@ def page(lib: Library, here: str) -> ui.element:
             runs = work.finished_runs
             if here != "Procesar":
                 tell("Hay caras nuevas reconocidas.", "Actualizar", ui.navigate.reload)
-        if lib.updater and lib.updater.ready and not lib.updater.told:
-            lib.updater.told = True
-            text = f"Facefinder {lib.updater.ready[0]} está lista. Se cierra y se vuelve a abrir."
-            tell(text, "Actualizar", lambda: lib.updater.install(app.shutdown))
+        if lib.updater:
+            now = lib.updater.coming, lib.updater.ready, lib.updater.hidden
+            if now != update_seen:
+                update_seen = now
+                update_card.refresh()
 
+    @ui.refreshable
+    def update_card() -> None:
+        """Show how a new version arrives, in a corner, and offer it at the end."""
+        updater = lib.updater
+        if not updater or updater.hidden or not (updater.coming or updater.ready):
+            return
+
+        def hide() -> None:
+            updater.hidden = True
+            update_card.refresh()
+
+        with ui.element("aside").classes("update").props("role=status"):
+            if updater.ready:
+                html(f"<b>Facefinder {updater.ready[0]} está lista</b>")
+                html("Se cierra y se vuelve a abrir sola.", "p")
+                with ui.element("div").classes("row"):
+                    button("Actualizar", lambda: updater.install(app.shutdown), "main")
+                    button("Ahora no", hide, "plain")
+                return
+            name, done = updater.coming
+            html(f"<b>Descargando Facefinder {name}</b><span>{done:.0%}</span>").classes("row")
+            html(f'<i style="width:{done:.1%}"></i>').classes("meter")
+            button("Ocultar", hide, "plain")
+
+    update_card()
     refresh()
     ui.timer(2, refresh)
     return ui.element("main").classes("page")
