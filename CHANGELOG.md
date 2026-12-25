@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.7.0](https://github.com/Santi-49/Facefinder/compare/v1.6.1...v1.7.0) (2026-12-25)
+
+
+### Features
+
+* the app of the television is called Facefinder too, and the photos begin when it is opened ([aff881c](https://github.com/Santi-49/Facefinder/commit/aff881c797e4cf02a9a03068a4333ffa71dbf783))
+
+
+### Bug Fixes
+
+* the phones are told what is seen on the television with an identifier ([61edb27](https://github.com/Santi-49/Facefinder/commit/61edb275f330a42da8518c7ae0cd776b6ab85056))
+* the photos are told to the phones without a duration ([d858a3a](https://github.com/Santi-49/Facefinder/commit/d858a3af37a2f94d68ae3bdd1e15ea46a14ef267))
+
 ## [1.6.1](https://github.com/Santi-49/Facefinder/compare/v1.6.0...v1.6.1) (2026-12-25)
 
 
