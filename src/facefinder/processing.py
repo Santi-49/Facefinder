@@ -204,7 +204,8 @@ class Processor:
             handled += step.files
             self.later = step.later
             steps.append((time.monotonic(), handled, steps[-1][2] + step.video_bytes))
-            elapsed = steps[-1][0] - steps[0][0]
+            # The clock of Windows can give the same time twice
+            elapsed = max(steps[-1][0] - steps[0][0], 0.001)
             if step.video_bytes:
                 self.video_speed = (steps[-1][2] - steps[0][2]) / elapsed
             else:
