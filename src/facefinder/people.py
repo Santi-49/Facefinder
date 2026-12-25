@@ -119,6 +119,16 @@ def remove(con: sqlite3.Connection, person: int, faces: Sequence[int]) -> Change
     return change
 
 
+def refuse(con: sqlite3.Connection, person: int, faces: Sequence[int]) -> Change:
+    """Say that some faces are not of a person, without saying whose they are."""
+    with con:
+        change = _snapshot(con, person, faces)
+        con.executemany(
+            "INSERT OR IGNORE INTO rejections VALUES (?, ?)", [(face, person) for face in faces]
+        )
+    return change
+
+
 def merge(con: sqlite3.Connection, source: int, target: int) -> Change:
     """Join two people. The target keeps its name."""
     faces = [r[0] for r in con.execute("SELECT id FROM faces WHERE person_id = ?", (source,))]

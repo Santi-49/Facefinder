@@ -16,6 +16,7 @@ from urllib.parse import quote
 from nicegui import app, run, ui
 
 from . import config, dates, db, families, folders, people
+from .absorb import Candidate, candidates
 from .export import export
 from .family_menu import FamilyMenu
 from .folds import FEW, Folds
@@ -580,10 +581,27 @@ FILTER = (
 )
 
 
+WHY = (
+    "Los nombres son lo que hace útil el resto: con ellos buscas a cualquiera, eliges quién sale en"
+    " la tele y preparas las visitas. No hace falta nombrar a todo el mundo. Con los de casa y los"
+    " que más veis ya está casi todo hecho."
+)
+MISSING = (
+    "<summary>¿Falta alguien?</summary><p>Busca en Fotos a otra persona que salga con ella, abre"
+    " una foto en la que estén juntas y toca su cara para ponerle nombre. En menos de un minuto,"
+    " Facefinder la busca en todas las demás.</p>"
+)
+
+
+ENOUGH_NOES = 6  # after these in a row, the rest will not be either
+
+
 def people_page(lib: Library, limit: int) -> None:
     """Show everyone, and let the user name the groups found."""
     show_hidden = show_few = False
     skipped: set[tuple[int, int]] = set()
+    wanted: set[int] = set()  # those who are of interest, although they go with others who are not
+    seen = lib.work.recognitions
     editing: families.Family | None = None
     old_name = ""  # of the family being changed
 
@@ -606,9 +624,7 @@ def people_page(lib: Library, limit: int) -> None:
             named = {p.id: p for p in lib.people() if people.is_named(p.name) and not p.hidden}
             if not named:
                 html("Personas", "h1")
-                html("Pon nombre a las caras de abajo y aparecerán aquí.", "p").style(
-                    "margin:12px 0 44px"
-                )
+                html(WHY, "p").classes("mute").style("margin:12px 0 44px; max-width:62ch")
                 return
             parts = lib.families()
             if editing is not None:
@@ -762,7 +778,7 @@ def people_page(lib: Library, limit: int) -> None:
 
         def same(source: db.Person, target: db.Person) -> None:
             tell_change(lib, "Unidos.", people.merge(lib.con, source.id, target.id))
-            for part in (question, known, groups):
+            for part in (question, known, groups, classmates):
                 part.refresh()
 
         def apart(source: db.Person, target: db.Person) -> None:
@@ -801,11 +817,14 @@ def people_page(lib: Library, limit: int) -> None:
                     offer(few)
                 return
             html(f"{count(len(unnamed), 'persona', 'personas')} por nombrar", "h2")
-            html(
-                "Primero, quienes salen en más fotos y con más gente que ya tiene nombre. Si"
-                " escribes un nombre que existe, se unen.",
-                "p",
-            ).classes("mute")
+            share = db.share_named(lib.con)
+            text = (
+                "Van primero los que más salen con vuestra gente: con esos basta. Si escribes un"
+                " nombre que ya existe, se unen."
+            )
+            if share:
+                text = f"Ya hay alguien con nombre en el {percent(share, 1)} de las fotos. " + text
+            html(text, "p").classes("mute")
             with ui.element("div").classes("groups"):
                 for person in unnamed[:limit]:
                     group(person)
@@ -852,7 +871,63 @@ def people_page(lib: Library, limit: int) -> None:
         def put_away(person: db.Person, box: ui.element) -> None:
             tell_change(lib, "Oculto.", people.hide(lib.con, person.id))
             hidden.refresh()
+            classmates.refresh()
             box.delete()
+
+        @ui.refreshable
+        def classmates() -> None:
+            """Offer to put away at once those who go with others of no interest."""
+            here = {p.id: p for p in lib.people()}
+            some = [i for i in db.of_no_interest(lib.con) if i in here and i not in wanted][:24]
+            if len(some) < 3:
+                return
+            with ui.element("div").classes("question"):
+                html("¿Tampoco te interesan?", "h2")
+                html("Salen casi siempre con gente que has quitado, como los compañeros de una"
+                     " clase. Toca a quien sí te interese.", "p").classes("mute")  # fmt: skip
+                with ui.element("div").classes("strip"):
+                    for person in some:
+                        item = ui.element("button").classes("who on")
+                        photos = count(here[person].photos, "foto", "fotos")
+                        with item:
+                            html(
+                                f'<img src="{face_url(here[person].cover)}" alt="Quitar">'
+                                f"<small>{photos}</small>"
+                            )
+                        item.on("click", lambda _, person=person: keep(person))
+                button("No me interesa ninguno", lambda: put_all_away(some), "main")
+
+        def keep(person: int) -> None:
+            wanted.add(person)
+            classmates.refresh()
+
+        def put_all_away(some: list[int]) -> None:
+            for person in some:
+                people.hide(lib.con, person)
+            lib.was_corrected()
+
+            def undo() -> None:
+                for person in some:
+                    people.hide(lib.con, person, hidden=False)
+                update()
+
+            update()
+            tell(f"{count(len(some), 'persona quitada', 'personas quitadas')}.", "Deshacer", undo)
+
+        def update() -> None:
+            for part in (known, question, classmates, groups, hidden):
+                part.refresh()
+
+        async def follow() -> None:
+            """Show what has been recognised meanwhile, unless the user is writing."""
+            nonlocal seen
+            now = lib.work.recognitions
+            if now == seen or lib.work.state == "recognising" or editing is not None:
+                return
+            writing = "document.activeElement.matches('input') && document.activeElement.value"
+            if not await ui.run_javascript(f"Boolean({writing})", timeout=3):
+                seen = now
+                update()
 
         @ui.refreshable
         def hidden() -> None:
@@ -867,9 +942,20 @@ def people_page(lib: Library, limit: int) -> None:
 
         known()
         question()
+        classmates()
         groups()
+        html(MISSING, "details").classes("tip")
+        ui.timer(3, follow)
         ui.element("div").classes("gap")
         hidden()
+
+
+def _find_candidates(database: Path, person: int) -> list[Candidate]:
+    con = db.connect(database)  # one of its own, as it works in another thread
+    try:
+        return candidates(con, person)
+    finally:
+        con.close()
 
 
 def person_page(lib: Library, person: int) -> None:
@@ -1091,8 +1177,69 @@ def person_page(lib: Library, person: int) -> None:
                         button("Usar de portada", cover)
                     button("Cancelar", unselect, "plain")
 
+        waiting: list[Candidate] = []
+        noes = 0  # in a row
+        searching = searched = False
+
+        async def look_for_more() -> None:
+            nonlocal searching, searched, noes
+            searching, noes = True, 0
+            more.refresh()
+            with ui.context.client:
+                found = await run.io_bound(_find_candidates, lib.database, person)
+                waiting[:] = found
+                searching, searched = False, True
+                more.refresh()
+
+        def answer(one: Candidate, yes: bool) -> None:
+            nonlocal noes
+            waiting.remove(one)
+            noes = 0 if yes else noes + 1
+            if one.group and yes:
+                people.merge(lib.con, one.group, person)
+            elif one.group:
+                people.tell_apart(lib.con, one.group, person)
+            elif yes:
+                people.move(lib.con, one.faces, who.name)
+            else:
+                people.refuse(lib.con, person, one.faces)
+            lib.was_corrected()
+            more.refresh()
+
+        @ui.refreshable
+        def more() -> None:
+            """Ask about the faces without a name that look most like this person."""
+            html(f"¿Hay más fotos de {escape(who.name)}?", "h2").classes("gap")
+            if searching:
+                html("Buscando las caras que más se parecen…", "p").classes("mute")
+                return
+            if not searched:
+                html("Mira las caras sin nombre que más se parecen y di cuáles son suyas. Es"
+                     " opcional: sirve sobre todo si sale en menos fotos de las que esperabas.",
+                     "p").classes("mute")  # fmt: skip
+                button("Buscar", look_for_more).style("margin-top:14px")
+                return
+            if not waiting:
+                html("No queda ninguna que se le parezca.", "p").classes("mute")
+                return
+            text = "Primero las que más se parecen."
+            if noes >= ENOUGH_NOES:
+                text = "Llevas varias que no. Puedes parar aquí: las que quedan se parecen menos."
+            html(text, "p").classes("mute")
+            with ui.element("div").classes("groups"):
+                for one in waiting[:8]:
+                    with ui.element("div").classes("group"):
+                        html(
+                            "".join(f'<img src="{face_url(f)}" alt="">' for f in one.faces)
+                        ).classes("samples")
+                        with ui.element("div").classes("row"):
+                            button("Sí", lambda one=one: answer(one, True), "main")
+                            button("No", lambda one=one: answer(one, False))
+
         grid()
         selection()
+        if named and not who.hidden:
+            more()
 
 
 async def choose_folder(lib: Library, path: Path | None = None) -> None:

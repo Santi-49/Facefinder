@@ -8,7 +8,12 @@ import numpy as np
 from .db import from_blobs
 from .people import is_named
 
-LIKELY = 0.3
+LIKELY = 0.35
+# What is worth asking: with less than this, somebody with many photos hardly gains anything
+FEWEST = 4
+SHARE = 0.01
+ENOUGH = 20
+TOGETHER = 0.05  # part of the photos where both are: more than mirrors, collages and mistakes
 SAMPLE = 60  # faces compared per person
 PEOPLE = 300  # the most frequent people
 NEIGHBOURS = 5
@@ -51,7 +56,12 @@ def suggest(con: sqlite3.Connection) -> int:
             continue  # the user already told them apart
         for i, (target, _) in enumerate(groups[:j]):
             # Two people in the same photo cannot be one
-            if photos[i] & photos[j] or (min(source, target), max(source, target)) in answered:
+            together = len(photos[i] & photos[j]) > TOGETHER * len(photos[j])
+            if together or (min(source, target), max(source, target)) in answered:
+                continue
+            if is_named(names[target]) and len(photos[j]) < min(
+                ENOUGH, max(FEWEST, SHARE * len(photos[i]))
+            ):
                 continue
             similarity = faces[j] @ faces[i].T
             score = max(likeness(similarity), likeness(similarity.T))
@@ -68,6 +78,9 @@ def suggest(con: sqlite3.Connection) -> int:
 
 
 def next_pair(con: sqlite3.Connection, skipped: set[tuple[int, int]]) -> tuple[int, int] | None:
-    """Return the most likely pair not skipped: who would go, and who would stay."""
-    rows = con.execute("SELECT source, target FROM suggestions ORDER BY score DESC")
+    """Return the pair that settles most photos: who would go, and who would stay."""
+    rows = con.execute(
+        """SELECT source, target FROM suggestions s
+           ORDER BY (SELECT COUNT(*) FROM faces WHERE person_id = s.source) DESC, score DESC"""
+    )
     return next((row for row in rows if row not in skipped), None)

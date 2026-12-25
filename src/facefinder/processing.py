@@ -9,6 +9,7 @@ from collections import deque
 from pathlib import Path
 
 from . import db
+from .absorb import absorb
 from .duplicates import stack_photos
 from .engine import Engine
 from .group import group_unnamed
@@ -48,6 +49,7 @@ class Processor:
         self._corrected = False
         self._recognised = -math.inf  # when, for the last time
         self.queued = False  # whether to process as soon as what it is doing ends
+        self.recognitions = 0  # so that the pages know that there is something new
         self.finished_runs = 0  # lets pages know that there is something new to show
         con = db.connect(database)
         self._refresh(con)
@@ -173,12 +175,14 @@ class Processor:
         self.state = "recognising"
         self._corrected = False
         stack_photos(con)
+        absorb(con)
         identify(con)
         group_unnamed(con)
         suggest(con)
         db.choose_covers(con)
         self._remember(con, unrecognised=0)
         self._recognised = time.monotonic()
+        self.recognitions += 1
 
     def _remember(self, con: sqlite3.Connection, **values: float) -> None:
         with con:

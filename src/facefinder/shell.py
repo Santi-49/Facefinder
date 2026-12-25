@@ -36,6 +36,7 @@ class Library:
     models: Path
     database: Path
     corrected: float | None = field(default=None)
+    before: dict[int, int] = field(default_factory=dict)  # photos of each, before learning
     updater: Updater | None = field(default=None)  # only in the installed program
     opened: dict[str, str] = field(default_factory=dict)  # the group left open in each page
     _people: list[db.Person] = field(default_factory=list)
@@ -84,7 +85,19 @@ class Library:
         """Recognise again once the user has stopped correcting for a while."""
         if self.corrected and time.monotonic() - self.corrected > RECOGNISE_AFTER:
             self.corrected = None
+            self.before = {p.id: p.photos for p in self.people() if people.is_named(p.name)}
             self.work.recognise()
+
+    def news(self) -> str:
+        """Tell who has been found in more photos after the last corrections, once."""
+        before, self.before = self.before, {}
+        more = [
+            (p.photos - before[p.id], p.name)
+            for p in self.people()
+            if p.photos > before.get(p.id, p.photos)
+        ]
+        said = [f"{name}, {count(n, 'foto', 'fotos')} más" for n, name in sorted(more)[::-1][:2]]
+        return f"He encontrado a {' y a '.join(said)}." if said else ""
 
 
 def number(value: int) -> str:
@@ -259,10 +272,15 @@ def page(lib: Library, here: str) -> ui.element:
             html(f'<a href="{target}" class="{mark}">{name}</a>')
         status = html("").classes("status")
     runs = lib.work.finished_runs
+    recognised = lib.work.recognitions
 
     def refresh() -> None:
-        nonlocal runs
+        nonlocal runs, recognised
         work = lib.work
+        if work.recognitions != recognised and not (work.running and work.state == "recognising"):
+            recognised = work.recognitions
+            if text := lib.before and lib.news():
+                tell(text)
         done, pending = work.counts[db.DONE], work.counts[db.PENDING]
         total = done + pending
         share = done / total * 100 if total else 100

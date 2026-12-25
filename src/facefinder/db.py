@@ -408,6 +408,38 @@ def in_company(con: sqlite3.Connection) -> dict[int, int]:
     return dict(rows.fetchall())
 
 
+def of_no_interest(con: sqlite3.Connection, least: float = 0.6) -> list[int]:
+    """Return the groups without a name who are nearly always with people of no interest.
+
+    They are the classmates of a child, or the guests of a wedding. Whoever is often with
+    somebody who has a name is left out.
+    """
+    rows = con.execute(
+        """WITH seen AS (SELECT DISTINCT f.photo_id, f.person_id, n.hidden,
+                                n.name NOT LIKE 'Grupo %' AS named
+                         FROM faces f JOIN people n ON n.id = f.person_id
+                         WHERE f.photo_id IS NOT NULL),
+                photo AS (SELECT photo_id, SUM(hidden) AS away FROM seen GROUP BY photo_id)
+           SELECT s.person_id FROM seen s JOIN photo p USING (photo_id)
+           WHERE NOT s.named AND NOT s.hidden GROUP BY s.person_id
+           HAVING COUNT(*) >= 3 AND AVG(p.away > 0) >= ? ORDER BY COUNT(*) DESC""",
+        (least,),
+    )
+    return [person for (person,) in rows]
+
+
+def share_named(con: sqlite3.Connection) -> float:
+    """Return how many of the photos with somebody already have a person with a name."""
+    named, total = con.execute(
+        """SELECT SUM(known), COUNT(*) FROM (
+             SELECT MAX(n.name NOT LIKE 'Grupo %' AND NOT n.hidden) AS known
+             FROM faces f JOIN people n ON n.id = f.person_id
+             WHERE f.photo_id IS NOT NULL AND NOT (n.hidden AND n.name LIKE 'Grupo %')
+             GROUP BY f.photo_id)"""
+    ).fetchone()
+    return (named or 0) / total if total else 0.0
+
+
 def faces_of(con: sqlite3.Connection, person: int) -> list[tuple]:
     """Return (face, photo, year, score, path, second), the clearest matches first."""
     return con.execute(

@@ -1,0 +1,153 @@
+"""Give the unnamed groups to the person they clearly are, without asking.
+
+The same person makes several groups, one for each age, before anybody names them. Measured on
+1249 groups of people already named, hiding who they were: one was given to somebody else.
+"""
+
+import logging
+import sqlite3
+from collections import defaultdict
+from dataclasses import dataclass
+
+import numpy as np
+
+from .db import from_blobs
+from .group import CLEAR, MIN_WIDTH
+from .identify import LEARN, NEIGHBOURS, THRESHOLD, choose_examples, score_people
+from .people import is_named
+
+log = logging.getLogger(__name__)
+
+SAMPLE = 40  # faces compared per group
+MARGIN = 0.1  # how much less the next person has to look like them
+AGREE = 0.7  # part of the faces that have to be of that person one by one
+# Nobody is twice in a photo, but there are mirrors, collages and mistakes
+TOGETHER = 0.05
+
+
+def absorb(con: sqlite3.Connection) -> int:
+    """Move the faces of the groups that are clearly somebody known. Return how many groups."""
+    rows = con.execute(
+        """SELECT f.id, f.person_id, f.photo_id, f.embedding, COALESCE(p.year, 0), f.source,
+                  COALESCE(f.score, 0) >= ? AND p.duration IS NULL
+           FROM faces f JOIN people n ON n.id = f.person_id AND NOT n.hidden
+           LEFT JOIN photos p ON p.id = f.photo_id WHERE f.embedding IS NOT NULL""",
+        (LEARN,),
+    ).fetchall()
+    names = dict(con.execute("SELECT id, name FROM people"))
+    faces: defaultdict[int, list[int]] = defaultdict(list)
+    photos: defaultdict[int, set[int]] = defaultdict(set)
+    for i, row in enumerate(rows):
+        faces[row[1]].append(i)
+        photos[row[1]].add(row[2])
+    by_hand = {row[1] for row in rows if row[5] == "manual"}  # the user has set them apart
+    groups = [p for p in faces if not is_named(names[p]) and p not in by_hand]
+    known = [
+        i for i, row in enumerate(rows) if is_named(names[row[1]]) and (row[5] != "auto" or row[6])
+    ]
+    if not groups or not known:
+        return 0
+    trusted = np.array([rows[i][5] != "auto" for i in known])
+    owners = np.array([rows[i][1] for i in known])
+    chosen = choose_examples(owners, np.array([rows[i][4] for i in known]), trusted)
+    owners = owners[chosen]
+    people = [int(p) for p in np.unique(owners) if (owners == p).sum() >= NEIGHBOURS]
+    if not people:
+        return 0
+    examples = from_blobs([rows[known[i]][3] for i in chosen])
+    members = [np.flatnonzero(owners == person) for person in people]
+    different = set(con.execute("SELECT a, b FROM different"))
+    rejected = set(con.execute("SELECT face_id, person_id FROM rejections"))
+
+    given = 0
+    for group in groups:
+        here = faces[group]
+        some = here[:: max(1, len(here) // SAMPLE)][:SAMPLE]
+        scores = score_people(from_blobs([rows[i][3] for i in some]), examples, members)
+        typical = np.median(scores, axis=0)
+        order = np.argsort(-typical)
+        best = order[0]
+        person = people[best]
+        rival = typical[order[1]] if len(order) > 1 else -1
+        both = photos[group] & photos[person]
+        if (
+            typical[best] < THRESHOLD
+            or typical[best] - rival < MARGIN
+            or (scores[:, best] >= THRESHOLD).mean() < AGREE
+            or len(both) > TOGETHER * len(photos[group])
+            or (min(group, person), max(group, person)) in different
+        ):
+            continue
+        moved = [
+            (person, float(typical[best]), rows[i][0], group)
+            for i in here
+            if rows[i][2] not in both and (rows[i][0], person) not in rejected
+        ]
+        with con:  # the user may have named the group in the meantime
+            con.executemany(
+                """UPDATE faces SET person_id = ?1, source = 'auto', score = ?2
+                   WHERE id = ?3 AND person_id = ?4 AND source IS NOT 'manual'
+                     AND EXISTS (SELECT 1 FROM people WHERE id = ?1)
+                     AND (SELECT name FROM people WHERE id = person_id) LIKE 'Grupo %'""",
+                moved,
+            )
+        photos[person] |= photos[group]
+        given += 1
+    log.info("%s groups were somebody known", given)
+    return given
+
+
+@dataclass
+class Candidate:
+    """Some faces without a name that may be of a person."""
+
+    faces: list[int]
+    group: int | None  # nobody has said anything of a face alone
+    likeness: float
+
+
+LEAST = 0.25  # below this, they are never the same person
+
+
+def candidates(con: sqlite3.Connection, person: int, many: int = 60) -> list[Candidate]:
+    """Return the faces without a name that look most like a person, the closest first."""
+    examples = con.execute(
+        """SELECT f.embedding FROM faces f LEFT JOIN photos p ON p.id = f.photo_id
+           WHERE f.person_id = ? AND f.embedding IS NOT NULL
+             AND (f.source != 'auto' OR (f.score >= ? AND p.duration IS NULL))
+           ORDER BY f.source = 'auto', f.quality DESC LIMIT 400""",
+        (person, LEARN),
+    ).fetchall()
+    rows = con.execute(
+        """SELECT f.id, f.person_id, f.embedding FROM faces f
+           LEFT JOIN people n ON n.id = f.person_id
+           WHERE f.embedding IS NOT NULL AND f.photo_id IS NOT NULL AND f.w >= ?
+             AND COALESCE(f.quality, ?) >= ?
+             AND (n.id IS NULL OR (n.name LIKE 'Grupo %' AND NOT n.hidden AND n.id != ?4))
+             AND f.photo_id NOT IN (SELECT photo_id FROM faces WHERE person_id = ?4
+                                    AND photo_id IS NOT NULL)
+             AND f.id NOT IN (SELECT face_id FROM rejections WHERE person_id = ?4)
+             AND NOT EXISTS (SELECT 1 FROM different WHERE (a = ?4 AND b = f.person_id)
+                             OR (b = ?4 AND a = f.person_id))""",
+        (MIN_WIDTH, CLEAR, CLEAR, person),
+    ).fetchall()
+    if not examples or not rows:
+        return []
+    scores = score_people(
+        from_blobs([row[2] for row in rows]),
+        from_blobs([row[0] for row in examples]),
+        [np.arange(len(examples))],
+    )[:, 0]
+    groups: defaultdict[int, list[int]] = defaultdict(list)
+    found = []
+    for i, (face, group, _) in enumerate(rows):
+        if group:
+            groups[group].append(i)
+        elif scores[i] >= LEAST:
+            found.append(Candidate([face], None, float(scores[i])))
+    for group, members in groups.items():
+        members.sort(key=lambda i: -scores[i])
+        likeness = float(np.median(scores[members]))
+        if likeness >= LEAST:
+            found.append(Candidate([rows[i][0] for i in members[:4]], group, likeness))
+    return sorted(found, key=lambda one: -one.likeness)[:many]
