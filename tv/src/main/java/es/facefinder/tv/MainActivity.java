@@ -1,6 +1,7 @@
 package es.facefinder.tv;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.KeyEvent;
@@ -10,6 +11,7 @@ import android.webkit.WebView;
 /** Shows the photos when the app is opened by hand. */
 public final class MainActivity extends Activity {
     private WebView view;
+    private BroadcastReceiver volume;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -21,7 +23,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        view.destroy();
+        stop();
         start(intent);
     }
 
@@ -30,6 +32,12 @@ public final class MainActivity extends Activity {
         view = Photos.create(this);
         setContentView(view);
         view.requestFocus();
+        volume = Photos.listen(this, view);
+    }
+
+    private void stop() {
+        unregisterReceiver(volume);
+        view.destroy();
     }
 
     @Override
@@ -50,7 +58,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        view.destroy();
+        stop();
         super.onDestroy();
     }
 }

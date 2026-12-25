@@ -1,8 +1,13 @@
 package es.facefinder.tv;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.media.AudioManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.KeyEvent;
@@ -16,6 +21,10 @@ import android.webkit.WebViewClient;
 final class Photos {
     private static final String ADDRESS = "address";
     private static final int RETRY = 10_000;
+    private static final String VOLUME = "android.media.VOLUME_CHANGED_ACTION";
+    private static final String STREAM = "android.media.EXTRA_VOLUME_STREAM_TYPE";
+    private static final String NOW = "android.media.EXTRA_VOLUME_STREAM_VALUE";
+    private static final String BEFORE = "android.media.EXTRA_PREV_VOLUME_STREAM_VALUE";
 
     private Photos() {}
 
@@ -63,6 +72,29 @@ final class Photos {
             view.evaluateJavascript("window.media && window.media('" + button + "')", null);
         }
         return button != null;
+    }
+
+    /**
+     * Tell the page when the television is turned up, so that a silent video is heard. Televisions
+     * keep the volume buttons for themselves: only the change is known.
+     */
+    static BroadcastReceiver listen(Context context, WebView view) {
+        BroadcastReceiver receiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context from, Intent change) {
+                boolean media = change.getIntExtra(STREAM, -1) == AudioManager.STREAM_MUSIC;
+                if (media && change.getIntExtra(NOW, 0) > change.getIntExtra(BEFORE, 0)) {
+                    view.evaluateJavascript("window.louder && window.louder()", null);
+                }
+            }
+        };
+        IntentFilter volume = new IntentFilter(VOLUME);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(receiver, volume, Context.RECEIVER_EXPORTED);
+        } else {
+            context.registerReceiver(receiver, volume);
+        }
+        return receiver;
     }
 
     private static String button(int key) {

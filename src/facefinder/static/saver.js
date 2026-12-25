@@ -345,7 +345,7 @@
       line('birthdays', 'Cumpleaños', every('birthdays'), () => `${choices('birthdays', EVERY, often('birthdays'))}
         <p>El día de su cumpleaños, una foto suya de cada año, sin repetir.</p>`),
       line('videos', 'Vídeos', state.videos ? (loud ? `Volumen ${named(VOLUMES, loud).toLowerCase()}` : 'Mudo') : 'No', () => `${choices('videos', VOLUMES, loud)}
-        <p>${state.films ? 'De vez en cuando, 25 segundos de un vídeo donde salís.' : 'Todavía no hay ninguno procesado: van después de las fotos.'}</p>`),
+        <p>${state.films ? 'De vez en cuando, 25 segundos de un vídeo donde salís.' : 'Todavía no hay ninguno procesado: van después de las fotos.'}${state.videos && !loud ? ' Si subes el volumen con el mando de la tele, se oye solo el que está saliendo.' : ''}</p>`),
       line('words', 'Texto en la foto', words.join(', ').toLowerCase().replace(/^./, (c) => c.toUpperCase()) || 'Nada', () => `<div class="row">${WORDS.map(([key, name]) =>
         `<button class="btn ${state[key] ? 'main' : ''}" data-do="option" data-value="${key}" aria-pressed="${state[key]}">${name}</button>`).join('')}</div>
         <p>El lugar solo sale si la foto guarda la ubicación.</p>`),

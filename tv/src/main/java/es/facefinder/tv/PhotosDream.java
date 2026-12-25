@@ -1,5 +1,6 @@
 package es.facefinder.tv;
 
+import android.content.BroadcastReceiver;
 import android.service.dreams.DreamService;
 import android.view.KeyEvent;
 import android.webkit.WebView;
@@ -7,6 +8,7 @@ import android.webkit.WebView;
 /** The screensaver. The arrows, OK and those to play are for the page; other keys end it, as usual. */
 public final class PhotosDream extends DreamService {
     private WebView view;
+    private BroadcastReceiver volume;
 
     @Override
     public void onAttachedToWindow() {
@@ -16,6 +18,7 @@ public final class PhotosDream extends DreamService {
         view = Photos.create(this);
         setContentView(view);
         view.requestFocus();
+        volume = Photos.listen(this, view);
     }
 
     @Override
@@ -50,6 +53,7 @@ public final class PhotosDream extends DreamService {
 
     @Override
     public void onDetachedFromWindow() {
+        unregisterReceiver(volume);
         view.destroy();
         super.onDetachedFromWindow();
     }

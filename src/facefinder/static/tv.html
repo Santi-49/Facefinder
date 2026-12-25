@@ -127,6 +127,14 @@ function sound(video) {
   video.muted = mirror || !volume;  // two at once would sound like an echo
 }
 
+// The app of the television says when it is turned up: a silent video is then heard, and only that one
+window.louder = () => {
+  const video = document.querySelector('.slide.on video');
+  if (volume || !video) return;
+  video.volume = 1;
+  video.muted = false;
+};
+
 function play(video) {
   sound(video);
   video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
