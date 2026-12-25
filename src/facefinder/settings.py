@@ -292,7 +292,17 @@ def settings_page(lib: Library) -> None:
             boot()
         updates()
         if lib.updater:
-            ui.timer(1, updates.refresh)
+            seen: tuple = ()
+
+            def tick() -> None:
+                nonlocal seen
+                updater = lib.updater
+                now = updater.ready, updater.coming, updater.looking, updater.failed
+                if now != seen:  # else a click could fall on a button that is being replaced
+                    seen = now
+                    updates.refresh()
+
+            ui.timer(1, tick)
         html("Ayuda", "h2").classes("gap")
         html("Copia un texto con la guía de Facefinder, pégalo en ChatGPT, Claude u otro"
              " asistente y escribe tu duda al final. No lleva fotos, nombres ni carpetas.",
