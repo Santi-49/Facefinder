@@ -9,6 +9,7 @@ import android.webkit.WebView;
 public final class PhotosDream extends DreamService {
     private WebView view;
     private BroadcastReceiver volume;
+    private Cast cast;
 
     @Override
     public void onAttachedToWindow() {
@@ -16,6 +17,8 @@ public final class PhotosDream extends DreamService {
         setInteractive(true);
         setFullscreen(true);
         view = Photos.create(this);
+        cast = new Cast(this, view);
+        Photos.open(view);
         setContentView(view);
         view.requestFocus();
         volume = Photos.listen(this, view);
@@ -54,6 +57,7 @@ public final class PhotosDream extends DreamService {
     @Override
     public void onDetachedFromWindow() {
         unregisterReceiver(volume);
+        cast.stop();
         view.destroy();
         super.onDetachedFromWindow();
     }

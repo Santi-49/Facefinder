@@ -1,0 +1,5 @@
+# The page and the library of Cast call these by their names
+-keepclassmembers class es.facefinder.tv.Cast { @android.webkit.JavascriptInterface <methods>; }
+-keep class es.facefinder.tv.Cast$Options { <init>(); }
+-dontobfuscate
+-dontwarn **

@@ -52,7 +52,6 @@ final class Photos {
                 }
             }
         });
-        open(view);
         return view;
     }
 
@@ -122,7 +121,7 @@ final class Photos {
         }
     }
 
-    private static void open(WebView view) {
+    static void open(WebView view) {
         String address = preferences(view.getContext()).getString(ADDRESS, null);
         if (address == null) {
             say(view, "Falta conectar la tele con el ordenador.");
@@ -137,7 +136,7 @@ final class Photos {
         view.loadDataWithBaseURL(null, page, "text/html", "utf-8", null);
     }
 
-    private static SharedPreferences preferences(Context context) {
+    static SharedPreferences preferences(Context context) {
         return context.getSharedPreferences("photos", Context.MODE_PRIVATE);
     }
 }

@@ -12,6 +12,7 @@ import android.webkit.WebView;
 public final class MainActivity extends Activity {
     private WebView view;
     private BroadcastReceiver volume;
+    private Cast cast;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -30,6 +31,9 @@ public final class MainActivity extends Activity {
     private void start(Intent intent) {
         Photos.setAddress(this, intent.getStringExtra("address"));
         view = Photos.create(this);
+        cast = new Cast(this, view);
+        cast.open(intent);
+        Photos.open(view);
         setContentView(view);
         view.requestFocus();
         volume = Photos.listen(this, view);
@@ -37,6 +41,7 @@ public final class MainActivity extends Activity {
 
     private void stop() {
         unregisterReceiver(volume);
+        cast.stop();
         view.destroy();
     }
 
