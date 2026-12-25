@@ -334,13 +334,14 @@ const MEDIA = {
 };
 
 // The other screens can go back, stop or stay in a photo without changing the television. If they
-// are let to control it, the same buttons are for the television
-let trail = [], own = null, tv = {}, ends = 0;
+// are let to control it, the same buttons are for the television until they choose to go alone
+let trail = [], own = null, tv = {}, ends = 0, loose = false;
+const drives = () => tv.control && !loose;
 const placeOf = (slide) => trail.map(nameOf).lastIndexOf(nameOf(slide));
 
 function follow(state) {
   tv = state;
-  if (state.control) own = null;
+  if (drives()) own = null;
   if (state.slide && (!trail.length || nameOf(trail[trail.length - 1]) !== nameOf(state.slide))) {
     trail = trail.filter((slide) => nameOf(slide) !== nameOf(state.slide)).concat(state.slide).slice(-200);
   }
@@ -348,9 +349,10 @@ function follow(state) {
 }
 
 function drawOwn() {
-  $('live').hidden = !own;
-  $('before').hidden = !tv.control && (own ? placeOf(own) < 1 : trail.length < 2);
-  $('after').hidden = !tv.control && !own;
+  $('live').hidden = !own && !tv.control;
+  $('live').textContent = drives() ? 'Ver por mi cuenta' : 'Volver a la tele';
+  $('before').hidden = !drives() && (own ? placeOf(own) < 1 : trail.length < 2);
+  $('after').hidden = !drives() && !own;
   $('download').hidden = !trail.length;
 }
 
@@ -368,7 +370,7 @@ function goLive() {
 }
 
 function move(step) {
-  if (tv.control) { go(step > 0 ? 'next' : 'previous'); return; }
+  if (drives()) { go(step > 0 ? 'next' : 'previous'); return; }
   const at = own ? placeOf(own) : trail.length - 1;
   const to = trail[at + step];
   if (!to) return;
@@ -380,7 +382,7 @@ function move(step) {
 }
 
 function stop() {
-  if (tv.control) { window.media('toggle'); return; }
+  if (drives()) { window.media('toggle'); return; }
   if (paused && (!own || placeOf(own) === trail.length - 1)) { goLive(); return; }
   if (!own) own = seen[seen.length - 1] || null;
   if (!own) return;
@@ -721,7 +723,11 @@ if (mirror) {
   $('before').addEventListener('click', () => move(-1));
   $('after').addEventListener('click', () => move(1));
   $('stop').addEventListener('click', stop);
-  $('live').addEventListener('click', goLive);
+  $('live').addEventListener('click', () => {
+    loose = drives();
+    if (loose) drawOwn();
+    else goLive();
+  });
   // After a click, the space bar is to stop again and not for that button
   document.addEventListener('click', (event) => event.detail && document.activeElement.blur());
   $('download').addEventListener('click', download);
