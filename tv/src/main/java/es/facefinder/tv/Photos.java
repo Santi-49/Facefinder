@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.KeyEvent;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -53,6 +54,40 @@ final class Photos {
                 leave.run();
             }
         });
+    }
+
+    /** Tell the page about the buttons to play of the remote. Return whether it was one of them. */
+    static boolean media(WebView view, KeyEvent event) {
+        String button = button(event.getKeyCode());
+        if (button != null && event.getAction() == KeyEvent.ACTION_UP) {
+            view.evaluateJavascript("window.media && window.media('" + button + "')", null);
+        }
+        return button != null;
+    }
+
+    private static String button(int key) {
+        switch (key) {
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+            case KeyEvent.KEYCODE_HEADSETHOOK:
+                return "toggle";
+            case KeyEvent.KEYCODE_MEDIA_PLAY:
+                return "play";
+            case KeyEvent.KEYCODE_MEDIA_PAUSE:
+            case KeyEvent.KEYCODE_MEDIA_STOP:
+                return "pause";
+            case KeyEvent.KEYCODE_MEDIA_NEXT:
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
+            case KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD:
+            case KeyEvent.KEYCODE_MEDIA_STEP_FORWARD:
+                return "next";
+            case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+            case KeyEvent.KEYCODE_MEDIA_REWIND:
+            case KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD:
+            case KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD:
+                return "previous";
+            default:
+                return null;
+        }
     }
 
     private static void open(WebView view) {

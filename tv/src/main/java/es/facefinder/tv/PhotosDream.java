@@ -4,7 +4,7 @@ import android.service.dreams.DreamService;
 import android.view.KeyEvent;
 import android.webkit.WebView;
 
-/** The screensaver. The arrows and OK are for the page; other keys end it, as usual. */
+/** The screensaver. The arrows, OK and those to play are for the page; other keys end it, as usual. */
 public final class PhotosDream extends DreamService {
     private WebView view;
 
@@ -20,6 +20,9 @@ public final class PhotosDream extends DreamService {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (Photos.media(view, event)) {
+            return true;
+        }
         switch (event.getKeyCode()) {
             case KeyEvent.KEYCODE_DPAD_LEFT:
             case KeyEvent.KEYCODE_DPAD_RIGHT:

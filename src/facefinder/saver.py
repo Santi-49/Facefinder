@@ -107,6 +107,7 @@ class Settings:
     videos: bool = False
     volume: int = 0  # percentage
     all_photos: bool = False  # whether the guests can look for all theirs, not only those kept
+    screens_control: bool = False  # whether the other screens can move on and use the queue
     code: bool = False  # whether the television always shows how to take the photos home
 
 
@@ -731,6 +732,7 @@ class Saver:
         self._since = 0.0
         self._watched = 0.0
         self._paused = False
+        self._gone = 0.0  # seconds that the slide had been shown when it was paused
         self._chooser: Chooser | None = None
         self._for: tuple = ()
         self._loaded = 0.0
@@ -894,13 +896,16 @@ class Saver:
                 if self._current:
                     self._queue.appendleft(self._current)
                 self._current = self._past.pop()
-                self._since = time.time()
+                self._since, self._gone = time.time(), 0.0
                 self._stay = self._length(self._current)
 
     def pause(self, paused: bool) -> None:
         with self._lock:
+            if paused and not self._paused:
+                self._gone = time.time() - self._since
+            elif self._paused and not paused:  # the photo or the video goes on where it was
+                self._since = time.time() - self._gone
             self._paused = paused
-            self._since = time.time()
 
     def reject(self, photo: int, unwanted: bool = True) -> None:
         """Never show a photo again, or allow it again."""
@@ -1042,7 +1047,7 @@ class Saver:
                 self._advance()
             elif not follows and not self._paused and now - self._since >= self._stay:
                 self._advance()
-            gone = 0.0 if self._paused else time.time() - self._since
+            gone = self._gone if self._paused else time.time() - self._since
             # Photos that the television can show by itself while the computer does not answer
             following = [
                 self._describe(slide)
@@ -1054,6 +1059,7 @@ class Saver:
                 "next": following,
                 "left": max(0.0, self._stay - gone),
                 "gone": gone,
+                "paused": self._paused,
                 "pace": self._seconds(),
                 "clock": self.settings.clock,
                 "volume": self.settings.volume,
@@ -1271,7 +1277,7 @@ class Saver:
             self._past.append(self._current)
         self._queue.remove(following)
         self._current = following
-        self._since = time.time()
+        self._since, self._gone = time.time(), 0.0
         self._stay = self._length(following)  # changing the settings does not cut it short
         self._remember([photo.id for photo in self._current.photos])
         with self._con:

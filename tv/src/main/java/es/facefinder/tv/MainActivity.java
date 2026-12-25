@@ -3,6 +3,7 @@ package es.facefinder.tv;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.view.WindowManager;
 import android.webkit.WebView;
 
@@ -29,6 +30,11 @@ public final class MainActivity extends Activity {
         view = Photos.create(this);
         setContentView(view);
         view.requestFocus();
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        return Photos.media(view, event) || super.dispatchKeyEvent(event);
     }
 
     @Override

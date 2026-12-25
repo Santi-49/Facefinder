@@ -50,10 +50,12 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 #help div { display: flex; align-items: center; margin: .4vw .85vw; } #help i { box-sizing: border-box; min-width: 2.7vw; height: 2.7vw; padding: 0 .7vw; margin-right: .7vw; border-radius: 1.35vw; background: #2f3b35; color: #62d3a4; font: 600 .85em/2.7vw "Familjen Grotesk", sans-serif; text-align: center; }
 #black { z-index: 5; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; opacity: 0; transition: opacity 2s; pointer-events: none; } #black.on { opacity: 1; }
 #tools { z-index: 6; position: absolute; top: 20px; right: 20px; display: flex; transition: opacity .4s; }
-#tools > * { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; margin-left: 10px; padding: 0; border: 0; border-radius: 50%; background: rgba(20, 26, 23, .8); color: #fff; cursor: pointer; }
-#tools > *:hover { background: rgba(60, 70, 65, .9); } #tools svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.screen.idle #tools { opacity: 0; pointer-events: none; } .screen { cursor: default; } .screen.idle { cursor: none; }
+#tools > *, .side { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; margin-left: 10px; padding: 0; border: 0; border-radius: 50%; background: rgba(20, 26, 23, .8); color: #fff; cursor: pointer; }
+#tools > *:hover, .side:hover { background: rgba(60, 70, 65, .9); } #tools svg, .side svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.side { z-index: 6; position: absolute; top: 50%; left: 20px; width: 60px; height: 60px; margin: -30px 0 0; transition: opacity .4s; } #after { left: auto; right: 20px; }
+.screen.idle #tools, .screen.idle .side { opacity: 0; pointer-events: none; } .screen { cursor: default; } .screen.idle { cursor: none; }
 @media (max-width: 900px) { .screen body { font-size: 18px; } }
+#paused { z-index: 3; position: absolute; top: 3.2vw; left: 3.2vw; width: .7vw; height: 2.2vw; border: solid #fff; border-width: 0 .65vw; opacity: .85; filter: drop-shadow(0 0 .4vw rgba(0,0,0,.7)); }
 #hour { position: absolute; left: 3.2vw; bottom: 3vw; font-size: 2.2em; font-weight: 600; color: #6f7a74; }
 [hidden] { display: none !important; }
 </style>
@@ -63,7 +65,9 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 <div id="clock" hidden></div>
 <div id="black"><div id="hour"></div></div>
 <div id="note" hidden></div>
+<div id="paused" hidden></div>
 <div id="tools" hidden><a id="search" href="fotos/" title="Buscar fotos" aria-label="Buscar fotos" hidden><svg aria-hidden="true"><use href="static/icons.svg#search"></use></svg></a><button id="full" title="Pantalla completa" aria-label="Pantalla completa" hidden><svg aria-hidden="true"><use href="static/icons.svg#full"></use></svg></button></div>
+<button id="before" class="side" title="Anterior" aria-label="Anterior" hidden><svg aria-hidden="true"><use href="static/icons.svg#left"></use></svg></button><button id="after" class="side" title="Siguiente" aria-label="Siguiente" hidden><svg aria-hidden="true"><use href="static/icons.svg#right"></use></svg></button>
 <div id="take" hidden><img alt=""><p><b></b><span></span></p></div>
 <div id="help"><div><i>&#9650;</i>Ajustes</div><div><i>&#9668;</i>Anterior</div><div><i>&#9658;</i>Siguiente</div><div><i>&#9660;</i>No mostrar más</div>
   <div><i>OK</i>Guardar</div><div><i>OK</i>Dos veces: ver el código</div><div><i>Atrás</i>Salir a la tele</div></div>
@@ -264,7 +268,9 @@ async function ask() {
     if (page && page !== state.page) { location.reload(); return; }
     page = state.page;
     $('search').hidden = !state.search;
+    $('before').hidden = $('after').hidden = !state.control;  // only the other screens are told
     $('clock').hidden = !state.clock;
+    if (Boolean(state.paused) !== paused) hold(!paused);
     farewell(state.code);
     if (state.volume !== volume) {
       volume = state.volume;
@@ -303,6 +309,23 @@ function go(action) {
     if (action === 'previous' || !goAlone()) note('El ordenador no contesta.', 5);
   });
 }
+
+// The buttons to play of the remote. The app calls this, as the browser does not get them
+let paused = false;
+function hold(on) {
+  paused = on;
+  $('paused').hidden = !on;
+  document.querySelectorAll('.slide.on video').forEach((video) => (on ? video.pause() : play(video)));
+}
+window.media = (button) => {
+  if (button === 'next' || button === 'previous') { go(button); return; }
+  const on = button === 'toggle' ? !paused : button === 'pause';
+  act('pause', on).then(() => hold(on)).catch(() => note('El ordenador no contesta.', 5));
+};
+const MEDIA = {
+  MediaPlayPause: 'toggle', MediaPlay: 'play', MediaPause: 'pause', MediaStop: 'pause',
+  MediaTrackNext: 'next', MediaFastForward: 'next', MediaTrackPrevious: 'previous', MediaRewind: 'previous',
+};
 
 let noting, taking, code = false;
 
@@ -451,7 +474,7 @@ function draw() {
     const line = element($('rows'), 'option' + (key === 'code' ? '' : ' turns') + (row === i + 1 ? ' here' : ''), name);
     const known = values && values.filter(([value]) => value === valueOf(key, more))[0];
     line.appendChild(document.createElement('span')).textContent =
-      key === 'code' ? (code ? 'Quitar' : 'Mostrar') : key === 'years' ? years() : key === 'words' ? (WORDS[wordsNow()] || ['Otro'])[0] : key === 'until' ? (settings.visitors ? clock(settings.until) : 'Sin invitados') : values ? (known ? known[1] : '') : settings[key] ? 'Sí' : 'No';
+      key === 'code' ? (code ? 'Quitar' : 'Mostrar') : key === 'years' ? years() : key === 'words' ? (WORDS[wordsNow()] || ['Otro'])[0] : key === 'until' ? (settings.visitors ? clock(settings.until) : 'Sin invitados') : values ? (known ? known[1] : settings[key] + ' segundos') : settings[key] ? 'Sí' : 'No';
   });
 }
 
@@ -547,8 +570,12 @@ function choose() {
 }
 
 document.addEventListener('keydown', (event) => {
-  if (mirror) return;
+  if (mirror) {
+    if (!$('after').hidden && !event.repeat && /^Arrow(Left|Right)$/.test(event.key)) go(event.key === 'ArrowRight' ? 'next' : 'previous');
+    return;
+  }
   const key = event.key;
+  if (MEDIA[key]) { window.media(MEDIA[key]); event.preventDefault(); return; }
   if (!$('panel').hidden) {
     if (key === 'ArrowUp') row = Math.max(0, row - 1);
     else if (key === 'ArrowDown') row = Math.min(ROWS.length, row + 1);
@@ -590,6 +617,8 @@ if (mirror) {
   page.classList.add('screen');
   $('help').hidden = true;
   $('tools').hidden = false;
+  $('before').addEventListener('click', () => go('previous'));
+  $('after').addEventListener('click', () => go('next'));
   $('full').hidden = !enter;  // an iPhone cannot
   $('full').addEventListener('click', switchFull);
   document.addEventListener('dblclick', () => enter && switchFull());
