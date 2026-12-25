@@ -770,8 +770,8 @@ class Saver:
         self._past: deque[Slide] = deque(maxlen=REMEMBERED)
         self._since = 0.0
         self._watched = 0.0
-        self._paused = False
-        self._left_alone = False  # whether the television has stopped showing them
+        self._paused = True  # until a television asks for them, or someone presses play
+        self._left_alone = True  # whether no television is showing them
         self._was_paused = False  # before that
         self._gone = 0.0  # seconds that the slide had been shown when it was paused
         self._chooser: Chooser | None = None
@@ -941,9 +941,22 @@ class Saver:
             if self._past:
                 if self._current:
                     self._queue.appendleft(self._current)
-                self._current = self._past.pop()
+                self._current = self._whole_again(self._past.pop())
                 self._since, self._gone = time.time(), 0.0
                 self._stay = self._length(self._current)
+
+    def _whole_again(self, slide: Slide) -> Slide:
+        """Return the whole video if only a piece was seen: who goes back to it wants to see it."""
+        photo = slide.photos[0]
+        if photo.whole or not photo.duration or photo.duration <= CLIP:
+            return slide
+        film = self._media.film(photo.id, lambda done: False)  # unless it has to be converted
+        if not film:
+            return slide
+        whole = replace(photo, whole=True)
+        self._whole[photo.id] = film
+        self._ready.add(whole.copy)
+        return replace(slide, photos=(whole,))
 
     def pause(self, paused: bool) -> None:
         with self._lock:
@@ -1108,7 +1121,7 @@ class Saver:
                 if self._left_alone:  # the television is back
                     self.pause(self._was_paused)
                     self._left_alone = False
-            elif not follows and self._watched and not self._left_alone:
+            elif not follows and not self._left_alone:
                 # Someone has taken the photos off the television. They can still go on by hand
                 self._left_alone, self._was_paused = True, self._paused
                 self.pause(True)

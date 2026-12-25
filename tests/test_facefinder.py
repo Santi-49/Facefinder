@@ -66,6 +66,7 @@ from facefinder.saver import (
     WATCHING,
     Chooser,
     Saver,
+    Slide,
     event_name,
     is_screenshot,
     load_photos,
@@ -1641,7 +1642,7 @@ def test_downloads_only_a_newer_version_that_arrives_whole(tmp_path, monkeypatch
         "tag_name": "v1.10.0",
         "assets": [{
             "name": "Facefinder-Setup-1.10.0.exe", "browser_download_url": "setup",
-            "digest": f"sha256:{hashlib.sha256(setup).hexdigest()}",
+            "digest": f"sha256:{hashlib.sha256(setup).hexdigest()}", "size": len(setup),
         }],
     }  # fmt: skip
     answers = {update.LATEST: json.dumps(release).encode(), "setup": setup}
@@ -1649,8 +1650,9 @@ def test_downloads_only_a_newer_version_that_arrives_whole(tmp_path, monkeypatch
         "facefinder.update.urllib.request.urlopen", lambda url, timeout: io.BytesIO(answers[url])
     )
     assert update.download_newer(tmp_path, "1.10.0") is None
-    name, path = update.download_newer(tmp_path, "1.9.3")
-    assert name == "1.10.0" and path.read_bytes() == setup
+    told = []
+    name, path = update.download_newer(tmp_path, "1.9.3", lambda *done: told.append(done))
+    assert name == "1.10.0" and path.read_bytes() == setup and told == [("1.10.0", 1.0)]
     answers["setup"] = b"half"
     path.unlink()
     with pytest.raises(ValueError):
@@ -2665,6 +2667,7 @@ def test_notices_an_older_version_that_is_open(installed, saver, monkeypatch) ->
 
 def test_stops_when_the_television_leaves_and_goes_on_when_it_is_back(saver, monkeypatch) -> None:
     wait_for_photos(saver)
+    assert saver.watch(only_look=True)["paused"]  # there has not been any yet
     assert not saver.watch()["paused"]
     saver._watched -= WATCHING + 1
     assert saver.watch(only_look=True)["paused"]
@@ -2672,3 +2675,13 @@ def test_stops_when_the_television_leaves_and_goes_on_when_it_is_back(saver, mon
     assert not saver.watch(only_look=True)["paused"]
     saver.pause(True)
     assert not saver.watch()["paused"]
+
+
+def test_going_back_to_a_video_plays_it_whole(saver, monkeypatch, tmp_path) -> None:
+    video = SaverPhoto(1, frozenset(), 2010, "2010", "", "", duration=300.0)
+    monkeypatch.setattr(saver._media, "film", lambda item, going: tmp_path / "film.mp4")
+    wait_for_photos(saver)
+    saver.watch()
+    saver._past.append(Slide((video,)))
+    saver.previous()
+    assert saver.watch()["slide"]["photos"][0]["whole"] and saver._gone == 0
