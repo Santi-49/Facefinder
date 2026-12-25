@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.6.1](https://github.com/Santi-49/Facefinder/compare/v1.6.0...v1.6.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* closing to update shows no error, and a version still being made is looked for again soon ([dea090f](https://github.com/Santi-49/Facefinder/commit/dea090f805588b071e10053dde9f03d05c0bfc8b))
+* the years are not written one over another ([3bba2e8](https://github.com/Santi-49/Facefinder/commit/3bba2e8afa172c701eb571b88bff2eeffccfeb48))
+
 ## [1.6.0](https://github.com/Santi-49/Facefinder/compare/v1.5.0...v1.6.0) (2026-12-25)
 
 
