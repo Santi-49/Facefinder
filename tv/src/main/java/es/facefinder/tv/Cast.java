@@ -66,6 +66,9 @@ public final class Cast {
                 return;
             }
             session.setMetadata(new MediaMetadataCompat.Builder()
+                    // Without an identifier the phones take it as if nothing were played
+                    .putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID, title + subtitle)
+                    .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, -1)
                     .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
                     .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, title)
                     .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, subtitle)
