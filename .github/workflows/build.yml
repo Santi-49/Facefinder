@@ -17,6 +17,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    timeout-minutes: 20
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ inputs.tag }}
@@ -42,7 +43,8 @@ jobs:
           $setup = (Get-Item dist/Facefinder-Setup-*.exe).FullName
           $where = "$env:RUNNER_TEMP\installed"
           foreach ($time in 1, 2) {
-            Start-Process $setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART `"/DIR=$where`"" -Wait
+            # Not -Wait, which would also wait for the program that it opens at the end
+            (Start-Process $setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART `"/DIR=$where`"" -PassThru).WaitForExit()
             Get-Process Facefinder -ErrorAction SilentlyContinue | Stop-Process -Force
             Start-Sleep 5
             $done = Start-Process "$where\Facefinder.exe" people -Wait -PassThru
