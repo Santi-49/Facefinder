@@ -46,7 +46,8 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 #help div { display: flex; align-items: center; margin: .4vw .85vw; } #help i { box-sizing: border-box; min-width: 2.7vw; height: 2.7vw; padding: 0 .7vw; margin-right: .7vw; border-radius: 1.35vw; background: #2f3b35; color: #62d3a4; font: 600 .85em/2.7vw "Familjen Grotesk", sans-serif; text-align: center; }
 #black { z-index: 5; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; opacity: 0; transition: opacity 2s; pointer-events: none; } #black.on { opacity: 1; }
 #tools { z-index: 6; position: absolute; top: 20px; right: 20px; display: flex; transition: opacity .4s; }
-#tools > * { margin-left: 10px; text-decoration: none; padding: 14px 22px; border: 0; border-radius: 14px; background: rgba(20, 26, 23, .8); color: #fff; font: 600 18px "Familjen Grotesk", sans-serif; cursor: pointer; }
+#tools > * { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; margin-left: 10px; padding: 0; border: 0; border-radius: 50%; background: rgba(20, 26, 23, .8); color: #fff; cursor: pointer; }
+#tools > *:hover { background: rgba(60, 70, 65, .9); } #tools svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .screen.idle #tools { opacity: 0; pointer-events: none; } .screen { cursor: default; } .screen.idle { cursor: none; }
 @media (max-width: 900px) { .screen body { font-size: 18px; } }
 #hour { position: absolute; left: 3.2vw; bottom: 3vw; font-size: 2.2em; font-weight: 600; color: #6f7a74; }
@@ -58,7 +59,7 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 <div id="clock" hidden></div>
 <div id="black"><div id="hour"></div></div>
 <div id="note" hidden></div>
-<div id="tools" hidden><a id="search" href="fotos/" hidden>Buscar fotos</a><button id="full" hidden>Pantalla completa</button></div>
+<div id="tools" hidden><a id="search" href="fotos/" title="Buscar fotos" aria-label="Buscar fotos" hidden><svg aria-hidden="true"><use href="static/icons.svg#search"></use></svg></a><button id="full" title="Pantalla completa" aria-label="Pantalla completa" hidden><svg aria-hidden="true"><use href="static/icons.svg#full"></use></svg></button></div>
 <div id="take" hidden><img alt=""><p><b></b><span></span></p></div>
 <div id="help"><div><i>&#9650;</i>Ajustes</div><div><i>&#9668;</i>Anterior</div><div><i>&#9658;</i>Siguiente</div><div><i>&#9660;</i>No mostrar más</div>
   <div><i>OK</i>Guardar</div><div><i>OK</i>Dos veces: ver el código</div><div><i>Atrás</i>Salir a la tele</div></div>
@@ -577,7 +578,9 @@ if (mirror) {
   $('full').addEventListener('click', switchFull);
   document.addEventListener('dblclick', () => enter && switchFull());
   ['fullscreenchange', 'webkitfullscreenchange'].forEach((name) => document.addEventListener(name, () => {
-    $('full').textContent = isFull() ? 'Salir de pantalla completa' : 'Pantalla completa';
+    $('full').title = isFull() ? 'Salir de pantalla completa' : 'Pantalla completa';
+    $('full').setAttribute('aria-label', $('full').title);
+    $('full').querySelector('use').setAttribute('href', 'static/icons.svg#' + (isFull() ? 'small' : 'full'));
   }));
   ['mousemove', 'touchstart'].forEach((name) => document.addEventListener(name, move));
   move();
