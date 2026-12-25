@@ -32,7 +32,7 @@ from .places import name_place
 log = logging.getLogger(__name__)
 
 EXTENSIONS = {".jpg", ".jpeg", ".png"} | video.EXTENSIONS
-SKIPPED = {"$RECYCLE.BIN", "System Volume Information", "node_modules"}
+SKIPPED = {"$RECYCLE.BIN", "System Volume Information", "node_modules", "_cache"}
 OURS = {ROOT, CACHE_DIR, EXPORT_DIR}  # the program and its copies, if they are among the photos
 JUMP = 4  # batches left for later when the disk is damaged, doubled each time
 CHUNK = 4  # photos saved at once: the most that a power cut can lose
