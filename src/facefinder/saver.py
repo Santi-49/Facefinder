@@ -110,6 +110,7 @@ class Settings:
     volume: int = 0  # percentage
     all_photos: bool = False  # whether the guests can look for all theirs, not only those kept
     screens_control: bool = False  # whether the other screens can move on and use the queue
+    usual_asked: bool = False  # whether the user was asked who lives in the house
     guest_since: float = 0.0  # when the link of the guests was made
     visited: bool = False  # whether the link of the guests has been used by a visit
 
@@ -1215,6 +1216,7 @@ class Saver:
         families = [
             {
                 "name": family.name,
+                "home": family.home,
                 "everyone": [p for p in family.people if p in shown],
                 "people": [p for p in family.people if p in shown and p not in family.away],
             }

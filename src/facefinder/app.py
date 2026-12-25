@@ -14,7 +14,7 @@ from fastapi import Body, HTTPException, Request
 from fastapi.responses import FileResponse
 from nicegui import app, ui
 
-from . import config, db, pages, startup
+from . import config, db, pages
 from .atlas import map_page
 from .cast import CastError, clean_id, is_ready, open_app
 from .folders import find_moved, list_folders
@@ -250,15 +250,6 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
         except ValueError:
             raise HTTPException(400) from None
         return saver.state()
-
-    @app.get("/saver/boot")
-    def boots() -> bool | None:
-        return startup.is_on() if sys.platform == "win32" else None
-
-    @app.post("/saver/boot")
-    def set_boot(value: Annotated[bool, Body(embed=True)]) -> bool:
-        startup.set_on(value)
-        return value
 
     app.include_router(controls(saver))
 

@@ -3,6 +3,7 @@
 import copy
 import json
 import re
+import sys
 from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -15,7 +16,7 @@ from urllib.parse import quote
 
 from nicegui import app, run, ui
 
-from . import config, dates, db, families, folders, people
+from . import config, dates, db, families, folders, people, startup
 from .absorb import Candidate, candidates
 from .export import export
 from .family_menu import FamilyMenu
@@ -1426,6 +1427,18 @@ def processing_page(lib: Library) -> None:
                 ).classes("coverage")
 
         @ui.refreshable
+        def boot() -> None:
+            html("Al encender el ordenador", "h2").classes("gap")
+            html("Si se abre solo, la tele tiene fotos sin que nadie se acuerde. Mientras el"
+                 " ordenador esté apagado, la tele se queda en negro.",
+                 "p").classes("mute").style("margin:4px 0 14px")  # fmt: skip
+            switch({"No hacer nada": False, "Abrir Facefinder": True}, startup.is_on(), set_boot)
+
+        def set_boot(on: bool) -> None:
+            startup.set_on(on)
+            boot.refresh()
+
+        @ui.refreshable
         def places() -> None:
             html("Dónde están tus fotos", "h2").classes("gap")
             html("Facefinder mira las fotos y los vídeos de estas carpetas, y de las que tengan"
@@ -1541,6 +1554,8 @@ def processing_page(lib: Library) -> None:
             html("Las fotos sin procesar ya se pueden buscar, pero con los nombres del programa"
                  " antiguo, que fallan más.", "p").classes("mute gap")  # fmt: skip
 
+        if sys.platform == "win32":
+            boot()
         html("Otro equipo", "h2").classes("gap")
         html("Crea un archivo con el programa, los nombres y las caras, pero sin las fotos. En el "
              "otro equipo, descomprímelo, abre Facefinder y di dónde están allí las carpetas.",
