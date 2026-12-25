@@ -1,0 +1,57 @@
+"""Copy photos and faces out to ordinary folders."""
+
+import logging
+import shutil
+import sqlite3
+from collections.abc import Iterable
+from pathlib import Path
+
+import cv2
+
+from .db import Photo
+from .engine import decode
+
+log = logging.getLogger(__name__)
+
+
+def export_gallery(con: sqlite3.Connection, folder: Path) -> int:
+    """Save the largest face of each person and year. Existing files are kept."""
+    rows = con.execute(
+        """SELECT n.name, p.year, p.folder, p.path, f.x, f.y, f.w, f.h, MAX(f.w)
+           FROM faces f JOIN people n ON n.id = f.person_id JOIN album p ON p.id = f.photo_id
+           WHERE f.source IN ('manual', 'reference')
+           GROUP BY n.id, p.year ORDER BY n.name, p.year"""
+    ).fetchall()
+    saved = 0
+    for name, year, root, path, x, y, w, h, _ in rows:
+        target = folder / name / f"{year}.jpg"
+        if target.exists():
+            continue
+        try:
+            image = decode(Path(root, path).read_bytes())
+        except (OSError, ValueError) as error:
+            log.warning("Skipped %s: %s", path, error)
+            continue
+        margin = int(0.35 * h)
+        crop = image[max(0, y - margin) : y + h + margin, max(0, x - margin) : x + w + margin]
+        if not crop.size:
+            continue
+        crop = cv2.resize(crop, (240, int(240 * crop.shape[0] / crop.shape[1])))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        cv2.imencode(".jpg", crop)[1].tofile(target)
+        saved += 1
+    return saved
+
+
+def copy_photos(photos: Iterable[Photo], folder: Path) -> int:
+    """Copy photos to one folder. Return how many could not be read."""
+    folder.mkdir(parents=True, exist_ok=True)
+    failed = 0
+    for photo in photos:
+        try:
+            # The subfolders become part of the name, so equal names do not clash
+            shutil.copy2(photo.file, folder / photo.path.replace("/", " - "))
+        except OSError as error:
+            log.warning("Not copied %s: %s", photo.file, error)
+            failed += 1
+    return failed

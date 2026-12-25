@@ -1,0 +1,1414 @@
+"""Choose the photos of the screensaver, being fair to everyone and without repeating."""
+
+import json
+import logging
+import math
+import random
+import re
+import secrets
+import sqlite3
+import threading
+import time
+from collections import Counter, deque
+from collections.abc import Container, Iterable
+from dataclasses import asdict, dataclass, field, replace
+from datetime import date
+from pathlib import Path
+
+import numpy as np
+
+from . import db
+from .families import in_order, list_families
+from .folders import list_folders
+from .kept import Kept
+from .media import Media
+from .video import make_clip
+
+log = logging.getLogger(__name__)
+
+AHEAD = 30  # slides ready in advance, so that a slow disk is never noticed
+SHOWN_NEXT = 6
+WATCHING = 12  # seconds without news from the television that mean that it is off
+TRIES = 4  # photos compared for each slide: more would spend the best ones too soon
+FAR = 90  # pixels: a smaller face is someone passing by
+POOR = 17.5  # quality of a face too dark or blurred, measured when processing the photo
+APART = 6  # years between the two photos of 'then and now'
+EVERY_VIDEO = 7  # one slide in so many
+LEAST, STEP = 45, 240  # days between an event and the next one, when going little by little
+WALK = 3 * 365  # days that it goes in one direction, at least
+SAME_SCENE = 0.92  # likeness of two photos of the same moment, whatever the framing
+SAME_PHOTO = 0.95  # the same, but with other dates: a copy in another folder
+NEAR = 45  # days
+CROWD = 30  # photos still to come of the same days for which one more is seen each time
+VISIT = 8 * 3600  # seconds that the guests stay, until the user says when they leave
+REST = 3 * 3600  # seconds until a photo may come back
+QUICKEST, SLOWEST = 15, 60  # seconds for each photo when it is automatic
+USUAL = 30  # the same, without guests
+# Share of the photos with one guest, two, three and more, when not all the photos fit
+SIZES = (0.1, 0.2, 0.3, 0.4)
+FIRST = 0.3  # share of the photos of the guests that can come at once: the others, bit by bit
+CLIP = 25  # seconds of a video that are shown
+MOST_CLIPS = 150  # kept on the system drive
+PEOPLE_EVERY = 60  # seconds between two looks at who appears with whom
+MONTHS = (
+    "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre"
+).split()
+# Names of folders that say nothing about what happened
+DULL = re.compile(
+    r"\b(varios|ni[ñn]os|ni@os|organizar|provisional|m[oó]vil|whatsapp|watsapp|img|dsc|bis"
+    r"|favoritas|imagenes|media|camera|dcim|foto|fotos|sin|copia|verificar)\b",
+    re.IGNORECASE,
+)
+SECRET = (
+    "on",
+    "key",
+    "phone_key",
+    "guest_key",
+    "screen_key",
+    "pin",
+)  # only the computer changes them
+OF_THE_GUESTS = ("guests", "since", "until", "later")  # they change together
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS shown (photo_id INTEGER PRIMARY KEY, at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS unwanted (photo_id INTEGER PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS birthdays (day TEXT, person_id INTEGER, year INTEGER);
+"""
+
+
+@dataclass
+class Settings:
+    """What the user chooses. The guests are only for a while."""
+
+    on: bool = False
+    key: str = ""
+    phone_key: str = ""  # in the address of the settings for the phones
+    pin: str = ""  # that they have to write once, if there is any
+    screen_key: str = ""  # in the address of the other screens, which only look
+    guest_key: str = ""  # only for the photos to take home. It changes when they go
+    family: list[int] = field(default_factory=list)  # or everyone, if there is nobody
+    guests: list[int] = field(default_factory=list)  # everyone who is shown meanwhile
+    since: float = 0  # when they came, or when they will
+    until: float = 0
+    later: dict = field(default_factory=dict)  # settings that change when they come
+    years: list[int] = field(default_factory=list)  # only these, or all if there are none
+    hidden: list[int] = field(default_factory=list)  # folders whose photos are not shown
+    avoid: list[int] = field(default_factory=list)  # people who never have to appear
+    seconds: int = 60  # or 0, to share out the time of the guests among their photos
+    memory: int = 0  # days that a photo seen is remembered, or 0 for ever
+    calm: bool = True  # going through the years little by little
+    pairs: bool = True
+    pairs_every: int = 30  # minutes
+    birthdays: bool = False
+    birthdays_every: int = 60
+    place: bool = True
+    date: bool = True
+    clock: bool = False
+    videos: bool = False
+    volume: int = 0  # percentage
+    all_photos: bool = False  # whether the guests can look for all theirs, not only those kept
+    code: bool = False  # whether the television always shows how to take the photos home
+
+
+@dataclass(frozen=True)
+class Photo:
+    """A photo that can be shown."""
+
+    id: int
+    who: frozenset[int]
+    year: int
+    taken: str
+    title: str
+    event: str
+    duration: float = 0  # only videos have it
+    moments: tuple[float, ...] = ()  # when these people are seen in it
+    others: bool = False  # whether it has someone known who was not chosen
+    quality: float = 0  # the average of the faces of these people
+    extra: int = 0  # how many more people are in it, known or not
+    place_in_time: str = ""  # a date like taken, for those that have none
+
+    @property
+    def day(self) -> int:
+        """Return its date as a number of days, even if it lacks the day or the month."""
+        parts = [
+            int(part) for part in (self.place_in_time or self.taken or str(self.year)).split("-")
+        ]
+        year, month, day = parts + [7, 15][len(parts) - 1 :]
+        return year * 365 + month * 30 + day
+
+    @property
+    def clip(self) -> tuple[float, float]:
+        """Return the second where the best piece of a video begins, and how long it is."""
+        length = min(CLIP, self.duration)
+        starts = [max(0.0, min(m - 1, self.duration - length)) for m in self.moments] or [0.0]
+        inside = [sum(s <= m < s + length for m in self.moments) for s in starts]
+        return starts[inside.index(max(inside))], length
+
+
+@dataclass(frozen=True)
+class Slide:
+    """One photo, or two with the same people years apart."""
+
+    photos: tuple[Photo, ...]
+    birthday: int = 0  # the person whose birthday is today
+
+
+def event_name(path: str) -> str:
+    """Return what the name of a file or its folder says: '1405 MARRAKECH (7).jpg' is Marrakech."""
+    folder, _, name = path.rpartition("/")
+    for text in (name.rpartition(".")[0], folder.rpartition("/")[2]):
+        found = re.match(r"\d{4}(?:-\d)?\s+(\D*?[^\W\d_]{3}.*?)[\s(]*\d*[\s)]*$", text)
+        if found and not DULL.search(found[1]):
+            words = found[1].replace("@", "ñ").split()
+            small = {"de", "del", "la", "las", "el", "los", "a", "y", "en", "of", "con"}
+            text = " ".join(w.lower() if w.lower() in small else w.capitalize() for w in words)
+            return text[:1].upper() + text[1:]
+    return ""
+
+
+def short_place(place: str | None) -> str:
+    """Return the town, and the country when it is abroad."""
+    town, *_, country = (place or "").split(", ") * 2
+    return town if country in ("España", town) else f"{town}, {country}"
+
+
+def write_date(taken: str | None, year: int | None) -> str:
+    """Write a date that may lack the day or the month: 'diciembre de 2018'."""
+    if taken and len(taken) >= 7:
+        return f"{MONTHS[int(taken[5:7]) - 1]} de {taken[:4]}"
+    return str(year or "")
+
+
+def _moments(seconds: str) -> tuple[float, ...]:
+    """Return the seconds of a video when some faces are seen, without repeating them."""
+    parts = [json.loads(part) for part in json.loads(seconds) if part]
+    return tuple(sorted({moment for part in parts for moment in part}))
+
+
+def load_photos(
+    con,
+    people: Iterable[int],
+    videos: bool = False,
+    hidden: Iterable[int] = (),
+    avoid: Iterable[int] = (),
+) -> dict[int, Photo]:
+    """Return the photos with some of these people, one of each group of almost equal ones."""
+    marks = ",".join(str(int(person)) for person in people) or "NULL"
+    never = ",".join(str(int(person)) for person in avoid) or "NULL"
+    away = ",".join(str(int(folder)) for folder in hidden) or "-1"
+    rows = con.execute(
+        f"""SELECT p.id, COALESCE(p.stack, p.id), p.year, p.taken, p.place, p.path,
+                   GROUP_CONCAT(DISTINCT f.person_id), p.duration, JSON_GROUP_ARRAY(f.seconds),
+                   p.id IN (SELECT o.photo_id FROM faces o JOIN people n ON n.id = o.person_id
+                            WHERE n.id NOT IN ({marks}) AND n.name NOT LIKE 'Grupo %'),
+                   AVG(f.quality),
+                   (SELECT COUNT(*) FROM faces o WHERE o.photo_id = p.id
+                    AND COALESCE(o.w, {FAR}) >= {FAR // 2}
+                    AND COALESCE(o.quality, {POOR}) >= {POOR})
+            FROM album p JOIN faces f ON f.photo_id = p.id
+            WHERE f.person_id IN ({marks})
+              AND EXISTS (SELECT 1 FROM files x JOIN folders d ON d.id = x.folder_id AND d.active
+                          WHERE x.photo_id = p.id AND x.state != 3 AND d.id NOT IN ({away}))
+              AND (p.duration IS NOT NULL AND {int(videos)} OR p.duration IS NULL
+                AND COALESCE(f.w, {FAR}) >= {FAR} AND COALESCE(f.quality, {POOR}) >= {POOR})
+              AND COALESCE(p.stack, p.id) NOT IN (
+                SELECT COALESCE(o.stack, o.id) FROM unwanted u JOIN photos o ON o.id = u.photo_id)
+              AND p.id NOT IN (SELECT photo_id FROM faces
+                               WHERE person_id IN ({never}) AND photo_id IS NOT NULL)
+            GROUP BY p.id"""
+    )
+    best: dict[int, Photo] = {}
+    for item, stack, year, taken, place, path, names, duration, seconds, *more in rows:
+        others, quality, faces = more
+        event = event_name(path)
+        when = (taken or str(year))[: 7 if event else 10]
+        who = frozenset(map(int, names.split(",")))
+        photo = Photo(
+            id=item,
+            who=who,
+            year=year or 0,
+            taken=taken or "",
+            title=short_place(place),
+            event=f"{event or path.rpartition('/')[0]} {when}",
+            duration=duration or 0,
+            moments=_moments(seconds),
+            others=bool(others),
+            quality=quality or 0,
+            extra=max(0, faces - len(who)),
+        )
+        if stack not in best or len(photo.who) > len(best[stack].who):
+            best[stack] = photo
+    return {photo.id: photo for photo in best.values()}
+
+
+def _read_shown(con, days: int = 0) -> dict[int, float]:
+    """Return when each photo was seen, or another of its group of almost equal ones.
+
+    The older ones do not count, but they are kept in case the user wants more days.
+    """
+    return dict(
+        con.execute(
+            """SELECT p.id, MAX(s.at) FROM shown s JOIN photos o ON o.id = s.photo_id
+               JOIN photos p ON p.id = o.id OR p.stack = COALESCE(o.stack, o.id) OR p.id = o.stack
+               WHERE s.at >= ? GROUP BY p.id""",
+            (time.time() - days * 86400 if days else 0,),
+        )
+    )
+
+
+def load_looks(con, photos: Iterable[int]) -> dict[int, np.ndarray]:
+    """Return what is seen in each photo, as vectors that can be compared."""
+    wanted = set(photos)
+    rows = con.execute("SELECT photo_id, vector FROM looks WHERE second IS NULL")
+    return {photo: np.frombuffer(v, np.float16) for photo, v in rows if photo in wanted}
+
+
+class Chooser:
+    """Chooses one slide after another for some people."""
+
+    def __init__(
+        self,
+        photos: dict[int, Photo],
+        people: Iterable[int],
+        shown: dict[int, float],
+        born: dict[int, str] | None = None,
+        seen: Counter[int] | None = None,
+        congratulated: Iterable[tuple[int, int]] = (),
+        guests: Iterable[int] = (),
+        looks: dict[int, np.ndarray] | None = None,
+        until: float = 0,
+        seconds: int = 60,
+        since: float = 0,
+        everyone: bool = False,
+    ) -> None:
+        self.videos = {i: photo for i, photo in photos.items() if photo.duration}
+        photos = {i: photo for i, photo in photos.items() if not photo.duration}
+        if dated := [p.year for p in photos.values() if p.year]:
+            # Without a date they are usually old. Far from the rest, they would never come
+            photos = {
+                i: p if p.year else replace(p, place_in_time=str(min(dated)))
+                for i, p in photos.items()
+            }
+        self.photos = photos
+        self.people = sorted(people)
+        self.shown = shown  # when each photo was seen for the last time
+        self.born = born or {}
+        self.seen: Counter[int] = seen or Counter()
+        self.congratulated = set(congratulated)  # the person and the year, only today
+        self._recent: deque[str] = deque(maxlen=5)
+        self.guests = set(guests)
+        # Never the family alone while there are guests: better a photo of theirs again
+        self._for_guests = bool(self.guests)
+        # Photos seen after this moment cannot come. At first, any seen: until nothing else is left
+        self._limit = 0.0
+        self._ids = [i for i in looks or {} if i in photos]
+        self._row = {item: row for row, item in enumerate(self._ids)}
+        self._days = np.array([photos[i].day for i in self._ids])
+        self._looks = np.array([looks[i] for i in self._ids], np.float32) if self._ids else None
+        self._mark_what_looks_like_seen(looks or {})
+        events: dict[str, list[Photo]] = {}
+        for photo in photos.values():
+            events.setdefault(photo.event, []).append(photo)
+        self._unprocessed = {
+            name: [p for p in some if p.id not in self._row]
+            for name, some in events.items()
+            if looks is not None
+        }
+        self._events = sorted(events.values(), key=lambda some: some[0].day)
+        self.now = 0  # the day of the event being shown
+        self._goal = 0  # the day it walks towards
+        self._way = 1
+        self._years: Counter[int] = Counter()  # how many photos of each one have come
+        self._rest: list[Photo] = []  # of the same event
+        self._of = {p: [i for i, x in photos.items() if p in x.who] for p in self.people}
+        self.moments: list[set[int]] = []  # the photos of the guests, together if almost equal
+        self._picked: set[int] | None = None  # the best for the guests, if not all of them fit
+        self._since, self._until = since, until
+        # Luck to be chosen, and when to come: the same during a visit, but not the next time
+        dice = random.Random(int(since))
+        self._luck = {photo: dice.random() for photo in sorted(photos)}
+        self._turn_of = dice.random()
+        self._everyone = everyone  # nobody was chosen
+        self.seconds = seconds or USUAL
+        if self.guests and until:
+            self._spread(until - time.time(), seconds)
+
+    def _mark_what_looks_like_seen(self, looks: dict[int, np.ndarray]) -> None:
+        """Mark the photos like those already seen, even if they were not here at that moment.
+
+        They may be a copy in another folder that has been processed, or recognised, afterwards.
+        """
+        seen = [i for i in self.shown if i in looks]
+        for start in range(0, len(seen) if self._ids else 0, 256):
+            some = seen[start : start + 256]
+            days = np.array([self.photos[i].day if i in self.photos else 0 for i in some])
+            likeness = np.array([looks[i] for i in some], np.float32) @ self._looks.T
+            near = np.abs(days[:, None] - self._days) <= NEAR
+            same = (likeness >= SAME_PHOTO) | near & (likeness >= SAME_SCENE)
+            for one, other in zip(*np.nonzero(same), strict=True):
+                photo, when = self._ids[other], self.shown[some[one]]
+                self.shown[photo] = max(when, self.shown.get(photo, 0))
+
+    def _spread(self, left: float, seconds: int) -> None:
+        """Decide how long each photo stays and, if not all of them fit, which are the best."""
+        theirs = [p for p in self.photos.values() if p.who & self.guests]
+        done: set[int] = set()
+        for photo in theirs:
+            if photo.id not in done:
+                self.moments.append(self.alike(photo.id))
+                done |= self.moments[-1]
+        new = [m for m in self.moments if min(m) not in self.shown]
+        ready = [m for m in self.moments if self._rested(min(m))]
+        rested = len(ready)
+        # Shared out among the new ones, unless they are too few and others will have to repeat
+        count = len(new) if len(new) >= left / SLOWEST else rested
+        self.seconds = seconds or round(min(SLOWEST, max(QUICKEST, left / max(1, count))))
+        many = int(max(1.0, left / self.seconds))
+        if many < rested:
+            best = self._best(new if len(new) >= many else ready)
+            self._picked = self._some_of_each_size(best, many)
+
+    def count(self, seen: Container[int]) -> dict[str, int]:
+        """Count the different photos, and how many have not been seen."""
+        moments = self.moments or [{photo} for photo in self.photos]
+        new = sum(not any(photo in seen for photo in moment) for moment in moments)
+        return {"photos": len(moments), "new": new}
+
+    def _points(self, photo: Photo) -> float:
+        """Count the people in a photo. Those of the house are worth much less than the guests."""
+        return len(photo.who & self.guests) + len(photo.who - self.guests) / 4
+
+    def _some_of_each_size(self, best: list[int], many: int) -> set[int]:
+        """Return the best photos, with some of few people and more of many."""
+        sizes: list[list[int]] = [[] for _ in SIZES]
+        for photo in best:
+            sizes[min(len(SIZES), int(self._points(self.photos[photo]))) - 1].append(photo)
+        some = []
+        for ids, share in zip(sizes, SIZES, strict=True):
+            some += ids[: round(many * share)]
+        chosen = set(some)
+        rest = [i for ids in reversed(sizes) for i in ids if i not in chosen]
+        return set((some + rest)[:many])
+
+    def _best(self, moments: list[set[int]]) -> list[int]:
+        """Sort the best photo of each moment, so that there are as many of each guest."""
+
+        def worth(photo: Photo) -> float:
+            clear = min(1.0, max(0.0, (photo.quality - POOR) / 8))
+            return self._points(photo) * (0.5 + clear) * (1 + self._luck[photo.id])
+
+        theirs = [
+            [p for i in m if (p := self.photos.get(i)) and p.who & self.guests] for m in moments
+        ]
+        ones = [max(some, key=worth) for some in theirs if some]
+        if not ones:
+            return []
+        guests = sorted(self.guests)
+        there = np.array([[guest in photo.who for guest in guests] for photo in ones], float)
+        there /= there.sum(axis=1, keepdims=True)
+        value = np.array([worth(photo) for photo in ones])
+        years = np.array([photo.year for photo in ones])
+        # A year with many photos has more, but not as many times more
+        _, group, sizes = np.unique(years, return_inverse=True, return_counts=True)
+        share = np.sqrt(sizes / np.median(sizes))[group]
+        times, seen = np.zeros(len(guests)), np.zeros(len(ones))
+        found = []
+        for _ in ones:  # whoever has the fewest goes first, and so does each year
+            best = int(np.argmax(value * (there @ (1 / (1 + times))) / (1 + seen / share / 40)))
+            found.append(ones[best].id)
+            value[best] = -1
+            times += there[best] > 0
+            seen += years == years[best]
+        return found
+
+    def _rested(self, photo: int) -> bool:
+        return self.shown.get(photo, 0) < time.time() - REST
+
+    def _can_come(self, photo: int) -> bool:
+        """Whether a photo has not been seen or, if all of them have, was long ago."""
+        return self.shown.get(photo, 0) <= self._limit
+
+    def _set_limit(self) -> None:
+        """Let photos repeat only when all of them have been seen: the oldest ones first."""
+        there = self.guests if self._for_guests else self.people
+        some = self.photos or self.videos
+        times = sorted(self.shown.get(i, 0) for i, p in some.items() if not p.who.isdisjoint(there))
+        soon = time.time() - REST
+        self._limit = min(times[len(times) // 3], soon) if times and times[0] else 0.0
+
+    def choose(
+        self, calm: bool = True, pair: bool = False, birthday: bool = False, video: bool = False
+    ) -> Slide | None:
+        """Return the next slide, or None if there is no photo of these people."""
+        slide = self._birthday() if birthday else None
+        if not slide and pair:
+            slide = self._pair()
+        if not slide and video and self.videos:
+            slide = self._video(calm)
+        if not slide and calm:
+            slide = self._near()
+        slide = slide or self._single()
+        for photo in slide.photos if slide else ():
+            self.seen.update(photo.who)
+            self._years[photo.year] += 1
+            self.mark(photo.id)
+            self._recent.append(photo.event)
+        return slide
+
+    def alike(self, photo: int) -> set[int]:
+        """Return the photos of the same moment, this one included."""
+        if photo not in self._row:  # not processed: any of the same event may be alike
+            return {photo} | {p.id for p in self._unprocessed.get(self._event_of(photo), ())}
+        row = self._row[photo]
+        likeness = self._looks @ self._looks[row]
+        near = np.abs(self._days - self._days[row]) <= NEAR
+        same = (likeness >= SAME_PHOTO) | near & (likeness >= SAME_SCENE)
+        return {photo} | {self._ids[i] for i in np.flatnonzero(same)}
+
+    def _event_of(self, photo: int) -> str:
+        return self.photos[photo].event if photo in self.photos else ""
+
+    def mark(self, photo: int) -> None:
+        """Remember that a photo, and those of the same moment, need not come soon."""
+        self.shown.update(dict.fromkeys(self.alike(photo), time.time()))
+
+    def _is_time(self, photo: int) -> bool:
+        """Whether a photo can come already: they are shared out until the guests leave."""
+        if not self._since < self._until:
+            return True
+        passed = (time.time() - self._since) / (self._until - self._since)
+        # Evenly spread, and always the same in a visit
+        turn = (photo * 0.6180339887 + self._turn_of) % 1
+        return turn <= FIRST + (1 - FIRST) * passed
+
+    def _wanted(
+        self, photos: Iterable[Photo], early: bool = False, everything: bool = False
+    ) -> list[Photo]:
+        """Return the photos that can come now: rested and, in their turn, of the guests.
+
+        Those can also come early, before their time, or be any of them and not only the best.
+        """
+        return [
+            photo for photo in photos
+            if self._can_come(photo.id)
+            # With guests, the photos of the family are of them alone, not of other relatives
+            and (not self.guests or photo.who & self.guests
+                 or not self._for_guests and not photo.others)
+            and (not self._for_guests or (early or self._is_time(photo.id))
+                 and (everything or self._picked is None or photo.id in self._picked))
+        ]  # fmt: skip
+
+    def _turn(self, photos: Iterable[Photo]) -> int:
+        """Return who has been seen the least, among those who are in these photos."""
+        there = set().union(*(photo.who for photo in photos))
+        people = there & self.guests if self._for_guests else there
+        return min(people or there, key=lambda p: (self.seen[p], random.random()))
+
+    def _company(self, photo: Photo, turn: int) -> float:
+        """Return how good the people in a photo are for now."""
+        if self._everyone or self._for_guests:  # otherwise it would be always the same ones
+            people = photo.who if self._everyone else photo.who & self.guests
+            fresh = [1 / (1 + self.seen[person]) for person in people]
+            return sum(fresh) / max(1, len(fresh)) * (1 + (turn in photo.who))
+        return len(photo.who) + 2 * (turn in photo.who)
+
+    def _near(self) -> Slide | None:
+        """Return a photo of the same event as the last one, or of another not far in time."""
+        if not self._rest:
+            event = self._next_event()
+            self._rest = self._some_of(event) if event else []
+        return Slide((self._rest.pop(0),)) if self._rest else None
+
+    def _next_event(self) -> list[Photo] | None:
+        """Return the photos that can come of an event close to the last one.
+
+        It walks towards a year with small steps and, once there, towards another one, so that
+        it goes up and down through all the years.
+        """
+        events = self._usable()
+        if not events:
+            return None
+        turn = self._turn(photo for event in events for photo in event)
+        if not self.now or not self._goal or (self._goal - self.now) * self._way <= 0:
+            self._choose_goal(events, turn)
+        if not self.now:
+            return min(events, key=lambda e: abs(e[0].day - self._goal))
+        near = self._ahead(events)
+        for everything in (False, True):  # better any photo on the way than a jump of years
+            if self._gap(near) > 2 * STEP:
+                more = [e for v in self._events if (e := self._wanted(v, True, everything))]
+                near = min(near, self._ahead(more), key=self._gap)
+        if not near:  # nothing is left on the way
+            self._choose_goal(events, turn)
+            near = self._ahead(events) or events
+        some = [e for e in near if LEAST <= abs(e[0].day - self.now) <= STEP]
+        some = some or [min(near, key=lambda e: abs(e[0].day - self.now))]
+
+        def worth(event: list[Photo]) -> float:
+            company = max(self._company(p, turn) for p in event)
+            new = sum(p.id not in self.shown for p in event) / len(event)
+            return company * (0.1 + new) * random.uniform(0.5, 1)
+
+        return max(random.sample(some, min(2 * TRIES, len(some))), key=worth)
+
+    def _usable(self) -> list[list[Photo]]:
+        """Return the photos that can come, with their event."""
+        self._set_limit()
+        for early, everything in ((False, False), (True, False), (True, True)):
+            events = [e for v in self._events if (e := self._wanted(v, early, everything))]
+            if events:
+                break
+        return events
+
+    def _ahead(self, events: list[list[Photo]]) -> list[list[Photo]]:
+        return [e for e in events if (e[0].day - self.now) * self._way > 0]
+
+    def _gap(self, events: list[list[Photo]]) -> float:
+        return min((abs(e[0].day - self.now) for e in events), default=math.inf)
+
+    def _choose_goal(self, events: list[list[Photo]], turn: int) -> None:
+        """Choose where to walk to: a year seen little, with whoever has been seen the least."""
+        theirs = [e for e in events if any(turn in p.who for p in e)] or events
+        far = [e for e in theirs if abs(e[0].day - self.now) >= WALK] or theirs
+        some = random.sample(far, min(2 * TRIES, len(far)))
+        self._goal = min(some, key=lambda e: self._years[e[0].year])[0].day
+        self._way = 1 if self._goal > self.now else -1
+
+    def go_on(self, before: "Chooser") -> None:
+        """Go on from where another one was."""
+        self.now, self._goal, self._way = before.now, before._goal, before._way
+        self._years = before._years
+
+    def _some_of(self, event: list[Photo]) -> list[Photo]:
+        """Return some photos of an event, in order and of different moments.
+
+        They are two or three, and more in days like a wedding: it goes past them only a few times.
+        """
+        self.now = event[0].day
+        day = [p for other in self._events if abs(other[0].day - self.now) <= 1 for p in other]
+        crowd = self._wanted(day, early=True, everything=True)
+        more = min(6, len(crowd) // CROWD)
+        event = crowd if more else event
+        turn = self._turn(event)
+        left = sorted(event, key=lambda p: -self._company(p, turn) * random.uniform(0.5, 1))
+        some: list[Photo] = []
+        many = random.choice((2, 3)) + more
+        while left and len(some) < many:
+            some.append(left[0])
+            same = self.alike(left[0].id)
+            left = [photo for photo in left if photo.id not in same]
+        return sorted(some, key=lambda p: (p.taken, p.id))
+
+    def _oldest(self, items: list[int], share: float = 0.3) -> list[int]:
+        """Return the photos not seen for longest: those never seen, while there are enough."""
+        new = [i for i in items if i not in self.shown]
+        if len(new) >= 3:
+            return new
+        most = max(3, int(len(items) * share))
+        return sorted(items, key=lambda i: self.shown.get(i, 0))[:most]
+
+    def _single(self) -> Slide | None:
+        if not any(self._of.values()):
+            return None
+        if self._for_guests and not any(self._of.get(p) for p in self.guests):
+            self._for_guests = False
+        there = self.guests if self._for_guests else self.people
+        every = [photo for photo in self.photos.values() if not photo.who.isdisjoint(there)]
+        self._set_limit()
+        # The turn of whoever has been seen the least, in the best company
+        pool = [photo for photo in every if self._can_come(photo.id)] or every
+        turn = self._turn(pool)
+        items = [photo.id for photo in pool if turn in photo.who]
+        items = self._oldest(items)
+        some = random.sample(items, min(TRIES, len(items)))
+
+        def worth(item: int) -> float:
+            photo = self.photos[item]
+            again = 0.3 if photo.event in self._recent else 1
+            return len(photo.who) * again * random.uniform(0.7, 1)
+
+        return Slide((self.photos[max(some, key=worth)],))
+
+    def _pair(self) -> Slide | None:
+        """Return the same people in two photos years apart, without anyone else if possible."""
+        apart = self._years_apart(alone=True) or self._years_apart(alone=False)
+        if not apart:
+            return None
+        # Together is better than alone, and whoever has been seen the least goes first
+        who = max(
+            apart,
+            key=lambda w: (
+                (min(len(w), 3) + 1) * random.uniform(0.4, 1)
+                / (1 + min(self.seen[p] for p in w) / (1 + max(self.seen.values(), default=0)))
+            ),
+        )  # fmt: skip
+        items = self._oldest(apart[who], 0.5)
+        random.shuffle(items)
+        first = self.photos[items[0]]
+        others = [i for i in apart[who] if abs(self.photos[i].year - first.year) >= APART]
+        if not others:
+            return None
+        second = self.photos[random.choice(self._oldest(others, 0.5))]
+        return Slide(tuple(sorted((first, second), key=lambda photo: photo.year)))
+
+    def _years_apart(self, alone: bool) -> dict[frozenset[int], list[int]]:
+        """Return the photos of the same people that are of years far from each other."""
+        groups: dict[frozenset[int], list[int]] = {}
+        for item, photo in self.photos.items():
+            wrong = alone and photo.extra or self._for_guests and not photo.who & self.guests
+            if photo.year and not wrong and self._can_come(item):
+                groups.setdefault(photo.who, []).append(item)
+        years = {who: [self.photos[i].year for i in items] for who, items in groups.items()}
+        return {w: items for w, items in groups.items() if max(years[w]) - min(years[w]) >= APART}
+
+    def _video(self, calm: bool) -> Slide | None:
+        """Return a video. They repeat, like the photos, only when all the photos have been seen."""
+        self._set_limit()
+        items = [
+            i
+            for i, v in self.videos.items()
+            if (v.who & self.guests or not self._for_guests) and self._can_come(i)
+        ]
+        if not items:
+            return None
+        if calm and self.now:
+            items = sorted(items, key=lambda i: abs(self.videos[i].day - self.now))[:20]
+        items = self._oldest(items)
+        some = random.sample(items, min(TRIES, len(items)))
+        return Slide((self.videos[max(some, key=lambda i: len(self.videos[i].who))],))
+
+    def _birthday(self) -> Slide | None:
+        """Return whose birthday is today, one photo for each year, and only once a day."""
+        today = date.today().isoformat()[4:]
+        left: dict[int, dict[int, list[int]]] = {}
+        for person, born in self.born.items():
+            if self.guests and person not in self.guests:
+                continue
+            for item in self._of.get(person, ()) if born[4:] == today else ():
+                year = self.photos[item].year
+                if year and (person, year) not in self.congratulated:
+                    left.setdefault(person, {}).setdefault(year, []).append(item)
+        if not left:
+            return None
+        person = max(left, key=lambda p: len(left[p]))
+        year = min(left[person])
+        self.congratulated.add((person, year))
+        item = random.choice(self._oldest(left[person][year]))
+        return Slide((self.photos[item],), birthday=person)
+
+
+class Saver:
+    """The screensaver: what is on, what comes next, and what the user wants."""
+
+    def __init__(self, database: Path, media: Media) -> None:
+        self._media, self._database = media, database
+        self._kept = Kept(media.path("kept", 0).parents[1])
+        self._lock = threading.RLock()
+        db.connect(database).close()
+        # Used by several threads, always with the lock
+        self._con = sqlite3.connect(database, timeout=30, check_same_thread=False)
+        self._con.executescript(SCHEMA)
+        row = self._con.execute("SELECT value FROM settings WHERE key = 'saver'").fetchone()
+        known = json.loads(row[0]) if row else {}
+        if "birthdays_every" not in known:
+            known.pop("birthdays", None)  # it used to be on without asking
+        fields = Settings.__dataclass_fields__
+        self.settings = Settings(**{k: v for k, v in known.items() if k in fields})
+        self.settings.phone_key = self.settings.phone_key or secrets.token_urlsafe(6)
+        # Someone may have to write it, so without letters that look like others
+        letters = "abcdefghjkmnpqrstuvwxyz23456789"
+        self.settings.screen_key = self.settings.screen_key or "".join(
+            secrets.choice(letters) for _ in range(8)
+        )
+        if "screen_key" not in known:
+            self._save()  # it has to be always the same
+        self._queue: deque[Slide] = deque()
+        self._current: Slide | None = None
+        self._stay = 0.0  # seconds that it is shown
+        self._seen: set[int] = set()  # photos that the television has shown, not those coming
+        self._past: deque[Slide] = deque(maxlen=30)
+        self._since = 0.0
+        self._watched = 0.0
+        self._paused = False
+        self._chooser: Chooser | None = None
+        self._for: tuple = ()
+        self._loaded = 0.0
+        self._lost: set[int] = set()
+        self._ready: set[int] = set()  # photos with a copy on the system drive
+        self._loading: set[int] = set()
+        self._people_list: list[dict] = []
+        self._people_of: tuple = ()  # what the list was made from, and when
+        self._people_at = 0.0
+        self._planned = 0  # slides chosen since the screensaver was turned on
+        self._threads: list[threading.Thread] = []
+
+    # What the user does
+
+    def turn_on(self, on: bool) -> None:
+        """Start or stop preparing photos."""
+        with self._lock:
+            self.settings.on = on
+            self._save()
+        if on and not any(thread.is_alive() for thread in self._threads):
+            # Two, so that a damaged photo does not stop the others
+            self._threads = [threading.Thread(target=self._prepare, daemon=True) for _ in "ab"]
+            for thread in self._threads:
+                thread.start()
+
+    @property
+    def hungry(self) -> bool:
+        """Whether it is short of photos, and the disk should be left for it."""
+        with self._lock:
+            if not self.settings.on or time.time() - self._watched > WATCHING:
+                return False
+            return sum(self._is_ready(slide) for slide in self._queue) < 5
+
+    def change(self, **values) -> None:
+        """Change some settings."""
+        with self._lock:
+            for name, value in self._checked(values).items():
+                setattr(self.settings, name, value)
+            self._save()
+            if values.keys() & {"years", "hidden", "avoid", "memory"}:
+                self._start_again()
+
+    @staticmethod
+    def _checked(values: dict) -> dict:
+        """Return some settings as they are stored, or complain."""
+        known = {}
+        for name, value in values.items():
+            kind = type(getattr(Settings(), name, None))
+            if name in SECRET + OF_THE_GUESTS or not isinstance(value, kind):
+                raise ValueError(f"wrong setting: {name}")
+            if name == "volume" and not 0 <= value <= 100:
+                raise ValueError("wrong volume")
+            least = 0 if name in ("seconds", "memory") else 1
+            if name.endswith(("_every", "seconds", "memory")) and value < least:
+                raise ValueError(f"wrong setting: {name}")
+            if name in ("years", "hidden", "avoid"):
+                value = sorted({int(item) for item in value})
+            known[name] = value
+        return known
+
+    def expect_guests(
+        self, people: list[int], since: float, until: float, later: dict | None = None
+    ) -> None:
+        """Show some guests from one moment to another, with other settings from then on."""
+        now, day = time.time(), 24 * 3600
+        if not people or not now - 60 < since < until <= since + day or since > now + day:
+            raise ValueError("wrong moment")
+        later = self._checked(later or {})
+        with self._lock:
+            show = self.settings
+            show.guests, show.since, show.until = sorted({int(p) for p in people}), since, until
+            show.later = later
+            self._save()
+
+    def estimate(self, people: list[int], since: float, until: float) -> dict[str, int]:
+        """Count the photos for some guests, and the time for each one if it is automatic."""
+        with self._lock:
+            show = replace(self.settings)
+            away, home = [p for p in self._away() if p not in people], self._home()
+        con = sqlite3.connect(self._database, timeout=30)  # it takes a while: without the lock
+        try:
+            photos = load_photos(con, people, False, show.hidden, show.avoid + away)
+            photos = {i: p for i, p in photos.items() if not show.years or p.year in show.years}
+            shown = _read_shown(con, show.memory)
+            looks = load_looks(con, photos.keys() | shown.keys())
+        finally:
+            con.close()
+        now = time.time()
+        guests = [person for person in people if person not in home] or people
+        chooser = Chooser(photos, people, shown, guests=guests, looks=looks,
+                          until=now + max(60.0, until - since), seconds=0, since=now)  # fmt: skip
+        return chooser.count(chooser.shown) | {"seconds": chooser.seconds}
+
+    def _welcome(self) -> None:
+        """Change the settings that were left for when the guests came."""
+        if self.settings.later and self._guests():
+            for name, value in self.settings.later.items():
+                setattr(self.settings, name, value)
+            self.settings.later = {}
+            self._save()
+
+    def show_people(self, people: list[int]) -> None:
+        """Show these people for a while. With nobody, or the usual ones, go back to normal."""
+        with self._lock:
+            usual = not people or set(people) == set(self.settings.family)
+            if usual:
+                self.settings.until = 0
+                self.settings.later = {}
+            elif not self._guests():  # choosing again does not change when they leave
+                if not self._expected():
+                    self.settings.until = time.time() + VISIT
+                self.settings.since = time.time()  # or they have come before their time
+            self.settings.guests = [] if usual else sorted({int(p) for p in people})
+            self._save()
+            self._start_again()
+
+    def start_over(self) -> None:
+        """Forget everything that has been shown, so that it may come again."""
+        with self._lock:
+            self._seen.clear()
+            with self._con:
+                self._con.execute("DELETE FROM shown")
+                self._con.execute("DELETE FROM birthdays")
+            if self._guests():
+                self.settings.since = time.time()
+            self._save()
+            self._start_again()
+
+    def stay_until(self, moment: float) -> None:
+        """Change when the guests leave."""
+        if not self._guests() or not 0 < moment - time.time() <= 24 * 3600:
+            raise ValueError("wrong moment")
+        with self._lock:
+            self.settings.until = moment
+            self._save()
+
+    def set_usual(self, people: list[int]) -> None:
+        """Choose who is shown when there are no guests."""
+        with self._lock:
+            self.settings.family = [int(person) for person in people]
+            self._save()
+            self._start_again()
+
+    def set_pin(self, pin: str) -> None:
+        """Ask for this number to the phones that want to change something, or for none."""
+        if pin and not re.fullmatch(r"\d{4,8}", pin):
+            raise ValueError("wrong pin")
+        with self._lock:
+            self.settings.pin = pin
+            self._save()
+
+    def next(self) -> None:
+        """Go to the next slide."""
+        with self._lock:
+            self._advance()
+
+    def previous(self) -> None:
+        """Go back to the slide before."""
+        with self._lock:
+            if self._past:
+                if self._current:
+                    self._queue.appendleft(self._current)
+                self._current = self._past.pop()
+                self._since = time.time()
+                self._stay = self._length(self._current)
+
+    def pause(self, paused: bool) -> None:
+        with self._lock:
+            self._paused = paused
+            self._since = time.time()
+
+    def reject(self, photo: int, unwanted: bool = True) -> None:
+        """Never show a photo again, or allow it again."""
+        with self._lock, self._con:
+            if not unwanted:
+                self._con.execute("DELETE FROM unwanted WHERE photo_id = ?", (photo,))
+                self._loaded = 0
+                return
+            self._con.execute("INSERT OR IGNORE INTO unwanted VALUES (?)", (photo,))
+            if self._current and any(p.id == photo for p in self._current.photos):
+                self._advance()
+            self._forget({photo})
+
+    def keep(self, photos: list[int]) -> None:
+        """Keep some photos for the guests or, if they already were, stop keeping them."""
+        kept = self.kept()
+        if set(photos) <= set(kept):
+            for photo in photos:
+                self._kept.remove(photo)
+            return
+        for photo in photos:
+            clip = self.clip_path(photo)
+            copy = clip if clip.exists() else self._media.get("preview", photo)
+            if photo not in kept and copy:
+                original = None if copy == clip else self._media.original(photo)
+                self._kept.add(photo, copy, original)
+
+    def empty(self) -> None:
+        """Forget the photos of the guests, and what they had scanned."""
+        self._kept.empty()
+        with self._lock:
+            self.settings.guest_key = secrets.token_urlsafe(6)
+            self.settings.code = False
+            self._save()
+
+    # What the screens show
+
+    def kept(self) -> dict[int, Path]:
+        """Return the photos to take home and their copies."""
+        if self._kept.is_old() or not self.settings.guest_key:
+            self.empty()
+        return self._kept.files()
+
+    def kept_for_guests(self) -> dict[int, Path]:
+        """Return those that the guests can see: if some were chosen, only photos of them."""
+        kept = self.kept()
+        if not self.settings.guests:
+            return kept
+        theirs = self.who_is_in(kept)[0]
+        return {photo: path for photo, path in kept.items() if theirs.get(photo)}
+
+    def _takers(self) -> set[int]:
+        """Return the guests who do not live here, also once they have gone."""
+        return set(self.settings.guests) - set(self._home()) - set(self.settings.avoid)
+
+    def dates(self, photos: Iterable[int]) -> dict[int, str]:
+        """Return when some photos were taken."""
+        marks = ",".join(str(int(photo)) for photo in photos)
+        with self._lock:
+            rows = self._con.execute(f"SELECT id, taken, year FROM photos WHERE id IN ({marks})")
+            return {i: write_date(taken, year) for i, taken, year in rows}
+
+    def takers(self) -> list[dict]:
+        """Return who can look for all their photos: only the guests."""
+        with self._lock:
+            takers = self._takers()
+            return [p for p in self._people() if p["id"] in takers]
+
+    def photos_to_take(self, person: int = 0, photo: int = 0) -> list[tuple[int, int, int]]:
+        """Return the id, year and size of the photos of a guest, or of only one photo."""
+        with self._lock:
+            show = self.settings
+            return self._con.execute(
+                """SELECT p.id, COALESCE(p.year, 0), COALESCE(p.size, 0) FROM album p
+                   WHERE p.duration IS NULL AND (?1 = 0 OR p.id = ?1)
+                     AND p.id IN (SELECT f.photo_id FROM faces f JOIN people n ON n.id = f.person_id
+                                  WHERE NOT n.hidden AND n.name NOT LIKE 'Grupo %'
+                                    AND (?2 = 0 OR n.id = ?2)
+                                    AND n.id IN (SELECT value FROM json_each(?5)))
+                     AND p.id NOT IN (SELECT photo_id FROM unwanted)
+                     AND NOT EXISTS (SELECT 1 FROM faces f WHERE f.photo_id = p.id
+                                     AND f.person_id IN (SELECT value FROM json_each(?3)))
+                     AND EXISTS (
+                       SELECT 1 FROM files x JOIN folders d ON d.id = x.folder_id AND d.active
+                       WHERE x.photo_id = p.id AND x.state != 3
+                         AND d.id NOT IN (SELECT value FROM json_each(?4)))
+                   ORDER BY 2 DESC, p.taken DESC, p.id""",
+                (
+                    photo,
+                    person,
+                    json.dumps(show.avoid),
+                    json.dumps(show.hidden),
+                    json.dumps(sorted(self._takers())),
+                ),
+            ).fetchall()
+
+    def who_is_in(self, photos: Iterable[int]) -> tuple[dict[int, list[int]], list[dict]]:
+        """Return the people in each of these photos, and who they all are.
+
+        With guests, only them: they do not have to see who else is there.
+        """
+        marks = ",".join(str(int(photo)) for photo in photos)
+        with self._lock:
+            takers = self._takers()
+            every = not self.settings.guests
+            people = {p["id"]: p for p in self._people() if every or p["id"] in takers}
+            rows = self._con.execute(
+                f"SELECT DISTINCT photo_id, person_id FROM faces WHERE photo_id IN ({marks})"
+            )
+            found: dict[int, list[int]] = {}
+            for photo, person in rows:
+                if person in people:
+                    found.setdefault(photo, []).append(person)
+        seen = {person for some in found.values() for person in some}
+        return found, [p for i, p in people.items() if i in seen]
+
+    def people(self) -> list[int]:
+        """Return who is shown now."""
+        with self._lock:
+            return self._chosen() or [p["id"] for p in self._people()]
+
+    def _chosen(self) -> list[int]:
+        return self.settings.guests if self._guests() else self.settings.family
+
+    def watch(self, only_look: bool = False) -> dict:
+        """Tell the television what to show. It asks every few seconds.
+
+        The other screens only look, and the photos go on by them just if the television is off.
+        """
+        with self._lock:
+            now = time.time()
+            follows = only_look and now - self._watched < WATCHING
+            if not only_look:
+                self._watched = now
+            if not self._current:
+                self._advance()
+            elif not follows and not self._paused and now - self._since >= self._stay:
+                self._advance()
+            gone = 0.0 if self._paused else time.time() - self._since
+            # Photos that the television can show by itself while the computer does not answer
+            following = [
+                self._describe(slide)
+                for slide in self._queue
+                if self._is_ready(slide) and not any(photo.duration for photo in slide.photos)
+            ][:SHOWN_NEXT]
+            return {
+                "slide": self._describe(self._current),
+                "next": following,
+                "left": max(0.0, self._stay - gone),
+                "gone": gone,
+                "pace": self._seconds(),
+                "clock": self.settings.clock,
+                "volume": self.settings.volume,
+                "code": self.settings.code and self.settings.guest_key,
+            }
+
+    def is_near(self, photo: int) -> bool:
+        """Tell whether a photo is on the screen, has just been or is coming."""
+        with self._lock:
+            slides = [self._current, *self._queue, *self._past]
+            return any(p.id == photo for slide in slides if slide for p in slide.photos)
+
+    def saw(self, photos: list[int]) -> None:
+        """Remember what the television has shown by itself, and go on from there."""
+        with self._lock:
+            if not self._paused:
+                self._since = self._stay = 0.0
+            self._remember(photos)
+            seen = set(photos)
+            self._queue = deque(s for s in self._queue if not seen & {p.id for p in s.photos})
+
+    def _remember(self, photos: list[int]) -> None:
+        """Write down that some photos, and those almost equal, have been seen now."""
+        now = time.time()
+        same = {i for photo in photos for i in self._same(photo)}
+        self._seen |= same
+        with self._con:
+            self._con.executemany(
+                "INSERT OR REPLACE INTO shown VALUES (?, ?)", [(i, now) for i in same]
+            )
+        if self._chooser:
+            for photo in photos:
+                self._chooser.mark(photo)
+
+    def state(self) -> dict:
+        """Tell the controls everything they show."""
+        with self._lock:
+            settings = asdict(self.settings)
+            for name in SECRET[1:]:
+                settings.pop(name)
+            slides = [self._describe(slide) for slide in list(self._queue)[:SHOWN_NEXT]]
+            return settings | {
+                "watching": time.time() - self._watched < WATCHING,
+                "paused": self._paused,
+                "current": self._describe(self._current),
+                "next": slides,
+                "chosen": self._chosen(),
+                "tv_ip": self._saved("tv_ip"),
+                "films": self._films(),
+                "nothing": bool(
+                    self._chooser and not self._chooser.photos and not self._chooser.videos
+                ),
+                "all_years": self._years(),
+                "kept": list(self.kept()),
+                "folders": [{"id": f.id, "name": f.path.name} for f in list_folders(self._con)],
+                "visitors": self._guests(),
+                "expected": self._expected(),
+                "pace": self._seconds(),
+                "count": self._chooser.count(self._seen) if self._chooser else None,
+                "pin": bool(self.settings.pin),
+                "people": self._people(),
+                "families": self._families(),
+                "away": self._away(),
+            }
+
+    # Inside
+
+    def _people(self) -> list[dict]:
+        """Return everyone with a name in the folders that are shown, close to their company."""
+        names = self._con.execute(
+            """SELECT id, name, cover_id FROM people
+               WHERE NOT hidden AND name NOT LIKE 'Grupo %' ORDER BY id"""
+        ).fetchall()
+        key = names, self.settings.hidden, list_families(self._con)
+        if key != self._people_of or time.time() - self._people_at > PEOPLE_EVERY:
+            photos = dict(
+                self._con.execute(
+                    """SELECT person_id, COUNT(DISTINCT photo_id) FROM faces
+                       WHERE person_id IN (SELECT value FROM json_each(?)) AND photo_id IN (
+                         SELECT x.photo_id FROM files x JOIN folders d ON d.id = x.folder_id
+                         WHERE d.active AND x.state != 3
+                           AND d.id NOT IN (SELECT value FROM json_each(?)))
+                       GROUP BY person_id""",
+                    (json.dumps([i for i, *_ in names]), json.dumps(self.settings.hidden)),
+                )
+            )
+            known = {
+                i: {"id": i, "name": name, "face": cover or 0, "photos": photos[i]}
+                for i, name, cover in names
+                if i in photos
+            }
+            self._people_list = [known[i] for i in in_order(self._con, known)]
+            self._people_of, self._people_at = key, time.time()
+        return self._people_list
+
+    def _families(self) -> list[dict]:
+        shown = {person["id"] for person in self._people()}
+        families = [
+            {
+                "name": family.name,
+                "everyone": [p for p in family.people if p in shown],
+                "people": [p for p in family.people if p in shown and p not in family.away],
+            }
+            for family in list_families(self._con)
+        ]
+        return [family for family in families if family["everyone"]]
+
+    def _away(self) -> list[int]:
+        """Return who does not appear any more, unless they are chosen one by one."""
+        away = [person for family in list_families(self._con) for person in family.away]
+        return [person for person in away if person not in self._chosen()]
+
+    def _seconds(self) -> int:
+        """Return how long each photo stays."""
+        return self.settings.seconds or (self._chooser.seconds if self._chooser else USUAL)
+
+    def _guests(self) -> bool:
+        show = self.settings
+        return bool(show.guests) and show.since <= time.time() < show.until
+
+    def _expected(self) -> bool:
+        show = self.settings
+        return bool(show.guests) and time.time() < show.since < show.until
+
+    def _visiting(self) -> list[int]:
+        """Return who has come: of those chosen, the ones who do not live here."""
+        if not self._guests():
+            return []
+        here = self._home()
+        return [p for p in self.settings.guests if p not in here]
+
+    def _home(self) -> list[int]:
+        return next((f.people for f in list_families(self._con) if f.home), [])
+
+    def _length(self, slide: Slide) -> float:
+        """Return how long a slide stays: a video, until it ends."""
+        first = slide.photos[0]
+        return first.clip[1] + 2 if first.duration else self._seconds()
+
+    def _films(self) -> int:
+        """Return how many videos have been processed."""
+        return self._con.execute(
+            "SELECT COUNT(*) FROM photos WHERE duration IS NOT NULL AND hash IS NOT NULL"
+        ).fetchone()[0]
+
+    def clip_path(self, video: int) -> Path:
+        """Return where the piece of a video is, for the television."""
+        return self._media.path("clip", video).with_suffix(".mp4")
+
+    def _same(self, photo: int) -> set[int]:
+        return self._chooser.alike(photo) if self._chooser else {photo}
+
+    def _is_ready(self, slide: Slide) -> bool:
+        return all(photo.id in self._ready for photo in slide.photos)
+
+    def _load(self, photo: Photo) -> bool:
+        """Leave a copy on the system drive. Return whether it could be read."""
+        if not photo.duration:
+            return self._media.get("preview", photo.id) is not None
+        path = self.clip_path(photo.id)
+        if path.exists():
+            path.touch()  # so that it is not deleted as an old one
+            return True
+        source = self._media.original(photo.id)
+        if not source:
+            return False
+        path.parent.mkdir(parents=True, exist_ok=True)
+        partial = path.with_suffix(".part")
+        try:
+            make_clip(source, partial, *photo.clip)
+        except Exception as error:
+            log.warning("Skipped %s: %s", source, error)
+            partial.unlink(missing_ok=True)
+            return False
+        partial.replace(path)
+        clips = sorted(path.parents[1].rglob("*.mp4"), key=lambda p: p.stat().st_mtime)
+        for old in clips[:-MOST_CLIPS]:
+            old.unlink(missing_ok=True)
+            with self._lock:
+                self._ready.discard(int(old.stem))
+        return True
+
+    def _saved(self, key: str) -> str:
+        row = self._con.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+        return row[0] if row else ""
+
+    def _years(self) -> list[int]:
+        rows = self._con.execute(
+            "SELECT DISTINCT year FROM photos WHERE year > 0 ORDER BY year DESC"
+        )
+        return [year for (year,) in rows]
+
+    def _wanted(self) -> tuple:
+        """Return everything that decides which photos are chosen."""
+        show = self.settings
+        return (
+            tuple(self._chosen()), tuple(self._visiting()), self._guests() and show.until,
+            tuple(show.years), tuple(show.hidden), tuple(show.avoid), tuple(self._away()),
+            show.videos, show.calm, show.seconds,
+            show.pairs and show.pairs_every, show.birthdays and show.birthdays_every,
+        )  # fmt: skip
+
+    def _save(self) -> None:
+        with self._con:
+            self._con.execute(
+                "INSERT OR REPLACE INTO settings VALUES ('saver', ?)",
+                (json.dumps(asdict(self.settings)),),
+            )
+
+    def _advance(self) -> None:
+        following = next((slide for slide in self._queue if self._is_ready(slide)), None)
+        if not following:
+            return  # better the same photo than none
+        if self._current:
+            self._past.append(self._current)
+        self._queue.remove(following)
+        self._current = following
+        self._since = time.time()
+        self._stay = self._length(following)  # changing the settings does not cut it short
+        self._remember([photo.id for photo in self._current.photos])
+        with self._con:
+            if following.birthday:
+                self._con.execute(
+                    "INSERT INTO birthdays VALUES (?, ?, ?)",
+                    (date.today().isoformat(), following.birthday, following.photos[0].year),
+                )
+
+    def _start_again(self) -> None:
+        """Leave what was chosen to come next. The photo on the television ends its time."""
+        self._queue.clear()
+        self._loaded = 0
+
+    def _forget(self, photos: set[int]) -> None:
+        """Take photos out of what comes next."""
+        for slides in (self._queue, self._past):
+            kept = [s for s in slides if not photos & {p.id for p in s.photos}]
+            slides.clear()
+            slides.extend(kept)
+        self._loaded = 0
+
+    def _describe(self, slide: Slide | None) -> dict | None:
+        if not slide:
+            return None
+        show = self.settings
+        photos = []
+        for photo in slide.photos:
+            when = str(photo.year) if len(slide.photos) > 1 else write_date(photo.taken, photo.year)
+            photos.append(
+                {
+                    "id": photo.id,
+                    "place": photo.title if show.place else "",
+                    "date": when if show.date else "",
+                    "video": bool(photo.duration),
+                }
+            )
+        return {"photos": photos}
+
+    def _choose(self) -> Slide | None:
+        """Choose the next slide, looking again at the photos when something changed."""
+        wanted = self._wanted()
+        if wanted != self._for:
+            self._queue.clear()
+            self._for = wanted
+            self._loaded = 0
+        if not self._chooser or time.time() - self._loaded > 900:
+            self._look_again()
+        show = self.settings
+        self._planned += 1
+
+        def turn(minutes: int) -> bool:
+            return self._planned % max(3, round(minutes * 60 / self._seconds())) == 0
+
+        return self._chooser.choose(
+            show.calm,
+            pair=show.pairs and turn(show.pairs_every),
+            birthday=show.birthdays and turn(show.birthdays_every),
+            video=show.videos and self._planned % EVERY_VIDEO == 0,
+        )
+
+    def _look_again(self) -> None:
+        """Read which photos there are now, going on from where it was."""
+        people, before, show = self.people(), self._chooser, self.settings
+        shown = _read_shown(self._con, show.memory)
+        self._seen = set(shown)
+        born = {
+            i: b
+            for i, b in self._con.execute("SELECT id, born FROM people WHERE born IS NOT NULL")
+            if len(b) == 10
+        }
+        done = self._con.execute(
+            "SELECT person_id, year FROM birthdays WHERE day = ?", (date.today().isoformat(),)
+        ).fetchall()
+        done += [(s.birthday, s.photos[0].year) for s in self._queue if s.birthday]
+        years = show.years
+        usable = {
+            i: photo
+            for i, photo in load_photos(
+                self._con, people, show.videos, show.hidden, show.avoid + self._away()
+            ).items()
+            if i not in self._lost and (not years or photo.year in years)
+        }
+        looks = load_looks(self._con, usable.keys() | shown.keys())
+        self._chooser = Chooser(
+            usable,
+            people,
+            shown,
+            born,
+            before and before.seen,
+            done,
+            self._visiting(),
+            looks,
+            show.until if self._guests() else 0,
+            show.seconds,
+            show.since,
+            not self._chosen(),
+        )
+        for slide in self._queue:
+            for photo in slide.photos:
+                self._chooser.mark(photo.id)
+        if before:
+            self._chooser.go_on(before)
+        self._loaded = time.time()
+
+    def _plan(self) -> Photo | None:
+        """Choose what is missing, and return the next photo that has to be read."""
+        self._welcome()
+        if self._wanted() != self._for or not self._loaded:
+            self._queue.extend(filter(None, [self._choose()]))
+        while len(self._queue) < AHEAD:
+            slide = self._choose()
+            if not slide:
+                break
+            self._queue.append(slide)
+        for slide in self._queue:
+            for photo in slide.photos:
+                if photo.id not in self._ready and photo.id not in self._loading:
+                    self._loading.add(photo.id)
+                    return photo
+        return None
+
+    def _prepare(self) -> None:
+        """Leave the photos that come next on the system drive, before they are needed."""
+        while self.settings.on:
+            photo = None
+            try:
+                with self._lock:
+                    photo = self._plan()
+                if not photo:
+                    time.sleep(0.5)
+                    continue
+                read = self._load(photo)
+                with self._lock:
+                    if read:
+                        self._ready.add(photo.id)
+                    else:
+                        self._lost.add(photo.id)
+                        self._forget({photo.id})
+            except Exception:
+                log.exception("The screensaver could not prepare a photo")
+                time.sleep(5)
+            finally:
+                with self._lock:
+                    self._loading.discard(photo.id if photo else 0)

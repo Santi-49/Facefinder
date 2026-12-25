@@ -1,0 +1,234 @@
+"""Runs the slow work in the background, so that the interface never waits."""
+
+import logging
+import math
+import sqlite3
+import threading
+import time
+from collections import deque
+from pathlib import Path
+
+from . import db
+from .duplicates import stack_photos
+from .engine import Engine
+from .group import group_unnamed
+from .identify import identify
+from .index import index_photos, pending_work, progress, scan_folders
+from .look import Looker
+from .media import Media
+from .model import explain
+from .people import apply_corrections
+from .suggest import suggest
+
+log = logging.getLogger(__name__)
+
+MOST_WAIT = 15  # seconds left to the screensaver between two batches
+REVIEW_EVERY = 5000  # photos between two rounds of recognition
+LEARN_EVERY = 900  # seconds between two rounds because of corrections, as each takes minutes
+LOOK_EVERY = 600  # seconds between two searches of new photos, while there are only videos left
+
+
+class Processor:
+    """Looks for new photos, indexes them and recognises the faces."""
+
+    def __init__(self, database: Path, models: Path, media: Media) -> None:
+        self._database, self._models, self._media = database, models, media
+        self._thread: threading.Thread | None = None
+        self._stop = threading.Event()
+        self.state = "idle"  # idle, scanning, starting, indexing, recognising
+        self.error = ""
+        self.counts = {db.PENDING: 0, db.DONE: 0, db.UNREADABLE: 0}
+        self.work = (0, 0, 0)  # photos and videos pending, and the size of those videos
+        self.speed = 0.0  # photos per second
+        self.video_speed = 0.0  # bytes of video per second
+        self.uses_gpu: bool | None = None  # unknown until something is processed
+        self.gpu_problem = ""
+        self.later = 0  # photos next to damaged parts of the disk
+        self.give_way = lambda: False  # whether someone else needs the disk more
+        self._corrected = False
+        self._recognised = -math.inf  # when, for the last time
+        self.queued = False  # whether to process as soon as what it is doing ends
+        self.finished_runs = 0  # lets pages know that there is something new to show
+        con = db.connect(database)
+        self._refresh(con)
+        saved = dict(con.execute("SELECT key, value FROM settings"))
+        self.speed, self.video_speed = saved.get("speed", 0.0), saved.get("video_speed", 0.0)
+        con.close()
+
+    @property
+    def running(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
+    @property
+    def stopping(self) -> bool:
+        return self.running and self._stop.is_set()
+
+    @property
+    def seconds_left(self) -> float | None:
+        """Estimate from the speeds measured, or None until there is one for what is pending."""
+        photos, _, video_bytes = self.work
+        if photos and not self.speed or video_bytes and not photos and not self.video_speed:
+            return None
+        left = photos / self.speed if photos else 0.0
+        return left + (video_bytes / self.video_speed if self.video_speed else 0.0)
+
+    @property
+    def videos_unknown(self) -> bool:
+        """Whether the estimate leaves out the videos, because none was ever processed."""
+        return bool(self.work[1]) and not self.video_speed
+
+    def check_folder(self) -> None:
+        """Look for new photos without opening them."""
+        self._launch(self._scan)
+
+    def start(self) -> None:
+        """Process everything pending."""
+        self._launch(self._index)
+
+    def recognise(self) -> None:
+        """Recognise again after the user's corrections, now or in the middle of the work."""
+        self._corrected = self.running
+        self._launch(self._recognise)
+
+    def retry_unreadable(self) -> None:
+        """Try again with the photos that could not be read."""
+        con = db.connect(self._database)
+        with con:
+            con.execute("UPDATE files SET state = ? WHERE state = ?", (db.PENDING, db.UNREADABLE))
+        self._refresh(con)
+        con.close()
+        self.start()
+
+    def stop(self) -> None:
+        """Stop at once. Everything done is saved, except the few photos in progress."""
+        self._stop.set()
+        self._go_on(False)
+
+    def _go_on(self, value: bool) -> None:
+        """Remember whether to go on by itself when the program is opened again."""
+        con = db.connect(self._database)
+        self._remember(con, processing=int(value))
+        con.close()
+
+    def wait(self) -> None:
+        """Wait until the background work ends."""
+        if self._thread:
+            self._thread.join()
+
+    def _refresh(self, con: sqlite3.Connection) -> None:
+        self.counts = progress(con)
+        self.work = pending_work(con)
+
+    def _launch(self, work) -> None:
+        if self.running:
+            self.queued = work == self._index and self.state in ("scanning", "recognising")
+            return
+        self._stop.clear()
+        self.error = ""
+        self._thread = threading.Thread(target=self._run, args=(work,), daemon=True)
+        self._thread.start()
+
+    def _run(self, work) -> None:
+        con = db.connect(self._database)
+        try:
+            work(con)
+        except Exception as error:
+            log.exception("Background work failed: %s", explain(error))
+            self.error = explain(error)
+        finally:
+            self._refresh(con)
+            con.close()
+            self.state = "idle"
+        if self.queued and not self._stop.is_set():
+            self.queued = False
+            self._run(self._index)
+        elif self._corrected and not self._stop.is_set():  # corrected while it was recognising
+            self._run(self._recognise)
+
+    def _scan(self, con: sqlite3.Connection) -> None:
+        self.state = "scanning"
+        scan_folders(con)
+        # The computer was switched off before the last faces were recognised
+        corrected = apply_corrections(con, self._database.with_name("corrections.json"))
+        left = {
+            key
+            for (key,) in con.execute(
+                "SELECT key FROM settings WHERE key IN ('processing', 'unrecognised') AND value"
+            )
+        }
+        self._refresh(con)
+        if "processing" in left or self.queued:  # it was closed without pausing
+            self.queued = False
+            self._corrected = "unrecognised" in left
+            self._index(con)
+        elif corrected or "unrecognised" in left:
+            self._recognise(con)
+
+    def _recognise(self, con: sqlite3.Connection) -> None:
+        self.state = "recognising"
+        self._corrected = False
+        stack_photos(con)
+        identify(con)
+        group_unnamed(con)
+        suggest(con)
+        db.choose_covers(con)
+        self._remember(con, unrecognised=0)
+        self._recognised = time.monotonic()
+
+    def _remember(self, con: sqlite3.Connection, **values: float) -> None:
+        with con:
+            con.executemany("INSERT OR REPLACE INTO settings VALUES (?, ?)", values.items())
+
+    def _index(self, con: sqlite3.Connection) -> None:
+        self.state = "starting"
+        engine, looker = Engine(self._models), Looker(self._models)
+        self.state = "indexing"
+        self._remember(con, unrecognised=1, processing=1)
+        while self._go_through(con, engine, looker):
+            log.info("There are new photos, and they go before the videos")
+        self._remember(con, speed=self.speed, video_speed=self.video_speed, processing=0)
+        self._recognise(con)
+        self.finished_runs += 1
+
+    def _go_through(self, con: sqlite3.Connection, engine: Engine, looker: Looker) -> bool:
+        """Process everything pending. Return whether it left it because of new photos."""
+        models = engine.model, looker.model
+        looked = time.monotonic()
+        steps = deque([(time.monotonic(), 0, 0)], maxlen=200)
+        handled = photos = 0  # the photos are those since the last recognition
+        for step in index_photos(con, engine, looker, self._media, stop=self._stop):
+            self.uses_gpu = all(model.uses_gpu for model in models)
+            self.gpu_problem = next((model.problem for model in models if model.problem), "")
+            if step.video_bytes and not steps[-1][2]:  # the videos begin
+                steps = deque([steps[-1]], maxlen=200)
+            handled += step.files
+            self.later = step.later
+            steps.append((time.monotonic(), handled, steps[-1][2] + step.video_bytes))
+            elapsed = steps[-1][0] - steps[0][0]
+            if step.video_bytes:
+                self.video_speed = (steps[-1][2] - steps[0][2]) / elapsed
+            else:
+                self.speed = (handled - steps[0][1]) / elapsed
+            self._refresh(con)
+            if step.video_bytes and time.monotonic() - looked > LOOK_EVERY:
+                looked = time.monotonic()
+                before = self.work[0]
+                scan_folders(con)
+                self._refresh(con)
+                if self.work[0] > before:
+                    return True
+            limit = time.monotonic() + MOST_WAIT
+            while self.give_way() and time.monotonic() < limit and not self._stop.wait(0.2):
+                pass
+            if self._stop.is_set():
+                break
+            photos = photos if step.video_bytes else photos + step.files
+            # The videos take hours, so everything is recognised before them
+            learn = self._corrected and time.monotonic() - self._recognised > LEARN_EVERY
+            if photos >= REVIEW_EVERY or step.video_bytes and (photos or learn):
+                photos = 0
+                self._recognise(con)
+                self.state = "indexing"
+                steps = deque([(time.monotonic(), *steps[-1][1:])], maxlen=200)
+                self._remember(con, unrecognised=1)
+        return False

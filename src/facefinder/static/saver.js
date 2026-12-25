@@ -1,0 +1,558 @@
+// The controls of the screensaver: the same in the program and in the phones.
+(() => {
+  const root = document.getElementById('saver');
+  if (!root) return;
+  const home = root.hasAttribute('data-home');  // in the computer that has the photos
+  const media = home ? '/media' : 'media';
+  const api = home ? '/saver' : 'saver';
+  const DURATIONS = [[0, 'Auto'], [15, '15 s'], [30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min']];
+  const EVERY = [[-1, 'No'], [10, '10 min'], [30, '30 min'], [60, '1 h'], [120, '2 h']];
+  const MEMORY = [[1, '1 día'], [7, '1 semana'], [30, '1 mes'], [365, '1 año'], [0, 'Siempre']];
+  const VOLUMES = [[-1, 'No'], [0, 'Mudo'], [20, 'Bajo'], [50, 'Medio'], [100, 'Alto']];
+  const ORDER = [[true, 'Poco a poco'], [false, 'Mezclado']];
+  const TAKE = [[false, 'Las guardadas'], [true, 'Todas las suyas']];
+  const WORDS = [['place', 'Lugar'], ['date', 'Fecha'], ['clock', 'Hora']];
+  const MORE = { pairs: 'pairs_every', birthdays: 'birthdays_every', videos: 'volume' };
+  const FEW = 9;  // faces at first
+  const CHOSEN = 8;  // those seen without opening their group
+  const ARROW = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const CROSS = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+  let state = null, chosen = null, sending, drawn = {}, undo, said = '', tv = null, boot = null, pinned = '', unfolded = '', open = '', wanted = '', usual = '', plan = null, screens = '', copied = false;
+  const START = [[5, '5 min'], [10, '10 min'], [15, '15 min'], [30, '30 min']];
+  const OFF = [[60, '1 h'], [120, '2 h'], [240, '4 h'], [480, '8 h'], [0, 'Nunca']];
+
+  const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  const $ = (name) => root.querySelector(`[data-part="${name}"]`);
+
+  async function call(action, value) {
+    const answer = await fetch(`${api}/${action}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }),
+    });
+    if (answer.ok) { state = await answer.json(); draw(); }
+  }
+
+  // Only what has changed is drawn again, so that nothing blinks under the finger
+  function put(name, content) {
+    if (drawn[name] === content || (document.activeElement.matches('input') && $(name).contains(document.activeElement))) return;
+    drawn[name] = content;
+    $(name).innerHTML = content;
+  }
+
+  const caption = (photo) => [photo.place, photo.date].filter(Boolean).join(', ');
+  const picture = (photo, kind) => `
+    <div class="shot${photo.video ? ' clip' : ''}"><img src="${media}/${photo.video ? 'thumb' : kind}/${photo.id}" alt="${safe(caption(photo))}">
+    <button class="away" data-do="reject" data-value="${photo.id}" title="No mostrar más"
+      aria-label="No mostrar más">${CROSS}</button></div>`;
+  const slide = (item, kind) => `<div class="scene">${item.photos.map((p) => picture(p, kind)).join('')}</div>`;
+  const choices = (action, options, current) => `<div class="switch">${options.map(([value, text]) =>
+    `<button data-do="${action}" data-value="${value}" aria-pressed="${value === current}">${text}</button>`).join('')}</div>`;
+
+  function names(ids) {
+    const all = ids.map((id) => (state.people.find((p) => p.id === id) || {}).name).filter(Boolean)
+      .map((name) => safe(name.split(' ')[0]));
+    return all.length > 1 ? `${all.slice(0, -1).join(', ')} y ${all[all.length - 1]}` : all[0] || 'nadie';
+  }
+
+  const pad = (moment) => `${String(moment.getHours()).padStart(2, '0')}:${String(moment.getMinutes()).padStart(2, '0')}`;
+  const hour = (seconds) => pad(new Date(seconds * 1000));
+  const isToday = (seconds) => new Date(seconds * 1000).toDateString() === new Date().toDateString();
+  const at = (seconds) => `las ${hour(seconds)}${isToday(seconds) ? '' : ' de mañana'}`;
+
+  // The next time that the clock says so, in seconds
+  function next(time, after = Date.now() / 1000) {
+    const [hours, minutes] = time.split(':').map(Number);
+    const moment = new Date(after * 1000);
+    moment.setHours(hours, minutes, 0, 0);
+    if (moment / 1000 <= after) moment.setDate(moment.getDate() + 1);
+    return moment / 1000;
+  }
+
+  function left() {
+    const minutes = Math.max(1, Math.round((state.until - Date.now() / 1000) / 60));
+    const hours = Math.floor(minutes / 60);
+    return [hours && `${hours} h`, minutes % 60 && `${minutes % 60} min`].filter(Boolean).join(' ');
+  }
+
+  // How many photos have been seen, and how many are left, with the people and settings of now
+  function counters() {
+    const { photos = 0, new: fresh = 0 } = state.count || {};
+    if (!photos) return '';
+    const many = (number) => number.toLocaleString('es-ES', { useGrouping: 'always' });
+    return `<p><b>${many(photos - fresh)}</b> ${photos - fresh === 1 ? 'foto vista' : 'fotos vistas'}</p>
+      <progress max="${photos}" value="${photos - fresh}" aria-label="Fotos ya vistas"></progress><p><b>${many(fresh)}</b> por ver</p>`;
+  }
+
+  function who() {
+    if (state.expected) {
+      return `<p>A ${at(state.since)} empiezan las fotos de ${fewNames(state.guests)}, hasta ${at(state.until)}.</p>
+        <button class="btn" data-do="arrived">Ya están aquí</button><button class="btn" data-do="plan">Cambiar</button><button class="btn" data-do="back">Cancelar</button>`;
+    }
+    if (!state.visitors) return `<p>Toca a los invitados si ya están aquí, o prepáralo para cuando lleguen.</p><button class="btn" data-do="plan">Preparar invitados</button>`;
+    return `<label>Con invitados hasta las <input class="field" type="time" data-until value="${hour(state.until)}"></label><p>Quedan ${left()}.</p>
+      <button class="btn" data-do="again" title="Olvida las fotos que ya han salido">Empezar de cero</button>
+      <button class="btn" data-do="back">Volver ya</button>`;
+  }
+
+  // 'Ana, Ben, Eva y 12 más'
+  function fewNames(ids) {
+    return ids.length > 4 ? `${ids.slice(0, 3).map((id) => names([id])).join(', ')} y ${ids.length - 3} más` : names(ids);
+  }
+
+  // The window to choose who comes, and when. Nothing changes until it is applied
+  function openPlan() {
+    const again = state.expected;
+    const soon = new Date(Math.ceil((Date.now() + 60000) / 1800000) * 1800000);  // the next half hour
+    plan = {
+      people: again ? state.guests.slice() : [],
+      from: again ? hour(state.since) : pad(soon),
+      to: again ? hour(state.until) : pad(new Date(+soon + 5 * 3600000)),
+      later: again ? { ...state.later } : {},
+      problem: '',
+    };
+    wanted = unfolded = '';
+    root.querySelectorAll('[data-find]').forEach((field) => { field.value = ''; });
+    $('plan').innerHTML = `<dialog class="saver-plan" aria-label="Preparar invitados"><h1>Preparar invitados</h1>
+      <div class="row"><label>Llegan a las <input class="field" type="time" data-plan="from" value="${plan.from}"></label>
+      <label>Se van a las <input class="field" type="time" data-plan="to" value="${plan.to}"></label></div>
+      <h2>Quién viene</h2><div data-part="plan-find"></div><div class="folds" data-part="plan-people"></div>
+      <h2>Desde que lleguen</h2><div data-part="plan-set"></div>
+      <div class="row saver-apply"><span data-part="plan-said" role="status"></span>
+      <button class="btn push" data-do="plan-close">Cancelar</button><button class="btn main" data-do="plan-apply">Aplicar</button></div></dialog>`;
+    const dialog = $('plan').firstChild;
+    dialog.addEventListener('close', () => { plan = null; wanted = ''; $('plan').innerHTML = ''; draw(); });
+    ['plan-find', 'plan-people', 'plan-set', 'plan-said'].forEach((name) => { delete drawn[name]; });
+    countPhotos();
+    dialog.showModal();
+    document.activeElement.blur();  // so that a phone does not open the keyboard
+  }
+
+  function drawPlan() {
+    const { later, people } = plan;
+    const seconds = 'seconds' in later ? later.seconds : 'same';
+    const loud = !('videos' in later) ? 'same' : later.videos ? later.volume : -1;
+    put('plan-find', finder('person', ''));
+    put('plan-people', plain(wanted) ? found(people) : groups(people));
+    const { count } = plan;
+    const current = seconds === 'same' ? state.seconds : seconds;
+    const since = next(plan.from);
+    put('plan-set', `<div class="choice">Vídeos${choices('plan-videos', [['same', 'Como ahora'], ...VOLUMES], loud)}</div>
+      <div class="choice">Cada foto${choices('plan-seconds', [['same', 'Como ahora'], ...DURATIONS], seconds)}</div>
+      <p class="mute" role="status">${!people.length ? 'Elige a los invitados para ver cuántas fotos hay.' : !count ? 'Contando las fotos…'
+    : enough(count, current || count.seconds, !current, since, next(plan.to, since))}</p>`);
+    const many = people.length ? `${people.length} ${people.length > 1 ? 'personas' : 'persona'}` : '';
+    put('plan-said', plan.problem || (many && !isToday(since) ? `${many}, para mañana` : many));
+  }
+
+  // Whether there are photos for everyone's stay: '640 fotos distintas, 590 sin ver. En Auto…'
+  function enough({ photos, new: fresh }, seconds, auto, since, until) {
+    if (!photos) return 'No hay fotos de ellos con estos ajustes.';
+    const fit = Math.round((until - since) / seconds);
+    const how = `${photos === 1 ? '1 foto' : `${photos} fotos distintas`}${fresh < photos ? `, ${fresh} sin ver` : ''}. ${auto ? 'En Auto, cada una' : 'Cada una'} ${named(DURATIONS, seconds) || `${seconds} s`}: `;
+    if (fit <= fresh) return `${how}salen unas ${fit}, sin repetir ninguna.`;
+    return `${how}${fresh ? `a ${at(since + fresh * seconds)} se habrán visto todas y empezarán a repetirse` : 'ya se han visto todas, así que se repetirán'}.`;
+  }
+
+  // The computer looks at all their photos, so it is asked once the user has stopped
+  let counting;
+  function countPhotos() {
+    plan.count = null;
+    clearTimeout(counting);
+    drawPlan();
+    if (!plan.people.length) return;
+    const mine = counting = setTimeout(async () => {
+      if (!plan) return;
+      const since = next(plan.from);
+      const answer = await fetch(`${api}/estimate`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value: { people: plan.people, since, until: next(plan.to, since) } }),
+      }).catch(() => ({}));
+      const count = answer.ok ? await answer.json() : null;
+      if (plan && mine === counting && count) { plan.count = count; drawPlan(); }
+    }, 500);
+  }
+
+  async function applyPlan() {
+    if (!plan.people.length) { plan.problem = 'Elige a alguien.'; drawPlan(); return; }
+    const again = state.expected && plan.from === hour(state.since);
+    const since = again ? state.since : next(plan.from);
+    const answer = await fetch(`${api}/expect`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ value: { people: plan.people, since, until: next(plan.to, since), later: plan.later } }),
+    }).catch(() => ({}));
+    if (!answer.ok) { plan.problem = 'No se ha podido. Revisa las horas.'; drawPlan(); return; }
+    state = await answer.json();
+    $('plan').firstChild.close();
+  }
+
+  const shown = () => (plan ? plan.people : chosen || state.chosen);
+  const frequent = () => state.people.filter((p) => !state.away.includes(p.id)).sort((a, b) => b.photos - a.photos).slice(0, FEW).map((p) => p.id);
+
+  const face = (p, action, on) => `<button class="who ${state.avoid.includes(p.id) ? 'never' : on.includes(p.id) ? 'on' : state.away.includes(p.id) ? 'none' : ''}" data-do="${action}"
+    data-value="${p.id}" aria-pressed="${on.includes(p.id)}"><img src="${media}/face/${p.face}" alt="" loading="lazy"><b>${safe(p.name)}</b></button>`;
+
+  // The start of any of their names is enough, whatever the capitals or accents
+  const plain = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const called = (p, text) => plain(text).split(/\s+/).every((word) => plain(p.name).split(/[\s-]+/).some((name) => name.startsWith(word)));
+  const finder = (name, value) => (state.people.length < FEW + 3 ? '' : `<input class="field saver-find" type="search" data-find="${name}" value="${safe(value)}"
+    placeholder="Busca a alguien" aria-label="Busca a alguien" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">`);
+  const NOBODY = '<p class="mute">Nadie se llama así.</p>';
+
+  function usualFaces() {
+    const often = frequent();
+    const some = state.people.filter((p) => (plain(usual) ? called(p, usual) : often.includes(p.id) || state.family.includes(p.id)));
+    return some.map((p) => face(p, 'usual', state.family)).join('') || NOBODY;
+  }
+
+  const strip = (people, on, more = '') => `<div class="strip saver-people ${more}">${people.map((p) => face(p, 'person', on)).join('')}</div>`;
+
+  function parts() {
+    const some = state.families.map((family) => ({ ...family, here: state.people.filter((p) => family.everyone.includes(p.id)) }));
+    const others = state.people.filter((p) => !state.families.some((family) => family.everyone.includes(p.id)));
+    return others.length ? [...some, { name: 'Los demás', people: others.map((p) => p.id), here: others, loose: true }] : some;
+  }
+
+  function found(on) {
+    return parts().map((part) => ({ ...part, here: part.here.filter((p) => called(p, wanted)) })).filter((part) => part.here.length)
+      .map((part) => `<section class="found"><h2>${safe(part.name)}</h2>${strip(part.here, on)}</section>`).join('') || NOBODY;
+  }
+
+  // Each group is a button, and only one is open
+  function groups(on) {
+    if (!state.families.length) return strip(state.people, on);
+    const all = parts();
+    const opened = all.find((part) => part.name === unfolded);
+    const chosen = state.people.filter((p) => on.includes(p.id));
+    const pills = all.map((part) => {
+      const some = part.people.filter((id) => on.includes(id)).length;
+      const whole = some > 0 && some === part.people.length;
+      return `<button class="btn fold ${whole ? 'main' : some ? 'some' : ''}" data-do="fold" data-value="${safe(part.name)}" aria-expanded="${part === opened}"
+        data-amount="${some && !whole ? `${some} de ` : ''}${part.people.length}">${safe(part.name)}</button>`;
+    }).join('');
+    const inside = opened ? `${opened.loose || !opened.people.length ? '' : `<button class="btn" data-do="family" data-value="${all.indexOf(opened)}">${
+      opened.people.every((id) => on.includes(id)) ? 'Quitar a todos' : 'Elegir a todos'}</button>`}${strip(opened.here, on)}`
+      : chosen.length && chosen.length <= CHOSEN ? strip(chosen, on) : '';
+    return `${pills}<div class="inside">${inside}</div>`;
+  }
+
+  function draw() {
+    if (!state.on) {
+      root.innerHTML = `<div class="saver-off"><h1>Salvapantallas</h1>
+        <p class="mute">Muestra vuestras fotos en la tele. Se controla desde aquí o desde el móvil.</p>
+        <button class="btn main" data-do="on" data-value="true">Encender</button></div>`;
+      drawn = {};
+      wanted = '';
+      plan = null;  // it may have been turned off somewhere else
+      return;
+    }
+    if (!$('now')) {
+      root.innerHTML = `<div class="saver-count" data-part="count"></div><div class="saver-top"><section><div data-part="now"></div><div class="row" data-part="bar"></div></section>
+        <section><h2>A continuación</h2><div class="saver-next" data-part="next"></div></section></div>
+        <section class="saver-who"><h1>Quién sale</h1>
+        <div class="row" data-part="who"></div><div data-part="find"></div><div class="folds" data-part="people"></div></section>
+        <div class="saver-more"><section><h1>Ajustes</h1><div data-part="set"></div></section><div data-part="phone"></div></div>
+        <div data-part="note"></div><div data-part="plan"></div>`;
+      drawn = {};
+    }
+    if (plan) { drawPlan(); return; }
+    put('count', counters());
+    const current = state.current;
+    put('now', current ? slide(current, 'preview') : '<div class="scene empty"><p>Las fotos aparecerán aquí al abrir el salvapantallas en la tele.</p></div>');
+    const text = current ? current.photos.map(caption).filter(Boolean).map(safe).join(' y ') : '';
+    const where = !state.watching ? 'La tele no está conectada' : state.paused ? 'En pausa' : 'En la tele';
+    const saved = Boolean(current) && current.photos.every((p) => state.kept.includes(p.id));
+    // The main button is what is missing: to put it on the television, or to go on
+    const away = home && state.tv_ip && !state.watching;
+    put('bar', `<div><b>${current ? text || 'Sin fecha' : ''}</b><small class="${state.watching ? 'live' : ''}">${where}</small></div>
+      ${away ? '<button class="btn main push" data-do="now">Poner en la tele</button>'
+    : `${current ? `<button class="btn push" data-do="keep" aria-pressed="${saved}">${saved ? 'Guardada' : 'Guardar'}</button>` : ''}
+      <button class="btn ${current ? '' : 'push'}" data-do="previous">Anterior</button>
+      <button class="btn" data-do="pause" data-value="${!state.paused}">${state.paused ? 'Seguir' : 'Pausar'}</button>
+      <button class="btn main" data-do="next">Siguiente</button>`}`);
+    put('next', state.next.map((item) => slide(item, 'thumb')).join('') || `<p class="mute">${state.nothing ? 'No hay fotos con estos ajustes.' : 'Preparando las fotos…'}</p>`);
+    put('who', who());
+    const on = shown();
+    put('find', finder('person', ''));
+    const looking = Boolean(plain(wanted));
+    put('people', looking ? found(on) : groups(on));
+    put('set', settings());
+    if (home) {
+      put('phone', `<section class="saver-phone"><img src="${api}/qr.svg" alt="Código para abrir los controles en el móvil">
+        <div><h2>Desde el móvil</h2><p>Con el wifi de casa, escanea el código. Quien lo abra puede ver las fotos y cambiarlas.</p></div></section>
+        <button class="btn" data-do="on" data-value="false">Apagar el salvapantallas</button>`);
+    }
+  }
+
+  // Each setting is a line with its value, and only one is open
+  function line(key, name, value, content) {
+    const here = open === key;
+    return `<div class="line"><button data-do="open" data-value="${key}" aria-expanded="${here}"><b>${name}</b><span>${value}</span>${ARROW}</button>
+      ${here ? `<div class="more">${content()}</div>` : ''}</div>`;
+  }
+
+  const named = (options, value) => (options.find(([one]) => one === value) || [0, ''])[1];
+  const often = (key) => (state[key] ? state[`${key}_every`] : -1);
+  const every = (key) => (state[key] ? `Cada ${named(EVERY, often(key))}`.replace('1 h', 'hora') : 'No');
+
+  function settings() {
+    const years = state.years;
+    const folders = state.folders.filter((f) => !state.hidden.includes(f.id));
+    const year = (value, text, on) => `<button class="btn ${on ? 'main' : ''}" data-do="year" data-value="${value}" aria-pressed="${on}">${text}</button>`;
+    const loud = state.videos ? state.volume : -1;
+    const words = WORDS.filter(([key]) => state[key]).map(([, name]) => name);
+    return [
+      line('years', 'Años', years.length > 4 ? `${years.length} elegidos` : years.join(', ') || 'Todos', () => `<div class="row">${
+        year(0, 'Todos', !years.length)}${state.all_years.map((y) => year(y, y, years.includes(y))).join('')}</div>`),
+      home ? line('folders', 'Carpetas', folders.length === state.folders.length ? 'Todas' : folders.map((f) => safe(f.name)).join(', ') || 'Ninguna', () => `<div class="row">${
+        state.folders.map((f) => `<button class="btn ${folders.includes(f) ? 'main' : ''}" data-do="folder" data-value="${f.id}" aria-pressed="${folders.includes(f)}">${safe(f.name)}</button>`).join('')}</div>
+        <p>Solo cambia lo que sale en la tele.</p>`) : '',
+      line('calm', 'Orden', named(ORDER, state.calm), () => `${choices('calm', ORDER, state.calm)}
+        <p>Poco a poco: dos o tres fotos de cada momento y después otro cercano en el tiempo. Mezclado: salta de un año a otro.</p>`),
+      line('seconds', 'Cada foto', state.seconds ? named(DURATIONS, state.seconds) : `Auto, ${state.pace} s`, () => `${choices('seconds', DURATIONS, state.seconds)}
+        <p>Auto: con invitados, reparte sus fotos hasta que se vayan. En todas sale alguno de ellos, y ninguna se repite mientras queden otras.</p>
+        ${state.count && state.visitors ? `<p>${enough(state.count, state.pace, !state.seconds, Date.now() / 1000, state.until)}</p>` : ''}`),
+      line('memory', 'Recordar las vistas', named(MEMORY, state.memory), () => `${choices('memory', MEMORY, state.memory)}
+        <p>Una foto que ya ha salido no vuelve hasta que pase este tiempo, si quedan otras. Empezar de cero las olvida todas.</p>`),
+      line('family', 'Los de siempre', state.family.length ? names(state.family) : 'Todos', () => `<p>Los que salen cuando no hay invitados. Si no eliges a nadie, salen fotos de todos.</p>
+        ${finder('usual', usual)}<div class="strip saver-people" data-usual>${usualFaces()}</div>`),
+      line('pairs', 'Antes y ahora', every('pairs'), () => `${choices('pairs', EVERY, often('pairs'))}
+        <p>Las mismas personas en dos fotos con años de diferencia.</p>`),
+      line('birthdays', 'Cumpleaños', every('birthdays'), () => `${choices('birthdays', EVERY, often('birthdays'))}
+        <p>El día de su cumpleaños, una foto suya de cada año, sin repetir.</p>`),
+      line('videos', 'Vídeos', state.videos ? (loud ? `Volumen ${named(VOLUMES, loud).toLowerCase()}` : 'Mudo') : 'No', () => `${choices('videos', VOLUMES, loud)}
+        <p>${state.films ? 'De vez en cuando, 25 segundos de un vídeo donde salís.' : 'Todavía no hay ninguno procesado: van después de las fotos.'}</p>`),
+      line('kept', 'Fotos para llevar', state.kept.length || 'Ninguna', () => `<p>Guarda una foto con OK en la tele o con el botón Guardar. Para descargarlas, pulsa OK dos veces seguidas y los invitados escanean el código con el wifi de casa. Se borran a las 6:00.</p>
+        <div class="choice">Qué pueden descargar${choices('all_photos', TAKE, state.all_photos)}</div>
+        ${state.all_photos ? '<p>Quien escanee el código puede ver todas las fotos de los invitados elegidos, y de nadie más.</p>' : ''}
+        <button class="btn ${state.code ? 'main' : ''}" data-do="option" data-value="code" aria-pressed="${state.code}">${state.code ? 'Quitar el código de la tele' : 'Mostrar el código en la tele'}</button>
+        ${state.kept.length ? `<div class="saver-next">${state.kept.map((id) => `<div class="shot"><img src="${media}/thumb/${id}" alt="">
+          <button class="away" data-do="unkeep" data-value="${id}" title="Quitar" aria-label="Quitar">${CROSS}</button></div>`).join('')}</div>
+        <button class="btn" data-do="empty">Vaciar</button>` : ''}`),
+      line('words', 'Texto en la foto', words.join(', ').toLowerCase().replace(/^./, (c) => c.toUpperCase()) || 'Nada', () => `<div class="row">${WORDS.map(([key, name]) =>
+        `<button class="btn ${state[key] ? 'main' : ''}" data-do="option" data-value="${key}" aria-pressed="${state[key]}">${name}</button>`).join('')}</div>
+        <p>El lugar solo sale si la foto guarda la ubicación.</p>`),
+      line('screens', 'Otras pantallas', 'Ver lo mismo que la tele', () => `<p>Abre este enlace en otro ordenador, tableta o tele con el wifi de casa. Muestra lo mismo que la tele, sin sonido, y desde ahí no se puede cambiar nada.</p>
+        <div class="saver-screens"><img src="${api}/screens.svg" alt="Código para abrirlo en otra pantalla"><div>
+        <p><a href="${safe(screens)}" target="_blank" rel="noopener">${safe(screens)}</a></p>
+        <div class="row">${navigator.clipboard ? `<button class="btn main" data-do="copy">${copied ? 'Copiado' : 'Copiar el enlace'}</button>` : ''}</div></div></div>`),
+      home ? line('tv', 'La tele', brief(), times) : '',
+      home ? line('pin', 'PIN para el móvil', state.pin ? 'Puesto' : 'No', () => `<p>Quien abra los ajustes desde el móvil lo escribe una vez, y ese móvil ya lo recuerda. No cambia hasta que tú lo cambies aquí.</p>
+        <div class="row"><input class="field" data-pin inputmode="numeric" autocomplete="off" maxlength="8" placeholder="${state.pin ? 'PIN nuevo' : 'De 4 a 8 números'}" aria-label="PIN">
+        <button class="btn main" data-do="pin">Guardar</button>${state.pin ? '<button class="btn" data-do="pin" data-value="none">Quitar</button>' : ''}</div>
+        <p role="status">${pinned}</p>`) : '',
+      home && boot !== null ? line('boot', 'Al encender el ordenador', boot ? 'Se abre solo' : 'No se abre', () => `${choices('boot', [[false, 'No'], [true, 'Abrir Facefinder']], boot)}
+        <p>Sigue como estaba, sin tocar nada. Mientras el ordenador esté apagado, la tele se queda en negro.</p>`) : '',
+    ].join('');
+  }
+
+  function brief() {
+    if (!state.tv_ip) return 'Sin instalar';
+    if (!tv) return 'Preguntando…';
+    if (tv.problem) return 'No contesta';
+    return tv.ours ? `Empieza a los ${tv.start} min` : 'Tiene otro salvapantallas';
+  }
+
+  function times() {
+    const known = tv && !tv.problem;
+    return `${known ? `<div class="choice">Empieza sin tocarla${choices('start', START, tv.start)}</div>
+      <div class="choice">Se apaga desde que se tocó${choices('off', OFF, tv.off)}</div>` : ''}
+      ${tv && tv.problem ? `<p>${safe(tv.problem)}</p><button class="btn" data-do="ask">Volver a preguntar</button>` : ''}
+      <div class="row"><input class="field" value="${safe(state.tv_ip)}" placeholder="192.168.1.20" inputmode="decimal" aria-label="Dirección IP de la tele">
+      <button class="btn" data-do="tv">${state.tv_ip ? 'Volver a instalar' : 'Instalar'}</button></div>
+      <p class="saver-said" role="status">${safe(said) || 'Para instalarlo, la tele tiene que estar encendida y con la Depuración ADB activada.'}</p>`;
+  }
+
+  async function setPin(value) {
+    const answer = await fetch(`${api}/pin`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }),
+    });
+    pinned = !answer.ok ? 'Tienen que ser entre 4 y 8 números.' : value ? 'PIN guardado.' : 'Ya no se pide PIN.';
+    if (answer.ok) state = await answer.json();
+    document.activeElement.blur();
+    draw();
+  }
+
+  async function television(values) {
+    try {
+      const answer = await fetch(`${api}/tv/times`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values),
+      });
+      tv = await answer.json();
+    } catch { tv = { problem: 'No se ha podido.' }; }
+    draw();
+  }
+
+  async function install(button) {
+    // It is kept, as the page is drawn again meanwhile
+    const tell = (text) => { said = text; draw(); };
+    button.disabled = true;
+    tell('Conectando con la tele… Mira si pregunta algo.');
+    try {
+      const answer = await fetch(`${api}/tv`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value: root.querySelector('.saver-more .field').value }),
+      });
+      tell((await answer.json()).problem || 'Listo. Las fotos tienen que aparecer ahora en la tele.');
+    } catch { tell('No se ha podido. Vuelve a intentarlo.'); }
+    button.disabled = false;
+    television({});
+  }
+
+  // Add some people or, if all of them were already chosen, take them out
+  function pick(ids) {
+    const before = shown();
+    const others = before.filter((id) => !ids.includes(id));
+    const now = ids.every((id) => before.includes(id)) ? others : [...others, ...ids];
+    if (plan) { plan.people = now; plan.problem = ''; countPhotos(); return; }
+    chosen = now;
+    draw();
+    clearTimeout(sending);  // the photos are chosen once, when the user has finished
+    sending = setTimeout(() => call('people', chosen).then(() => { chosen = null; draw(); }), 1200);
+  }
+
+  function tell(photo) {
+    put('note', `<div class="bar note" role="status"><span>No volverá a salir.</span><button class="btn" data-do="accept" data-value="${photo}">Deshacer</button></div>`);
+    clearTimeout(undo);
+    undo = setTimeout(() => put('note', ''), 8000);
+  }
+
+  root.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-do]');
+    if (!button) return;
+    const { do: action, value } = button.dataset;
+    if (action === 'person') {
+      if (held) { held = false; return; }
+      if (state.avoid.includes(Number(value))) { avoid(button); held = false; return; }
+      pick([Number(value)]);
+    } else if (action === 'family') pick(state.families[value].people);
+    else if (action === 'copy') {
+      navigator.clipboard.writeText(screens).then(() => { copied = true; draw(); setTimeout(() => { copied = false; draw(); }, 2500); });
+    }
+    else if (action === 'arrived') call('people', state.guests);
+    else if (action === 'plan') openPlan();
+    else if (action === 'plan-close') $('plan').firstChild.close();
+    else if (action === 'plan-apply') applyPlan();
+    else if (action === 'plan-seconds') {
+      if (value === 'same') delete plan.later.seconds; else plan.later.seconds = Number(value);
+      drawPlan();
+    } else if (action === 'plan-videos') {
+      delete plan.later.videos;
+      delete plan.later.volume;
+      if (value === '-1') plan.later.videos = false;
+      else if (value !== 'same') Object.assign(plan.later, { videos: true, volume: Number(value) });
+      drawPlan();
+    }
+    else if (action === 'tv') install(button);
+    else if (action === 'usual') {
+      const id = Number(value);
+      state.family = state.family.includes(id) ? state.family.filter((other) => other !== id) : [...state.family, id];
+      root.querySelector('[data-usual]').innerHTML = usualFaces();  // draw leaves it alone while writing
+      draw();
+      call('family', state.family);
+    }
+    else if (action === 'now') { button.disabled = true; television({ now: true }).then(() => { button.disabled = false; }); }
+    else if (action === 'ask') { tv = null; draw(); television({}); }
+    else if (action === 'start' || action === 'off') { tv[action] = Number(value); draw(); television({ [action]: Number(value) }); }
+    else if (action === 'keep') call('keep', state.current.photos.map((p) => p.id));
+    else if (action === 'unkeep') call('keep', [Number(value)]);
+    else if (action === 'back') call('people', []);
+    else if (action === 'year') {
+      const picked = Number(value);
+      state.years = !picked ? [] : state.years.includes(picked) ? state.years.filter((y) => y !== picked) : [...state.years, picked];
+      draw();
+      call('change', { years: state.years });
+    } else if (action === 'option') call('change', { [value]: !state[value] });
+    else if (action === 'folder') {
+      const id = Number(value);
+      call('change', { hidden: state.hidden.includes(id) ? state.hidden.filter((other) => other !== id) : [...state.hidden, id] });
+    } else if (action === 'open') { open = open === value ? '' : value; draw(); }
+    else if (action === 'boot') {
+      fetch(`${api}/boot`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: value === 'true' }) })
+        .then((answer) => answer.json()).then((on) => { boot = on; draw(); });
+    }
+    else if (action === 'fold') { unfolded = unfolded === value ? '' : value; draw(); }
+    else if (action === 'calm' || action === 'all_photos') call('change', { [action]: value === 'true' });
+    else if (action === 'pin') setPin(value === 'none' ? '' : root.querySelector('[data-pin]').value);
+    else if (action === 'seconds' || action === 'memory') call('change', { [action]: Number(value) });
+    else if (MORE[action]) call('change', { [action]: value !== '-1', ...(value !== '-1' && { [MORE[action]]: Number(value) }) });
+    else if (action === 'reject') { call('reject', Number(value)); tell(value); }
+    else if (action === 'accept') { call('accept', Number(value)); put('note', ''); }
+    else if (action === 'on' || action === 'pause') call(action, value === 'true');
+    else call(action);
+  });
+
+  root.addEventListener('input', ({ target }) => {
+    if (target.dataset.find === 'person') { wanted = target.value; draw(); }
+    if (target.dataset.find === 'usual') {
+      usual = target.value;
+      root.querySelector('[data-usual]').innerHTML = usualFaces();
+    }
+  });
+  root.addEventListener('focusin', ({ target }) => {
+    if (!target.dataset.find) return;
+    target.select();  // to write another name straight away
+    // The keyboard of a phone would cover the faces
+    if (!home) setTimeout(() => target.scrollIntoView({ block: 'start', behavior: 'smooth' }), 300);
+  });
+  root.addEventListener('keydown', ({ target, key }) => {
+    if (target.dataset.find && key === 'Enter') target.blur();  // puts the keyboard away
+  });
+
+  fetch(`${api}/screens`).then((answer) => (answer.ok ? answer.json() : '')).then((link) => { screens = link; }).catch(() => {});
+
+  let asked = false;
+  root.addEventListener('change', (event) => {
+    const { type, value, dataset } = event.target;
+    if (type !== 'time' || !value) return;
+    if (dataset.plan) {
+      if (plan) { plan[dataset.plan] = value; countPhotos(); }
+      return;
+    }
+    clearTimeout(sending);  // the keyboard changes it digit by digit
+    sending = setTimeout(() => { event.target.blur(); call('until', next(value)); }, 1500);
+  });
+
+  // Holding a face, or the right button, is for whoever must not appear at all
+  let holding, held = false;
+  function avoid(button) {
+    if (plan) return;
+    const id = Number(button.dataset.value);
+    const never = !state.avoid.includes(id);
+    held = true;
+    state.avoid = never ? [...state.avoid, id] : state.avoid.filter((other) => other !== id);
+    draw();
+    call('change', { avoid: state.avoid });
+    const name = safe((state.people.find((p) => p.id === id) || {}).name);
+    put('note', `<div class="bar note" role="status"><span>${never ? `No saldrá ninguna foto con ${name}.` : `${name} puede volver a salir.`}</span></div>`);
+    clearTimeout(undo);
+    undo = setTimeout(() => put('note', ''), 6000);
+  }
+  root.addEventListener('pointerdown', (event) => {
+    const button = event.target.closest('[data-do="person"]');
+    held = false;
+    clearTimeout(holding);
+    if (button && event.button === 0) holding = setTimeout(() => avoid(button), 650);
+  });
+  ['pointerup', 'pointercancel', 'pointermove'].forEach((name) => root.addEventListener(name, (event) => {
+    if (name !== 'pointermove' || Math.hypot(event.movementX, event.movementY) > 6) clearTimeout(holding);
+  }));
+  root.addEventListener('contextmenu', (event) => {
+    const button = event.target.closest('[data-do="person"]');
+    if (!button) return;
+    event.preventDefault();
+    clearTimeout(holding);
+    if (!held) avoid(button);
+  });
+
+  async function refresh() {
+    try {
+      if (!document.hidden && !chosen) {
+        state = await (await fetch(`${api}/state`)).json();
+        draw();
+        if (home && state.tv_ip && !tv && !asked) { asked = true; television({}); }
+      }
+    } catch { /* the computer may be busy: it asks again */ }
+    setTimeout(refresh, 2500);
+  }
+  if (home) fetch(`${api}/boot`).then((answer) => answer.json()).then((on) => { boot = on; }).catch(() => {});
+  refresh();
+})();

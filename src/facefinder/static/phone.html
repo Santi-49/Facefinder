@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Salvapantallas</title>
+<link rel="icon" href="static/facefinder.ico">
+<link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+<main class="page"><div id="saver"></div></main>
+<script>
+const dark = matchMedia('(prefers-color-scheme: dark)');
+const paint = () => document.body.classList.toggle('body--dark', dark.matches);
+dark.addEventListener('change', paint);
+paint();
+</script>
+<script src="static/saver.js"></script>
+</body>
+</html>

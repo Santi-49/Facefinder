@@ -1,0 +1,172 @@
+// Handles clicks on a grid of photos or faces. Hundreds of tiles share this one
+// listener, which tells Python either what to open or what is selected.
+function tileClick(event, emit) {
+  const tile = event.target.closest('[data-id]');
+  if (!tile) return;
+  const root = tile.closest('.tiles');
+  if (event.shiftKey) root.querySelectorAll('[data-cells]').forEach(draw);
+  const tiles = [...root.querySelectorAll('[data-id]')];
+  const selecting = root.dataset.select === 'always' || root.querySelector('.on');
+  if (event.target.closest('[data-open]') || !(selecting || event.target.closest('[data-check]'))) {
+    emit({ open: Number(tile.dataset.id) });
+    return;
+  }
+  const on = !tile.classList.contains('on');
+  const last = tiles.indexOf(root.lastTile);
+  const here = tiles.indexOf(tile);
+  const range = event.shiftKey && last >= 0
+    ? tiles.slice(Math.min(last, here), Math.max(last, here) + 1) : [tile];
+  range.forEach((t) => { t.classList.toggle('on', on); t.setAttribute('aria-pressed', on); });
+  root.lastTile = tile;
+  root.classList.toggle('selecting', Boolean(root.querySelector('.on')));
+  emit({ selected: tiles.filter((t) => t.classList.contains('on')).map((t) => Number(t.dataset.id)) });
+}
+
+function clearTiles() {
+  document.querySelectorAll('.tiles .on').forEach((t) => {
+    t.classList.remove('on');
+    t.setAttribute('aria-pressed', false);
+  });
+  document.querySelectorAll('.tiles').forEach((t) => t.classList.remove('selecting'));
+}
+
+// Choosing years: press on one, or drag across several
+let firstYear = null;
+const yearOf = (event) => {
+  const bar = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-year]');
+  return bar ? Number(bar.dataset.year) : null;
+};
+const paintYears = (a, b) => document.querySelectorAll('[data-year]').forEach((bar) => {
+  const year = Number(bar.dataset.year);
+  bar.classList.toggle('in', year >= Math.min(a, b) && year <= Math.max(a, b));
+});
+const sendYears = (a, b) => document.querySelector('.years')?.dispatchEvent(
+  new CustomEvent('years', { detail: [Math.min(a, b), Math.max(a, b)], bubbles: true }));
+
+document.addEventListener('pointerdown', (event) => {
+  if (!event.target.closest('.years')) return;
+  firstYear = yearOf(event);
+  if (firstYear !== null) paintYears(firstYear, firstYear);
+});
+document.addEventListener('pointermove', (event) => {
+  const year = firstYear === null ? null : yearOf(event);
+  if (year !== null) paintYears(firstYear, year);
+});
+document.addEventListener('pointerup', (event) => {
+  if (firstYear !== null) sendYears(firstYear, yearOf(event) ?? firstYear);
+  firstYear = null;
+});
+document.addEventListener('keydown', (event) => {
+  const bar = event.target.closest?.('[data-year]');
+  if (bar && (event.key === 'Enter' || event.key === ' ')) {
+    event.preventDefault();
+    sendYears(Number(bar.dataset.year), Number(bar.dataset.year));
+  }
+});
+
+// Pointing at a face in the photo lights up its portrait, and the other way round
+document.addEventListener('pointerover', (event) => {
+  const face = event.target.closest?.('[data-face]')?.dataset.face;
+  document.querySelectorAll('[data-face]').forEach(
+    (item) => item.classList.toggle('lit', item.dataset.face === face));
+});
+
+// The file picker only opens from a click handled here
+function pickFile(id) {
+  getElement(id).$refs.qRef.pickFiles();
+}
+
+// A picture that a slow disk has not given yet is asked for again, without stopping the page
+document.addEventListener("error", ({ target }) => {
+  if (target.tagName !== "IMG" || !target.src.includes("/media/")) return;
+  const tries = Number(target.dataset.tries || 0) + 1;
+  target.dataset.tries = tries;
+  target.classList.add(tries > 6 ? "lost" : "waiting");
+  if (tries > 6) return;
+  const source = target.src.split("?")[0];
+  setTimeout(() => { if (target.isConnected) target.src = `${source}?${tries}`; }, 1500 * tries);
+}, true);
+document.addEventListener("load", ({ target }) => target.classList?.remove("waiting"), true);
+
+// Someone can be in thousands of photos: each year is drawn when it is about to be seen
+function draw(grid) {
+  nearby.unobserve(grid);
+  grid.innerHTML = grid.dataset.cells;
+  grid.removeAttribute('data-cells');
+}
+
+const nearby = new IntersectionObserver((entries) => {
+  entries.filter((entry) => entry.isIntersecting).forEach((entry) => draw(entry.target));
+}, { rootMargin: '1200px' });
+
+new MutationObserver(() => {
+  document.querySelectorAll('[data-cells]').forEach((grid) => nearby.observe(grid));
+}).observe(document, { childList: true, subtree: true });
+
+// While a name is being written, only who has it is left, whatever the capitals or accents
+const plain = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+document.addEventListener('input', ({ target }) => {
+  if (!target.matches('.finder input, [data-filter]')) return;
+  const text = plain(target.value);
+  const faces = [...document.querySelectorAll('.strip .who, .known button')];
+  const found = faces.filter((face) => plain(face.querySelector('b').textContent).includes(text));
+  // With no one, it is about something else: 'nieve'
+  faces.forEach((face) => { face.hidden = found.length > 0 && !found.includes(face); });
+  document.querySelectorAll('.folds').forEach((folds) => {
+    const looking = Boolean(text) && found.length > 0;
+    folds.classList.toggle('looking', looking);  // the groups open to show who has been found
+    folds.classList.toggle('nobody', !found.length && target.matches('[data-filter]'));
+    folds.querySelectorAll('section').forEach((section) => {
+      section.hidden = looking && !section.querySelector('.who:not([hidden]), .known button:not([hidden])');
+    });
+  });
+});
+
+// Going back leaves the page before at the height where it was
+const kept = (name) => JSON.parse(sessionStorage.getItem(name) || 'null');
+const keep = (name, value) => sessionStorage.setItem(name, JSON.stringify(value));
+const address = () => location.pathname + location.search;
+
+function arrive() {
+  const left = kept('left');
+  const how = kept('how') || performance.getEntriesByType('navigation')[0]?.type;
+  let trail = kept('trail') || [];
+  let height = 0;
+  keep('how', null);
+  if (how === 'tab') trail = [];
+  else if (how === 'back' || how === 'back_forward') {
+    const at = trail.findLastIndex((page) => page.url === address());
+    if (at >= 0) {
+      height = trail[at].height;
+      trail = trail.slice(0, at);
+    }
+  } else if (left && left.url === address()) height = left.height;
+  // A person who was joined to another leaves nothing to go back to
+  else if (left && !(left.url.startsWith('/persona/') && location.pathname.startsWith('/persona/'))) trail.push(left);
+  keep('trail', trail);
+  document.documentElement.classList.toggle('can-go-back', trail.length > 0);
+  if (height) scrollBackTo(height);
+}
+
+// The page grows while it is drawn, so it is tried until it fits or the user moves
+function scrollBackTo(height) {
+  history.scrollRestoration = 'manual';
+  const until = Date.now() + 5000;
+  let moved = false;
+  ['wheel', 'pointerdown', 'keydown'].forEach((name) => addEventListener(name, () => { moved = true; }, { once: true }));
+  const timer = setInterval(() => {
+    if (moved || Date.now() > until) return clearInterval(timer);
+    if (Math.abs(scrollY - height) > 2) scrollTo(0, height);
+  }, 60);
+}
+
+addEventListener('pagehide', () => keep('left', { url: address(), height: scrollY }));
+document.addEventListener('click', ({ target }) => {
+  if (target.closest?.('.top a:not(.status)')) keep('how', 'tab');
+  if (target.closest?.('.top .back')) {
+    keep('how', 'back');
+    location.href = kept('trail').at(-1).url;
+  }
+});
+arrive();

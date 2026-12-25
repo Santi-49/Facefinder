@@ -1,0 +1,252 @@
+"""The interface. It runs on this computer only."""
+
+import asyncio
+import ctypes
+import importlib.util
+import logging
+import os
+import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from typing import Annotated, Literal
+
+from fastapi import Body, HTTPException, Request
+from fastapi.responses import FileResponse
+from nicegui import app, ui
+
+from . import config, db, pages, startup
+from .atlas import map_page
+from .folders import find_moved
+from .lookup import lookup_page
+from .media import Media
+from .processing import Processor
+from .saver import Saver
+from .saver_web import Network, controls, television_address
+from .shell import STATIC, Library, html, page
+from .television import Television, TelevisionError, find_adb, set_up
+from .upgrade import upgrade
+
+log = logging.getLogger(__name__)
+
+
+READERS = 2  # copies made at once: more only make a hard disk slower
+PATIENCE = 0.4  # seconds that a page waits for a picture
+
+
+def build(lib: Library) -> None:
+    """Register the pages and the pictures."""
+    app.add_static_files("/static", STATIC)
+    readers = ThreadPoolExecutor(READERS)  # of their own, so that the pages never wait for them
+    turn = asyncio.Semaphore(READERS)
+    making: set[tuple[str, int]] = set()
+
+    async def make(kind: str, item: int) -> None:
+        """Make a copy. If the disk is slow, the page goes on without it and asks again."""
+        later = HTTPException(503, headers={"Cache-Control": "no-store"})
+        if (kind, item) in making:
+            raise later
+        try:
+            async with asyncio.timeout(PATIENCE):
+                await turn.acquire()
+        except TimeoutError:
+            raise later from None
+
+        def finish(_) -> None:
+            making.discard((kind, item))
+            turn.release()
+
+        making.add((kind, item))
+        job = asyncio.get_running_loop().run_in_executor(readers, lib.media.get, kind, item)
+        job.add_done_callback(finish)
+        done, _ = await asyncio.wait([job], timeout=PATIENCE)
+        if not done:
+            raise later
+        if job.result() is None:
+            raise HTTPException(404)
+
+    @app.get("/media/video/{item}")
+    def video(item: int) -> FileResponse:
+        copy = lib.media.path("film", item).with_suffix(".mp4")
+        path = copy if copy.exists() else lib.media.original(item)
+        if path is None:
+            raise HTTPException(404)
+        return FileResponse(path)  # it sends only the part that is asked for
+
+    @app.get("/media/{kind}/{item}")
+    async def picture(kind: Literal["thumb", "face", "preview"], item: int) -> FileResponse:
+        path = lib.media.path(kind, item)
+        if not path.exists():
+            await make(kind, item)
+        return FileResponse(path, headers={"Cache-Control": "max-age=3600"})
+
+    @ui.page("/", title="Fotos")
+    def photos(request: Request) -> None:
+        pages.photos_page(lib, pages.Search.read(lib, request.query_params))
+
+    @ui.page("/mapa", title="Mapa")
+    def atlas(request: Request) -> None:
+        map_page(lib, pages.Search.read(lib, request.query_params))
+
+    @ui.page("/foto", title="Buscar con una foto")
+    def lookup() -> None:
+        lookup_page(lib)
+
+    @ui.page("/personas", title="Personas")
+    def everyone(hasta: int = pages.GROUPS_SHOWN) -> None:
+        pages.people_page(lib, hasta)
+
+    @ui.page("/persona/{person}", title="Persona")
+    def person(person: int) -> None:
+        pages.person_page(lib, person)
+
+    @ui.page("/procesar", title="Procesar")
+    def processing() -> None:
+        pages.processing_page(lib)
+
+    app.timer(5, lib.learn)
+
+
+def launch(native: bool = True, port: int | None = None) -> None:
+    """Open the interface in its own window, or in the browser."""
+    try:
+        _launch(native, port)
+    except Exception as error:
+        log.exception("Facefinder could not start")
+        if sys.platform == "win32":  # there may be no console to read this in
+            text = f"No se ha podido abrir. Si ya hay otra ventana abierta, ciérrala.\n\n{error}"
+            ctypes.windll.user32.MessageBoxW(0, text, "Facefinder", 0x10)
+        raise
+
+
+def build_saver(lib: Library, saver: Saver, network: Network) -> None:
+    """Register the tab of the screensaver."""
+
+    @app.post("/saver/on")  # only here: the other devices cannot turn it on or off
+    def turn(value: Annotated[bool, Body(embed=True)]) -> dict:
+        network.set(value)
+        return saver.state()
+
+    @app.post("/saver/tv")
+    def set_television(value: Annotated[str, Body(embed=True)]) -> dict:
+        con = db.connect(config.DB_PATH)
+        try:
+            set_up(con, config.CACHE_DIR, value.strip(), television_address(saver))
+        except TelevisionError as error:
+            return {"problem": str(error)}
+        except Exception as error:
+            log.exception("The television could not be set up")
+            return {"problem": f"No se ha podido: {error}"}
+        finally:
+            con.close()
+        return {"problem": ""}
+
+    @app.post("/saver/tv/times")
+    def television_times(
+        start: Annotated[int | None, Body()] = None,
+        off: Annotated[int | None, Body()] = None,
+        now: Annotated[bool, Body()] = False,
+    ) -> dict:
+        ip = saver.state()["tv_ip"]
+        try:
+            television = Television(find_adb(config.CACHE_DIR), ip)
+            television.connect(wait=5)
+            television.set_times(start, off)
+            if now:
+                television.start()
+            return television.look()
+        except TelevisionError as error:
+            return {"problem": str(error)}
+        except Exception as error:
+            log.exception("The times of the television could not be read")
+            return {"problem": f"No se ha podido: {error}"}
+
+    @app.post("/saver/pin")
+    def set_pin(value: Annotated[str, Body(embed=True)]) -> dict:
+        try:
+            saver.set_pin(value.strip())
+        except ValueError:
+            raise HTTPException(400) from None
+        return saver.state()
+
+    @app.get("/saver/boot")
+    def boots() -> bool | None:
+        return startup.is_on() if sys.platform == "win32" else None
+
+    @app.post("/saver/boot")
+    def set_boot(value: Annotated[bool, Body(embed=True)]) -> bool:
+        startup.set_on(value)
+        return value
+
+    app.include_router(controls(saver))
+
+    @ui.page("/salvapantallas", title="Salvapantallas")
+    def saver_page() -> None:
+        script = f"/static/saver.js?{(STATIC / 'saver.js').stat().st_mtime_ns}"
+        with page(lib, "Salvapantallas"):
+            html('<div id="saver" data-home></div>')
+        # Once the page is there, as the script needs its element
+        ui.run_javascript(f"import('{script}')")
+
+
+def _keep_log() -> None:
+    """Write what happens to a file, as usually there is no console to see it in."""
+    config.CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    path = config.CACHE_DIR / "facefinder.log"
+    path.write_text("")
+    # To append, as the web server closes the file and only this mode opens it again
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(name)s: %(message)s",
+        handlers=[logging.FileHandler(path, encoding="utf-8")],
+        force=True,
+    )
+    if sys.stdout is None:  # some libraries expect to be able to write to it
+        sys.stdout = sys.stderr = open(os.devnull, "w")  # noqa: SIM115
+
+
+def _leave() -> None:
+    """End even if the disk takes minutes to answer, as nothing is lost by stopping."""
+    end = threading.Timer(5, os._exit, (0,))
+    end.daemon = True
+    end.start()
+
+
+def _launch(native: bool, port: int | None) -> None:
+    _keep_log()
+    upgrade(config.DB_PATH, config.ROOT / ".env")
+    con = db.connect(config.DB_PATH)
+    # The pages must not wait for a hard disk: they keep the database in memory, and leave
+    # writing it down to the system. The background work still makes sure that it is.
+    con.execute("PRAGMA cache_size = -200000")  # KB
+    con.execute("PRAGMA synchronous = NORMAL")
+    db.backup(con, config.CACHE_DIR / "backup")
+    find_moved(con)
+    db.choose_covers(con)
+    row = con.execute("SELECT value FROM settings WHERE key = 'library'").fetchone()
+    media = Media(config.DB_PATH, config.CACHE_DIR / (row[0] if row else ""))
+    work = Processor(config.DB_PATH, config.MODELS_DIR, media)
+    lib = Library(con, media, work, config.MODELS_DIR, config.DB_PATH)
+    build(lib)
+    saver = Saver(config.DB_PATH, media)
+    work.give_way = lambda: saver.hungry
+    network = Network(saver, media)
+    build_saver(lib, saver, network)
+    if saver.settings.on:
+        network.set(True)
+    app.on_startup(work.check_folder)
+    app.on_shutdown(_leave)
+
+    native = native and sys.platform == "win32" and bool(importlib.util.find_spec("webview"))
+    options = {"native": True, "window_size": (1440, 920)} if native else {"port": port or 8090}
+    ui.run(
+        title="Facefinder",
+        favicon=STATIC / "facefinder.ico",
+        host="127.0.0.1",
+        language="es",
+        dark=None,
+        reload=False,
+        reconnect_timeout=30,  # a busy computer is not a lost connection
+        tailwind=False,
+        show=not native and port is None,
+        **options,
+    )

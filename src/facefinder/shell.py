@@ -1,0 +1,352 @@
+"""What all the pages share: the header, buttons, messages and choosing a person."""
+
+import sqlite3
+import time
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from functools import cached_property
+from html import escape
+from pathlib import Path
+
+from nicegui import app, ui
+
+from . import db, people
+from .engine import Engine
+from .families import Family, list_families, split
+from .media import Media
+from .places import fold
+from .processing import Processor
+from .search import TextSearch
+from .video import write_time
+
+STATIC = Path(__file__).parent / "static"
+FOLDER_DIALOG = 20  # the value of webview.FileDialog.FOLDER, which only Windows has installed
+FAMILIES_EVERY = 300  # seconds between two looks at who appears with whom
+RECOGNISE_AFTER = 20  # seconds without corrections before learning from them
+
+
+@dataclass
+class Library:
+    """The collection as the interface sees it."""
+
+    con: sqlite3.Connection
+    media: Media
+    work: Processor
+    models: Path
+    database: Path
+    corrected: float | None = field(default=None)
+    opened: dict[str, str] = field(default_factory=dict)  # the group left open in each page
+    _people: list[db.Person] = field(default_factory=list)
+    _seen: tuple[int, int] | None = None
+    _split: list[tuple[Family | None, list[int]]] = field(default_factory=list)
+    _split_of: tuple[list[int], list[Family]] = ([], [])
+    _split_at: float = 0
+
+    def people(self) -> list[db.Person]:
+        """Return everyone, counting their photos again only if something has changed."""
+        other_changes = self.con.execute("PRAGMA data_version").fetchone()[0]
+        now = (other_changes, self.con.total_changes)
+        if now != self._seen:
+            self._people, self._seen = db.list_people(self.con), now
+        return self._people
+
+    def families(self) -> list[tuple[Family | None, list[db.Person]]]:
+        """Return everyone with a name, in their families. Who is with whom changes slowly."""
+        named = {p.id: p for p in self.people() if people.is_named(p.name) and not p.hidden}
+        key = list(named), list_families(self.con)
+        if (
+            key[1:] != self._split_of[1:]
+            or set(key[0]) != set(self._split_of[0])
+            or (time.monotonic() - self._split_at > FAMILIES_EVERY)
+        ):
+            self._split, self._split_of = split(self.con, named), key
+            self._split_at = time.monotonic()
+        return [(family, [named[i] for i in some]) for family, some in self._split]
+
+    @cached_property
+    def text(self) -> TextSearch:
+        """The search with words."""
+        return TextSearch(self.models)
+
+    @cached_property
+    def engine(self) -> Engine:
+        """The models, for the photos the user brings."""
+        return Engine(self.models)
+
+    def was_corrected(self) -> None:
+        """Take note of a correction, to recognise the faces again later on."""
+        db.choose_covers(self.con)
+        self.corrected = time.monotonic()
+
+    def learn(self) -> None:
+        """Recognise again once the user has stopped correcting for a while."""
+        if self.corrected and time.monotonic() - self.corrected > RECOGNISE_AFTER:
+            self.corrected = None
+            self.work.recognise()
+
+
+def number(value: int) -> str:
+    """Write a number the Spanish way."""
+    return f"{value:,}".replace(",", ".")
+
+
+def count(value: int, one: str, many: str) -> str:
+    """Write a quantity with its noun."""
+    return f"{number(value)} {one if value == 1 else many}"
+
+
+def percent(done: int, total: int) -> str:
+    """Write a percentage that never says 100 before the end."""
+    value = min(done / total * 100, 99.9) if done < total else 100
+    return f"{value:.1f}".replace(".", ",").removesuffix(",0") + " %"
+
+
+def duration(seconds: float) -> str:
+    """Write a rough duration."""
+    minutes = round(seconds / 60)
+    if minutes < 1:
+        return "menos de un minuto"
+    if minutes < 60:
+        return count(minutes, "minuto", "minutos")
+    hours, minutes = divmod(round(minutes / 10) * 10, 60)
+    return f"{hours} h" + (f" {minutes} min" if minutes else "")
+
+
+def face_url(face: int | None) -> str:
+    return f"/media/face/{face or 0}"
+
+
+def label(name: str | None) -> str:
+    """Return the name to show for a person or a group."""
+    return name if name and people.is_named(name) else "Sin nombre"
+
+
+def button(text: str, on_click: Callable, kind: str = "") -> ui.element:
+    """Create a button."""
+    with ui.element("button").classes(f"btn {kind}").on("click", on_click) as element:
+        ui.html(escape(text), sanitize=False)
+    return element
+
+
+def switch(options: dict[str, object], current: object, on_choose: Callable) -> None:
+    """Let the user choose one of a few options."""
+    with ui.element("div").classes("switch"):
+        for text, value in options.items():
+            option = ui.element("button").props(f"aria-pressed={str(value == current).lower()}")
+            option.on("click", lambda _, value=value: on_choose(value))
+            with option:
+                html(escape(text), "span")
+
+
+def text_field(on_change: Callable, props: str) -> ui.element:
+    """Create a text field that reports its text once the user leaves it or presses Enter."""
+    return (
+        ui.element("input")
+        .classes("field")
+        .props(props)
+        .on("change", lambda e: on_change(e.args), js_handler="(event) => emit(event.target.value)")
+    )
+
+
+def html(content: str, tag: str = "div") -> ui.html:
+    """Show markup built here. Any name or path in it must be escaped."""
+    return ui.html(content, sanitize=False, tag=tag)
+
+
+def tiles(
+    items: Iterable[tuple[int | None, list[str]]], kind: str, handler: Callable, always: bool
+) -> None:
+    """Show tiles in one section per year. app.js draws those near the view."""
+    sections = "".join(
+        f'<section id="y{year}" style="--count:{len(cells)}"><h2>{year or "Sin fecha"}</h2>'
+        f'<div class="grid" data-cells="{escape("".join(cells))}"></div></section>'
+        for year, cells in items
+    )
+    select = "always" if always else "check"
+    html(sections).classes(f"tiles {kind}").props(f"data-select={select}").on(
+        "click", handler, js_handler="(event) => tileClick(event, emit)"
+    )
+
+
+def photo_tile(photo: db.Photo, copies: int = 1) -> str:
+    """Return the tile of a photo or video. With copies, it looks like a pile of photos."""
+    badge = ""
+    if photo.duration:
+        badge = f'<span class="length">{write_time(photo.duration)}</span>'
+    return tile(photo.id, f"/media/thumb/{photo.id}", photo.path, badge, copies)
+
+
+def tile(item: int, source: str, title: str, extra: str = "", copies: int = 1) -> str:
+    """Return the markup of one tile."""
+    if copies > 1:
+        extra += f'<span class="copies" title="{copies} casi iguales">{copies}</span>'
+    kind = "tile pile" if copies > 1 else "tile"
+    return (
+        f'<button class="{kind}" data-id="{item}" title="{escape(title)}">'
+        f'<img src="{source}" loading="lazy" alt="{escape(title)}">'
+        f'{extra}<span class="check" data-check></span></button>'
+    )
+
+
+def tell(text: str, action: str = "", on_action: Callable | None = None) -> ui.element:
+    """Show a short message, with something to do about it if useful."""
+    client = ui.context.client
+    old = getattr(client, "facefinder_note", None)
+    if old and not old.is_deleted:
+        old.delete()
+    with client.content, ui.element("div").classes("bar note").props("role=status") as note:
+        html(escape(text), "span")
+        if on_action:
+
+            def act() -> None:
+                note.delete()
+                with client:
+                    on_action()
+
+            button(action, act)
+        button("Cerrar", note.delete, "plain")
+        ui.timer(12, lambda: None if note.is_deleted else note.delete(), once=True)
+    client.facefinder_note = note
+    return note
+
+
+def tell_change(lib: Library, text: str, change: people.Change) -> None:
+    """Confirm a correction and offer to undo it."""
+    lib.was_corrected()
+
+    def undo() -> None:
+        people.undo(lib.con, change)
+        lib.was_corrected()
+        ui.navigate.reload()
+
+    tell(text, "Deshacer", undo)
+
+
+BACK = (
+    '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor"'
+    ' stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    '<path d="M15 5l-7 7 7 7"/></svg>Volver'
+)
+
+
+def page(lib: Library, here: str) -> ui.element:
+    """Create the header and return the container for the page."""
+    style, script = (  # with the date, so that the window never keeps an old version
+        f"/static/{name}?{(STATIC / name).stat().st_mtime_ns}" for name in ("style.css", "app.js")
+    )
+    ui.add_head_html(f'<link rel="stylesheet" href="{style}"><script src="{script}"></script>')
+    ui.colors(primary="#08734f")
+    with ui.element("header").classes("top"):
+        html(f'<button class="back" title="Volver" aria-label="Volver">{BACK}</button>')
+        for name, target in (
+            ("Fotos", "/"),
+            ("Personas", "/personas"),
+            ("Mapa", "/mapa"),
+            ("Salvapantallas", "/salvapantallas"),
+        ):
+            mark = " here" if name == here else ""
+            html(f'<a href="{target}" class="{mark}">{name}</a>')
+        status = html("").classes("status")
+    runs = lib.work.finished_runs
+
+    def refresh() -> None:
+        nonlocal runs
+        work = lib.work
+        done, pending = work.counts[db.DONE], work.counts[db.PENDING]
+        total = done + pending
+        share = done / total * 100 if total else 100
+        if work.running and work.state in ("starting", "indexing"):
+            text = f"Procesando, {percent(done, total)}"
+        elif work.running and work.state == "recognising":
+            text = "Reconociendo caras"
+        elif pending:
+            text = f"{number(pending)} sin procesar"
+        else:
+            text = "Todo procesado"
+        mark = " here" if here == "Procesar" else ""
+        status.set_content(
+            f'<a href="/procesar" class="status{mark}">'
+            f'<span class="ring" style="--done:{share:.1f}"></span>{text}</a>'
+        )
+        if work.finished_runs != runs:
+            runs = work.finished_runs
+            if here != "Procesar":
+                tell("Hay caras nuevas reconocidas.", "Actualizar", ui.navigate.reload)
+
+    refresh()
+    ui.timer(2, refresh)
+    return ui.element("main").classes("page")
+
+
+async def ask_person(
+    lib: Library, title: str, exclude: int | None = None, remove: str = ""
+) -> str | None:
+    """Let the user choose a person or write a new name. Return the name.
+
+    With a text for remove, the user can also choose nobody, which returns "".
+    """
+    known = [p for p in lib.people() if people.is_named(p.name) and p.id != exclude]
+    matches: list[db.Person] = known
+
+    with ui.dialog() as dialog, ui.element("div").classes("ask"):
+        html(escape(title), "h2")
+        field = ui.element("input").classes("field").props(
+            'autofocus placeholder="Escribe un nombre" aria-label="Nombre"'
+        )  # fmt: skip
+
+        @ui.refreshable
+        def options(text: str = "") -> None:
+            nonlocal matches
+            matches = [p for p in known if fold(text) in fold(p.name)]
+            exact = any(fold(p.name) == fold(text) for p in matches)
+            with ui.element("div").classes("options"):
+                for i, person in enumerate(matches):
+                    with ui.element("button").classes(
+                        f"option {'first' if text and not i else ''}"
+                    ) as o:
+                        o.on("click", lambda _, name=person.name: dialog.submit(name))
+                        html(
+                            f'<img src="{face_url(person.cover)}" alt="">{escape(person.name)}'
+                            f"<small>{count(person.photos, 'foto', 'fotos')}</small>"
+                        ).style("display:contents")
+                if text and not exact:
+                    with ui.element("button").classes("option") as o:
+                        o.on("click", lambda: dialog.submit(text))
+                        html(f"Crear a {escape(text)}")
+
+        options()
+        written = ""
+
+        def write(event) -> None:
+            nonlocal written
+            written = event.args.strip()
+            options.refresh(written)
+
+        def enter() -> None:
+            if written:
+                dialog.submit(matches[0].name if matches else written)
+
+        if remove:
+            button(remove, lambda: dialog.submit("")).style("margin-top:14px")
+        field.on("input", write, js_handler="(event) => emit(event.target.value)")
+        field.on("keydown.enter", enter)
+    name = await dialog
+    dialog.delete()
+    return name
+
+
+async def ask_folder() -> Path | None:
+    """Let the user choose a folder, with the Windows dialog when there is one."""
+    if app.native.main_window:
+        chosen = await app.native.main_window.create_file_dialog(FOLDER_DIALOG)
+        return Path(chosen[0]) if chosen else None
+    with ui.dialog() as dialog, ui.element("div").classes("ask"):
+        html("¿Qué carpeta?", "h2")
+        text_field(lambda text: None, 'placeholder="D:\\\\Fotos" aria-label="Carpeta" autofocus')
+        read = "() => emit(document.querySelector('.ask input').value)"
+        button("Añadir", lambda: None, "main").style("margin-top:14px").on(
+            "click", lambda e: dialog.submit(e.args), js_handler=read
+        )
+    text = await dialog
+    dialog.delete()
+    return Path(text.strip().strip('"')) if text and text.strip() else None

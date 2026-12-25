@@ -1,0 +1,215 @@
+"""Decide who each face is by comparing it with known examples."""
+
+import logging
+import sqlite3
+from pathlib import Path
+
+import numpy as np
+
+from .db import PHOTO, Photo, from_blobs, person_id, to_blob
+from .engine import Engine, decode
+from .people import is_named
+
+log = logging.getLogger(__name__)
+
+# Measured by hiding people from the program: with 0.4 and no learning, up to 5% of the
+# faces of a stranger were taken for someone who looks like them; with these, 0.3%.
+THRESHOLD = 0.5
+KEEP = 0.4
+MARGIN = 0.04
+NEIGHBOURS = 5
+# Faces this certain are used as examples too. That is how it follows people as they grow:
+# the examples of one year recognise the next.
+LEARN = 0.6
+LEARN_MARGIN = 0.15
+ROUNDS = 3
+MAX_EXAMPLES = 40  # per person and year, so that nobody weighs more for having more photos
+
+
+def score_people(vectors: np.ndarray, refs: np.ndarray, groups: list[np.ndarray]) -> np.ndarray:
+    """Score faces against people: mean similarity to their closest examples."""
+    scores = np.empty((len(vectors), len(groups)), np.float32)
+    for start in range(0, len(vectors), 2000):
+        similarity = vectors[start : start + 2000] @ refs.T
+        similarity[similarity > 0.999] = -1  # the face itself, or a copy of the same photo
+        for column, members in enumerate(groups):
+            k = min(NEIGHBOURS, len(members))
+            closest = np.partition(similarity[:, members], -k, axis=1)[:, -k:]
+            others = closest > -1  # in a small group, the face itself must not lower the mean
+            totals = np.where(others, closest, 0).sum(axis=1)
+            scores[start : start + 2000, column] = np.where(
+                others.any(axis=1), totals / np.maximum(others.sum(axis=1), 1), -1
+            )
+    return scores
+
+
+def decide(scores: np.ndarray, named: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return who each face looks most like, how much, and by how much the next one loses.
+
+    A doubt between two people counts. One with an unnamed group does not, as it may
+    well be the same person waiting to be merged.
+    """
+    rows = np.arange(len(scores))
+    best = scores.argmax(axis=1)
+    top = scores[rows, best]
+    rivals = np.where(named, scores, -1)
+    rivals[rows, best] = -1
+    return best, top, top - rivals.max(axis=1)
+
+
+def choose_examples(owners: np.ndarray, years: np.ndarray, trusted: np.ndarray) -> np.ndarray:
+    """Choose some faces of each person and year, those the user or a group vouch for first."""
+    order = np.lexsort((np.arange(len(owners)), ~trusted, years, owners))
+    order = order[owners[order] > 0]
+    pairs = np.stack([owners[order], years[order]])
+    starts = np.flatnonzero(np.r_[True, (pairs[:, 1:] != pairs[:, :-1]).any(axis=0)])
+    place = np.arange(len(order)) - np.repeat(starts, np.diff(np.r_[starts, len(order)]))
+    return order[place < MAX_EXAMPLES]
+
+
+def recognise(con: sqlite3.Connection, vectors: np.ndarray) -> list[int | None]:
+    """Return the person each face belongs to, or None if it is nobody known."""
+    rows = con.execute(
+        """SELECT f.person_id, f.embedding, n.name, COALESCE(p.year, 0), f.source != 'auto'
+           FROM faces f JOIN people n ON n.id = f.person_id
+           LEFT JOIN photos p ON p.id = f.photo_id
+           WHERE f.embedding IS NOT NULL
+             AND (f.source != 'auto' OR (f.score >= ? AND p.duration IS NULL))""",
+        (LEARN,),
+    ).fetchall()
+    if not rows or not len(vectors):
+        return [None] * len(vectors)
+    names = {row[0]: row[2] for row in rows}
+    owners = np.array([row[0] for row in rows])
+    chosen = choose_examples(
+        owners, np.array([row[3] for row in rows]), np.array([bool(row[4]) for row in rows])
+    )
+    owners = owners[chosen]
+    people = np.unique(owners)
+    scores = score_people(
+        vectors,
+        from_blobs([rows[i][1] for i in chosen]),
+        [np.flatnonzero(owners == p) for p in people],
+    )
+    best, top, gap = decide(scores, np.array([is_named(names[int(p)]) for p in people]))
+    sure = (top >= THRESHOLD) & (gap >= MARGIN)
+    return [int(people[b]) if s else None for b, s in zip(best, sure, strict=True)]
+
+
+def identify(con: sqlite3.Connection, threshold: float = THRESHOLD) -> int:
+    """Name every face that looks like a known person. Return how many have a name."""
+    rows = con.execute(
+        """SELECT f.id, f.photo_id, f.person_id, f.source, f.embedding, COALESCE(p.year, 0),
+                  p.duration IS NOT NULL
+           FROM faces f LEFT JOIN photos p ON p.id = f.photo_id WHERE f.embedding IS NOT NULL"""
+    ).fetchall()
+    trusted = np.array([row[3] in ("manual", "reference") for row in rows], bool)
+    if not trusted.any():
+        return 0
+    vectors = from_blobs([row[4] for row in rows])
+    years = np.array([row[5] for row in rows])
+    moving = np.array([bool(row[6]) for row in rows])  # faces of a video are not clear enough
+    given = np.array([row[2] or 0 for row in rows]) * trusted
+    people = np.unique(given[given > 0])
+    names = dict(con.execute("SELECT id, name FROM people"))
+    named = np.array([is_named(names[int(p)]) for p in people])
+
+    # A face the user took away from a person never goes back
+    row_of = {row[0]: i for i, row in enumerate(rows)}
+    column_of = {int(person): i for i, person in enumerate(people)}
+    rejected = [
+        (row_of[face], column_of[person])
+        for face, person in con.execute("SELECT face_id, person_id FROM rejections")
+        if face in row_of and person in column_of
+    ]
+
+    owners = given
+    for _ in range(ROUNDS):
+        examples = choose_examples(owners, years, trusted)
+        groups = [np.flatnonzero(owners[examples] == p) for p in people]
+        scores = score_people(vectors, vectors[examples], groups)
+        for face, person in rejected:
+            scores[face, person] = -1
+        best, top, gap = decide(scores, named)
+        learnt = (top >= LEARN) & (gap >= LEARN_MARGIN) & ~trusted & ~moving
+        if (np.where(learnt, people[best], given) == owners).all():
+            break
+        owners = np.where(learnt, people[best], given)
+    sure = (top >= threshold) & (gap >= MARGIN)
+    # An example only leaves its person when it clearly does not belong there
+    sure |= trusted & (people[best] == given) & (top >= KEEP)
+
+    # Nobody appears twice in a photo: the best face keeps the name
+    taken = {(row[1], row[2]) for row in rows if row[3] == "manual" and row[1]}
+    updates, count = [], len(taken)
+    for i in np.argsort(-top):
+        face, photo, current, source, *_ = rows[i]
+        if source == "manual" or photo is None:
+            continue
+        person = int(people[best[i]]) if sure[i] else None
+        if person and (photo, person) in taken:
+            person = None
+        if person:
+            taken.add((photo, person))
+            count += 1
+        kept = source == "reference" and person == current
+        label = "reference" if kept else "auto" if person else None
+        updates.append((person, label, float(top[i]), face, person, person))
+    with con:
+        # The user may have corrected a face, or merged a person, in the meantime
+        con.executemany(
+            """UPDATE faces SET person_id = ?, source = ?, score = ?
+               WHERE id = ? AND source IS NOT 'manual'
+                 AND (? IS NULL OR EXISTS (SELECT 1 FROM people WHERE id = ?))""",
+            updates,
+        )
+    return count
+
+
+def largest_face(engine: Engine, path: Path) -> np.ndarray | None:
+    """Return the vector of the largest face in a photo."""
+    faces = engine.detect(decode(path.read_bytes()))
+    if not faces:
+        return None
+    return engine.embed([max(faces, key=lambda f: f.box[2]).crop])[0][0]
+
+
+def add_examples(con: sqlite3.Connection, engine: Engine, name: str, folder: Path) -> int:
+    """Learn a person from a folder with photos of them, or from a single photo."""
+    paths = [folder] if folder.is_file() else sorted(folder.iterdir())
+    vectors = []
+    for path in paths:
+        if path.suffix.lower() in {".jpg", ".jpeg", ".png"}:
+            vector = largest_face(engine, path)
+            if vector is None:
+                log.warning("No face found in %s", path.name)
+            else:
+                vectors.append(vector)
+    if vectors:
+        with con:
+            person = person_id(con, name, create=True)
+            con.executemany(
+                "INSERT INTO faces(embedding, person_id, source) VALUES (?, ?, 'manual')",
+                [(to_blob(v), person) for v in vectors],
+            )
+    return len(vectors)
+
+
+def similar_photos(
+    con: sqlite3.Connection, vector: np.ndarray, limit: int = 50, least: float = -1.0
+) -> list[tuple[Photo, float]]:
+    """Return (photo, similarity) of the photos with the faces most like a vector."""
+    rows = con.execute(
+        f"""SELECT {PHOTO}, embedding FROM (
+              SELECT p.*, f.embedding FROM faces f JOIN album p ON p.id = f.photo_id
+              WHERE f.embedding IS NOT NULL)"""
+    ).fetchall()
+    if not rows:
+        return []
+    scores = from_blobs([row[-1] for row in rows]) @ vector.astype(np.float32)
+    found: dict[int, tuple[Photo, float]] = {}
+    for i in np.argsort(-scores):
+        if scores[i] < least or len(found) >= limit:
+            break
+        found.setdefault(rows[i][0], (Photo(*rows[i][:-1]), float(scores[i])))
+    return list(found.values())

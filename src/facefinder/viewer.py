@@ -1,0 +1,265 @@
+"""The enlarged photo, where each face shows who it is and can be corrected."""
+
+import json
+import os
+from collections.abc import Callable, Mapping
+from html import escape
+from pathlib import Path
+
+from nicegui import background_tasks, run, ui
+from nicegui.events import KeyEventArguments
+
+from . import db, people
+from .dates import write, write_age
+from .duplicates import set_main
+from .shell import Library, ask_person, button, face_url, html, label, tell, tell_change
+from .video import write_time
+
+
+def show_file(path) -> None:
+    """Show a file or a folder in the Windows Explorer."""
+    if os.name != "nt":
+        tell(str(path))
+    elif path.is_dir():
+        os.startfile(path)
+    else:
+        import subprocess
+
+        subprocess.Popen(["explorer", "/select,", str(path)])
+
+
+def open_file(path: Path) -> None:
+    """Open a file with the program that Windows uses for it."""
+    if os.name == "nt":
+        os.startfile(path)
+    else:
+        tell(str(path))
+
+
+class Viewer:
+    """Shows one photo at a time from a list."""
+
+    def __init__(self, lib: Library, on_close: Callable | None = None) -> None:
+        self._lib = lib
+        self._photos: list[int] = []
+        self._index = 0
+        self._moments: Mapping[int, float] = {}
+        self._photo = 0  # the one on screen, which may be a copy
+        self._changed = False
+        self._on_close = on_close
+        self._dialog = ui.dialog().props("maximized transition-duration=120")
+        self._dialog.on("hide", self._closed)
+        with self._dialog:
+            self._content = ui.element("div").classes("viewer")
+        ui.keyboard(on_key=self._key, ignore=["input"])
+
+    async def open(
+        self, photos: list[int], photo: int, moments: Mapping[int, float] | None = None
+    ) -> None:
+        """Open a photo; the arrows move along the rest of the list.
+
+        Videos start at the moment given for them.
+        """
+        self._moments = moments or {}
+        self._photos, self._index = list(photos), photos.index(photo)
+        self._dialog.open()
+        await self._show()
+
+    def _closed(self) -> None:
+        if self._changed and self._on_close:
+            self._changed = False
+            self._on_close()
+
+    async def _key(self, event: KeyEventArguments) -> None:
+        if self._dialog.value and event.action.keydown:
+            if event.key.arrow_left:
+                await self._step(-1)
+            elif event.key.arrow_right:
+                await self._step(1)
+
+    async def _step(self, by: int) -> None:
+        if 0 <= self._index + by < len(self._photos):
+            self._index += by
+            await self._show()
+
+    async def _show(self, copy: int | None = None) -> None:
+        """Show the current photo, or another one almost equal to it."""
+        lib, photo = self._lib, copy or self._photos[self._index]
+        copies = db.copies(lib.con, photo)
+        taken, video, place = lib.con.execute(
+            "SELECT taken, duration IS NOT NULL, place FROM photos WHERE id = ?", (photo,)
+        ).fetchone()
+        files = db.files_of(lib.con, photo)
+        path = files[0].name
+        index = self._index
+        width = height = 0
+        if not video:
+            try:
+                width, height = await run.io_bound(lib.media.size, files[0])
+            except OSError:
+                pass  # it is explained below
+        if index != self._index:
+            return  # the user has already moved on
+        self._photo = photo
+        faces = db.faces_in(lib.con, photo)
+        # Faces found by the old program and not processed yet may have odd boxes
+        boxes = "".join(
+            f'<button class="box" data-face="{face}" style="left:{x / width:.3%};'
+            f'top:{y / height:.3%};width:{w / width:.3%};height:{h / height:.3%}">'
+            f"<span>{escape(label(name))}</span></button>"
+            for face, x, y, w, h, _, _, name in faces
+            if width and w
+        ) if width else ""  # fmt: skip
+        self._content.clear()
+        with self._content:
+            with ui.element("div").classes("stage with-copies" if len(copies) > 1 else "stage"):
+                if video:
+                    self._play(photo)
+                elif width:
+                    frame = html(
+                        f'<img src="/media/preview/{photo}" alt="{escape(path)}">{boxes}'
+                    ).classes("frame")
+                    frame.on("click", self._fix, js_handler="""(event) => {
+                        const face = event.target.closest('[data-face]');
+                        if (face) emit(Number(face.dataset.face)); }""")  # fmt: skip
+                else:
+                    html("Esta foto no se puede leer. Puede que el archivo esté dañado.", "p")
+                if len(copies) > 1:
+                    self._choose_copy(photo, copies)
+                if self._index:
+                    self._arrow("chevron_left", "left:12px", "Foto anterior", -1)
+                if self._index < len(self._photos) - 1:
+                    self._arrow("chevron_right", "right:12px", "Foto siguiente", 1)
+            with ui.element("aside").classes("side"):
+                button("Cerrar", self._dialog.close)
+                html("Quién sale" if faces else "No se ha encontrado ninguna cara", "h2")
+                if faces:
+                    html("Pulsa una cara para corregirla.", "p").classes("mute")
+                for face, *_, seconds, born, name in faces:
+                    age = write_age(born, taken) if born and taken else ""
+                    with ui.element("button").classes("face").props(f"data-face={face}") as item:
+                        item.on("click", lambda _, face=face: self._correct(face))
+                        html(
+                            f'<img src="{face_url(face)}" alt="">'
+                            f"<span>{escape(label(name))}<small>{age}</small></span>"
+                        ).style("display:contents")
+                    if seconds:
+                        self._list_moments(json.loads(seconds))
+                if taken or place:
+                    html("Cuándo y dónde", "h2")
+                    when = write(taken).removeprefix("el ").removeprefix("en ") if taken else ""
+                    html("<br>".join(escape(t) for t in (when, place) if t), "p").classes("mute")
+                html("Archivo", "h2")
+                html("<br>".join(escape(str(file)) for file in files), "p").classes("mute")
+                ui.element("div").style("height:12px")
+                if video:
+                    button("Abrir con el reproductor", lambda: open_file(files[0])).style(
+                        "margin-bottom:8px"
+                    )
+                button("Mostrar en la carpeta", lambda: show_file(files[0]))
+            for item in self._photos[self._index + 1 : self._index + 2]:  # ready for the next step
+                html(f'<link rel="prefetch" as="image" href="/media/preview/{item}">')
+
+    def _play(self, video: int) -> None:
+        """Show a video, at the moment that was searched."""
+        spot = ui.element("div").classes("film")
+        background_tasks.create(self._prepare(video, spot))
+
+    async def _prepare(self, video: int, spot: ui.element) -> None:
+        """Make a copy of the videos that the window cannot play, while the user waits."""
+        done = 0.0
+
+        def going(share: float) -> bool:
+            nonlocal done
+            done = share
+            return not spot.is_deleted
+
+        with spot:
+            waiting = html("").classes("preparing").style(
+                f"background-image: url(/media/thumb/{video})"
+            )  # fmt: skip
+            clock = ui.timer(
+                0.4,
+                lambda: waiting.set_content(f"<p>Preparando el vídeo, {done:.0%}</p>"),
+                immediate=False,
+            )
+        ready = await run.io_bound(self._lib.media.film, video, going)
+        if spot.is_deleted:
+            return
+        clock.cancel()
+        spot.clear()
+        start = self._moments.get(video, 0)
+        with spot:
+            if ready:
+                html(
+                    f'<video controls playsinline src="/media/video/{video}#t={start:.1f}"'
+                    f' poster="/media/thumb/{video}"'
+                    " onerror=\"this.closest('.film').classList.add('unplayable')\"></video>"
+                ).style("display:contents")
+            else:
+                spot.classes("unplayable")
+            html("Este vídeo no se puede ver aquí. Prueba con el reproductor.", "p")
+
+    def _list_moments(self, seconds: list[float]) -> None:
+        """Show when someone appears in a video, joining the moments that follow each other."""
+        starts = [s for i, s in enumerate(seconds) if not i or s - seconds[i - 1] > 3]
+        with ui.element("div").classes("moments"):
+            for second in starts[:12]:
+                go = "document.querySelectorAll('.film video')"
+                go += f".forEach((video) => {{ video.currentTime = {second}; }})"
+                button(write_time(second), lambda go=go: ui.run_javascript(go))
+
+    def _choose_copy(self, photo: int, copies: list[int]) -> None:
+        """Show the photos almost equal to this one, to look at them or change the main one."""
+        with ui.element("div").classes("copies-bar"):
+            for item in copies:
+                mark = "on" if item == photo else ""
+                with ui.element("button").classes(mark) as thumb:
+                    thumb.props(
+                        f'aria-label="Ver esta copia" aria-pressed={str(item == photo).lower()}'
+                    )
+                    thumb.on("click", lambda _, item=item: self._show(item))
+                    html(f'<img src="/media/thumb/{item}" alt="">')
+            if photo == copies[0]:
+                html("Esta es la principal", "span").classes("mute")
+            else:
+                button("Usar como principal", lambda: self._set_main(photo))
+
+    async def _set_main(self, photo: int) -> None:
+        set_main(self._lib.con, photo)
+        self._photos[self._index] = photo
+        self._changed = True
+        await self._show()
+
+    def _arrow(self, icon: str, style: str, text: str, by: int) -> None:
+        with ui.element("button").classes("arrow").style(style).props(f'aria-label="{text}"') as b:
+            b.on("click", lambda: self._step(by))
+            ui.icon(icon)
+
+    async def _fix(self, event) -> None:
+        await self._correct(event.args)
+
+    async def _correct(self, face: int) -> None:
+        with self._dialog:  # what was clicked disappears when the photo is shown again
+            await self._ask(face)
+
+    async def _ask(self, face: int) -> None:
+        con = self._lib.con
+        person, name = con.execute(
+            "SELECT n.id, n.name FROM faces f LEFT JOIN people n ON n.id = f.person_id"
+            " WHERE f.id = ?", (face,),
+        ).fetchone()  # fmt: skip
+        known = name and people.is_named(name)
+        chosen = await ask_person(
+            self._lib, f"Si no es {name}, ¿quién es?" if known else "¿Quién es?", person,
+            remove=f"Quitar a {name} de esta cara" if known else "",
+        )  # fmt: skip
+        if chosen is None:
+            return
+        self._changed = True
+        if chosen == "":
+            change, text = people.remove(con, person, [face]), f"Esta cara ya no es {name}."
+        else:
+            change, text = people.move(con, [face], chosen), f"Esta cara es {chosen}."
+        tell_change(self._lib, text, change)
+        await self._show(self._photo)

@@ -1,0 +1,17 @@
+# Photos, faces and names are personal data: never commit them
+data/
+legacy/
+.env
+
+.venv/
+build/
+dist/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.syncmetadata
+
+# Signs the app of the television: without it, updates need a reinstall
+tv/key.jks
+tv/out/
+*.idsig

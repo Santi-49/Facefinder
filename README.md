@@ -1,78 +1,142 @@
-# Face Recognition and Tagging
+# Facefinder
 
-This project is a command-line application for processing a collection of images to recognize faces, build a database of face encodings, and then use this database to find and tag known individuals in a larger set of pictures.
+Index a large collection of photos and videos once, then find anyone, anything or any
+place in it in seconds. It runs entirely on your computer: no photo is uploaded anywhere.
 
-## Features
+## Getting started
 
-- **Process Images**: Scans a directory of images, detects faces, and stores their encodings in a JSON database. This avoids reprocessing images that haven't changed.
-- **Find Faces**: Compares faces from a "known faces" directory against the processed image database to find matches.
-- **Tag Images**: Automatically writes the names of recognized individuals as keywords into the EXIF metadata of the image files.
-- **Interactive CLI**: Asks the user for configuration options at runtime.
-- **Database Management**: Allows for deleting old search tags from images and the database.
+On Windows, double-click `Facefinder.bat`. It installs what is missing, puts a
+shortcut next to this folder and opens the program. Then add your folders of photos in
+**Procesar** (top right).
 
-## How It Works
+On other systems, install [uv](https://docs.astral.sh/uv/) and run `uv run faces app`.
 
-The system is composed of three main Python scripts:
+The first time it processes photos it downloads the models that are missing (up to
+650 MB), and the first search with words downloads another one (300 MB).
 
-- `main.py`: The main entry point of the application. It handles user interaction and orchestrates the overall workflow.
-- `process.py`: Contains functions for scanning image directories, computing file hashes (to detect changes), processing images to find and encode faces, and managing the face database.
-- `find.py`: Contains functions for comparing a set of known faces against the database, finding matches, and writing tags to image metadata.
+## Moving to another computer
 
-The application maintains a `faces_db.json` file that stores three key pieces of information:
-1.  **Faces Database**: A dictionary mapping a unique hash of each image file to its facial encoding data.
-2.  **Path Hash Database**: A dictionary mapping the absolute path of each image file to its hash and creation date, used for quick change detection.
-3.  **Tagged Searches**: A dictionary that keeps track of named "find" operations and how many images are tagged for each.
+**Preparar copia para otro equipo**, in Procesar, creates a zip with the program, the
+names and the faces, but no photos. Unzip it there, open it and say where each folder of
+photos is. Nothing is processed again: photos are recognised by their content (SHA-256),
+even if they were moved or renamed.
 
-## Setup
+If the program and the photos share an external drive, just plug it in.
 
-1.  **Clone the repository:**
-    ```bash
-    git clone <repository-url>
-    cd <repository-directory>
-    ```
+## The interface
 
-2.  **Install dependencies:**
-    This project requires Python and several libraries. It is highly recommended to use a virtual environment.
-    ```bash
-    pip install -r requirements.txt
-    ```
-    *Note: A `requirements.txt` file is not provided. You will need to install the following libraries manually if one does not exist:*
-    `pip install opencv-python face-recognition tqdm pyexiv2`
+- **Fotos**: choose one or more people, and years by dragging over the bars. Enlarge
+  a photo to see who each face is, or copy the results to `Pictures\Facefinder`.
+  Photos almost equal are shown as one pile. **Filtros** hides the less common options:
+  nobody else in the photo, their age, and showing every copy.
+- **Search box**: write what you look for, such as snow, a cake, a town, a word of the
+  file name or somebody's name. Results come in sections: by place, by name and by what
+  is seen. The last one is ordered by likeness and can be wrong.
+- **Videos** appear among the photos. Opening one shows who is in it and when; choose a
+  moment to jump to it. The formats the window cannot play open in your usual player.
+- **Mapa**: the photos that know where they were taken, and those of the area in view.
+- **Salvapantallas**: shows the photos of the people you choose on an Android television.
+  What is on, what comes next and the settings can also be changed from a phone in the same
+  network. To install it: `uv run --no-sync faces tv 192.168.1.20`, with the address of the
+  television, and `--remove` to go back. The app is in `tv/`, and `tv/build.sh` builds it.
+- **Buscar con una foto**: bring any photo to find the people in it, named or not.
+- **Personas**: answer whether two groups are the same person, and name the groups found. Writing an existing name joins both.
+  People can be put in groups, to choose them all at once here, in **Fotos** and on the
+  television. Those of the house go first and in no other group. Inside a person, choose the wrong faces to move, separate or remove them.
+- **Procesar** (top right): how much is processed, how long is left, start and pause, and
+  the folders with photos. Everything is saved every few photos, so you can pause, close the
+  program or lose power: it carries on where it was.
 
-3.  **Create directories:**
-    The application expects a specific directory structure. Create the following folders in the root of the project:
-    - `input/`: Place the large collection of images you want to process and search within here. You can change this in the `params` dictionary in `main.py`.
-    - `known_faces/`: Place images of the people you want to find. Each person should have their own sub-directory inside `known_faces/`, and the name of the sub-directory will be used as the tag. For example:
-        ```
-        known_faces/
-        └── Person-A/
-            ├── image1.jpg
-            └── image2.png
-        ```
+Every correction is saved at once, can be undone and is never overwritten. Facefinder
+also learns from it.
 
-## Usage
+## Versions and the installer
 
-Run the main script from the command line:
-```bash
-python main.py
+Commits follow [Conventional Commits](https://www.conventionalcommits.org): `fix:` raises the
+last number of the version, `feat:` the second and `feat!:` the first. On `main`, Release Please
+keeps a pull request open with the next version and its changelog. Merging it creates the
+release, and GitHub builds `Facefinder-Setup-X.Y.Z.exe` and attaches it.
+
+`tools\build_exe.bat` builds the program in this computer, in `dist\Facefinder`. The data is
+next to the `.exe`, in `data`, and updating or uninstalling never touches it.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `uv run faces app --browser` | Open the interface in the browser instead of a window |
+| `uv run faces folder D:\Photos` | Add a folder with photos |
+| `uv run faces index` | Process new photos; Ctrl+C to stop, run again to carry on |
+| `uv run faces people` | List the people and how many photos they are in |
+| `uv run faces find Ana Ben` | Photos with Ana and Ben together |
+| `uv run faces find Ana Ben --any` | Photos with either of them |
+| `uv run faces find Ana --from 2010 --to 2015 --copy C:\Temp\ana` | Filter by year and copy the photos |
+| `uv run faces similar photo.jpg` | Find the person in a photo, even without a name |
+| `uv run faces add Ana C:\photos-of-ana` | Learn a person from a photo or a folder of photos |
+| `uv run faces rename "Grupo 24" Ana` | Name a group, or merge two people |
+| `uv run faces gallery` | Save one face per person and year in `data/people` |
+| `uv run faces identify --threshold 0.45` | Name the faces again; higher is stricter |
+
+Put names with spaces in quotes.
+
+## How it works
+
+1. **YuNet** finds the faces in each photo.
+2. **ArcFace** (`w600k_r50`) turns each face into 512 numbers. Faces of the same
+   person get similar numbers, even years apart.
+3. `identify` compares every face with examples of each person, balanced by year. The
+   faces it is very sure of become examples too, so it can follow children as they grow.
+   It leaves a face without a name when it is not sure, and never uses a name twice in one
+   photo.
+4. The faces left are grouped by likeness when the same one appears four times or more.
+
+5. **SigLIP 2** turns each photo, and each phrase you write, into 768 numbers, so that a
+   photo is close to the words that describe it.
+6. Videos are looked at about once per second. The faces in them only become examples
+   once you confirm them.
+7. The date and the position come from the file itself. The names of places come from a
+   list included in the program, so no position is sent anywhere.
+
+The map is the only part that needs the internet once the models are downloaded: it asks
+OpenStreetMap for the drawing of the area in view.
+
+Everything is stored in `data/faces.db` (SQLite). The original photos are only
+read, never modified. Thumbnails and a daily backup of the database for each of the
+last seven days live in `%LOCALAPPDATA%\facefinder`, next to `facefinder.log`.
+
+| File | Purpose |
+|---|---|
+| `src/facefinder/model.py` | Downloading and running a model, on the graphics card if it can |
+| `src/facefinder/engine.py` | Finding and recognising faces |
+| `src/facefinder/look.py` | What is seen in a photo, and what a phrase means |
+| `src/facefinder/index.py` | Finding and processing the photos and videos |
+| `src/facefinder/video.py` | Reading videos |
+| `src/facefinder/saver.py`, `saver_web.py`, `television.py` | The screensaver |
+| `src/facefinder/metadata.py`, `places.py` | When and where, and the names of places |
+| `src/facefinder/search.py` | Searching with words |
+| `src/facefinder/folders.py` | The folders with photos |
+| `src/facefinder/export.py` | The copy for another computer |
+| `src/facefinder/upgrade.py` | Converting the first version of the database |
+| `src/facefinder/identify.py` | Deciding who is who |
+| `src/facefinder/group.py` | Grouping unknown faces |
+| `src/facefinder/suggest.py` | Pairs that may be the same person |
+| `src/facefinder/duplicates.py` | Copies and photos almost equal |
+| `src/facefinder/dates.py` | Partial dates and ages |
+| `src/facefinder/people.py` | Corrections, with undo |
+| `src/facefinder/db.py` | Database and searches |
+| `src/facefinder/media.py` | Thumbnails |
+| `src/facefinder/processing.py` | Background work |
+| `src/facefinder/app.py`, `shell.py`, `pages.py`, `viewer.py`, `lookup.py`, `atlas.py` | Interface |
+| `src/facefinder/gallery.py` | Copying photos and faces out |
+| `src/facefinder/cli.py` | Commands |
+
+`data/` and `legacy/` hold personal data and are ignored by git. The
+ArcFace model is licensed for non-commercial use only. Places come from
+[GeoNames](https://www.geonames.org) (CC BY 4.0); `tools/build_places.py` builds the list.
+
+## Development
+
+```powershell
+uv run ruff check .
+uv run pytest
 ```
-
-The application will then ask you a series of questions:
-
-1.  **Process missing images? (y/n/w)**:
-    - `y` (default): Scan the `input` directory and process any new or changed images, adding them to the database.
-    - `n`: Skip the processing step.
-    - `w`: Shows the files to be processed and asks for confirmation before proceeding.
-
-2.  **Find faces in images? (y/n)**:
-    - `y` (default): Search for the known faces in the processed images.
-    - `n`: Skip the finding and tagging step.
-
-3.  **What name do you want the find to be saved as?**:
-    - If you chose to find faces, you'll be asked to name the search operation. This name will be used to track the tags. You can accept the default (e.g., `find_2023-10-27_10-30-00_input/`) or provide your own.
-
-4.  **Delete any tags from pasts finds? (y/n)**:
-    - `y`: Allows you to remove all tags associated with a previous find operation from the images and the database. You can specify one or more find names, or `all`.
-    - `n` (default): Skip the deletion step.
-
-The application will show progress bars for time-consuming operations like processing images and searching for faces.

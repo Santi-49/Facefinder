@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Salvapantallas</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+@font-face { font-family: "Familjen Grotesk"; src: url("static/familjen.woff2") format("woff2"); font-weight: 400 700; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #fff; cursor: none; }
+body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
+.slide { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .9s ease; display: flex; }
+.slide.on { opacity: 1; }
+.half { position: relative; flex: 1 1 0; min-width: 0; height: 100%; overflow: hidden; }
+.half + .half { margin-left: .5vw; }
+.back { position: absolute; top: -8%; left: -8%; width: 116%; height: 116%; object-fit: cover; filter: blur(28px) brightness(.45); }
+.photo { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; }
+.half::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 24%; background: linear-gradient(transparent, rgba(0,0,0,.62)); }
+.half.bare::after { display: none; }
+.text { position: absolute; left: 3.2vw; bottom: 3vw; right: 3.2vw; z-index: 1; text-shadow: 0 0 .5vw rgba(0,0,0,.5); }
+/* The old text goes before the new one comes, so that they are never seen together */
+.text { opacity: 0; transition: opacity .4s ease .5s; } .slide.on .text { opacity: 1; }
+.slide.off .text { opacity: 0; transition: opacity .15s; }
+.text b { display: block; font-size: 1.35em; font-weight: 600; letter-spacing: -.01em; }
+#clock { position: absolute; right: 3.2vw; bottom: 3vw; font-size: 1.5em; font-weight: 600; text-shadow: 0 0 .5vw rgba(0,0,0,.6); }
+#note { z-index: 6; position: absolute; top: 3vw; left: 50%; transform: translateX(-50%); background: rgba(14,18,16,.88); padding: 1vw 1.8vw; border-radius: 1vw; font-size: .85em; white-space: nowrap; }
+#panel { z-index: 5; position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 2.4vw 5vw; background: rgba(20,26,23,.97); font-size: 1.7vw; }
+#panel h1 { font-size: 1.7em; font-weight: 600; letter-spacing: -.02em; margin: 0 0 .3em; }
+#keys { position: absolute; right: 5vw; top: 3.4vw; font-size: .82em; }
+#panel p { margin: 0; color: #a3b0a9; }
+#faces { display: flex; margin: 1vw -1vw 1.4vw; overflow: hidden; height: 14vw; }
+.face { flex: none; width: 10.4vw; margin: 0 .6vw; padding-top: .8vw; text-align: center; font-size: .72em; color: #a3b0a9; }
+.face img { display: block; width: 8vw; height: 8vw; margin: 0 auto .6vw; border-radius: 30%; object-fit: cover; border: .35vw solid transparent; padding: .25vw; }
+.many { box-sizing: border-box; width: 8vw; height: 8vw; margin: 0 auto .6vw; border-radius: 30%; background: #2f3b35 content-box; border: .35vw solid transparent; padding: .25vw; color: #fff; font-size: 3vw; font-weight: 600; line-height: 6.8vw; } .face.on .many { border-color: #62d3a4; }
+.face.on { color: #62d3a4; } .face.on img { border-color: #62d3a4; }
+.face.here { background: #2f3b35; border-radius: 1vw; color: #fff; }
+#rows { width: 52vw; }
+.option { display: flex; justify-content: space-between; padding: .22vw 1.2vw; margin: 0 -1.2vw; border-radius: .8vw; }
+.option span { color: #a3b0a9; } .option.here { background: #2f3b35; } .option.here span { color: #62d3a4; }
+#codes { position: absolute; right: 5vw; bottom: 3.4vw; width: 15vw; text-align: center; font-size: .82em; line-height: 1.25; }
+#codes div { width: 15vw; } #codes img { display: block; width: 15vw; height: 15vw; margin-bottom: .8vw; border-radius: .8vw; } #codes b { display: block; font-weight: 600; }
+#take { z-index: 4; position: absolute; right: 3.2vw; top: 3.2vw; display: flex; align-items: center; background: rgba(14,18,16,.9); border-radius: 1.2vw; padding: 1.2vw; font-size: .8em; }
+#take img { width: 11vw; height: 11vw; border-radius: .7vw; margin-right: 1.4vw; } #take p { width: 17vw; margin: 0; color: #a3b0a9; } #take b { display: block; color: #fff; font-size: 1.15em; font-weight: 600; margin-bottom: .3vw; }
+#take.stay { font-size: 1em; padding: 1.5vw; } #take.stay img { width: 17vw; height: 17vw; } #take.stay p { width: 19vw; }
+#wait { position: absolute; top: 50%; left: 0; right: 0; transform: translateY(-50%); text-align: center; color: #a3b0a9; }
+#help { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; flex-wrap: wrap; padding: 1.4vw 2vw; background: rgba(14,18,16,.94); font-size: .7em; transform: translateY(100%); transition: transform .35s ease; } #help.on { transform: none; }
+#help div { display: flex; align-items: center; margin: .4vw .85vw; } #help i { box-sizing: border-box; min-width: 2.7vw; height: 2.7vw; padding: 0 .7vw; margin-right: .7vw; border-radius: 1.35vw; background: #2f3b35; color: #62d3a4; font: 600 .85em/2.7vw "Familjen Grotesk", sans-serif; text-align: center; }
+#black { z-index: 5; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; opacity: 0; transition: opacity 2s; pointer-events: none; } #black.on { opacity: 1; }
+#full { z-index: 6; position: absolute; top: 20px; right: 20px; padding: 14px 22px; border: 0; border-radius: 14px; background: rgba(20, 26, 23, .8); color: #fff; font: 600 18px "Familjen Grotesk", sans-serif; cursor: pointer; transition: opacity .4s; }
+#full[hidden] { display: none; } .screen.idle #full { opacity: 0; pointer-events: none; } .screen { cursor: default; } .screen.idle { cursor: none; }
+@media (max-width: 900px) { .screen body { font-size: 18px; } }
+#hour { position: absolute; left: 3.2vw; bottom: 3vw; font-size: 2.2em; font-weight: 600; color: #6f7a74; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="wait">Buscando las fotos en el ordenador…</div>
+<div id="clock" hidden></div>
+<div id="black"><div id="hour"></div></div>
+<div id="note" hidden></div>
+<button id="full" hidden>Pantalla completa</button>
+<div id="take" hidden><img alt=""><p><b></b><span></span></p></div>
+<div id="help"><div><i>&#9650;</i>Ajustes</div><div><i>&#9668;</i>Anterior</div><div><i>&#9658;</i>Siguiente</div><div><i>&#9660;</i>No mostrar más</div>
+  <div><i>OK</i>Guardar</div><div><i>OK</i>Dos veces: ver el código</div><div><i>Atrás</i>Salir a la tele</div></div>
+<div id="panel" hidden>
+  <h1>Quién sale</h1><p id="keys">Flechas para moverte, OK para elegir, Atrás para salir</p><p id="who"></p><div id="faces"></div><div id="rows"></div>
+  <div id="codes"><div><img id="ours" alt=""><b>Ajustes en el móvil</b><p>Con el wifi de casa</p></div>
+  </div>
+</div>
+<script>
+// Old televisions have old browsers: nothing here is newer than 2018
+const $ = (id) => document.getElementById(id);
+const seen = [];  // the last slides, for what the remote does with them
+let showing = '', heard = Date.now(), page = 0;
+let wanted = '', turn = 0;  // the slide on its way, which may not be the last one asked for
+
+// Other screens open this same page to look at what the television shows, and nothing else
+const mirror = location.pathname.indexOf('/pantalla/') === 0;
+let volume = 0, begun = 0;
+
+// A television can only play one or two videos at once, also counting those that nobody sees
+const loading = [];
+function release(video) {
+  video.oncanplay = video.onerror = null;
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
+}
+
+function film(id) {
+  return new Promise((done, fail) => {
+    const video = document.createElement('video');
+    const failed = () => { release(video); fail(new Error('video ' + id)); };
+    loading.push(video);
+    video.preload = 'auto';
+    video.poster = 'media/preview/' + id;
+    video.oncanplay = () => { video.oncanplay = video.onerror = null; done(video); };
+    video.onerror = failed;
+    video.src = 'media/clip/' + id;
+    setTimeout(() => { if (video.oncanplay) failed(); }, 8000);  // some never say anything
+  });
+}
+
+// If it cannot be played, it may be for the one on the screen. And if not, a picture of it
+const filmOrPhoto = (id) => film(id)
+  .catch(() => { document.querySelectorAll('.slide video').forEach(release); return film(id); })
+  .catch(() => load(id));
+
+function sound(video) {
+  video.volume = volume / 100;
+  video.muted = mirror || !volume;  // two at once would sound like an echo
+}
+
+function play(video) {
+  sound(video);
+  video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
+}
+
+// The photos that come next are kept here, to go on if the wifi or the computer stops for a while
+let ahead = [], due = 0, pace = 30, alone = [];
+const stock = {};
+const place = (kind, id) => (stock[id] && stock[id][kind]) || 'media/' + kind + '/' + id;
+
+async function bring(kind, id) {
+  const answer = await fetch('media/' + kind + '/' + id);
+  if (!answer.ok) throw new Error(kind + ' ' + id);
+  return URL.createObjectURL(await answer.blob());
+}
+
+let bringing = false;
+async function store(slides) {
+  ahead = slides;
+  if (bringing) return;
+  bringing = true;
+  const ids = [].concat(...ahead.map((slide) => slide.photos.map((photo) => photo.id)));
+  try {
+    for (const id of ids) {
+      if (!stock[id]) stock[id] = { preview: await bring('preview', id), thumb: await bring('thumb', id) };
+    }
+  } catch (error) { /* the next time */ }
+  // Those on the screen, or on their way, are still needed
+  const used = ids.concat(...seen.slice(-3).map((slide) => slide.photos.map((photo) => photo.id)));
+  Object.keys(stock).filter((id) => used.indexOf(Number(id)) < 0 && !wanted.split(',').some((name) => name.indexOf(id) === 0)).forEach((id) => {
+    URL.revokeObjectURL(stock[id].preview);
+    URL.revokeObjectURL(stock[id].thumb);
+    delete stock[id];
+  });
+  bringing = false;
+}
+
+// The next of those kept. It tells whether there was any
+function goAlone() {
+  const isHere = (slide) => slide.photos.every((photo) => stock[photo.id]) && nameOf(slide) !== wanted;
+  while (ahead.length && !isHere(ahead[0])) ahead.shift();
+  const slide = ahead.shift();
+  if (!slide) return false;
+  alone.push(...slide.photos.map((photo) => photo.id));
+  due = Date.now() + pace * 1000;
+  show(slide);
+  return true;
+}
+
+// Without the computer, each photo ends its time and those kept come. Then, only the time
+function watchOver() {
+  if (Date.now() - heard < 6000 || Date.now() < due + 2000 || $('black').classList.contains('on')) return;
+  if (!goAlone()) dark(true);
+}
+setInterval(watchOver, 1000);
+
+const load = (id) => new Promise((done, fail) => {
+  const image = new Image();
+  image.onload = () => done(image);
+  image.onerror = fail;
+  image.src = place('preview', id);
+  setTimeout(() => { if (!image.complete) image.src = ''; fail(); }, 20000);
+});
+
+// A computer that sleeps does not even refuse: without a limit, it would wait for ever
+function get(path, options) {
+  const stop = new AbortController();
+  setTimeout(() => stop.abort(), 8000);
+  return fetch(path, Object.assign({ signal: stop.signal }, options)).then((answer) => answer.json());
+}
+
+// Without the computer nor photos the screen is black, instead of showing the same one for hours
+function dark(on) {
+  $('black').classList.toggle('on', on);
+  document.querySelectorAll('.slide.on video').forEach((video) => (on ? video.pause() : play(video)));
+}
+
+function half(photo, image) {
+  const box = document.createElement('div');
+  box.className = 'half' + (photo.place || photo.date ? '' : ' bare');
+  const back = document.createElement('img');
+  back.className = 'back';
+  back.src = place('thumb', photo.id);
+  const front = image;
+  front.className = 'photo';
+  const text = document.createElement('div');
+  text.className = 'text';
+  if (photo.place) text.appendChild(document.createElement('b')).textContent = photo.place;
+  text.appendChild(document.createTextNode(photo.date));
+  box.append(back, front, text);
+  return box;
+}
+
+const nameOf = (slide) => slide.photos.map((photo) => photo.id + photo.place + photo.date).join();
+
+async function show(slide) {
+  const name = nameOf(slide);
+  if (name === wanted) return;
+  wanted = name;
+  const mine = ++turn;
+  loading.splice(0).forEach(release);  // what was on its way is not wanted any more
+  if (name === showing) return;
+  let images;
+  try {
+    images = await Promise.all(slide.photos.map((photo) => (photo.video ? filmOrPhoto : load)(photo.id)));
+  } catch (error) {
+    if (mine === turn) wanted = '';  // to try again
+    return;
+  }
+  if (mine !== turn) return;
+  const late = (Date.now() - begun) / 1000;
+  if (mirror && late > 1.5) images.filter((one) => one.tagName === 'VIDEO' && late < one.duration).forEach((one) => { one.currentTime = late; });
+  loading.length = 0;
+  showing = name;
+  seen.push(slide);
+  if (seen.length > 25) seen.shift();
+  const next = document.createElement('div');
+  next.className = 'slide';
+  slide.photos.forEach((photo, i) => next.append(half(photo, images[i])));
+  document.body.insertBefore(next, $('clock'));
+  $('wait').hidden = true;
+  document.querySelectorAll('.slide video').forEach((video) => (next.contains(video) ? play(video) : video.pause()));
+  const old = Array.from(document.querySelectorAll('.slide')).filter((other) => other !== next);
+  old.forEach((other) => other.classList.add('off'));
+  requestAnimationFrame(() => requestAnimationFrame(() => next.classList.add('on')));
+  setTimeout(() => old.forEach((other) => {
+    other.querySelectorAll('video').forEach(release);
+    other.remove();
+  }), 1300);
+}
+
+async function ask() {
+  try {
+    const before = steps;
+    if (alone.length && mirror) alone = [];
+    if (alone.length) {  // so that they do not come again
+      const told = alone.slice();
+      await act('saw', told);
+      alone.splice(0, told.length);
+    }
+    const state = await get('tv/state');
+    heard = Date.now();
+    pace = state.pace || pace;
+    begun = Date.now() - (state.gone || 0) * 1000;
+    due = Date.now() + (state.left === undefined ? pace : state.left) * 1000;
+    if (page && page !== state.page) { location.reload(); return; }
+    page = state.page;
+    $('clock').hidden = !state.clock;
+    farewell(state.code);
+    if (state.volume !== volume) {
+      volume = state.volume;
+      document.querySelectorAll('.slide video').forEach(sound);
+    }
+    if (state.slide && before === steps) {  // if not, a button has been pressed meanwhile
+      show(state.slide);
+      store(state.next);
+    }
+    if ($('black').classList.contains('on')) dark(false);
+  } catch (error) {
+    // watchOver knows what to do
+  }
+  // The next photo, as soon as it has to come. The other screens also look for what the remote does
+  setTimeout(ask, Math.max(400, Math.min(mirror ? 800 : 2000, due - Date.now() + (mirror ? 250 : 50))));
+}
+
+const act = (action, value) => get('saver/' + action, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }),
+});
+const ask1 = () => get('tv/state').then((s) => { farewell(s.code); return s.slide && show(s.slide); }).catch(() => {});
+
+// Forwards or back. With several presses in a row, only the last one counts
+let steps = 0, waiting = 0;
+function go(action) {
+  const mine = ++steps;
+  const alone = !waiting && wanted === showing;
+  waiting += 1;
+  act(action).then((state) => {
+    waiting -= 1;
+    if (mine !== steps || !state.current) return;
+    if (alone && nameOf(state.current) === showing) note(action === 'next' ? 'La siguiente se está preparando.' : 'No hay ninguna anterior.', 3);
+    show(state.current);
+  }).catch(() => {
+    waiting = 0;
+    if (action === 'previous' || !goAlone()) note('El ordenador no contesta.', 5);
+  });
+}
+
+let noting, taking, code = false;
+
+// The code to take the photos home, for as long as they are saying goodbye
+function farewell(key) {
+  if (key === code) return;
+  code = key;
+  clearTimeout(taking);
+  $('take').hidden = !code;
+  $('take').className = code ? 'stay' : '';
+  if (!code) return;
+  $('take').querySelector('img').src = 'saver/guests.svg?' + code;
+  $('take').querySelector('b').textContent = 'Fotos para llevar';
+  $('take').querySelector('span').textContent = 'Conecta el móvil al wifi de casa y escanea el código para descargar las que se han guardado';
+}
+
+function keep(slide) {
+  const ids = slide.photos.map((photo) => photo.id);
+  act('keep', ids).then((state) => {
+    if (code) { note(state.kept.includes(ids[0]) ? 'Guardada.' : 'Ya no está guardada.', 4); return; }
+    clearTimeout(taking);
+    $('take').hidden = !state.kept.includes(ids[0]);
+    if ($('take').hidden) { note('Ya no está guardada.', 4); return; }
+    $('note').hidden = true;
+    $('take').querySelector('img').src = 'saver/guests.svg?' + Date.now();
+    const many = state.kept.length;
+    $('take').querySelector('b').textContent = 'Guardada' + (many > 1 ? ', ya son ' + many : '');
+    $('take').querySelector('span').textContent = 'Conecta el móvil al wifi de casa y escanéalo para descargarla';
+    taking = setTimeout(() => { $('take').hidden = true; }, 12000);
+  }).catch(() => note('No se ha podido guardar.', 5));
+}
+
+function showCode(on) {
+  act('change', { code: on }).then(ask1).catch(() => note('El ordenador no contesta.', 5));
+}
+
+// What each button does, for whoever has not used it for a while
+const REMIND = 10 * 60 * 1000;
+let touched = 0, reminding;
+function remind() {
+  const known = Date.now() - touched < REMIND;
+  touched = Date.now();
+  if (known) return;
+  $('help').classList.add('on');
+  clearTimeout(reminding);
+  reminding = setTimeout(() => $('help').classList.remove('on'), 9000);
+}
+
+// OK saves the photo and, twice in a row, shows the code. Some remotes cannot hold a button
+const TWICE = 500;
+let pressing = 0;
+function pressOk() {
+  if (removed) {
+    removed.forEach((id) => act('accept', id).catch(() => {}));
+    note('La foto puede volver a salir.', 4);
+    removed = null;
+  } else if (pressing) {
+    clearTimeout(pressing);
+    pressing = 0;
+    showCode(!code);
+  } else if (seen.length) {
+    const slide = seen[seen.length - 1];  // another one may come while it waits
+    pressing = setTimeout(() => { pressing = 0; keep(slide); }, TWICE);
+  }
+}
+
+function note(text, seconds) {
+  $('note').textContent = text;
+  $('note').hidden = false;
+  clearTimeout(noting);
+  noting = setTimeout(() => { $('note').hidden = true; removed = null; }, seconds * 1000);
+}
+
+// The settings, to be used with the arrows and OK
+const SECONDS = [[0, 'Automático'], [15, '15 segundos'], [30, '30 segundos'], [60, '1 minuto'], [120, '2 minutos'], [300, '5 minutos']];
+// With 'No' and how often, or how loud, in the same line
+const EVERY = [[-1, 'No'], [10, 'Cada 10 minutos'], [30, 'Cada 30 minutos'], [60, 'Cada hora'], [120, 'Cada 2 horas']];
+const VOLUMES = [[-1, 'No'], [0, 'Sin sonido'], [20, 'Volumen bajo'], [50, 'Volumen medio'], [100, 'Volumen alto']];
+const ROWS = [
+  ['code', 'Código para los invitados'],
+  ['years', 'Años'], ['seconds', 'Cada foto', SECONDS], ['until', 'Los invitados se van'],
+  ['calm', 'Poco a poco en el tiempo'], ['pairs', 'Antes y ahora', EVERY, 'pairs_every'],
+  ['birthdays', 'Cumpleaños', EVERY, 'birthdays_every'], ['videos', 'Vídeos', VOLUMES, 'volume'],
+  ['place', 'Lugar'], ['date', 'Fecha'], ['clock', 'Reloj'],
+];
+const valueOf = (key, more) => (more ? (settings[key] ? settings[more] : -1) : settings[key]);
+let settings = null, chosen = [], unfolded = '', row = 0, column = 0, sending, removed = null;
+
+function element(parent, name, text) {
+  const made = document.createElement('div');
+  made.className = name;
+  if (text) made.textContent = text;
+  return parent.appendChild(made);
+}
+
+function left() {
+  const minutes = Math.max(1, Math.round((settings.until - Date.now() / 1000) / 60));
+  const hours = Math.floor(minutes / 60);
+  return (hours ? hours + ' h ' : '') + (minutes % 60 || !hours ? minutes % 60 + ' min' : '').trim();
+}
+
+function clock(moment) {
+  const time = new Date(moment * 1000);
+  return time.getHours() + ':' + String(time.getMinutes()).padStart(2, '0');
+}
+
+// The groups and, after the one that is open, its people
+function tiles() {
+  const one = ({ id, name, face }) => ({ name: name.split(' ').slice(0, 2).join(' '), people: [id], face: face || '0' });
+  const inside = (family) => settings.people.filter((person) => family.everyone.indexOf(person.id) >= 0);
+  const others = settings.people.filter((person) => !settings.families.some((family) => family.everyone.indexOf(person.id) >= 0));
+  if (!settings.families.length) return others.map(one);
+  const all = [];
+  settings.families.forEach((family) => {
+    all.push({ name: family.name, group: family.name, people: family.people });
+    if (unfolded !== family.name) return;
+    if (family.people.length) all.push({ name: 'Todos', people: family.people });
+    inside(family).forEach((person) => all.push(one(person)));
+  });
+  if (others.length) all.push({ name: 'Los demás', group: 'Los demás', people: others.map((person) => person.id) });
+  return unfolded === 'Los demás' ? all.concat(others.map(one)) : all;
+}
+
+function draw() {
+  $('who').textContent = settings.visitors
+    ? 'Quedan ' + left() + ' con invitados, hasta las ' + clock(settings.until)
+    : 'Abre un grupo con OK y elige a los invitados';
+  $('faces').textContent = '';
+  // Eight fit: the list moves with the arrows
+  const all = tiles();
+  const from = Math.max(0, Math.min(column - 4, all.length - 8));
+  all.slice(from, from + 8).forEach((tile, i) => {
+    const some = tile.people.filter((id) => chosen.indexOf(id) >= 0).length;
+    const on = some > 0 && some === tile.people.length;
+    const box = element($('faces'), 'face' + (on ? ' on' : '') + (row === 0 && from + i === column ? ' here' : ''));
+    if (tile.face) {
+      const image = document.createElement('img');
+      image.src = 'media/face/' + tile.face;
+      box.appendChild(image);
+    } else element(box, 'many', tile.group ? String(tile.people.length) : on ? '–' : '+');
+    box.appendChild(document.createTextNode(tile.name + (tile.group && some && !on ? ', ' + some + ' elegidos' : '')));
+  });
+  $('rows').textContent = '';
+  ROWS.forEach(([key, name, values, more], i) => {
+    const line = element($('rows'), 'option' + (row === i + 1 ? ' here' : ''), name);
+    const known = values && values.filter(([value]) => value === valueOf(key, more))[0];
+    line.appendChild(document.createElement('span')).textContent =
+      key === 'code' ? (code ? 'Quitar' : 'Mostrar') : key === 'years' ? years() : key === 'until' ? (settings.visitors ? clock(settings.until) : 'Sin invitados') : values ? (known ? known[1] : '') : settings[key] ? 'Sí' : 'No';
+  });
+}
+
+function years() {
+  const some = settings.years;
+  if (!some.length) return 'Todos';
+  return some.length > 3 ? some.slice(0, 3).join(', ') + ' y ' + (some.length - 3) + ' más' : some.join(', ');
+}
+
+function open() {
+  get('saver/state').then((state) => {
+    settings = state;
+    chosen = state.chosen.slice();
+    row = column = 0;
+    unfolded = '';
+    $('ours').src = 'saver/qr.svg';
+    $('take').hidden = !code;
+    $('note').hidden = true;
+    $('panel').hidden = false;
+    draw();
+  }).catch(() => note('El ordenador no contesta.', 5));
+}
+
+// The app calls this with the Back button: it tells whether there was something to close
+window.goBack = () => {
+  if (!$('panel').hidden) $('panel').hidden = true;
+  else if (code) showCode(false);
+  else return false;
+  return true;
+};
+
+function change(step) {
+  const [key, , values, more] = ROWS[row - 1];
+  if (key === 'code') {
+    $('panel').hidden = true;
+    showCode(!code);
+    return;
+  }
+  let value = !settings[key];
+  if (key === 'until') {  // in quarters of an hour, up to a day from now
+    const quarter = 900;
+    const moment = (Math.round(settings.until / quarter) + step) * quarter;
+    const left = moment - Date.now() / 1000;
+    if (!settings.visitors || left < 60 || left > 24 * 3600) return;
+    settings.until = moment;
+    draw();
+    clearTimeout(sending);
+    sending = setTimeout(() => act('until', moment).then((state) => { settings = state; draw(); }).catch(() => {}), 800);
+    return;
+  }
+  if (key === 'years') {  // one at a time: choosing several is for the phone
+    const all = [0].concat(settings.all_years);
+    const place = settings.years.length === 1 ? all.indexOf(settings.years[0]) : 0;
+    const next = all[(place + step + all.length) % all.length];
+    value = next ? [next] : [];
+  } else if (values) {
+    const place = values.map(([v]) => v).indexOf(valueOf(key, more));
+    value = values[(place + step + values.length) % values.length][0];
+  }
+  let changes = { [key]: value };
+  if (more) changes = value < 0 ? { [key]: false } : { [key]: true, [more]: value };
+  Object.assign(settings, changes);
+  draw();
+  act('change', changes).then((state) => { settings = state; draw(); }).catch(() => {});
+}
+
+function choose() {
+  const { people, group } = tiles()[column];
+  if (group) {
+    unfolded = unfolded === group ? '' : group;
+    column = tiles().map((tile) => tile.group).indexOf(group);
+    draw();
+    return;
+  }
+  const others = chosen.filter((id) => people.indexOf(id) < 0);
+  chosen = people.every((id) => chosen.indexOf(id) >= 0) ? others : others.concat(people);
+  draw();
+  clearTimeout(sending);
+  sending = setTimeout(() => act('people', chosen).then((state) => {
+    settings = state; chosen = state.chosen.slice(); draw();
+  }).catch(() => {}), 1200);
+}
+
+document.addEventListener('keydown', (event) => {
+  if (mirror) return;
+  const key = event.key;
+  if (!$('panel').hidden) {
+    if (key === 'ArrowUp') row = Math.max(0, row - 1);
+    else if (key === 'ArrowDown') row = Math.min(ROWS.length, row + 1);
+    else if (row === 0 && key === 'ArrowLeft') column = Math.max(0, column - 1);
+    else if (row === 0 && key === 'ArrowRight') column = Math.min(tiles().length - 1, column + 1);
+    else if (row === 0 && key === 'Enter') choose();
+    else if (key === 'ArrowLeft') change(-1);
+    else if (key === 'ArrowRight' || key === 'Enter') change(1);
+    else if (key === 'Escape') window.goBack();
+    draw();
+  } else if (key === 'ArrowRight' || key === 'ArrowLeft') {
+    if (!event.repeat) go(key === 'ArrowRight' ? 'next' : 'previous');  // held, it would run away
+  }
+  else if (key === 'ArrowUp') open();
+  else if (key === 'ArrowDown' && seen.length && !removed) {
+    removed = seen[seen.length - 1].photos.map((photo) => photo.id);
+    Promise.all(removed.map((id) => act('reject', id))).then(() => {
+      note('Esta foto no volverá a salir. Pulsa OK para deshacerlo.', 7);
+      ask1();
+    }).catch(() => { removed = null; note('El ordenador no contesta.', 5); });
+  } else if (key === 'Enter' && !event.repeat) {
+    pressOk();
+  }
+  if ($('panel').hidden && /^Arrow|^Enter/.test(key)) remind();
+  event.preventDefault();
+});
+
+if (mirror) {
+  const page = document.documentElement;
+  const enter = page.requestFullscreen || page.webkitRequestFullscreen;
+  const isFull = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+  let idle;
+  const move = () => {
+    page.classList.remove('idle');
+    clearTimeout(idle);
+    idle = setTimeout(() => page.classList.add('idle'), 3000);
+  };
+  const switchFull = () => (isFull() ? (document.exitFullscreen || document.webkitExitFullscreen).call(document) : enter.call(page));
+  page.classList.add('screen');
+  $('help').hidden = true;
+  $('full').hidden = !enter;  // an iPhone cannot
+  $('full').addEventListener('click', switchFull);
+  document.addEventListener('dblclick', () => enter && switchFull());
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach((name) => document.addEventListener(name, () => {
+    $('full').textContent = isFull() ? 'Salir de pantalla completa' : 'Pantalla completa';
+  }));
+  ['mousemove', 'touchstart'].forEach((name) => document.addEventListener(name, move));
+  move();
+}
+
+function tick() {
+  const now = new Date();
+  $('clock').textContent = $('hour').textContent = now.getHours() + ':' + String(now.getMinutes()).padStart(2, '0');
+  // It moves a little each minute, so as not to mark the screen
+  $('hour').style.transform = 'translate(' + now.getMinutes() % 8 + 'vw, -' + now.getMinutes() % 5 + 'vw)';
+}
+tick();
+setInterval(tick, 5000);
+ask();
+</script>
+</body>
+</html>
