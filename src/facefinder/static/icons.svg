@@ -20,6 +20,8 @@
   <symbol id="copy" viewBox="0 0 24 24"><path d="M3.5 18V6h6l2 2.5h9V18z"/><path d="M12 11v4.5M9.7 13.3h4.6"/></symbol>
   <symbol id="folder" viewBox="0 0 24 24"><path d="M3.5 18.5V5.5h6l2 2.5h9v10.5z"/></symbol>
   <symbol id="download" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="locked" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="unlocked" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 7.7-1.5"/></symbol>
   <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="power" viewBox="0 0 24 24"><path d="M12 3.5V11M7 6.5a7.5 7.5 0 1 0 10 0"/></symbol>
   <symbol id="full" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>

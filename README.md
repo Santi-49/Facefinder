@@ -41,7 +41,9 @@ If the program and the photos share an external drive, just plug it in.
   television, and `--remove` to go back. The app is in `tv/`, and `tv/build.sh` builds it.
 - **Other screens** of the house can show the same as the television, from the link in
   Salvapantallas. While there are guests, they can also search all the photos of those guests,
-  and only those, with words, places, years and filters.
+  and only those, with words, places, years and filters. If the user lets them, in
+  **Otras pantallas**, they also go to the photo before or after and put photos in the queue. With the
+  PIN of the settings, a screen can search all the photos for an hour.
 - **Buscar con una foto**: bring any photo to find the people in it, named or not.
 - **Personas**: answer whether two groups are the same person, and name the groups found. Writing an existing name joins both.
   People can be put in groups, to choose them all at once here, in **Fotos** and on the

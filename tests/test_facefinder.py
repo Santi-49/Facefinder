@@ -1369,7 +1369,7 @@ def test_guests_take_the_photos_kept_for_them(con, saver, tmp_path, monkeypatch)
     place = f"/take/{saver.settings.guest_key}"
     assert [p["id"] for p in client.get(f"{place}/list").json()["photos"]] == [first]
     assert client.get(f"{place}/{first}/file").content == b"large"
-    assert client.get("/take/static/style.css").status_code == 200
+    assert client.get("/take/static/style.css").headers["cache-control"] == "no-cache"
     for address in (f"{place}/{second}/preview", f"{place}/saver/state", "/take/other/list"):
         assert client.get(address).status_code in (404, 422)
 
@@ -1475,6 +1475,18 @@ def test_counts_who_is_known_in_the_photos_of_the_groups_without_name(con) -> No
     assert db.in_company(con) == {one: 3, two: 1}
 
 
+def test_a_pause_goes_on_where_it_was(saver) -> None:
+    wait_for_photos(saver)
+    saver.watch()
+    saver._since -= 10
+    saver.pause(True)
+    saver._since -= 1000  # a long pause
+    assert saver.watch()["paused"] and round(saver.watch()["gone"]) == 10
+    now = saver.watch()["slide"]
+    saver.pause(False)
+    assert saver.watch()["slide"] == now and round(saver.watch()["gone"]) == 10
+
+
 def test_the_queue_goes_first_in_order_and_survives_the_changes(con, saver) -> None:
     wait_for_photos(saver)
     ana, ben = saver.people()
@@ -1526,7 +1538,9 @@ def test_downloads_only_a_newer_version_that_arrives_whole(tmp_path, monkeypatch
     assert not list(tmp_path.glob("*.exe"))
 
 
-def test_other_screens_only_search_among_the_photos_of_the_guests(con, saver, tmp_path) -> None:
+def test_other_screens_only_search_among_the_photos_of_the_guests(
+    con, saver, tmp_path, monkeypatch
+) -> None:
     (tmp_path / "copy.jpg").write_bytes(b"copy")
     saver._media.get = lambda kind, item: tmp_path / "copy.jpg"
     ana, ben = saver.people()
@@ -1558,9 +1572,38 @@ def test_other_screens_only_search_among_the_photos_of_the_guests(con, saver, tm
         assert client.get(f"{place}/media/{kind}/{alone}").status_code == 404
     assert client.get(f"{place}/media/preview/{both}").content == b"copy"
     assert client.get(f"{place}/media/face/{ana}").status_code == 404
-    assert client.post(f"{place}/queue", json={"value": both}).json()[0]["id"] == both
+    screen = place.removesuffix("/fotos")
+    assert client.post(f"{place}/queue", json={"value": both}).status_code == 403
+    assert client.post(f"{screen}/saver/next").status_code == 403  # they only look
+    saver.change(screens_control=True)
+    assert set(client.post(f"{screen}/saver/next").json()) == {"current"}
+    assert client.post(f"{screen}/saver/reject").status_code == 422
+    asked = client.post(f"{place}/queue", json={"value": both}).json()
+    assert asked["control"] and [photo["id"] for photo in asked["photos"]] == [both]
     assert client.post(f"{place}/queue", json={"value": alone}).status_code == 404
-    assert client.delete(f"{place}/queue/{both}").json() == []
+    assert client.delete(f"{place}/queue/{both}").json()["photos"] == []
+    monkeypatch.setattr("facefinder.explore.time.sleep", lambda _: None)
+    assert client.post(f"{place}/open", json={"value": ""}).status_code == 403  # there is no PIN
+    saver.set_pin("4821")
+    assert client.post(f"{place}/open", json={"value": "4820"}).status_code == 403
+    assert alone not in find(f"p={ana}")[1]
+    assert client.post(f"{place}/open", json={"value": "4821"}).status_code == 200
+    people, photos = find()
+    assert set(people) == {ana, ben} and photos == set()  # all of them would be too many
+    assert alone in find(f"p={ana}")[1]
+    seen = client.get(f"{place}/media/preview/{alone}")
+    assert seen.status_code == 200 and seen.headers["cache-control"] == "no-store"
+    con.execute("UPDATE people SET cover_id = 1")
+    con.commit()
+    assert client.get(f"{place}/media/face/{ana}").status_code == 200
+    other = TestClient(client.app)  # another screen goes on without seeing them
+    assert other.get(f"{place}/media/preview/{alone}").status_code == 404
+    saver.set_pin("1111")  # changing it locks them all
+    assert client.get(f"{place}/media/preview/{alone}").status_code == 404
+    client.post(f"{place}/open", json={"value": "1111"})
+    assert client.get(f"{place}/media/preview/{alone}").status_code == 200
+    client.delete(f"{place}/open")
+    assert client.get(f"{place}/media/preview/{alone}").status_code == 404
     saver.change(avoid=[ana])  # nor with someone who must not be seen
     assert both not in find()[1]
     assert client.get(f"{place}/media/preview/{both}").status_code == 404
@@ -2085,7 +2128,7 @@ def test_other_screens_only_look_at_what_the_television_shows(saver, monkeypatch
     client = TestClient(network_app(saver, saver._media, TextSearch(Path())))
     place = f"/pantalla/{saver.settings.screen_key}"
     assert client.get(f"{place}/").status_code == 200
-    assert client.get("/pantalla/other/").status_code == 404
+    assert client.get("/pantalla/other/").status_code in (404, 405)
     wait_for_photos(saver)
     tv = saver.watch()["slide"]
     start = saver._since
@@ -2096,10 +2139,13 @@ def test_other_screens_only_look_at_what_the_television_shows(saver, monkeypatch
     saver._watched = start
     assert client.get(f"{place}/tv/state").json()["slide"] != tv  # or is off
     assert saver._watched == start
-    for action in ("next", "change", "people"):
-        assert client.post(f"{place}/saver/{action}", json={"value": {}}).status_code in (404, 405)
-    assert client.get(f"{place}/saver/state").status_code == 404
-    assert client.get(f"{place}/media/preview/123456").status_code == 404  # not on the screen
+    for action in ("next", "change", "people"):  # not even the first one, unless they are let
+        assert client.post(f"{place}/saver/{action}", json={"value": {}}).status_code in (403, 422)
+    assert client.get(f"{place}/saver/state").status_code in (404, 405)
+    assert client.get(f"{place}/media/preview/123456").status_code in (
+        404,
+        405,
+    )  # not on the screen
     assert "screen_key" not in saver.state()
 
 

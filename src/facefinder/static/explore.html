@@ -66,7 +66,7 @@ const sheet = $('sheet');
 
 // What is looked for is in the address, with the same names as in the program
 const query = new URLSearchParams(location.search);
-let found = null, asked = 0, open = '', queue = [], onMap = false, inView = null, shown = [], at = 0;
+let found = null, asked = 0, open = '', queue = [], control = false, onMap = false, inView = null, shown = [], at = 0, unfolded = '';
 
 const chosen = () => (query.get('p') || '').split(',').filter(Boolean).map(Number);
 const ages = () => Object.fromEntries((query.get('edad') || '').split(',').filter(Boolean).map((one) => one.split('.')));
@@ -104,27 +104,73 @@ const all = () => found.groups.flatMap((group) => group.photos);
 function draw() {
   const people = chosen();
   const names = found.people.filter((person) => people.includes(person.id)).map((person) => safe(person.name));
-  if (!found.people.length) {
-    document.querySelector('.finder').hidden = $('head').hidden = true;
+  if (!found.people.length) {  // the PIN is the only way to go on
+    document.querySelector('.finder').style.visibility = 'hidden';
+    $('head').innerHTML = scope();
+    $('map').hidden = true;
     $('people').innerHTML = $('chips').innerHTML = '';
-    $('photos').innerHTML = '<p class="mute">Ahora no hay invitados. Aquí solo se pueden buscar las fotos en las que salen ellos.</p>';
+    $('photos').innerHTML = '<p class="mute">Ahora no hay invitados. Sin el PIN, aquí solo se pueden buscar las fotos en las que salen ellos.</p>';
     return;
   }
-  $('people').innerHTML = found.people.map((person) => {
-    const on = people.includes(person.id);
-    return `<button class="who ${on ? 'on' : person.photos ? '' : 'none'}" data-person="${person.id}" aria-pressed="${on}">
-      <img src="media/face/${person.id}" alt=""><b>${safe(person.name)}</b><small>${person.photos.toLocaleString('es')}</small></button>`;
-  }).join('');
+  document.querySelector('.finder').style.visibility = '';
+  $('people').className = found.open ? 'folds' : 'strip';
+  $('people').innerHTML = found.open ? groups(people) : found.people.map(face).join('');
   const many = all();
   const located = many.some((photo) => photo.at);
   if (!located) onMap = false;
-  $('head').innerHTML = `<b>${amount(many.length)}</b><span class="push"></span>
+  $('head').innerHTML = `${found.too_many ? '' : `<b>${amount(many.length)}</b>`}<span class="push"></span>${scope()}
     ${people.length > 1 ? `<div class="switch"><button data-set="alguna" data-value="" aria-pressed="${!query.has('alguna')}">Juntos</button><button data-set="alguna" data-value="1" aria-pressed="${query.has('alguna')}">Cualquiera</button></div>` : ''}
     ${located ? `<button class="btn only" data-do="map" aria-pressed="${onMap}" title="${onMap ? 'Quitar el mapa' : 'Ver en el mapa'}" aria-label="Mapa">${icon('map')}</button>` : ''}`;
   drawChips();
   if (open === 'filters') drawFilters(names, many.length);
   drawMap(many);
   drawPhotos();
+}
+
+function face(person) {
+  const on = chosen().includes(person.id);
+  return `<button class="who ${on ? 'on' : person.photos && !person.away ? '' : 'none'}" data-person="${person.id}" aria-pressed="${on}">
+    <img src="media/face/${person.id}" alt="" loading="lazy"><b>${safe(person.name)}</b><small>${person.photos.toLocaleString('es')}</small></button>`;
+}
+
+// With all the photos there are too many people for a line: they are in their groups, as in the program
+function groups(people) {
+  const names = [...new Set(found.people.map((person) => person.group))];
+  const here = found.people.filter((person) => people.includes(person.id));
+  return names.map((name) => {
+    const some = found.people.filter((person) => person.group === name);
+    const on = some.filter((person) => people.includes(person.id)).length;
+    const open = name === unfolded;
+    return `<section class="${open ? 'unfolded' : ''}"><button class="btn fold ${on === some.length ? 'main' : on ? 'some' : ''}" data-fold="${safe(name)}" aria-expanded="${open}"
+      data-amount="${on && on < some.length ? `${on} de ` : ''}${some.length}">${safe(name)}</button><div class="inside"><div class="strip">${some.map(face).join('')}</div></div></section>`;
+  }).join('') + (here.length && here.length <= 8 ? `<div class="strip chosen">${here.map(face).join('')}</div>` : '');
+}
+
+// Whose photos are being searched. With the PIN, all of them for an hour
+const scope = () => (!found.pin ? '' : `<button class="btn" data-do="${found.open ? 'lock' : 'pin'}" title="${found.open ? 'Volver a buscar solo entre los invitados' : 'Buscar en todas las fotos, con el PIN'}">${
+  icon(found.open ? 'unlocked' : 'locked')}${found.open ? 'Todas las fotos' : 'Solo invitados'}</button>`);
+
+function drawPin(problem = '') {
+  sheet.innerHTML = `${top('Buscar en todas las fotos')}<p class="mute" role="status">${problem || 'Escribe el PIN de los ajustes. Al cabo de una hora se vuelve a bloquear.'}</p>
+    <form class="part"><input class="field" type="password" inputmode="numeric" autocomplete="off" aria-label="PIN" maxlength="8" style="min-height: 56px; font-size: 24px; text-align: center; letter-spacing: .3em">
+    <div class="foot"><button class="btn main">Desbloquear</button></div></form>`;
+  sheet.querySelector('form').onsubmit = async (event) => {
+    event.preventDefault();
+    const value = sheet.querySelector('input').value;
+    sheet.querySelector('.main').disabled = true;
+    const reply = await fetch('open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }) }).catch(() => null);
+    if (reply && reply.ok) { sheet.close(); startAgain(); return; }
+    drawPin(reply ? 'Ese no es el PIN.' : 'El ordenador no contesta.');
+    sheet.querySelector('input').focus();
+  };
+}
+
+// The people and the photos are others, so nothing of the search before is left
+function startAgain() {
+  ['p', 'q', 'a', 'solo', 'edad', 'alguna'].forEach((name) => query.delete(name));
+  unfolded = '';
+  look();
+  ask();
 }
 
 const amount = (many) => {
@@ -188,11 +234,11 @@ function years() {
 
 function drawQueue() {
   const button = document.querySelector('[data-do="queue"]');
-  button.hidden = !queue.length;
+  button.hidden = !control || !queue.length;
   button.setAttribute('data-amount', queue.length);
   if (large.open) drawAsk();
   if (open !== 'queue') return;
-  if (!queue.length) { sheet.close(); return; }
+  if (!control || !queue.length) { sheet.close(); return; }
   sheet.innerHTML = `${top('Cola de la tele')}<p class="mute">Salen en este orden, después de la foto que hay ahora.</p>${queue.map(({ id, text }, i) => `<div class="queued"><img src="media/thumb/${id}" alt=""><span>${safe(text) || 'Sin fecha'}<small>${i ? `${i + 1}.ª` : 'La siguiente'}</small></span>
     <button class="btn only" data-unask="${id}" title="Quitar de la cola" aria-label="Quitar de la cola">${icon('close')}</button></div>`).join('')}`;
 }
@@ -200,6 +246,7 @@ function drawQueue() {
 function drawAsk() {
   const here = queue.findIndex((photo) => photo.id === shown[at].id);
   const button = large.querySelector('[data-do="ask"]');
+  button.hidden = !control;
   button.setAttribute('aria-pressed', here >= 0);
   button.title = here < 0 ? 'Saldrá en la tele después de la foto de ahora' : 'Quitar de la cola';
   button.innerHTML = here < 0 ? `${icon('queue')}Poner en la cola` : `${icon('check')}${here ? `En la cola, ${here + 1}.ª` : 'Es la siguiente'}`;
@@ -210,16 +257,17 @@ async function ask(method = 'GET', id = 0) {
   try {
     const reply = await fetch(method === 'DELETE' ? `queue/${id}` : 'queue', method === 'POST'
       ? { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: id }) } : { method });
-    if (reply.ok) { queue = await reply.json(); drawQueue(); }
+    if (reply.ok) { ({ control, photos: queue } = await reply.json()); drawQueue(); }
+    else if (reply.status === 403) { control = false; drawQueue(); }  // it has just been turned off
     else if (reply.status === 409) large.querySelector('.foot span').textContent = 'La cola está llena. Espera a que salgan algunas.';
   } catch { if (method !== 'GET') large.querySelector('.foot span').textContent = 'El ordenador no contesta.'; }
 }
 
 function openSheet(name) {
   open = name;
-  if (name === 'filters') draw(); else drawQueue();
+  if (name === 'filters') draw(); else if (name === 'pin') drawPin(); else drawQueue();
   if (open && !sheet.open) sheet.showModal();
-  document.activeElement.blur();
+  if (name === 'pin') sheet.querySelector('input').focus(); else document.activeElement.blur();
 }
 sheet.addEventListener('close', () => { open = ''; });
 sheet.addEventListener('click', (event) => { if (event.target === sheet) sheet.close(); });  // outside it
@@ -241,7 +289,7 @@ function drawPhotos() {
   shown = sections.flatMap((section) => section.photos);
   // Drawn by app.js when it is about to be seen
   $('photos').innerHTML = sections.map(({ title, photos }) => `<section style="--count:${photos.length}"><h2>${title}</h2><div class="grid" data-cells="${safe(photos.map(tile).join(''))}"></div></section>`).join('')
-    || `<p class="mute">${inView ? 'No hay fotos en esta zona. Aleja el mapa para encontrarlas.' : 'No se ha encontrado ninguna foto. Prueba a quitar algo de la búsqueda.'}</p>`;
+    || `<p class="mute">${inView ? 'No hay fotos en esta zona. Aleja el mapa para encontrarlas.' : found.too_many ? 'Elige a alguien, escribe algo o pon un filtro.' : 'No se ha encontrado ninguna foto. Prueba a quitar algo de la búsqueda.'}</p>`;
 }
 
 const tile = (photo) => `<button class="tile ${photo.copies > 1 ? 'pile' : ''}" data-id="${photo.id}" title="${safe(photo.text)}"><img src="media/thumb/${photo.id}" loading="lazy" alt="${safe(photo.text)}">${
@@ -293,7 +341,9 @@ document.addEventListener('click', ({ target }) => {
     here < 0 ? people.push(Number(person)) : people.splice(here, 1);
     look({ p: people.join(',') });
   } else if (set) look({ [set]: value });
-  else if (button.dataset.do === 'filters' || button.dataset.do === 'queue') openSheet(button.dataset.do);
+  else if ('fold' in button.dataset) { unfolded = unfolded === button.dataset.fold ? '' : button.dataset.fold; draw(); }
+  else if (['filters', 'queue', 'pin'].includes(button.dataset.do)) openSheet(button.dataset.do);
+  else if (button.dataset.do === 'lock') fetch('open', { method: 'DELETE' }).finally(startAgain);
   else if (button.dataset.do === 'shut') sheet.close();
   else if (button.dataset.unask) ask('DELETE', Number(button.dataset.unask));
   else if (button.dataset.do === 'ask') {

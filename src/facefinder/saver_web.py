@@ -322,7 +322,7 @@ def _phones(saver: Saver, media: Media) -> APIRouter:
 
 
 def _screens(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
-    """Return the page of the television for other screens, that cannot change anything.
+    """Return the page of the television for other screens, that only look unless they are let.
 
     From there, the photos of the guests can also be searched.
     """
@@ -343,7 +343,18 @@ def _screens(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
     @router.get("/tv/state")
     def look() -> dict:
         page = (STATIC / "tv.html").stat().st_mtime
-        return saver.watch(only_look=True) | {"page": page, "search": bool(saver.takers())}
+        return saver.watch(only_look=True) | {
+            "page": page,
+            "search": bool(saver.takers() or saver.settings.pin),
+            "control": saver.settings.screens_control,
+        }
+
+    @router.post("/saver/{action}")
+    def move(action: Literal["next", "previous"]) -> dict:
+        if not saver.settings.screens_control:
+            raise HTTPException(403)
+        saver.next() if action == "next" else saver.previous()
+        return {"current": saver.watch(only_look=True)["slide"]}
 
     @router.get("/saver/guests.svg")
     def guests_code() -> Response:
@@ -352,6 +363,15 @@ def _screens(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
         return _draw(guests_address(saver))
 
     return router
+
+
+class _Fresh(StaticFiles):
+    """Files that the browsers always ask about, so that they never go on with an old version."""
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+        answer = super().file_response(*args, **kwargs)
+        answer.headers["Cache-Control"] = "no-cache"
+        return answer
 
 
 def network_app(saver: Saver, media: Media, text: TextSearch) -> FastAPI:
@@ -379,7 +399,7 @@ def network_app(saver: Saver, media: Media, text: TextSearch) -> FastAPI:
     phones = f"/ajustes/{saver.settings.phone_key}"
     screens = f"/pantalla/{saver.settings.screen_key}"
     for place in ("/take", phones, screens, f"/{saver.settings.key}"):  # before the keys
-        app.mount(f"{place}/static", StaticFiles(directory=STATIC))
+        app.mount(f"{place}/static", _Fresh(directory=STATIC))
     app.include_router(_phones(saver, media))
     app.include_router(_screens(saver, media, text))
     app.include_router(_guests(saver, media))

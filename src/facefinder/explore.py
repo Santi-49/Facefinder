@@ -1,5 +1,6 @@
-"""The search of Fotos for the other screens, only among the photos of the guests."""
+"""The search of Fotos for the other screens: only the photos of the guests, or all with the PIN."""
 
+import secrets
 import sqlite3
 import threading
 import time
@@ -8,29 +9,31 @@ from contextlib import closing
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Body, HTTPException, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse
 
-from . import db
+from . import db, families
 from .media import Media
 from .pages import Search, find_with
+from .people import is_named
 from .saver import Saver, short_place, write_date
 from .search import Found, TextSearch, split_people
 from .shell import STATIC
 from .video import write_time
 
 ALLOWED_FOR = 30  # seconds that the photos of the guests are remembered
+OPEN_FOR = 3600  # seconds that a screen can see everything after writing the PIN
 
 
 @dataclass
-class Guests:
-    """What the search needs of the library, as if there were only guests in it."""
+class Known:
+    """What the search needs of the library, as if there were only some people in it."""
 
     con: sqlite3.Connection
     known: list[db.Person]
 
     def people(self) -> list[db.Person]:
-        """Return the guests, who are the only ones that can be asked for."""
+        """Return those who can be asked for."""
         return self.known
 
 
@@ -39,6 +42,15 @@ def explore(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
     router = APIRouter(prefix="/fotos")
     one_film = threading.Lock()
     remembered: tuple = ()
+    one_by_one = threading.Lock()
+    opened: dict[tuple[str, str], float] = {}  # until when, by what the screen keeps and the PIN
+
+    def is_open(request: Request) -> bool:
+        """Tell whether this screen has written the PIN, and can see all the photos."""
+        key = request.cookies.get("open", ""), saver.settings.pin
+        return bool(key[1]) and opened.get(key, 0) > time.time()
+
+    Everything = Annotated[bool, Depends(is_open)]
 
     def allowed() -> set[int]:
         """Return the photos and videos with some guest, and without anyone to avoid."""
@@ -49,9 +61,39 @@ def explore(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
             remembered = key, {i for i, *_ in saver.photos_to_take(videos=True)}
         return remembered[1]
 
-    def check(item: int) -> None:
-        if item not in allowed():
+    def check(item: int, everything: Everything) -> None:
+        if not everything and item not in allowed():
             raise HTTPException(404)
+
+    @router.post("/open")
+    def unlock(response: Response, value: Annotated[str, Body(embed=True)]) -> None:
+        pin = saver.settings.pin
+        with one_by_one:  # and slowly, so that trying them all takes hours
+            if not pin or not secrets.compare_digest(value.encode(), pin.encode()):
+                time.sleep(1)
+                raise HTTPException(403)
+        now = time.time()
+        for old in [key for key, until in opened.items() if until < now]:
+            del opened[old]
+        key = secrets.token_urlsafe(16)
+        opened[key, pin] = now + OPEN_FOR
+        response.set_cookie("open", key, max_age=OPEN_FOR, httponly=True, samesite="strict")
+
+    @router.delete("/open")
+    def lock(request: Request) -> None:
+        opened.pop((request.cookies.get("open", ""), saver.settings.pin), None)
+
+    def everyone(con: sqlite3.Connection) -> tuple[list[db.Person], dict[int, str], set[int]]:
+        """Return everyone with a name, their groups, and who is left out of those."""
+        named = {p.id: p for p in db.list_people(con) if is_named(p.name) and not p.hidden}
+        groups, away = {}, set()
+        for family in families.list_families(con):
+            groups |= {i: family.name for i in family.people if i in named}
+            away |= set(family.away)
+        groups |= {i: "Los demás" for i in named if i not in groups}
+        order = list(dict.fromkeys(groups.values()))
+        some = sorted(named.values(), key=lambda p: (order.index(groups[p.id]), p.id in away))
+        return some, groups, away
 
     @router.get("/")
     def page() -> HTMLResponse:
@@ -59,26 +101,38 @@ def explore(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
         return HTMLResponse((STATIC / "explore.html").read_text("utf-8"), headers=headers)
 
     @router.get("/find")
-    def find(request: Request) -> dict:
+    def find(request: Request, everything: Everything) -> dict:
         with closing(sqlite3.connect(saver.database, timeout=30)) as con:
             born = dict(con.execute("SELECT id, born FROM people"))
-            known = [
-                db.Person(p["id"], p["name"], False, p["face"], born.get(p["id"]), 0)
-                for p in saver.takers()
-            ]
-            guests = Guests(con, known)
-            search = Search.read(guests, request.query_params)
+            groups_of, away = {}, set()
+            if everything:
+                known, groups_of, away = everyone(con)
+            else:
+                known = [
+                    db.Person(p["id"], p["name"], False, p["face"], born.get(p["id"]), 0)
+                    for p in saver.takers()
+                ]
+            library = Known(con, known)
+            search = Search.read(library, request.query_params)
             if search.text:
                 found, search.text = split_people(search.text, {p.id: p.name for p in known})
                 search.people += [person for person in found if person not in search.people]
-            photos = [p for p in find_with(guests, search) if p.id in allowed()]
+            too_many = everything and search.is_empty and not search.kind
+            photos = [] if too_many else find_with(library, search)
+            if not everything:
+                photos = [p for p in photos if p.id in allowed()]
             groups = text.find(con, search.text, photos) if search.text else [Found("", photos)]
             if search.piles:
                 for group in groups:
                     group.photos = db.group_copies(group.photos)
             shown = [photo for group in groups for photo in group.photos]
             years = Counter(photo.year for photo in shown if photo.year)
-            amounts = db.together(con, [photo.id for photo in shown])
+            if too_many:
+                years = db.years(con)
+            if everything and (search.match_any or not (search.people or search.text)):
+                amounts = {person.id: person.photos for person in known}
+            else:
+                amounts = db.together(con, [photo.id for photo in shown])
             sizes = db.stack_sizes(con) if search.piles else {}
             starts: dict[int, float] = {}
             if len(search.people) == 1:
@@ -98,12 +152,17 @@ def explore(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
 
         first, last = search.years or (0, 9999)
         return {
+            "open": everything,
+            "pin": bool(saver.settings.pin),
+            "too_many": too_many,
             "people": [
                 {
                     "id": person.id,
                     "name": person.name,
                     "born": bool(person.born),
                     "photos": amounts.get(person.id, 0),
+                    "group": groups_of.get(person.id, ""),
+                    "away": person.id in away,
                 }
                 for person in known
             ],
@@ -121,37 +180,49 @@ def explore(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
             ],
         }
 
-    @router.get("/queue")
-    def queue() -> list[dict]:
-        waiting = [photo for photo in saver.asked() if photo in allowed()]
-        dates = saver.dates(waiting)
-        return [{"id": photo, "text": dates.get(photo, "")} for photo in waiting]
+    def may_control() -> None:
+        if not saver.settings.screens_control:
+            raise HTTPException(403)
 
-    @router.post("/queue")
-    def ask(value: Annotated[int, Body(embed=True)]) -> list[dict]:
-        check(value)
+    @router.get("/queue")
+    def queue(everything: Everything) -> dict:
+        waiting = [photo for photo in saver.asked() if everything or photo in allowed()]
+        dates = saver.dates(waiting)
+        return {
+            "control": saver.settings.screens_control,
+            "photos": [{"id": photo, "text": dates.get(photo, "")} for photo in waiting],
+        }
+
+    @router.post("/queue", dependencies=[Depends(may_control)])
+    def ask(value: Annotated[int, Body(embed=True)], everything: Everything) -> dict:
+        check(value, everything)
         try:
             saver.ask(value)
         except ValueError as error:
             raise HTTPException(409, str(error)) from None
-        return queue()
+        return queue(everything)
 
-    @router.delete("/queue/{item}")
-    def unask(item: int) -> list[dict]:
-        check(item)
+    @router.delete("/queue/{item}", dependencies=[Depends(may_control)])
+    def unask(item: int, everything: Everything) -> dict:
+        check(item, everything)
         saver.unask(item)
-        return queue()
+        return queue(everything)
 
     @router.get("/media/face/{person}")
-    def face(person: int) -> FileResponse:
-        for one in saver.takers():
-            if one["id"] == person and (path := media.get("face", one["face"])):
-                return FileResponse(path)
-        raise HTTPException(404)
+    def face(person: int, everything: Everything) -> FileResponse:
+        cover = next((one["face"] for one in saver.takers() if one["id"] == person), None)
+        if cover is None and everything:
+            with closing(sqlite3.connect(saver.database, timeout=30)) as con:
+                row = con.execute("SELECT cover_id FROM people WHERE id = ?", (person,)).fetchone()
+            cover = row and row[0]
+        path = media.get("face", cover) if cover else None
+        if not path:
+            raise HTTPException(404)
+        return FileResponse(path)
 
     @router.get("/media/video/{item}")
-    def video(item: int) -> FileResponse:
-        check(item)
+    def video(item: int, everything: Everything) -> FileResponse:
+        check(item, everything)
         with one_film:  # asked for twice, it is only copied once
             path = media.film(item, lambda _: True)
         if not path:
@@ -159,11 +230,15 @@ def explore(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
         return FileResponse(path)  # it sends only the part that is asked for
 
     @router.get("/media/{kind}/{item}")
-    def picture(kind: Literal["thumb", "preview"], item: int) -> FileResponse:
-        check(item)
+    def picture(
+        kind: Literal["thumb", "preview"], item: int, everything: Everything
+    ) -> FileResponse:
+        check(item, everything)
         path = media.get(kind, item)
         if not path:
             raise HTTPException(404)
-        return FileResponse(path, headers={"Cache-Control": "max-age=3600"})
+        # What only the PIN lets see does not stay in the browser
+        keep = "max-age=3600" if item in allowed() else "no-store"
+        return FileResponse(path, headers={"Cache-Control": keep})
 
     return router

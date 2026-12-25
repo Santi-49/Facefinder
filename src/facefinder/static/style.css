@@ -363,7 +363,7 @@ input.title-field { border: 0; background: none; font-size: 34px; font-weight: 6
 .saver-who { margin-top: 56px; } .saver-who h1 { margin-right: 8px; }
 [data-part="who"] { min-height: 48px; margin: 6px 0 14px; } [data-part="who"] p { color: var(--mute); }
 [data-part="who"] label { display: flex; align-items: center; gap: 10px; } [data-part="who"] .field { width: 136px; min-height: 48px; box-sizing: border-box; }
-.body--dark input[type="time"] { color-scheme: dark; }
+.body--dark input[type="time"], .body--dark input[type="number"] { color-scheme: dark; }
 #saver .btn { min-height: 48px; padding-inline: 20px; }
 #saver .switch button { min-height: 44px; }
 .saver-find { display: block; width: 100%; max-width: 420px; min-height: 48px; margin: 4px 0 24px; padding-inline: 18px; border-radius: 14px; border-color: transparent; background: var(--soft); font-size: 18px; scroll-margin-top: 16px; }
@@ -411,3 +411,4 @@ input.title-field { border: 0; background: none; font-size: 34px; font-weight: 6
   .saver-more { grid-template-columns: minmax(0, 1fr); } .saver-people .rest i { width: 62px; height: 62px; margin-top: 7px; }
   .more, .more .switch { width: 100%; box-sizing: border-box; } .more .switch button { flex: 1; padding-inline: 4px; }
 }
+.sheet .field { box-sizing: border-box; }

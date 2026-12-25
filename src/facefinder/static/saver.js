@@ -11,6 +11,7 @@
   const VOLUMES = [[-1, 'No'], [0, 'Mudo'], [20, 'Bajo'], [50, 'Medio'], [100, 'Alto']];
   const ORDER = [[true, 'Poco a poco'], [false, 'Mezclado']];
   const TAKE = [[false, 'Las guardadas'], [true, 'Todas las suyas']];
+  const SCREENS = [[false, 'Solo ver'], [true, 'Ver y controlar']];
   const WORDS = [['place', 'Lugar'], ['date', 'Fecha'], ['clock', 'Hora']];
   const MORE = { pairs: 'pairs_every', birthdays: 'birthdays_every', videos: 'volume' };
   const FEW = 9;  // faces at first
@@ -334,7 +335,10 @@
       line('words', 'Texto en la foto', words.join(', ').toLowerCase().replace(/^./, (c) => c.toUpperCase()) || 'Nada', () => `<div class="row">${WORDS.map(([key, name]) =>
         `<button class="btn ${state[key] ? 'main' : ''}" data-do="option" data-value="${key}" aria-pressed="${state[key]}">${name}</button>`).join('')}</div>
         <p>El lugar solo sale si la foto guarda la ubicación.</p>`),
-      line('screens', 'Otras pantallas', 'Ver lo mismo que la tele', () => `<p>Abre este enlace en otro ordenador, tableta o tele con el wifi de casa. Muestra lo mismo que la tele, sin sonido, y desde ahí no se puede cambiar nada.</p>
+      line('screens', 'Otras pantallas', named(SCREENS, state.screens_control), () => `${choices('screens_control', SCREENS, state.screens_control)}
+        <p>${state.screens_control ? 'Desde ellas se puede pasar a la foto anterior o a la siguiente. Con invitados, también buscar sus fotos y ponerlas en la cola.'
+    : 'Muestran lo mismo que la tele, sin sonido. Con invitados, también se pueden buscar sus fotos, pero no cambiar lo que sale.'}</p>
+        <p>Abre este enlace en otro ordenador, tableta o tele con el wifi de casa.</p>
         <div class="saver-screens"><img src="${api}/screens.svg" alt="Código para abrirlo en otra pantalla"><div>
         <p><a href="${safe(screens)}" target="_blank" rel="noopener">${safe(screens)}</a></p>
         <div class="row">${navigator.clipboard ? `<button class="btn main" data-do="copy">${copied ? 'Copiado' : 'Copiar el enlace'}</button>` : ''}</div></div></div>`),
@@ -474,7 +478,7 @@
         .then((answer) => answer.json()).then((on) => { boot = on; draw(); });
     }
     else if (action === 'fold') { unfolded = unfolded === value ? '' : value; draw(); }
-    else if (action === 'calm' || action === 'all_photos') call('change', { [action]: value === 'true' });
+    else if (action === 'calm' || action === 'all_photos' || action === 'screens_control') call('change', { [action]: value === 'true' });
     else if (action === 'pin') setPin(value === 'none' ? '' : root.querySelector('[data-pin]').value);
     else if (action === 'seconds' || action === 'memory') call('change', { [action]: Number(value) });
     else if (MORE[action]) call('change', { [action]: value !== '-1', ...(value !== '-1' && { [MORE[action]]: Number(value) }) });
