@@ -7,6 +7,7 @@ import logging
 import os
 import sys
 import threading
+import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from typing import Annotated, Literal
 from uuid import uuid4
@@ -14,6 +15,7 @@ from uuid import uuid4
 from fastapi import Body, HTTPException, Request
 from fastapi.responses import FileResponse
 from nicegui import app, ui
+from nicegui.native import find_open_port
 
 from . import config, db, move, pages
 from .atlas import map_page
@@ -145,20 +147,67 @@ def build(lib: Library) -> None:
 def launch(native: bool = True, port: int | None = None) -> None:
     """Open the interface in its own window, or in the browser."""
     app.state.opened = False
+    if _is_open():
+        return
     try:
         app.state.lock = move.only_one(PORT)  # until the process ends, not only its window
         _launch(native, port)
+    except move.AlreadyOpenError:  # it has just been opened twice, or it does not answer
+        if not _is_open():
+            text = "Facefinder ya está abierto. Búscalo abajo, en la barra de tareas."
+            log.warning("It is already open, but it does not answer")
+            _say(text)
     except Exception as error:
         if app.state.opened:  # it was closing, and a message would only stop the new version
             log.warning("Facefinder did not close well", exc_info=True)
             return
         log.exception("Facefinder could not start")
-        if sys.platform == "win32":  # there may be no console to read this in
-            text = f"No se ha podido abrir. Si ya hay otra ventana abierta, ciérrala.\n\n{error}"
-            if isinstance(error, move.AlreadyOpenError):
-                text = "Facefinder ya está abierto. Búscalo abajo, en la barra de tareas."
-            ctypes.windll.user32.MessageBoxW(0, text, "Facefinder", 0x10)
+        _say(f"No se ha podido abrir. Reinicia el ordenador y vuelve a probar.\n\n{error}")
         raise
+
+
+def _say(text: str) -> None:
+    """Tell something when there is no window yet."""
+    if sys.platform == "win32":  # there may be no console to read this in
+        ctypes.windll.user32.MessageBoxW(0, text, "Facefinder", 0x40)
+    else:
+        print(text)
+
+
+def _is_open() -> bool:
+    """Tell whether another one is open and, if so, leave it in front of the user."""
+    if sys.platform == "win32":  # only whoever has just been clicked may give the front away
+        ctypes.windll.user32.AllowSetForegroundWindow(-1)
+    try:
+        address = move.call_open_one()
+    except move.AlreadyOpenError:
+        return False
+    if address:
+        webbrowser.open(address)
+    return True
+
+
+def build_door() -> None:
+    """Come to the front when the program is opened again."""
+    was_large = False
+
+    def remember(large: bool) -> None:
+        nonlocal was_large
+        was_large = large
+
+    app.native.on("maximized", lambda: remember(True))
+    app.native.on("restored", lambda: remember(False))
+
+    @app.post("/facefinder/ven")
+    def come() -> bool:
+        window = app.native.main_window
+        if not window:
+            return False  # it is in the browser
+        window.maximize() if was_large else window.restore()
+        window.show()
+        window.set_always_on_top(True)
+        window.set_always_on_top(False)
+        return True
 
 
 def build_saver(lib: Library, saver: Saver, network: Network) -> None:
@@ -315,6 +364,7 @@ def _leave() -> None:
 
 
 def _launch(native: bool, port: int | None) -> None:
+    chosen = port is not None
     _keep_log()
     upgrade(config.DB_PATH, config.ROOT / ".env")
     con = db.connect(config.DB_PATH)
@@ -351,8 +401,12 @@ def _launch(native: bool, port: int | None) -> None:
     app.on_startup(work.check_folder)
     app.on_shutdown(_leave)
 
+    app.on_shutdown(saver.keep_place)
+    build_door()
     native = native and sys.platform == "win32" and bool(importlib.util.find_spec("webview"))
-    options = {"native": True, "window_size": (1440, 920)} if native else {"port": port or 8090}
+    port = port or (find_open_port() if native else 8090)
+    app.on_startup(lambda: move.tell_where(port))
+    options = {"native": True, "window_size": (1440, 920)} if native else {}
     ui.run(
         title="Facefinder",
         favicon=STATIC / "facefinder.ico",
@@ -362,6 +416,7 @@ def _launch(native: bool, port: int | None) -> None:
         reload=False,
         reconnect_timeout=30,  # a busy computer is not a lost connection
         tailwind=False,
-        show=not native and port is None,
+        show=not native and not chosen,
+        port=port,
         **options,
     )

@@ -264,22 +264,13 @@ def settings_page(lib: Library) -> None:
             if not updater:
                 html(here, "span").classes("mute")
                 return
-            if updater.ready:
-                html(here, "span").classes("mute")
-                button(f"Actualizar a la {updater.ready[0]}",
-                       lambda: updater.install(app.shutdown), "main")  # fmt: skip
-                return
+            html(f"{here}. {updater.text}", "p").classes("mute").props("role=status")
             if updater.coming:
-                state = f"Descargando la {updater.coming[0]}, {updater.coming[1]:.0%}"
-            elif updater.looking:
-                state = "Buscando una versión nueva…"
-            elif updater.soon:
-                state = f"La {updater.soon} estará lista en unos minutos"
-            else:
-                state = "No se ha podido comprobar" if updater.failed else "Es la última versión"
-            html(f"{here}. {state}.", "span").classes("mute")
-            if not updater.looking:
-                with ui.element("div").style("margin-top:14px"):
+                html(f'<i style="width:{updater.coming[1]:.1%}"></i>').classes("meter")
+            with ui.element("div").style("margin-top:14px"):
+                if updater.ready:
+                    button("Actualizar ahora", lambda: updater.install(app.shutdown), "main")
+                elif not updater.looking:
                     button("Buscar actualizaciones", updater.look)
 
         html("Ajustes", "h1")
@@ -295,12 +286,12 @@ def settings_page(lib: Library) -> None:
             boot()
         updates()
         if lib.updater:
-            seen: tuple = ()
+            seen = lib.updater.text
 
             def tick() -> None:
                 nonlocal seen
                 updater = lib.updater
-                now = updater.ready, updater.coming, updater.looking, updater.failed, updater.soon
+                now = updater.text
                 if now != seen:  # else a click could fall on a button that is being replaced
                     seen = now
                     updates.refresh()
