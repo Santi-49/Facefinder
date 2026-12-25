@@ -49,12 +49,15 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 #help { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; flex-wrap: wrap; padding: 1.4vw 2vw; background: rgba(14,18,16,.94); font-size: .7em; transform: translateY(100%); transition: transform .35s ease; } #help.on { transform: none; }
 #help div { display: flex; align-items: center; margin: .4vw .85vw; } #help i { box-sizing: border-box; min-width: 2.7vw; height: 2.7vw; padding: 0 .7vw; margin-right: .7vw; border-radius: 1.35vw; background: #2f3b35; color: #62d3a4; font: 600 .85em/2.7vw "Familjen Grotesk", sans-serif; text-align: center; }
 #black { z-index: 5; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; opacity: 0; transition: opacity 2s; pointer-events: none; } #black.on { opacity: 1; }
+/* Below the words is the photo, for the menu of the phone to share it when it is held */
+.screen .text, .screen .half::after { pointer-events: none; }
+#live { z-index: 6; position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); height: 48px; padding: 0 22px; border: 0; border-radius: 24px; background: #edf2ef; color: #18211d; font: 600 17px "Familjen Grotesk", sans-serif; white-space: nowrap; cursor: pointer; transition: opacity .4s; }
 #tools { z-index: 6; position: absolute; top: 20px; right: 20px; display: flex; transition: opacity .4s; }
 #tools > *, .side { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; margin-left: 10px; padding: 0; border: 0; border-radius: 50%; background: rgba(20, 26, 23, .8); color: #fff; cursor: pointer; }
 #tools > *:hover, .side:hover { background: rgba(60, 70, 65, .9); } #tools svg, .side svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .side { z-index: 6; position: absolute; top: 50%; left: 20px; width: 60px; height: 60px; margin: -30px 0 0; transition: opacity .4s; } #after { left: auto; right: 20px; }
-.screen.idle #tools, .screen.idle .side { opacity: 0; pointer-events: none; } .screen { cursor: default; } .screen.idle { cursor: none; }
-@media (max-width: 900px) { .screen body { font-size: 18px; } }
+.screen.idle #tools, .screen.idle .side, .screen.idle #live { opacity: 0; pointer-events: none; } .screen { cursor: default; } .screen.idle { cursor: none; }
+@media (max-width: 900px) { .screen body { font-size: 18px; } #live { bottom: 96px; } }
 #finder { z-index: 8; position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; background: #1b211e; }
 #paused { z-index: 3; position: absolute; top: 3.2vw; left: 3.2vw; width: .7vw; height: 2.2vw; border: solid #fff; border-width: 0 .65vw; opacity: .85; filter: drop-shadow(0 0 .4vw rgba(0,0,0,.7)); }
 #hour { position: absolute; left: 3.2vw; bottom: 3vw; font-size: 2.2em; font-weight: 600; color: #6f7a74; }
@@ -67,7 +70,8 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 <div id="black"><div id="hour"></div></div>
 <div id="note" hidden></div>
 <div id="paused" hidden></div>
-<div id="tools" hidden><a id="search" href="fotos/" title="Buscar fotos" aria-label="Buscar fotos" hidden><svg aria-hidden="true"><use href="static/icons.svg#search"></use></svg></a><button id="full" title="Pantalla completa" aria-label="Pantalla completa" hidden><svg aria-hidden="true"><use href="static/icons.svg#full"></use></svg></button></div>
+<button id="live" hidden>Volver a la tele</button>
+<div id="tools" hidden><button id="stop" title="Pausa" aria-label="Pausa"><svg aria-hidden="true"><use href="static/icons.svg#pause"></use></svg></button><button id="download" title="Descargar" aria-label="Descargar"><svg aria-hidden="true"><use href="static/icons.svg#download"></use></svg></button><a id="search" href="fotos/" title="Buscar fotos" aria-label="Buscar fotos" hidden><svg aria-hidden="true"><use href="static/icons.svg#search"></use></svg></a><button id="full" title="Pantalla completa" aria-label="Pantalla completa" hidden><svg aria-hidden="true"><use href="static/icons.svg#full"></use></svg></button></div>
 <button id="before" class="side" title="Anterior" aria-label="Anterior" hidden><svg aria-hidden="true"><use href="static/icons.svg#left"></use></svg></button><button id="after" class="side" title="Siguiente" aria-label="Siguiente" hidden><svg aria-hidden="true"><use href="static/icons.svg#right"></use></svg></button>
 <div id="take" hidden><img alt=""><p><b></b><span></span></p></div>
 <div id="help"><div><i>&#9650;</i>Ajustes</div><div><i>&#9668;</i>Anterior</div><div><i>&#9658;</i>Siguiente</div><div><i>&#9660;</i>No mostrar más</div>
@@ -172,7 +176,7 @@ function goAlone() {
 
 // Without the computer, each photo ends its time and those kept come. Then, only the time
 function watchOver() {
-  if (Date.now() - heard < 6000 || Date.now() < due + 2000 || $('black').classList.contains('on')) return;
+  if (own || Date.now() - heard < 6000 || Date.now() < due + 2000 || $('black').classList.contains('on')) return;
   if (!goAlone()) dark(true);
 }
 setInterval(watchOver, 1000);
@@ -232,7 +236,7 @@ async function show(slide) {
   }
   if (mine !== turn) return;
   const late = (Date.now() - begun) / 1000;
-  if (mirror && late > 1.5) images.filter((one) => one.tagName === 'VIDEO' && late < one.duration).forEach((one) => { one.currentTime = late; });
+  if (mirror && !own && late > 1.5) images.filter((one) => one.tagName === 'VIDEO' && late < one.duration).forEach((one) => { one.currentTime = late; });
   loading.length = 0;
   showing = name;
   seen.push(slide);
@@ -242,7 +246,7 @@ async function show(slide) {
   slide.photos.forEach((photo, i) => next.append(half(photo, images[i])));
   document.body.insertBefore(next, $('clock'));
   $('wait').hidden = true;
-  document.querySelectorAll('.slide video').forEach((video) => (next.contains(video) ? play(video) : video.pause()));
+  document.querySelectorAll('.slide video').forEach((video) => (next.contains(video) && !(mirror && paused) ? play(video) : video.pause()));
   const old = Array.from(document.querySelectorAll('.slide')).filter((other) => other !== next);
   old.forEach((other) => other.classList.add('off'));
   requestAnimationFrame(() => requestAnimationFrame(() => next.classList.add('on')));
@@ -269,15 +273,15 @@ async function ask() {
     if (page && page !== state.page && !$('finder')) { location.reload(); return; }
     page = state.page;
     $('search').hidden = !state.search;
-    $('before').hidden = $('after').hidden = !state.control;  // only the other screens are told
+    if (mirror) follow(state);
     $('clock').hidden = !state.clock;
-    if (Boolean(state.paused) !== paused) hold(!paused);
+    if (!own && Boolean(state.paused) !== paused) hold(!paused);
     farewell(state.code);
     if (state.volume !== volume) {
       volume = state.volume;
       document.querySelectorAll('.slide video').forEach(sound);
     }
-    if (state.slide && before === steps) {  // if not, a button has been pressed meanwhile
+    if (state.slide && before === steps && !own) {  // if not, a button has been pressed meanwhile
       show(state.slide);
       store(state.next);
     }
@@ -316,6 +320,7 @@ let paused = false;
 function hold(on) {
   paused = on;
   $('paused').hidden = !on;
+  if (mirror) drawStop();
   document.querySelectorAll('.slide.on video').forEach((video) => (on ? video.pause() : play(video)));
 }
 window.media = (button) => {
@@ -327,6 +332,81 @@ const MEDIA = {
   MediaPlayPause: 'toggle', MediaPlay: 'play', MediaPause: 'pause', MediaStop: 'pause',
   MediaTrackNext: 'next', MediaFastForward: 'next', MediaTrackPrevious: 'previous', MediaRewind: 'previous',
 };
+
+// The other screens can go back, stop or stay in a photo without changing the television. If they
+// are let to control it, the same buttons are for the television
+let trail = [], own = null, tv = {}, ends = 0;
+const placeOf = (slide) => trail.map(nameOf).lastIndexOf(nameOf(slide));
+
+function follow(state) {
+  tv = state;
+  if (state.control) own = null;
+  if (state.slide && (!trail.length || nameOf(trail[trail.length - 1]) !== nameOf(state.slide))) {
+    trail = trail.filter((slide) => nameOf(slide) !== nameOf(state.slide)).concat(state.slide).slice(-200);
+  }
+  drawOwn();
+}
+
+function drawOwn() {
+  $('live').hidden = !own;
+  $('before').hidden = !tv.control && (own ? placeOf(own) < 1 : trail.length < 2);
+  $('after').hidden = !tv.control && !own;
+  $('download').hidden = !trail.length;
+}
+
+function drawStop() {
+  $('stop').title = paused ? 'Seguir' : 'Pausa';
+  $('stop').setAttribute('aria-label', $('stop').title);
+  $('stop').querySelector('use').setAttribute('href', 'static/icons.svg#' + (paused ? 'play' : 'pause'));
+}
+
+function goLive() {
+  own = null;
+  drawOwn();
+  if (tv.slide) show(tv.slide);
+  if (Boolean(tv.paused) !== paused) hold(!paused);
+}
+
+function move(step) {
+  if (tv.control) { go(step > 0 ? 'next' : 'previous'); return; }
+  const at = own ? placeOf(own) : trail.length - 1;
+  const to = trail[at + step];
+  if (!to) return;
+  if (at + step === trail.length - 1) { goLive(); return; }
+  own = to;
+  ends = Date.now() + pace * 1000;
+  drawOwn();
+  show(to);
+}
+
+function stop() {
+  if (tv.control) { window.media('toggle'); return; }
+  if (paused && (!own || placeOf(own) === trail.length - 1)) { goLive(); return; }
+  if (!own) own = seen[seen.length - 1] || null;
+  if (!own) return;
+  ends = Date.now() + pace * 1000;
+  hold(!paused);
+  drawOwn();
+}
+
+// A screen that went back goes on from there, each photo with its time
+function goOn() {
+  const video = document.querySelector('.slide.on video');
+  if (!own || paused || Date.now() < ends || (video && !video.paused && !video.ended)) return;
+  move(1);
+}
+
+function download() {
+  const slide = seen[seen.length - 1];
+  if (!slide) return;
+  slide.photos.forEach((photo, i) => setTimeout(() => {
+    const link = document.createElement('a');
+    link.href = 'media/file/' + photo.id;
+    link.download = '';
+    document.body.appendChild(link).click();
+    link.remove();
+  }, i * 600));
+}
 
 let noting, taking, code = false;
 
@@ -572,7 +652,9 @@ function choose() {
 
 document.addEventListener('keydown', (event) => {
   if (mirror) {
-    if (!$('after').hidden && !event.repeat && /^Arrow(Left|Right)$/.test(event.key)) go(event.key === 'ArrowRight' ? 'next' : 'previous');
+    if (event.repeat) return;
+    if (/^Arrow(Left|Right)$/.test(event.key)) move(event.key === 'ArrowRight' ? 1 : -1);
+    else if (event.key === ' ' && event.target.tagName !== 'BUTTON') stop();
     return;
   }
   const key = event.key;
@@ -609,7 +691,7 @@ if (mirror) {
   const enter = page.requestFullscreen || page.webkitRequestFullscreen;
   const isFull = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
   let idle;
-  const move = () => {
+  const wake = () => {
     page.classList.remove('idle');
     clearTimeout(idle);
     idle = setTimeout(() => page.classList.add('idle'), 3000);
@@ -634,10 +716,17 @@ if (mirror) {
   window.addEventListener('popstate', () => {
     if ($('finder')) $('finder').remove();
     window.focus();
-    move();
+    wake();
   });
-  $('before').addEventListener('click', () => go('previous'));
-  $('after').addEventListener('click', () => go('next'));
+  $('before').addEventListener('click', () => move(-1));
+  $('after').addEventListener('click', () => move(1));
+  $('stop').addEventListener('click', stop);
+  $('live').addEventListener('click', goLive);
+  // After a click, the space bar is to stop again and not for that button
+  document.addEventListener('click', (event) => event.detail && document.activeElement.blur());
+  $('download').addEventListener('click', download);
+  get('tv/past').then((slides) => { trail = slides.concat(trail); drawOwn(); }).catch(() => {});
+  setInterval(goOn, 500);
   $('full').hidden = !enter;  // an iPhone cannot
   $('full').addEventListener('click', switchFull);
   document.addEventListener('dblclick', () => enter && switchFull());
@@ -646,8 +735,8 @@ if (mirror) {
     $('full').setAttribute('aria-label', $('full').title);
     $('full').querySelector('use').setAttribute('href', 'static/icons.svg#' + (isFull() ? 'small' : 'full'));
   }));
-  ['mousemove', 'touchstart'].forEach((name) => document.addEventListener(name, move));
-  move();
+  ['mousemove', 'touchstart'].forEach((name) => document.addEventListener(name, wake));
+  wake();
 }
 
 function tick() {

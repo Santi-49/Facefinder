@@ -297,6 +297,12 @@ def _screens(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
             raise HTTPException(404)
 
     router = APIRouter(prefix=f"/pantalla/{saver.settings.screen_key}")
+
+    @router.get("/media/file/{item}", dependencies=[Depends(check)])
+    def file(item: int) -> FileResponse:
+        path = media.original(item) or media.get("preview", item)
+        return _send(path, f"Foto {item}{path.suffix.lower()}" if path else None)
+
     router.include_router(_pictures(saver, media), dependencies=[Depends(check)])
     router.include_router(explore(saver, media, text))
 
@@ -314,11 +320,23 @@ def _screens(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
             "control": saver.settings.screens_control,
         }
 
+    @router.get("/tv/past")
+    def past() -> list[dict | None]:
+        return saver.past()
+
     @router.post("/saver/{action}")
-    def move(action: Literal["next", "previous"]) -> dict:
+    def move(
+        action: Literal["next", "previous", "pause"],
+        value: Annotated[Any, Body(embed=True)] = None,
+    ) -> dict:
         if not saver.settings.screens_control:
             raise HTTPException(403)
-        saver.next() if action == "next" else saver.previous()
+        if action == "pause":
+            saver.pause(bool(value))
+        elif action == "next":
+            saver.next()
+        else:
+            saver.previous()
         return {"current": saver.watch(only_look=True)["slide"]}
 
     @router.get("/saver/guests.svg")

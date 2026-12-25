@@ -2107,12 +2107,19 @@ def test_counts_the_photos_for_some_guests(saver, monkeypatch) -> None:
     assert saver.estimate([], now, now + 600)["photos"] == 0
 
 
-def test_the_television_gets_the_next_photos_and_tells_which_it_showed(con, saver) -> None:
+def test_the_television_gets_the_next_photos_and_tells_which_it_showed(
+    con, saver, monkeypatch
+) -> None:
+    looks = {i: unit(i) for i in range(1, 100)}
+    monkeypatch.setattr("facefinder.saver.load_looks", lambda con, photos: looks)
+    saver.start_over()
+    time.sleep(0.6)
     wait_for_photos(saver)
     now = saver.watch()
     assert now["next"] and all(slide["photos"] for slide in now["next"]) and now["left"] > 0
     alone = [photo["id"] for slide in now["next"][:2] for photo in slide["photos"]]
     saver.saw(alone)
+    wait_for_photos(saver)
     after = saver.watch()
     assert after["slide"] != now["slide"]  # what was on the screen is not shown again
     left = {p["id"] for s in [after["slide"], *after["next"]] for p in s["photos"]}
@@ -2189,3 +2196,39 @@ def test_counts_what_has_been_seen_and_what_is_left(saver, monkeypatch) -> None:
     saver.show_people(saver.people()[:1])
     saver.start_over()
     assert saver.state()["count"]["new"] == saver.state()["count"]["photos"]
+
+
+def test_other_screens_go_back_and_download_only_what_has_been_shown(saver, tmp_path) -> None:
+    (tmp_path / "copy.jpg").write_bytes(b"photo")
+    saver.settings.key = "secret"
+    client = TestClient(network_app(saver, saver._media, TextSearch(Path())))
+    place = f"/pantalla/{saver.settings.screen_key}"
+    wait_for_photos(saver)
+    first = saver.watch()["slide"]
+    assert client.get(f"{place}/tv/past").json() == []
+    saver.next()
+    assert client.get(f"{place}/tv/past").json() == [first]
+    item = first["photos"][0]["id"]
+    answer = client.get(f"{place}/media/file/{item}")
+    assert answer.status_code == 200 and "attachment" in answer.headers["content-disposition"]
+    assert client.get(f"{place}/media/file/123456").status_code == 404
+    pause = f"{place}/saver/pause"
+    assert client.post(pause, json={"value": True}).status_code == 403
+    saver.change(screens_control=True)
+    assert client.post(pause, json={"value": True}).status_code == 200 and saver._paused
+
+
+def test_guests_do_not_go_back_to_photos_from_before_they_came(saver, monkeypatch) -> None:
+    wait_for_photos(saver)
+    first = saver.watch()["slide"]["photos"][0]["id"]
+    saver.next()
+    assert saver.past() and saver.is_near(first)
+    monkeypatch.setattr(saver, "_guests", lambda: True)
+    monkeypatch.setattr(saver, "_takers", lambda: {1})
+    monkeypatch.setattr(saver, "who_is_in", lambda photos: ({}, []))
+    saver.turn_on(False)  # or it might be chosen again to come later
+    for thread in saver._threads:
+        thread.join()
+    saver._queue.clear()
+    saver._current = None  # with so few photos, it may be the same one again
+    assert saver.past() == [] and not saver.is_near(first)

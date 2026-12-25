@@ -29,6 +29,7 @@ log = logging.getLogger(__name__)
 AHEAD = 30  # slides ready in advance, so that a slow disk is never noticed
 SHOWN_NEXT = 6
 MOST_ASKED = 40  # photos in the queue
+REMEMBERED = 200  # slides to go back to
 WATCHING = 12  # seconds without news from the television that mean that it is off
 TRIES = 4  # photos compared for each slide: more would spend the best ones too soon
 FAR = 90  # pixels: a smaller face is someone passing by
@@ -728,7 +729,7 @@ class Saver:
         self._current: Slide | None = None
         self._stay = 0.0  # seconds that it is shown
         self._seen: set[int] = set()  # photos that the television has shown, not those coming
-        self._past: deque[Slide] = deque(maxlen=30)
+        self._past: deque[Slide] = deque(maxlen=REMEMBERED)
         self._since = 0.0
         self._watched = 0.0
         self._paused = False
@@ -1069,8 +1070,23 @@ class Saver:
     def is_near(self, photo: int) -> bool:
         """Tell whether a photo is on the screen, has just been or is coming."""
         with self._lock:
-            slides = [self._current, *self._queue, *self._past]
-            return any(p.id == photo for slide in slides if slide for p in slide.photos)
+            slides = [self._current, *self._queue]
+            if any(p.id == photo for slide in slides if slide for p in slide.photos):
+                return True
+            return any(p.id == photo for slide in self._already() for p in slide.photos)
+
+    def past(self) -> list[dict | None]:
+        """Return what has been shown, for the screens that want to go back by themselves."""
+        with self._lock:
+            return [self._describe(slide) for slide in self._already()]
+
+    def _already(self) -> list[Slide]:
+        """Return the slides before this one. The guests do not see those from before they came."""
+        slides = list(self._past)
+        if not self._guests() or not self._takers():
+            return slides
+        theirs = self.who_is_in(p.id for slide in slides for p in slide.photos)[0]
+        return [slide for slide in slides if all(p.id in theirs for p in slide.photos)]
 
     def saw(self, photos: list[int]) -> None:
         """Remember what the television has shown by itself, and go on from there."""
