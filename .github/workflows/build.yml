@@ -1,0 +1,44 @@
+name: Installer
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: astral-sh/setup-uv@v6
+      - name: Build the program
+        run: uv run --isolated --no-dev --with pyinstaller==6.22.3 pyinstaller tools/facefinder.spec --noconfirm --distpath dist --workpath build
+      - name: Check that it starts
+        run: |
+          $done = Start-Process dist/Facefinder/Facefinder.exe people -Wait -PassThru
+          if ($done.ExitCode -ne 0) { throw "It does not start" }
+          Remove-Item dist/Facefinder/data -Recurse
+      - name: Make the installer
+        run: |
+          choco install innosetup --no-progress -y
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$(uv version --short)" tools/installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "The installer was not made" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Facefinder-Setup
+          path: dist/Facefinder-Setup-*.exe
+          retention-days: 7
+      - name: Attach it to the release
+        if: inputs.tag
+        run: gh release upload $env:TAG (Get-Item dist/Facefinder-Setup-*.exe).FullName --clobber
