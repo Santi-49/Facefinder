@@ -55,6 +55,8 @@ USUAL = 30  # the same, without guests
 SIZES = (0.1, 0.2, 0.3, 0.4)
 FIRST = 0.3  # share of the photos of the guests that can come at once: the others, bit by bit
 BRIEFLY = 60  # seconds that the television may be lost, as when the network fails
+REOPENED = 15 * 60  # the same when the program has been closed, as an update takes a while
+KEEP_EVERY = 10  # seconds between two notes of where it is, in case the computer goes off
 PATIENCE = 10  # seconds waiting for the photo that was there when it was closed
 CLIP = 25  # seconds of a video that are shown
 MOST_CLIPS = 150  # kept on the system drive
@@ -836,7 +838,10 @@ class Saver:
         self._chooser: Chooser | None = None
         self._for: tuple = ()
         self._loaded = 0.0
-        self._first: Slide | None = None  # what was on the screen when the program was closed
+        self._place = self._read_place()  # what was on the screen when the program was closed
+        self._first: Slide | None = None  # the same, until there is a copy of it
+        self._resumed = False  # whether that has already been looked at
+        self._place_at = 0.0
         self._lost: set[int] = set()
         self._ready: set[int] = set()  # photos with a copy on the system drive
         self._loading: set[int] = set()
@@ -850,6 +855,8 @@ class Saver:
         self._whole: dict[int, Path] = {}  # the files of the videos that are played whole
         self._planned = 0  # slides chosen since the screensaver was turned on
         self._threads: list[threading.Thread] = []
+        self._was_paused = bool(self._place.get("paused"))
+        self._closed_at = float(self._place.get("at", 0))
 
     # What the user does
 
@@ -1012,9 +1019,7 @@ class Saver:
             if self._past:
                 if self._current:
                     self._queue.appendleft(self._current)
-                self._current = self._whole_again(self._past.pop())
-                self._since, self._gone = time.time(), 0.0
-                self._stay = self._length(self._current)
+                self._set_current(self._whole_again(self._past.pop()))
 
     def _whole_again(self, slide: Slide) -> Slide:
         """Return the whole video if only a piece was seen: who goes back to it wants to see it."""
@@ -1031,11 +1036,16 @@ class Saver:
 
     def pause(self, paused: bool) -> None:
         with self._lock:
-            if paused and not self._paused:
-                self._gone = time.time() - self._since
-            elif self._paused and not paused:  # the photo or the video goes on where it was
-                self._since = time.time() - self._gone
-            self._paused = paused
+            self._notice()
+            self._stop(paused)
+            self.keep_place()
+
+    def _stop(self, paused: bool) -> None:
+        if paused and not self._paused:
+            self._gone = time.time() - self._since
+        elif self._paused and not paused:  # the photo or the video goes on where it was
+            self._since = time.time() - self._gone
+        self._paused = paused
 
     def reject(self, photo: int, unwanted: bool = True) -> None:
         """Never show a photo again, or allow it again."""
@@ -1195,28 +1205,22 @@ class Saver:
             now = time.time()
             follows = only_look and now - self._watched < WATCHING
             if not only_look:
-                away, self._watched = now - self._watched, now
+                briefly = now - (self._watched or self._closed_at)
+                briefly = briefly < (BRIEFLY if self._watched else REOPENED)
+                self._watched = now
                 if self._left_alone:  # the television is back
-                    # Who turns it on wants to see them, whatever was done the last time
-                    self.pause(self._was_paused and away < BRIEFLY)
                     self._left_alone = False
-            elif not follows and not self._left_alone:
-                # Someone has taken the photos off the television. They can still go on by hand
-                self._left_alone, self._was_paused = True, self._paused
-                self.pause(True)
+                    # Who turns it on wants to see them, whatever was done the last time
+                    self.pause(self._was_paused and briefly)
+                    if self._current and not self._suits(self._current):
+                        self._advance()  # the guests have come or gone meanwhile
             if self._guests() and not self.settings.visited:
                 self.settings.visited = True
                 self._save()
-            if self._begins and self._queue and self._is_ready(self._queue[0]):
-                self._begins = False
-                self._advance()
-            elif not self._current:
-                late = now - self._loaded > PATIENCE
-                if not self._first or self._is_ready(self._first) or late:
-                    self._advance()
-                    self._first = None
-            elif not follows and not self._paused and now - self._since >= self._stay:
-                self._advance()
+            if not follows:
+                self._go_on()
+            if now - self._place_at > KEEP_EVERY:
+                self.keep_place()
             gone = self._gone if self._paused else time.time() - self._since
             # Photos that the television can show by itself while the computer does not answer
             following = [
@@ -1237,6 +1241,30 @@ class Saver:
                 "code_left": max(0.0, self._code_until - time.time()),
                 "ended": time.time() - self._ended < WATCHING,
             }
+
+    def _notice(self) -> None:
+        """Stop if someone has taken the photos off the television. They can still go on by hand."""
+        if not self.is_watched and not self._left_alone:
+            self._left_alone, self._was_paused = True, self._paused
+            self._stop(True)
+
+    def _go_on(self) -> None:
+        """Move on if it is time. Nothing does until a television comes or someone presses play."""
+        self._notice()
+        now = time.time()
+        if self._begins and self._queue and self._is_ready(self._queue[0]):
+            self._begins, self._first = False, None
+            self._advance()
+        elif self._first:
+            if self._is_ready(self._first):
+                gone, slide, self._first = self._gone, self._first, None
+                self._set_current(slide)
+                self._gone, self._since = gone, now - gone
+            elif now - self._loaded > PATIENCE:
+                self._first = None
+        elif not self._paused and self._resumed:
+            if not self._current or now - self._since >= self._stay:
+                self._advance()
 
     def is_near(self, photo: int) -> bool:
         """Tell whether a photo is on the screen, has just been or is coming."""
@@ -1259,14 +1287,30 @@ class Saver:
         theirs = self.who_is_in(p.id for slide in slides for p in slide.photos)[0]
         return [slide for slide in slides if all(p.id in theirs for p in slide.photos)]
 
-    def saw(self, photos: list[int]) -> None:
-        """Remember what the television has shown by itself, and go on from there."""
+    def saw(self, slides: list[int | list[int]]) -> None:
+        """Remember what the television has shown by itself. The last one is still on its screen."""
+        groups = [slide if isinstance(slide, list) else [slide] for slide in slides]
+        if not any(groups):
+            return
         with self._lock:
-            if not self._paused:
-                self._since = self._stay = 0.0
+            photos = [int(photo) for group in groups for photo in group]
+            if not self._resumed:  # it is still looking at which photos there are
+                left = self._place.get("queue", [])
+                asked = photos[-1] in [photo for photo, _ in left]
+                left = [one for one in left if one[0] not in photos]
+                self._place |= {"photos": [int(photo) for photo in groups[-1]], "queue": left}
+                self._place |= {"asked": asked, "whole": False, "second": 0}
+                self._remember(photos)
+                return
+            last = Slide(tuple(self._known(int(photo)) for photo in groups[-1]))
             self._remember(photos)
             seen = set(photos)
             self._queue = deque(s for s in self._queue if not seen & {p.id for p in s.photos})
+            if self._current:
+                self._past.append(self._current)
+            self._first = None
+            self._ready |= {photo.copy for photo in last.photos}  # the television has it
+            self._set_current(last)
 
     def _remember(self, photos: list[int]) -> None:
         """Write down that some photos, and those almost equal, have been seen now."""
@@ -1284,6 +1328,8 @@ class Saver:
     def state(self) -> dict:
         """Tell the controls everything they show."""
         with self._lock:
+            if not self.is_watched:
+                self._go_on()  # someone may have pressed play with no television
             settings = asdict(self.settings)
             for name in SECRET[1:]:
                 settings.pop(name)
@@ -1482,18 +1528,103 @@ class Saver:
         self._queue.remove(following)
         if self._current and self._current.picked and not following.picked:
             self._ended = time.time()
-        self._current = following
-        self._since, self._gone = time.time(), 0.0
-        self._stay = self._length(following)  # changing the settings does not cut it short
-        self._remember([photo.id for photo in self._current.photos])
-        with self._con:
-            shown = json.dumps([photo.id for photo in following.photos])
-            self._con.execute("INSERT OR REPLACE INTO settings VALUES ('now', ?)", (shown,))
-            if following.birthday:
+        self._set_current(following)
+        self._remember([photo.id for photo in following.photos])
+        if following.birthday:
+            with self._con:
                 self._con.execute(
                     "INSERT INTO birthdays VALUES (?, ?, ?)",
                     (date.today().isoformat(), following.birthday, following.photos[0].year),
                 )
+
+    def _set_current(self, slide: Slide) -> None:
+        self._current = slide
+        self._since, self._gone = time.time(), 0.0
+        self._stay = self._length(slide)  # changing the settings does not cut it short
+        self.keep_place()
+
+    # Where it is, to go on from there when the program opens again
+
+    def keep_place(self) -> None:
+        """Write down what is on the screen, and what is left of what was asked for by hand."""
+        with self._lock:
+            now, slide = time.time(), self._current
+            if not slide or not self._resumed:
+                return  # what is written is still what was there when it was closed
+            self._place_at = now
+            gone = self._gone if self._paused else now - self._since
+            place = {
+                "photos": [photo.id for photo in slide.photos],
+                "whole": slide.photos[0].whole,
+                "second": gone if slide.photos[0].whole else 0,
+                "asked": slide.asked,
+                "picked": slide.picked,
+                "queue": [[s.photos[0].id, s.picked] for s in self._queue if s.asked],
+                "sent": self._sent,
+                "who": [self._chosen(), self._visiting()],
+                "paused": self._was_paused if self._left_alone else self._paused,
+                "at": now if self.is_watched else self._watched or self._closed_at,
+            }
+            with self._con:
+                self._con.execute(
+                    "INSERT OR REPLACE INTO settings VALUES ('now', ?)", (json.dumps(place),)
+                )
+
+    def _read_place(self) -> dict:
+        """Return what was written the last time. The older versions only wrote the photos."""
+        try:
+            place = json.loads(self._saved("now") or "{}")
+        except ValueError:
+            return {}
+        if isinstance(place, list):
+            place = {"photos": place}
+        photos = place.get("photos") if isinstance(place, dict) else None
+        if not isinstance(photos, list) or not all(isinstance(photo, int) for photo in photos):
+            return {}
+        return place
+
+    def _resume(self) -> None:
+        """Take up what was on the screen, if it may still be seen, and what was asked for."""
+        place, self._resumed = self._place, True
+        photos = place.get("photos", [])
+        # What was sent by hand was for whoever was here then
+        same = place.get("who") == [self._chosen(), self._visiting()]
+        if same:
+            for photo, picked in place.get("queue", []):
+                try:
+                    slide = Slide((self._photo(photo, whole=True),), asked=True, picked=picked)
+                except ValueError:
+                    continue  # it is not there any more
+                self._queue.append(slide)
+            self._sent = self._sent or place.get("sent", 0)
+        if not photos or self._current:
+            return
+        asked = bool(place.get("asked"))
+        try:
+            shown = tuple(self._known(photo, bool(place.get("whole"))) for photo in photos)
+        except ValueError:
+            return
+        slide = Slide(shown, asked=asked, picked=bool(place.get("picked")))
+        if self._suits(slide) if not asked else same:
+            self._first = slide
+            self._gone = float(place.get("second", 0))
+            self._chooser.now = shown[0].day  # the next ones are of around those days
+
+    def _known(self, photo: int, whole: bool = False) -> Photo:
+        """Return a photo as it was chosen or, if it was not, as when somebody asks for it."""
+        chooser = self._chooser
+        known = chooser and (chooser.photos.get(photo) or chooser.videos.get(photo))
+        if known:
+            return replace(known, whole=whole and bool(known.duration))
+        return self._photo(photo, whole)
+
+    def _suits(self, slide: Slide) -> bool:
+        """Tell whether a slide would still be chosen for whoever is here now."""
+        if slide.asked or not self._chooser or self._wanted() != self._for:
+            return True  # or it is not known yet
+        guests = set(self._visiting())
+        usable = self._chooser.photos.keys() | self._chooser.videos.keys()
+        return all(p.id in usable and (not guests or p.who & guests) for p in slide.photos)
 
     def _start_again(self) -> None:
         """Leave what was chosen to come next. The photo on the television ends its time."""
@@ -1524,6 +1655,7 @@ class Saver:
             )
             after = [i for i, other in enumerate(self._queue, 1) if other.asked]
             self._queue.insert(after[-1] if after else 0, slide)
+            self.keep_place()
 
     def _photo(self, photo: int, whole: bool = False) -> Photo:
         """Return a photo or a video that someone wants to see."""
@@ -1562,7 +1694,9 @@ class Saver:
             self._queue = deque([*slides, *(s for s in self._queue if not s.picked)])
             self._lost -= set(photos)
             self._sent, self._begins, self._ended = len(slides), bool(slides), 0.0
+            self._notice()
             self._paused = False
+            self.keep_place()
 
     def stop_playing(self) -> None:
         """Forget the rest of what was sent to the television, and go on as before."""
@@ -1571,6 +1705,7 @@ class Saver:
             self._begins = False
             if self._current and self._current.picked:
                 self._advance()
+            self.keep_place()
 
     def _playing(self) -> dict | None:
         """Say which one is seen of those sent to the television."""
@@ -1589,9 +1724,12 @@ class Saver:
         """Take a photo out of the queue."""
         with self._lock:
             self._queue = deque(s for s in self._queue if not (s.asked and s.photos[0].id == photo))
+            self.keep_place()
 
     def _forget(self, photos: set[int]) -> None:
         """Take photos out of what comes next."""
+        if self._first and photos & {p.id for p in self._first.photos}:
+            self._first = None
         for slides in (self._queue, self._past):
             kept = [s for s in slides if not photos & {p.id for p in s.photos}]
             slides.clear()
@@ -1683,16 +1821,11 @@ class Saver:
         for slide in self._queue:
             for photo in slide.photos:
                 self._chooser.mark(photo.id)
+        self._loaded = time.time()
         if before:
             self._chooser.go_on(before)
-        else:
-            row = self._con.execute("SELECT value FROM settings WHERE key = 'now'").fetchone()
-            photos = json.loads(row[0]) if row else []
-            # Only if they may still be seen, as the guests may have come or gone meanwhile
-            if photos and all(photo in usable for photo in photos):
-                self._first = Slide(tuple(usable[photo] for photo in photos))
-                self._queue.appendleft(self._first)
-        self._loaded = time.time()
+        elif not self._resumed:
+            self._resume()
 
     def _plan(self) -> Photo | None:
         """Choose what is missing, and return the next photo that has to be read."""
@@ -1704,7 +1837,8 @@ class Saver:
             if not slide:
                 break
             self._queue.append(slide)
-        for slide in self._queue:
+        first = [self._first] if self._first else []
+        for slide in [*first, *self._queue]:
             for photo in slide.photos:
                 if photo.copy not in self._ready and photo.copy not in self._loading:
                     self._loading.add(photo.copy)

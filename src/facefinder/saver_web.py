@@ -112,7 +112,7 @@ def controls(saver: Saver) -> APIRouter:
             "reject": lambda: saver.reject(int(value)),
             "accept": lambda: saver.reject(int(value), unwanted=False),
             "people": lambda: saver.show_people([int(person) for person in value]),
-            "saw": lambda: saver.saw([int(photo) for photo in value]),
+            "saw": lambda: saver.saw(value),
             "unask": lambda: saver.unask(int(value)),
             "code": lambda: saver.show_code(bool(value)),
             "keep": lambda: saver.keep([int(photo) for photo in value]),
