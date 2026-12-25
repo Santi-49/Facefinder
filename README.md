@@ -1,74 +1,114 @@
+<div align="center">
+
+<img src="docs/icon.png" width="112" alt="">
+
 # Facefinder
 
-Index a large collection of photos and videos once, then find anyone, anything or any
-place in it in seconds. It runs entirely on your computer: no photo is uploaded anywhere.
+**Find anyone in your photos, and enjoy them on your television.**
 
-## Getting started
+Everything runs on your own computer. No photo is ever uploaded.
 
-On Windows, double-click `Facefinder.bat`. It installs what is missing, puts a
-shortcut next to this folder and opens the program. Then add your folders of photos in
-**Procesar** (top right).
+[![Release](https://img.shields.io/github/v/release/Santi-49/Facefinder?color=08734f&label=release)](https://github.com/Santi-49/Facefinder/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Santi-49/Facefinder/total?color=08734f)](https://github.com/Santi-49/Facefinder/releases)
+[![Tests](https://img.shields.io/github/actions/workflow/status/Santi-49/Facefinder/ci.yml?branch=facefinder&label=tests)](https://github.com/Santi-49/Facefinder/actions/workflows/ci.yml)
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)
+![Android TV](https://img.shields.io/badge/Android%20TV-Google%20TV-3ddc84)
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776ab)
 
-On other systems, install [uv](https://docs.astral.sh/uv/) and run `uv run faces app`.
+[Download](#get-started) &nbsp;·&nbsp; [What it does](#what-it-does) &nbsp;·&nbsp; [How it works](#how-it-works) &nbsp;·&nbsp; [Contributing](CONTRIBUTING.md)
 
-The first time it processes photos it downloads the models that are missing (up to
-650 MB), and the first search with words downloads another one (300 MB).
+<img src="docs/welcome.png" width="760" alt="The first screen, with the three steps to begin">
 
-## Moving to another computer
+</div>
 
-**Preparar copia para otro equipo**, in Procesar, creates a zip with the program, the
-names and the faces, but no photos. Unzip it there, open it and say where each folder of
-photos is. Nothing is processed again: photos are recognised by their content (SHA-256),
-even if they were moved or renamed.
+## What it does
 
-If the program and the photos share an external drive, just plug it in.
+| | |
+|---|---|
+| **Find people** | Name a face once and see every photo of that person, from baby to today. |
+| **Search with words** | Snow, a cake, a town or a name. Filter by year, age, or who else is there. |
+| **Photos on the TV** | A screensaver for Android TV and Google TV with the people you choose. |
+| **Made for visits** | Say who is coming and when. Their photos come up, without repeats, until they leave. |
+| **Take them home** | Guests scan a code on the television and download the photos they like. |
+| **Private** | Your photos are only read, never moved, changed or uploaded. |
 
-## The interface
+The interface is in Spanish for now.
 
-- **Fotos**: choose one or more people, and years by dragging over the bars. Enlarge
-  a photo to see who each face is, or copy the results to `Pictures\Facefinder`.
-  Photos almost equal are shown as one pile. **Filtros** hides the less common options:
-  nobody else in the photo, their age, and showing every copy.
-- **Search box**: write what you look for, such as snow, a cake, a town, a word of the
-  file name or somebody's name. Results come in sections: by place, by name and by what
-  is seen. The last one is ordered by likeness and can be wrong.
-- **Videos** appear among the photos. Opening one shows who is in it and when; choose a
-  moment to jump to it. The formats the window cannot play open in your usual player.
-- **Mapa**: the photos that know where they were taken, and those of the area in view.
-- **Salvapantallas**: shows the photos of the people you choose on an Android television.
-  What is on, what comes next and the settings can also be changed from a phone in the same
-  network. To install it: `uv run --no-sync faces tv 192.168.1.20`, with the address of the
-  television, and `--remove` to go back. The app is in `tv/`, and `tv/build.sh` builds it.
-- **Other screens** of the house can show the same as the television, from the link in
-  Salvapantallas. While there are guests, they can also search all the photos of those guests,
-  and only those, with words, places, years and filters. If the user lets them, in
-  **Otras pantallas**, they also go to the photo before or after and put photos in the queue. With the
-  PIN of the settings, a screen can search all the photos for an hour.
-- **Buscar con una foto**: bring any photo to find the people in it, named or not.
-- **Personas**: answer whether two groups are the same person, and name the groups found. Writing an existing name joins both.
-  People can be put in groups, to choose them all at once here, in **Fotos** and on the
-  television. Those of the house go first and in no other group. Inside a person, choose the wrong faces to move, separate or remove them.
-- **Procesar** (top right): how much is processed, how long is left, start and pause, and
-  the folders with photos. Everything is saved every few photos, so you can pause, close the
-  program or lose power: it carries on where it was.
+## Get started
 
-Every correction is saved at once, can be undone and is never overwritten. Facefinder
-also learns from it.
+1. Download `Facefinder-Setup` from the [latest release](https://github.com/Santi-49/Facefinder/releases/latest) and open it.
+2. Choose the folder with your photos. Everything inside it is used too.
+3. Let it look at them. It does it once, and you can pause or turn the computer off.
+4. Name the faces that appear most. With your family and closest friends, most of the work is done.
 
-## Versions and the installer
+The first time, it downloads the models that recognise the faces (up to 650 MB). A graphics card
+makes it much faster, but it is not needed.
 
-Commits follow [Conventional Commits](https://www.conventionalcommits.org): `fix:` raises the
-last number of the version, `feat:` the second and `feat!:` the first. On `main`, Release Please
-keeps a pull request open with the next version and its changelog. Merging it creates the
-release, and GitHub builds `Facefinder-Setup-X.Y.Z.exe` and attaches it.
+> [!NOTE]
+> Windows may warn that it does not know the program, as it is not signed. Choose
+> **More info** and then **Run anyway**.
 
-The installed program looks for a new release every six hours, downloads it, checks its SHA-256
-and offers to update. That needs the repository to be public.
+## Photos on the television
 
-`tools\build_exe.bat` builds the program in this computer, in `dist\Facefinder`. The data is
-next to the `.exe`, in `data`, and updating or uninstalling never touches it.
+Open **Salvapantallas** and choose **Preparar la tele**. A guide shows each step, with what you
+will see on the screen and the button to press.
 
-## Commands
+<div align="center">
+<img src="docs/television-guide.png" width="560" alt="One step of the guide, with a drawing of the television and its remote">
+</div>
+
+You need a television with Android TV or Google TV on the same Wi-Fi as the computer, and the
+computer on while the photos are shown.
+
+## When you have guests
+
+<div align="center">
+<img src="docs/visits-guide.png" width="560" alt="The guide for visits: OK keeps a photo for the guests">
+</div>
+
+- **Before**: choose who is coming, and from what time to what time.
+- **During**: every photo has at least one of them. With the remote, go back and forth or keep one.
+- **On their phones**: they scan the code to see what is on, go back, search and download.
+- **After**: the television goes back to your usual photos. Their link stops working the next morning.
+
+Guests only reach the photos they are in, or only those you keep for them. The rest needs a PIN.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Your folders] -->|read only| B[Find the faces]
+    A --> C[Understand the picture]
+    B --> D[(Local database)]
+    C --> D
+    D --> E[Search on the computer]
+    D --> F[Television]
+    F --> G[Phones on the same Wi-Fi]
+```
+
+1. **YuNet** finds the faces and **ArcFace** turns each one into 512 numbers, alike for the same
+   person even years apart.
+2. Faces are given to the people you have named only when it is sure. When it is not, it asks, or
+   leaves them without a name.
+3. **SigLIP 2** places photos and phrases in the same space, so words find what is seen.
+4. Dates and places come from the files. The names of the places are looked up offline.
+
+Photos are recognised by their content, so moving or renaming them loses nothing. Corrections are
+saved at once and can be undone.
+
+<details>
+<summary><b>Where things are kept</b></summary>
+
+- `data/faces.db`, next to the program: people, faces and settings. Updating never touches it.
+- `%LOCALAPPDATA%\facefinder`: thumbnails, the log, and a copy of the database for each of the last
+  seven days.
+- The map is the only part that needs the internet once the models are downloaded. It asks
+  OpenStreetMap for the drawing of the area in view.
+
+</details>
+
+<details>
+<summary><b>Commands</b></summary>
 
 | Command | What it does |
 |---|---|
@@ -87,64 +127,46 @@ next to the `.exe`, in `data`, and updating or uninstalling never touches it.
 
 Put names with spaces in quotes.
 
-## How it works
+</details>
 
-1. **YuNet** finds the faces in each photo.
-2. **ArcFace** (`w600k_r50`) turns each face into 512 numbers. Faces of the same
-   person get similar numbers, even years apart.
-3. `identify` compares every face with examples of each person, balanced by year. The
-   faces it is very sure of become examples too, so it can follow children as they grow.
-   It leaves a face without a name when it is not sure, and never uses a name twice in one
-   photo.
-4. The faces left are grouped by likeness when the same one appears four times or more.
+<details>
+<summary><b>Project structure</b></summary>
 
-5. **SigLIP 2** turns each photo, and each phrase you write, into 768 numbers, so that a
-   photo is close to the words that describe it.
-6. Videos are looked at about once per second. The faces in them only become examples
-   once you confirm them.
-7. The date and the position come from the file itself. The names of places come from a
-   list included in the program, so no position is sent anywhere.
-
-The map is the only part that needs the internet once the models are downloaded: it asks
-OpenStreetMap for the drawing of the area in view.
-
-Everything is stored in `data/faces.db` (SQLite). The original photos are only
-read, never modified. Thumbnails and a daily backup of the database for each of the
-last seven days live in `%LOCALAPPDATA%\facefinder`, next to `facefinder.log`.
-
-| File | Purpose |
-|---|---|
-| `src/facefinder/model.py` | Downloading and running a model, on the graphics card if it can |
-| `src/facefinder/engine.py` | Finding and recognising faces |
-| `src/facefinder/look.py` | What is seen in a photo, and what a phrase means |
-| `src/facefinder/index.py` | Finding and processing the photos and videos |
-| `src/facefinder/video.py` | Reading videos |
-| `src/facefinder/saver.py`, `saver_web.py`, `television.py` | The screensaver |
-| `src/facefinder/metadata.py`, `places.py` | When and where, and the names of places |
-| `src/facefinder/search.py` | Searching with words |
-| `src/facefinder/folders.py` | The folders with photos |
-| `src/facefinder/export.py` | The copy for another computer |
-| `src/facefinder/upgrade.py` | Converting the first version of the database |
-| `src/facefinder/identify.py` | Deciding who is who |
-| `src/facefinder/group.py` | Grouping unknown faces |
-| `src/facefinder/suggest.py` | Pairs that may be the same person |
-| `src/facefinder/duplicates.py` | Copies and photos almost equal |
-| `src/facefinder/dates.py` | Partial dates and ages |
-| `src/facefinder/people.py` | Corrections, with undo |
-| `src/facefinder/db.py` | Database and searches |
-| `src/facefinder/media.py` | Thumbnails |
-| `src/facefinder/processing.py` | Background work |
-| `src/facefinder/app.py`, `shell.py`, `pages.py`, `viewer.py`, `lookup.py`, `atlas.py` | Interface |
-| `src/facefinder/gallery.py` | Copying photos and faces out |
-| `src/facefinder/cli.py` | Commands |
-
-`data/` and `legacy/` hold personal data and are ignored by git. The
-ArcFace model is licensed for non-commercial use only. Places come from
-[GeoNames](https://www.geonames.org) (CC BY 4.0); `tools/build_places.py` builds the list.
-
-## Development
-
-```powershell
-uv run ruff check .
-uv run pytest
+```text
+src/facefinder/
+├── index.py  engine.py  look.py  video.py      Look at the photos and videos
+├── identify.py  group.py  absorb.py  suggest.py  Decide who is who
+├── db.py  people.py  families.py  folders.py   What is known, and correcting it
+├── search.py  dates.py  places.py              Find it again
+├── app.py  shell.py  pages.py  viewer.py       The program
+├── saver.py  saver_web.py  explore.py          The screensaver, the phones and the guests
+├── television.py  update.py                    Set up the television, and new versions
+└── static/                                     Pages, styles and icons
+tv/       The app for the television
+tools/    The Windows installer
+tests/    The tests
 ```
+
+</details>
+
+## Contributors
+
+<a href="https://github.com/Santi-49/Facefinder/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=Santi-49/Facefinder" alt="Contributors">
+</a>
+
+Ideas and problems are welcome in the [issues](https://github.com/Santi-49/Facefinder/issues). To
+change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Credits
+
+[YuNet](https://github.com/opencv/opencv_zoo) ·
+[InsightFace](https://github.com/deepinsight/insightface) ·
+[SigLIP 2](https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX) ·
+[NiceGUI](https://nicegui.io) ·
+[Leaflet](https://leafletjs.com) ·
+[OpenStreetMap](https://www.openstreetmap.org/copyright)
+
+> [!IMPORTANT]
+> The face recognition model of InsightFace is for **non-commercial research purposes only**. It is
+> downloaded from its authors and is not part of this repository.
