@@ -21,6 +21,7 @@ from .folds import FEW, Folds
 from .gallery import copy_photos
 from .search import Found, split_people
 from .shell import (
+    STATIC,
     Library,
     ask_folder,
     ask_person,
@@ -1356,26 +1357,28 @@ def welcome_page(lib: Library, here: str) -> None:
     """Show how to begin, in any page, while there is no folder with photos."""
     pictures = Path.home() / "Pictures"
     with page(lib, here), ui.element("div").classes("welcome"):
-        html("Encuentra a cualquiera en tus fotos", "h1")
-        html("Y ponlas de salvapantallas en la tele. Todo se queda en este ordenador: nada se sube"
-             " a internet.", "p").classes("mute")  # fmt: skip
+        with ui.element("div"):
+            html("Encuentra a cualquiera en tus fotos", "h1")
+            html("Y ponlas de salvapantallas en la tele. Todo se queda en este ordenador: nada se"
+                 " sube a internet.", "p").classes("mute")  # fmt: skip
+            found = config.FROZEN and move.is_new(lib.con) and bring_before()
+            with ui.element("div").classes("row"):
+                kind = "" if found else "main"
+                button("Elegir la carpeta de mis fotos", lambda: choose_folder(lib), kind)
+                if pictures.is_dir():
+                    button("Usar Imágenes", lambda: choose_folder(lib, pictures))
+            if lib.fetcher and lib.fetcher.text:
+                coming = html(lib.fetcher.text, "p").classes("mute gap")
+                ui.timer(2, lambda: coming.set_content(lib.fetcher.text))
+        html((STATIC / "welcome.svg").read_text("utf-8")).classes("drawing")
         html(
-            "<li><b>Di dónde están tus fotos</b>Una carpeta de este ordenador o de un disco"
-            " externo. Se usa también todo lo que tenga dentro.</li>"
-            "<li><b>Deja que las mire</b>Lo hace una sola vez. Con muchas fotos puede tardar"
-            " horas, pero no hace falta que esperes delante.</li>"
+            "<li><b>Di dónde están</b>Una carpeta del ordenador o de un disco. Tus fotos no se"
+            " cambian ni se mueven.</li>"
+            "<li><b>Deja que las mire</b>Solo una vez. Con muchas tarda horas, pero no hace falta"
+            " que esperes.</li>"
             "<li><b>Pon nombre a las caras</b>Junta las de cada persona y tú dices quién es.</li>",
             "ol",
         )
-        found = config.FROZEN and move.is_new(lib.con) and bring_before()
-        with ui.element("div").classes("row"):
-            kind = "" if found else "main"
-            button("Elegir la carpeta de mis fotos", lambda: choose_folder(lib), kind)
-            if pictures.is_dir():
-                button("Usar Imágenes", lambda: choose_folder(lib, pictures))
-        if lib.fetcher and lib.fetcher.text:
-            coming = html(lib.fetcher.text, "p").classes("mute gap")
-            ui.timer(2, lambda: coming.set_content(lib.fetcher.text))
 
 
 def bring_before() -> bool:
@@ -1396,10 +1399,10 @@ def bring_before() -> bool:
             return
         restart(app.shutdown)
 
-    with ui.element("div").style("margin-bottom:32px") as box:
+    with ui.element("div").classes("before") as box:
         html("¿Ya usabas Facefinder desde una carpeta? Trae los nombres, las caras y los ajustes."
              " En esa carpeta no se cambia nada.",
-             "p").classes("mute").style("margin-bottom:14px")  # fmt: skip
+             "p").classes("mute")  # fmt: skip
         with ui.element("div").classes("row"):
             if found:
                 button(f"Traer lo de {found}", lambda: bring(found), "main")

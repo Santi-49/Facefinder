@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse
 from nicegui import app, ui
 from nicegui.native import find_open_port
 
-from . import config, db, move, pages
+from . import config, db, move, pages, window
 from .atlas import map_page
 from .cast import CastError, clean_id, is_ready, open_app
 from .fetch import Fetcher
@@ -212,13 +212,13 @@ def build_door() -> None:
 
     @app.post("/facefinder/ven")
     def come() -> bool:
-        window = app.native.main_window
-        if not window:
+        ours = app.native.main_window
+        if not ours:
             return False  # it is in the browser
-        window.maximize() if was_large else window.restore()
-        window.show()
-        window.set_always_on_top(True)
-        window.set_always_on_top(False)
+        ours.maximize() if was_large else ours.restore()
+        ours.show()
+        ours.set_always_on_top(True)
+        ours.set_always_on_top(False)
         return True
 
 
@@ -413,13 +413,16 @@ def _launch(native: bool, port: int | None) -> None:
     app.on_startup(lambda: setattr(app.state, "opened", True))
     app.on_startup(work.check_folder)
     app.on_shutdown(_leave)
-
     app.on_shutdown(saver.keep_place)
     build_door()
     native = native and sys.platform == "win32" and bool(importlib.util.find_spec("webview"))
     port = port or (find_open_port() if native else 8090)
     app.on_startup(lambda: move.tell_where(port))
     options = {"native": True, "window_size": (1440, 920)} if native else {}
+    if native:
+        colours = window.DARK if window.is_dark() else window.LIGHT
+        app.native.window_args.update(background_color=colours[0], min_size=(480, 500))
+        app.timer(1, window.Bar().refresh)
     ui.run(
         title="Facefinder",
         favicon=STATIC / "facefinder.ico",
