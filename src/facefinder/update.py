@@ -8,8 +8,10 @@ import re
 import subprocess
 import sys
 import threading
+import time
 import urllib.request
 from collections.abc import Callable
+from datetime import date, datetime
 from importlib.metadata import version
 from pathlib import Path
 
@@ -19,7 +21,7 @@ log = logging.getLogger(__name__)
 
 LATEST = "https://api.github.com/repos/Santi-49/Facefinder/releases/latest"
 EVERY = 6 * 3600  # seconds
-SOON = 10 * 60  # if it could not look, or it is not ready
+SOON = (15, 60, 300, 600)  # if it could not look, or it is not ready: each time a bit later
 PIECE = 1 << 20
 
 
@@ -63,6 +65,14 @@ def download_newer(
     return name, path
 
 
+def _moment(at: float) -> str:
+    """Write when something happened: 'hoy a las 10:32'."""
+    then = datetime.fromtimestamp(at)
+    days = (date.today() - then.date()).days
+    day = {0: "hoy", 1: "ayer"}.get(days, f"el {then.day}/{then.month}")
+    return f"{day} a las {then:%H:%M}"
+
+
 class Updater:
     """Looks for a newer version from time to time, and leaves it ready to install."""
 
@@ -71,7 +81,8 @@ class Updater:
         self._now = threading.Event()  # to look without waiting
         self.ready: tuple[str, Path] | None = None
         self.coming: tuple[str, float] | None = None  # the version and how much has arrived
-        self.looking = False
+        self.looking = True  # it does it as soon as it starts
+        self.looked_at = 0.0  # when it could look for the last time
         self.failed = False
         self.soon = ""  # a version whose installer is not ready yet
         self.hidden = False  # whether the user has closed the notice
@@ -85,7 +96,24 @@ class Updater:
         self.looking, self.hidden = True, False
         self._now.set()
 
+    @property
+    def text(self) -> str:
+        """Say what is happening, whatever it is."""
+        if self.ready:
+            return f"La {self.ready[0]} está lista para instalar."
+        if self.coming:
+            return f"Descargando la {self.coming[0]}, {self.coming[1]:.0%}."
+        if self.looking:
+            return "Buscando una versión nueva…"
+        if self.soon:
+            return f"La {self.soon} se está preparando. Estará lista en unos minutos."
+        if self.failed:
+            last = f" La última vez, {_moment(self.looked_at)}." if self.looked_at else ""
+            return f"No se ha podido comprobar. Hace falta internet, y se reintenta solo.{last}"
+        return f"Es la última versión. Comprobado {_moment(self.looked_at)}."
+
     def _watch(self) -> None:
+        tries = 0
         while not self.ready:
             self._now.clear()
             self.looking, self.failed, self.soon = True, False, ""
@@ -95,12 +123,16 @@ class Updater:
             except ComingError as error:
                 log.info("The installer of %s is not ready yet", error)
                 self.soon = str(error)
-            except (OSError, ValueError, KeyError) as error:  # there may be no internet
-                log.info("No updates: %s", error)
+            except Exception as error:  # there may be no internet, or half of it
+                log.info("No updates: %r", error)
                 self.failed = True
+            if not self.failed:
+                self.looked_at = time.time()
             self.looking, self.coming = False, None
+            again = self.failed or bool(self.soon)
             if not self.ready:
-                self._now.wait(SOON if self.failed or self.soon else EVERY)
+                self._now.wait(SOON[min(tries, len(SOON) - 1)] if again else EVERY)
+            tries = tries + 1 if again else 0
 
     def _going(self, name: str, done: float) -> None:
         self.coming = name, done

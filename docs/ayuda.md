@@ -54,6 +54,10 @@ Se prepara en «Salvapantallas», «Preparar la tele». La guía enseña cada pa
 | OK dos veces seguidas | Muestra diez segundos el código para verlas y descargarlas en el móvil |
 | Atrás | Vuelve a la tele |
 
+Al cerrar, abrir o actualizar el programa sigue la misma foto, también si estaba en pausa. Mientras no
+haya una tele puesta, las fotos esperan. Empiezan al conectarse la tele o al pulsar el botón de
+seguir en «Salvapantallas».
+
 ## Problemas
 
 **La tele se queda en negro o no contesta.** Comprueba que el ordenador está encendido, con
@@ -71,9 +75,11 @@ sin corregir nada, Facefinder vuelve a repasar el resto.
 
 **Va muy lento.** Sin tarjeta gráfica tarda bastante más. En «Procesar» pone cuál está usando.
 
-**«Facefinder ya está abierto».** Búscalo en la barra de tareas. Solo puede haber uno.
+**Al abrirlo otra vez aparece el de antes.** Es a propósito: solo puede haber uno. Si no contesta,
+avisa de que ya está abierto: búscalo en la barra de tareas.
 
-**No llega la versión nueva.** Hace falta internet. Hasta la 1.2.0 no podía comprobarlo en algunos
+**No llega la versión nueva.** Hace falta internet. En «Ajustes», «Versión» siempre pone qué pasa: si
+está buscando, cuándo lo comprobó por última vez o cuánto lleva descargado. Hasta la 1.2.0 no podía comprobarlo en algunos
 ordenadores: descarga la última a mano, una sola vez. Los datos se conservan.
 
 ## Tus datos
