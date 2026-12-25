@@ -62,7 +62,16 @@
   const pad = (moment) => `${String(moment.getHours()).padStart(2, '0')}:${String(moment.getMinutes()).padStart(2, '0')}`;
   const hour = (seconds) => pad(new Date(seconds * 1000));
   const isToday = (seconds) => new Date(seconds * 1000).toDateString() === new Date().toDateString();
-  const at = (seconds) => `las ${hour(seconds)}${isToday(seconds) ? '' : ' de mañana'}`;
+  // '', ' de mañana' or ' del domingo'
+  function day(seconds) {
+    if (isToday(seconds)) return '';
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const moment = new Date(seconds * 1000);
+    if (moment.toDateString() === tomorrow.toDateString()) return ' de mañana';
+    return ` del ${moment.toLocaleDateString('es-ES', { weekday: 'long' })}`;
+  }
+  const at = (seconds) => `las ${hour(seconds)}${day(seconds)}`;
 
   // The next time that the clock says so, in seconds
   function next(time, after = Date.now() / 1000) {
@@ -110,6 +119,7 @@
     plan = {
       people: again ? state.guests.slice() : [],
       from: again ? hour(state.since) : pad(soon),
+      here: false,  // they have already come
       to: again ? hour(state.until) : pad(new Date(+soon + 5 * 3600000)),
       later: again ? { ...state.later } : {},
       problem: '',
@@ -117,18 +127,26 @@
     wanted = unfolded = '';
     root.querySelectorAll('[data-find]').forEach((field) => { field.value = ''; });
     $('plan').innerHTML = `<dialog class="saver-plan" aria-label="Preparar invitados"><h1>Preparar invitados</h1>
-      <div class="row"><label>Llegan a las <input class="field" type="time" data-plan="from" value="${plan.from}"></label>
+      <div class="row"><label><input type="checkbox" data-here> Ya están aquí</label></div>
+      <div class="row"><label data-part="plan-from">Llegan a las <input class="field" type="time" data-plan="from" value="${plan.from}"></label>
       <label>Se van a las <input class="field" type="time" data-plan="to" value="${plan.to}"></label></div>
+      <p class="mute" data-part="plan-when" role="status"></p>
       <h2>Quién viene</h2><div data-part="plan-find"></div><div class="folds" data-part="plan-people"></div>
-      <h2>Desde que lleguen</h2><div data-part="plan-set"></div>
+      <h2>Mientras estén</h2><div data-part="plan-set"></div>
       <div class="row saver-apply"><span data-part="plan-said" role="status"></span>
       <button class="btn push" data-do="plan-close">Cancelar</button><button class="btn main" data-do="plan-apply">Aplicar</button></div></dialog>`;
     const dialog = $('plan').firstChild;
     dialog.addEventListener('close', () => { plan = null; wanted = ''; $('plan').innerHTML = ''; draw(); });
-    ['plan-find', 'plan-people', 'plan-set', 'plan-said'].forEach((name) => { delete drawn[name]; });
+    ['plan-find', 'plan-people', 'plan-set', 'plan-said', 'plan-when'].forEach((name) => { delete drawn[name]; });
     countPhotos();
     dialog.showModal();
     document.activeElement.blur();  // so that a phone does not open the keyboard
+  }
+
+  // When they come and when they leave, in seconds
+  function stay() {
+    const since = plan.here ? Date.now() / 1000 + 1 : next(plan.from);
+    return [since, next(plan.to, since)];
   }
 
   function drawPlan() {
@@ -140,13 +158,15 @@
     put('plan-find', finder('person', ''));
     put('plan-people', plain(wanted) ? found(people) : groups(people));
     const { count } = plan;
-    const since = next(plan.from);
+    const [since, until] = stay();
+    $('plan-from').hidden = plan.here;
+    put('plan-when', plan.here ? `Empieza ahora, hasta ${at(until)}.` : `Empieza a ${at(since)}, hasta ${at(until)}.`);
     put('plan-set', `<div class="choice">Vídeos${choices('plan-videos', VOLUMES, videos ? volume : -1)}</div>
       <div class="choice">Cada foto${choices('plan-seconds', times, seconds)}</div>
       <p class="mute" role="status">${!people.length ? 'Elige a los invitados para ver cuántas fotos hay.' : !count ? 'Contando las fotos…'
-    : enough(count, seconds || count.seconds, !seconds, since, next(plan.to, since))}</p>`);
+    : enough(count, seconds || count.seconds, !seconds, since, until)}</p>`);
     const many = people.length ? `${people.length} ${people.length > 1 ? 'personas' : 'persona'}` : '';
-    put('plan-said', plan.problem || (many && !isToday(since) ? `${many}, para mañana` : many));
+    put('plan-said', plan.problem || many);
   }
 
   // Whether there are photos for everyone's stay: '640 fotos distintas, 590 sin ver. En Auto…'
@@ -167,10 +187,10 @@
     if (!plan.people.length) return;
     const mine = counting = setTimeout(async () => {
       if (!plan) return;
-      const since = next(plan.from);
+      const [since, until] = stay();
       const answer = await fetch(`${api}/estimate`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ value: { people: plan.people, since, until: next(plan.to, since) } }),
+        body: JSON.stringify({ value: { people: plan.people, since, until } }),
       }).catch(() => ({}));
       const count = answer.ok ? await answer.json() : null;
       if (plan && mine === counting && count) { plan.count = count; drawPlan(); }
@@ -179,11 +199,10 @@
 
   async function applyPlan() {
     if (!plan.people.length) { plan.problem = 'Elige a alguien.'; drawPlan(); return; }
-    const again = state.expected && plan.from === hour(state.since);
-    const since = again ? state.since : next(plan.from);
+    const [since, until] = stay();
     const answer = await fetch(`${api}/expect`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ value: { people: plan.people, since, until: next(plan.to, since), later: plan.later } }),
+      body: JSON.stringify({ value: { people: plan.people, since, until, later: plan.later } }),
     }).catch(() => ({}));
     if (!answer.ok) { plan.problem = 'No se ha podido. Revisa las horas.'; drawPlan(); return; }
     state = await answer.json();
@@ -444,7 +463,10 @@
       navigator.clipboard.writeText(screens).then(() => { copied = true; draw(); setTimeout(() => { copied = false; draw(); }, 2500); });
     }
     else if (action === 'code') { coded = true; call('code', true); setTimeout(() => { coded = false; draw(); }, 10000); }
-    else if (action === 'arrived') call('people', state.guests);
+    else if (action === 'arrived') {
+      const until = next(hour(state.until));  // the same hour, but tonight if they were coming tomorrow
+      call('people', state.guests).then(() => call('until', until));
+    }
     else if (action === 'guide') guide(value);
     else if (action === 'plan') openPlan();
     else if (action === 'plan-close') $('plan').firstChild.close();
@@ -526,6 +548,7 @@
       call('change', { seconds: Math.min(3600, Math.max(3, Math.round(Number(value)) || 3)) });
       return;
     }
+    if ('here' in dataset) { plan.here = event.target.checked; countPhotos(); return; }
     if (type !== 'time' || !value) return;
     if (dataset.plan) {
       if (plan) { plan[dataset.plan] = value; countPhotos(); }

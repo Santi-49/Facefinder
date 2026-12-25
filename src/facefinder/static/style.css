@@ -394,14 +394,14 @@ input.title-field { border: 0; background: none; font-size: 34px; font-weight: 6
 .line svg { flex: none; color: var(--mute); transition: transform .15s; } [aria-expanded="true"] svg { transform: rotate(180deg); }
 .more { padding: 4px 0 20px; display: grid; gap: 12px; justify-items: start; } .more p { color: var(--mute); max-width: 60ch; }
 .more .row { gap: 8px; } .more .field { width: 200px; min-height: 48px; }
-.saver-count { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 18px; margin-bottom: 14px; padding: 12px 0; background: var(--bg); font-size: 17px; } .saver-count:empty { display: none; }
+.saver-count { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 18px; margin-bottom: 14px; padding: 12px 0; background: var(--bg); box-shadow: 0 0 0 100vmax var(--bg); clip-path: inset(0 -100vmax); font-size: 17px; } .saver-count:empty { display: none; }
 [data-home] .saver-count { top: 60px; } .saver-count p { margin: 0; color: var(--mute); white-space: nowrap; } .saver-count b { color: var(--ink); font-size: 24px; font-variant-numeric: tabular-nums; }
 .saver-count progress { flex: 1; height: 8px; border: 0; border-radius: 4px; overflow: hidden; appearance: none; background: var(--soft); }
 .saver-count progress::-webkit-progress-bar { background: var(--soft); } .saver-count progress::-webkit-progress-value { background: var(--accent); } .saver-count progress::-moz-progress-bar { background: var(--accent); }
 .saver-screens { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; width: 100%; } .saver-screens img { width: 150px; border-radius: 12px; } .saver-screens a { color: var(--accent); font-size: 18px; font-weight: 600; overflow-wrap: anywhere; user-select: all; }
 .saver-plan { width: min(760px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 32px 32px 0; overflow: auto; border: 1px solid var(--line); border-radius: 22px; background: var(--bg); color: var(--ink); }
 .saver-plan::backdrop { background: rgba(0, 0, 0, .6); } .saver-plan h1 { margin-bottom: 20px; } .saver-plan h2 { margin: 28px 0 14px; } .saver-plan .folds { margin-bottom: 0; }
-.saver-plan label { display: flex; align-items: center; gap: 12px; } .saver-plan .field[type="time"] { width: auto; } .saver-plan .choice + .choice { margin-top: 14px; }
+.saver-plan label { display: flex; align-items: center; gap: 12px; } .saver-plan .field[type="time"] { width: auto; } .saver-plan label[hidden] { display: none; } .saver-plan [type="checkbox"] { width: 24px; height: 24px; margin: 0; accent-color: var(--accent); } .saver-plan .row + .row, .saver-plan .row + .mute { margin-top: 14px; } .saver-plan .choice + .choice { margin-top: 14px; }
 .saver-apply { position: sticky; bottom: 0; z-index: 1; margin: 28px -32px 0; padding: 16px 32px; border-top: 1px solid var(--line); background: var(--bg); }
 @media (max-width: 600px) { #saver .switch, .saver-plan .switch { flex-wrap: wrap; } #saver .switch button, .saver-plan .switch button { white-space: nowrap; } .saver-plan { padding: 24px 18px 0; } .saver-apply { margin-inline: -18px; padding-inline: 18px; } }
 .choice { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; width: 100%; }
