@@ -207,7 +207,7 @@ function goAlone() {
   while (ahead.length && !isHere(ahead[0])) ahead.shift();
   const slide = ahead.shift();
   if (!slide) return false;
-  alone.push(...slide.photos.map((photo) => photo.id));
+  alone.push(slide.photos.map((photo) => photo.id));
   due = Date.now() + pace * 1000;
   show(slide);
   return true;
@@ -216,7 +216,8 @@ function goAlone() {
 // Without the computer, each photo ends its time and those kept come. Then, only the time
 function watchOver() {
   if (own || Date.now() - heard < 6000 || Date.now() < due + 2000 || $('black').classList.contains('on')) return;
-  if (!goAlone()) dark(true);
+  // What was stopped stays, but not for hours: it would mark the screen
+  if (paused ? Date.now() - heard > 600000 : !goAlone()) dark(true);
 }
 setInterval(watchOver, 1000);
 
@@ -238,7 +239,7 @@ function get(path, options) {
 // Without the computer nor photos the screen is black, instead of showing the same one for hours
 function dark(on) {
   $('black').classList.toggle('on', on);
-  document.querySelectorAll('.slide.on video').forEach((video) => (on ? video.pause() : play(video)));
+  document.querySelectorAll('.slide.on video').forEach((video) => (on || paused ? video.pause() : play(video)));
 }
 
 function half(photo, image) {
