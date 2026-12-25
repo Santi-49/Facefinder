@@ -50,6 +50,7 @@ USUAL = 30  # the same, without guests
 # Share of the photos with one guest, two, three and more, when not all the photos fit
 SIZES = (0.1, 0.2, 0.3, 0.4)
 FIRST = 0.3  # share of the photos of the guests that can come at once: the others, bit by bit
+PATIENCE = 10  # seconds waiting for the photo that was there when it was closed
 CLIP = 25  # seconds of a video that are shown
 MOST_CLIPS = 150  # kept on the system drive
 PEOPLE_EVERY = 60  # seconds between two looks at who appears with whom
@@ -777,6 +778,7 @@ class Saver:
         self._chooser: Chooser | None = None
         self._for: tuple = ()
         self._loaded = 0.0
+        self._first: Slide | None = None  # what was on the screen when the program was closed
         self._lost: set[int] = set()
         self._ready: set[int] = set()  # photos with a copy on the system drive
         self._loading: set[int] = set()
@@ -1105,6 +1107,11 @@ class Saver:
         with self._lock:
             return self._chosen() or [p["id"] for p in self._people()]
 
+    @property
+    def is_watched(self) -> bool:
+        """Whether a television is showing the photos."""
+        return time.time() - self._watched < WATCHING
+
     def _chosen(self) -> list[int]:
         return self.settings.guests if self._guests() else self.settings.family
 
@@ -1132,7 +1139,10 @@ class Saver:
                 self._begins = False
                 self._advance()
             elif not self._current:
-                self._advance()
+                late = now - self._loaded > PATIENCE
+                if not self._first or self._is_ready(self._first) or late:
+                    self._advance()
+                    self._first = None
             elif not follows and not self._paused and now - self._since >= self._stay:
                 self._advance()
             gone = self._gone if self._paused else time.time() - self._since
@@ -1152,6 +1162,7 @@ class Saver:
                 "clock": self.settings.clock,
                 "volume": self.settings.volume,
                 "code": self.settings.guest_key if self.shows_code else "",
+                "code_left": max(0.0, self._code_until - time.time()),
                 "ended": time.time() - self._ended < WATCHING,
             }
 
@@ -1206,7 +1217,7 @@ class Saver:
                 settings.pop(name)
             slides = [self._describe(slide) for slide in list(self._queue)[:SHOWN_NEXT]]
             return settings | {
-                "watching": time.time() - self._watched < WATCHING,
+                "watching": self.is_watched,
                 "paused": self._paused,
                 "current": self._describe(self._current),
                 "playing": self._playing(),
@@ -1401,6 +1412,8 @@ class Saver:
         self._stay = self._length(following)  # changing the settings does not cut it short
         self._remember([photo.id for photo in self._current.photos])
         with self._con:
+            shown = json.dumps([photo.id for photo in following.photos])
+            self._con.execute("INSERT OR REPLACE INTO settings VALUES ('now', ?)", (shown,))
             if following.birthday:
                 self._con.execute(
                     "INSERT INTO birthdays VALUES (?, ?, ?)",
@@ -1592,6 +1605,13 @@ class Saver:
                 self._chooser.mark(photo.id)
         if before:
             self._chooser.go_on(before)
+        else:
+            row = self._con.execute("SELECT value FROM settings WHERE key = 'now'").fetchone()
+            photos = json.loads(row[0]) if row else []
+            # Only if they may still be seen, as the guests may have come or gone meanwhile
+            if photos and all(photo in usable for photo in photos):
+                self._first = Slide(tuple(usable[photo] for photo in photos))
+                self._queue.appendleft(self._first)
         self._loaded = time.time()
 
     def _plan(self) -> Photo | None:

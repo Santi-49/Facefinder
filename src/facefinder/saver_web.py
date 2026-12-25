@@ -24,12 +24,12 @@ from fastapi.staticfiles import StaticFiles
 
 from .explore import explore
 from .media import Media
+from .nearby import PORT, Doors, door
 from .saver import Saver
 from .search import TextSearch
 from .shell import STATIC
 
 log = logging.getLogger(__name__)
-PORT = 8123
 CHECK = 5  # seconds
 
 
@@ -308,7 +308,9 @@ class _Fresh(StaticFiles):
         return answer
 
 
-def network_app(saver: Saver, media: Media, text: TextSearch) -> FastAPI:
+def network_app(
+    saver: Saver, media: Media, text: TextSearch, doors: Doors | None = None
+) -> FastAPI:
     """Create the server for the other devices."""
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     # The address of the television is never shown, so it needs no number
@@ -336,6 +338,8 @@ def network_app(saver: Saver, media: Media, text: TextSearch) -> FastAPI:
             "allowed": saver.settings.screens_control,
         }
 
+    if doors:
+        app.include_router(door(doors, lambda: saver.settings.screen_key, lambda: saver.is_watched))
     app.include_router(inside)
     phones = f"/ajustes/{saver.settings.phone_key}"
     for place in ("/pantalla/{key}", phones, f"/{saver.settings.key}"):  # before the keys
@@ -348,7 +352,15 @@ def network_app(saver: Saver, media: Media, text: TextSearch) -> FastAPI:
 class Network:
     """Runs that server while the screensaver is on, and again if it stops."""
 
-    def __init__(self, saver: Saver, media: Media, text: TextSearch, port: int = PORT) -> None:
+    def __init__(
+        self,
+        saver: Saver,
+        media: Media,
+        text: TextSearch,
+        port: int = PORT,
+        doors: Doors | None = None,
+    ) -> None:
+        self._doors = doors
         self._saver = saver
         self._media = media
         self._text = text
@@ -385,7 +397,7 @@ class Network:
             return False
 
     def _start(self) -> None:
-        app = network_app(self._saver, self._media, self._text)
+        app = network_app(self._saver, self._media, self._text, self._doors)
         options = uvicorn.Config(
             app, "0.0.0.0", self._port,
             log_config=None, access_log=False, timeout_graceful_shutdown=2,

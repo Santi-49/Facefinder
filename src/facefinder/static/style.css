@@ -477,3 +477,5 @@ input.title-field { border: 0; background: none; font-size: 34px; font-weight: 6
 .update { position: fixed; right: 20px; bottom: 20px; z-index: 6000; box-sizing: border-box; width: 300px; max-width: calc(100vw - 40px); padding: 16px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); box-shadow: 0 8px 28px rgb(0 0 0 / .18); font-size: 15px; }
 .update p { margin: 4px 0 14px; color: var(--mute); } .update .row { gap: 8px; } .update b { font-weight: 600; } .update b + span { margin-left: auto; color: var(--mute); font-variant-numeric: tabular-nums; } .update .meter { margin: 12px 0 8px; } .update > .btn { min-height: 36px; padding-inline: 0; }
 .top .gear { display: grid; place-items: center; width: 44px; height: 44px; margin: 0 -10px 0 -8px; border-radius: 50%; } .top .gear:hover { background: var(--soft); }
+.other { position: fixed; inset: 60px 0 0; width: 100%; height: calc(100% - 60px); border: 0; background: #000; }
+.gap + .place { margin-top: 12px; }

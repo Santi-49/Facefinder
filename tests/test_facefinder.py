@@ -22,6 +22,8 @@ import av
 import cv2
 import numpy as np
 import pytest
+import uvicorn
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -35,6 +37,7 @@ from facefinder import (
     fetch,
     metadata,
     move,
+    nearby,
     people,
     places,
     startup,
@@ -61,6 +64,7 @@ from facefinder.identify import identify, recognise, similar_photos
 from facefinder.index import index_photos, progress, scan_folders
 from facefinder.media import Media, thumbnail
 from facefinder.model import Model, explain
+from facefinder.nearby import Doors, Nearby
 from facefinder.pack import pack
 from facefinder.pages import Search, find_with
 from facefinder.processing import Processor
@@ -1534,6 +1538,7 @@ def test_goes_up_and_down_through_the_years_with_small_steps() -> None:
 
 
 def test_starting_over_forgets_what_was_shown(con, saver) -> None:
+    wait_for_photos(saver)
     saver.watch()
     assert con.execute("SELECT COUNT(*) FROM shown").fetchone()[0]
     saver.start_over()
@@ -2698,3 +2703,66 @@ def test_tells_how_much_of_the_models_is_missing(tmp_path, monkeypatch) -> None:
     for kept, *_ in fetch.FILES:
         (tmp_path / kept).touch()
     assert Fetcher(tmp_path).ended and Fetcher(tmp_path).text == ""
+
+
+def test_another_computer_sees_the_photos_only_if_it_is_let(saver, monkeypatch, tmp_path) -> None:
+    wait_for_photos(saver)
+    saver.turn_on(True)
+    saver.settings.key = "secret"
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    theirs, ours = tmp_path / "theirs.db", tmp_path / "ours.db"
+    for database, name in ((theirs, "Salon"), (ours, "Portatil")):
+        con = db.connect(database)
+        nearby.set_computer_name(con, name)
+        con.close()
+    doors = Doors(theirs)
+    text = TextSearch(Path())
+    server = uvicorn.Server(
+        uvicorn.Config(
+            network_app(saver, saver._media, text, doors), "127.0.0.1", port, log_config=None
+        )
+    )
+    threading.Thread(target=server.run, daemon=True).start()
+    monkeypatch.setattr(nearby, "find_televisions", lambda address, port: ["127.0.0.1"])
+    others = Nearby(ours, port)
+    end = time.monotonic() + 10
+    while not (found := others.look("")) and time.monotonic() < end:
+        time.sleep(0.05)
+    assert [one.name for one in found] == ["Salon"]
+    app = FastAPI()
+    app.include_router(others.window())
+    client = TestClient(app)
+    place = f"/pantalla/{found[0].id}/"
+    assert client.get(place).status_code == 404
+    for allowed in (False, True):
+        answers = []
+        asking = threading.Thread(target=lambda out=answers: out.append(others.join(found[0])))
+        asking.start()
+        while not (waiting := doors.waiting()):
+            time.sleep(0.02)
+        assert waiting[1].name == "Portatil"
+        doors.answer(waiting[0], allowed)
+        asking.join(10)
+        assert answers == [allowed]
+    assert "<title>" in client.get(place).text
+    assert client.get(place + "tv/state").json()["slide"]
+    assert client.get(place + "saver/next").status_code in (404, 405)
+    assert client.post(place + "saver/next").status_code == 403
+    server.should_exit = True
+
+
+def test_goes_on_with_the_photo_that_was_there_when_it_was_closed(saver) -> None:
+    wait_for_photos(saver)
+    for _ in range(3):
+        saver.watch()
+        saver.next()
+    shown = [photo["id"] for photo in saver.watch()["slide"]["photos"]]
+    again = Saver(saver.database, saver._media)
+    again.turn_on(True)
+    end = time.monotonic() + 10
+    while not (slide := again.watch(only_look=True)["slide"]) and time.monotonic() < end:
+        time.sleep(0.02)
+    again.settings.on = False
+    assert [photo["id"] for photo in slide["photos"]] == shown

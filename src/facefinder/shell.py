@@ -15,6 +15,7 @@ from .engine import Engine
 from .families import Family, list_families, split
 from .fetch import Fetcher
 from .media import Media
+from .nearby import Doors, Nearby
 from .places import fold
 from .processing import Processor
 from .search import TextSearch
@@ -39,6 +40,8 @@ class Library:
     corrected: float | None = field(default=None)
     before: dict[int, int] = field(default_factory=dict)  # photos of each, before learning
     updater: Updater | None = field(default=None)  # only in the installed program
+    doors: Doors | None = field(default=None)  # who asks to see the photos of this computer
+    nearby: Nearby | None = field(default=None)  # the other computers with Facefinder
     fetcher: Fetcher | None = field(default=None)  # downloads the models
     television: Callable[[list[int]], str] | None = None  # shows photos there, or says why not
     opened: dict[str, str] = field(default_factory=dict)  # the group left open in each page
@@ -249,11 +252,12 @@ def tell_change(lib: Library, text: str, change: people.Change) -> None:
     tell(text, "Deshacer", undo)
 
 
-GEAR = (
+GEAR = (  # eight teeth around a wheel, as the lines with dots are the filters
     '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor"'
-    ' stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-    '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/>'
-    '<circle cx="8" cy="17" r="2.6"/></svg>'
+    ' stroke-width="1.8" stroke-linecap="round" aria-hidden="true">'
+    '<circle cx="12" cy="12" r="6.4"/><circle cx="12" cy="12" r="2.4"/>'
+    '<path stroke-width="3" d="M12 3.4v1.4M12 19.2v1.4M3.4 12h1.4M19.2'
+    ' 12h1.4M5.9 5.9l1 1M17.1 17.1l1 1M5.9 18.1l1-1M17.1 6.9l1-1"/></svg>'
 )
 BACK = (
     '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor"'
@@ -287,9 +291,10 @@ def page(lib: Library, here: str) -> ui.element:
     runs = lib.work.finished_runs
     recognised = lib.work.recognitions
     update_seen: tuple = ()
+    asking = ""
 
     def refresh() -> None:
-        nonlocal runs, recognised, update_seen
+        nonlocal runs, recognised, update_seen, asking
         work = lib.work
         if work.recognitions != recognised and not (work.running and work.state == "recognising"):
             recognised = work.recognitions
@@ -317,11 +322,34 @@ def page(lib: Library, here: str) -> ui.element:
             runs = work.finished_runs
             if here != "Procesar":
                 tell("Hay caras nuevas reconocidas.", "Actualizar", ui.navigate.reload)
+        waiting = lib.doors and lib.doors.waiting()
+        if asking != (waiting[0] if waiting else ""):
+            asking = waiting[0] if waiting else ""
+            door_card.refresh()
         if lib.updater:
             now = lib.updater.coming, lib.updater.ready, lib.updater.hidden
             if now != update_seen:
                 update_seen = now
                 update_card.refresh()
+
+    @ui.refreshable
+    def door_card() -> None:
+        """Ask whether another computer can show the photos of this one."""
+        waiting = lib.doors and lib.doors.waiting()
+        if not waiting:
+            return
+        ticket, other = waiting
+
+        def answer(allowed: bool) -> None:
+            lib.doors.answer(ticket, allowed)
+            door_card.refresh()
+
+        with ui.element("aside").classes("update").props("role=status"):
+            html(f"<b>{escape(other.name)} quiere ver las fotos de la tele</b>")
+            html("Verá en su pantalla lo mismo que la tele, ahora y otros días.", "p")
+            with ui.element("div").classes("row"):
+                button("Dejar", lambda: answer(True), "main")
+                button("No", lambda: answer(False), "plain")
 
     @ui.refreshable
     def update_card() -> None:
@@ -347,6 +375,7 @@ def page(lib: Library, here: str) -> ui.element:
             html(f'<i style="width:{done:.1%}"></i>').classes("meter")
             button("Ocultar", hide, "plain")
 
+    door_card()
     update_card()
     refresh()
     ui.timer(2, refresh)

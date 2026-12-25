@@ -22,10 +22,11 @@ from .fetch import Fetcher
 from .folders import find_moved, list_folders
 from .lookup import lookup_page
 from .media import Media
+from .nearby import Doors, Nearby
 from .processing import Processor
 from .saver import Saver
 from .saver_web import PORT, Network, controls, local_address, television_address
-from .settings import library_page, settings_page
+from .settings import library_page, other_page, settings_page
 from .shell import STATIC, Library, html, page
 from .television import Television, TelevisionError, find_adb, find_televisions, set_up
 from .update import Updater
@@ -129,6 +130,10 @@ def build(lib: Library) -> None:
             pages.welcome_page(lib, "Biblioteca")
             return
         library_page(lib)
+
+    @ui.page("/otro/{computer}", title="Otra pantalla")
+    def other_screen(computer: str) -> None:
+        other_page(lib, computer)
 
     @ui.page("/ajustes", title="Ajustes")
     def general() -> None:
@@ -332,7 +337,9 @@ def _launch(native: bool, port: int | None) -> None:
         lib.updater.start()
     saver = Saver(config.DB_PATH, media)
     work.give_way = lambda: saver.hungry
-    network = Network(saver, media, lib.text)
+    lib.doors, lib.nearby = Doors(config.DB_PATH), Nearby(config.DB_PATH)
+    app.include_router(lib.nearby.window())
+    network = Network(saver, media, lib.text, doors=lib.doors)
     build_saver(lib, saver, network)
     if saver.settings.on:
         network.set(True)

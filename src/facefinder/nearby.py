@@ -1,0 +1,239 @@
+"""Other computers of the house with Facefinder: find them, and see here what they are showing."""
+
+import json
+import logging
+import secrets
+import socket
+import sqlite3
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from fastapi import APIRouter, Body, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import StreamingResponse
+
+from . import db
+from .television import find_televisions
+
+log = logging.getLogger(__name__)
+
+PORT = 8123
+PATIENCE = 180  # seconds that a request waits for an answer
+MOST = 3  # requests at once
+PIECE = 1 << 16
+SENT = ("range", "cookie", "content-type", "if-none-match", "if-modified-since")
+KEPT = ("content-type", "content-length", "content-range", "accept-ranges", "cache-control",
+        "content-disposition", "etag", "last-modified", "set-cookie", "location")  # fmt: skip
+
+
+def computer_name(con: sqlite3.Connection) -> str:
+    """Return how this computer is called for the others."""
+    row = con.execute("SELECT value FROM settings WHERE key = 'computer'").fetchone()
+    return row[0] if row and row[0] else socket.gethostname()
+
+
+def set_computer_name(con: sqlite3.Connection, name: str) -> None:
+    """Change how this computer is called. Without a name, it is the one of the system."""
+    with con:
+        con.execute("INSERT OR REPLACE INTO settings VALUES ('computer', ?)", (name.strip()[:40],))
+
+
+@dataclass
+class Asking:
+    """Another computer that wants to see the photos of this one."""
+
+    name: str
+    since: float = field(default_factory=time.time)
+    allowed: bool | None = None  # nobody has answered yet
+
+
+class Doors:
+    """Who asks to see the photos of this computer. Someone here has to let them."""
+
+    def __init__(self, database: Path) -> None:
+        self._database = database
+        self._lock = threading.Lock()
+        self._asking: dict[str, Asking] = {}
+
+    def hello(self) -> dict:
+        """Return what anyone in the house may know."""
+        con = db.connect(self._database)
+        try:
+            return {"facefinder": db.library(con) or "first", "name": computer_name(con)}
+        finally:
+            con.close()
+
+    def waiting(self) -> tuple[str, Asking] | None:
+        """Return who has been waiting for longer."""
+        with self._lock:
+            self._forget()
+            return next(((t, a) for t, a in self._asking.items() if a.allowed is None), None)
+
+    def answer(self, ticket: str, allowed: bool) -> None:
+        """Let them in, or not."""
+        with self._lock:
+            if ticket in self._asking:
+                self._asking[ticket].allowed = allowed
+
+    def ask(self, ticket: str, name: str) -> bool | None:
+        """Ask to enter, or look at the answer. None is that there is none yet."""
+        with self._lock:
+            self._forget()
+            if ticket not in self._asking:
+                if len(self._asking) >= MOST:
+                    return False
+                self._asking[ticket] = Asking(name.strip()[:40] or "Otro ordenador")
+            return self._asking[ticket].allowed
+
+    def _forget(self) -> None:
+        late = time.time() - PATIENCE
+        self._asking = {t: a for t, a in self._asking.items() if a.since > late}
+
+
+def door(doors: Doors, screen_key: Callable[[], str], watching: Callable[[], bool]) -> APIRouter:
+    """Return what the other computers use to find this one."""
+    router = APIRouter()
+
+    @router.get("/hello")
+    def hello() -> dict:
+        return doors.hello() | {"watching": watching()}
+
+    @router.post("/join")
+    def join(ticket: str = Body(min_length=16, max_length=64), name: str = Body("")) -> dict:
+        allowed = doors.ask(ticket, name)
+        return {"allowed": allowed, "key": screen_key() if allowed else ""}
+
+    return router
+
+
+@dataclass
+class Computer:
+    """Another computer with Facefinder."""
+
+    id: str
+    name: str
+    ip: str
+    watching: bool = False  # whether a television is showing its photos
+
+
+class Nearby:
+    """The other computers of the house, and the keys of those that let this one in."""
+
+    def __init__(self, database: Path, port: int = PORT) -> None:
+        self._database, self._port = database, port
+        self.computers: dict[str, Computer] = {}
+
+    def look(self, address: str) -> list[Computer]:
+        """Look for them in the network. It takes a few seconds."""
+        found = find_televisions(address, self._port)
+        with ThreadPoolExecutor(8) as pool:
+            computers = [one for one in pool.map(self._greet, found) if one]
+        self.computers = {one.id: one for one in computers}
+        return computers
+
+    def _greet(self, ip: str) -> Computer | None:
+        try:
+            with urllib.request.urlopen(f"http://{ip}:{self._port}/hello", timeout=4) as answer:
+                said = json.loads(answer.read(2000))
+            return Computer(
+                str(said["facefinder"])[:20], str(said["name"])[:40], ip, bool(said["watching"])
+            )
+        except (OSError, ValueError, KeyError, TypeError):  # something else, or an older version
+            return None
+
+    def _keys(self, con: sqlite3.Connection) -> dict[str, str]:
+        row = con.execute("SELECT value FROM settings WHERE key = 'nearby'").fetchone()
+        return json.loads(row[0]) if row else {}
+
+    def key(self, computer: str) -> str:
+        """Return the key of a computer, or nothing if it has not let this one in."""
+        con = db.connect(self._database)
+        try:
+            return self._keys(con).get(computer, "")
+        finally:
+            con.close()
+
+    def _keep(self, computer: str, key: str) -> None:
+        con = db.connect(self._database)
+        try:
+            keys = json.dumps(self._keys(con) | {computer: key})
+            with con:
+                con.execute("INSERT OR REPLACE INTO settings VALUES ('nearby', ?)", (keys,))
+        finally:
+            con.close()
+
+    def join(self, computer: Computer) -> bool:
+        """Ask to see its photos, and wait until someone there answers."""
+        con = db.connect(self._database)
+        name = computer_name(con)
+        con.close()
+        body = json.dumps({"ticket": secrets.token_urlsafe(16), "name": name}).encode()
+        url = f"http://{computer.ip}:{self._port}/join"
+        headers = {"Content-Type": "application/json"}
+        end = time.monotonic() + PATIENCE
+        while time.monotonic() < end:
+            request = urllib.request.Request(url, body, headers)
+            with urllib.request.urlopen(request, timeout=5) as answer:
+                said = json.loads(answer.read(2000))
+            if said["allowed"] is not None:
+                if said["allowed"]:
+                    self._keep(computer.id, str(said["key"]))
+                return said["allowed"]
+            time.sleep(1.5)
+        return False
+
+    def window(self) -> APIRouter:
+        """Return the screens of the others as if they were of this program.
+
+        So the number of the settings, that is kept as a cookie, works in the same way.
+        """
+        router = APIRouter()
+
+        @router.api_route("/pantalla/{computer}/{path:path}", methods=["GET", "POST"])
+        async def through(computer: str, path: str, request: Request) -> Response:
+            body = await request.body() if request.method == "POST" else None
+            return await run_in_threadpool(self._fetch, computer, path, request, body)
+
+        return router
+
+    def _fetch(self, computer: str, path: str, request: Request, body: bytes | None) -> Response:
+        there, key = self.computers.get(computer), self.key(computer)
+        if not there or not key:
+            raise HTTPException(404)
+        path = urllib.parse.quote(path)
+        query = f"?{request.url.query}" if request.url.query else ""
+        asked = urllib.request.Request(
+            f"http://{there.ip}:{self._port}/pantalla/{key}/{path}{query}",
+            body,
+            {name: request.headers[name] for name in SENT if name in request.headers},
+            method=request.method,
+        )
+        try:
+            answer = _DIRECT.open(asked, timeout=15)
+        except urllib.error.HTTPError as error:  # also when there is nothing new
+            answer = error
+        except OSError:
+            raise HTTPException(502) from None
+
+        def pieces() -> Iterator[bytes]:
+            with answer:
+                while piece := answer.read(PIECE):
+                    yield piece
+
+        headers = {name: answer.headers[name] for name in KEPT if name in answer.headers}
+        return StreamingResponse(pieces(), answer.status, headers)
+
+
+class _Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args: object, **kwargs: object) -> None:
+        return None  # nobody else is visited
+
+
+_DIRECT = urllib.request.build_opener(_Stay, urllib.request.ProxyHandler({}))
