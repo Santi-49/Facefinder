@@ -22,7 +22,7 @@
   const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="${home ? '/static' : 'static'}/icons.svg#${name}"></use></svg>`;
   const round = (action, name, text, more = '', kind = '') => `<button class="btn only ${kind}" data-do="${action}" title="${text}" aria-label="${text}" ${more}>${icon(name)}</button>`;
   const CROSS = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
-  let state = null, chosen = null, sending, drawn = {}, undo, said = '', tv = null, pinned = '', unfolded = '', open = '', wanted = '', usual = '', plan = null, screens = '', copied = false, coded = false, advanced = false, casting = '';
+  let state = null, chosen = null, sending, drawn = {}, undo, said = '', tv = null, pinned = '', unfolded = '', open = '', wanted = '', usual = '', plan = null, screens = '', copied = false, coded = false, advanced = false, casting = '', journeys = null;
   const START = [[5, '5 min'], [10, '10 min'], [15, '15 min'], [30, '30 min']];
   const OFF = [[60, '1 h'], [120, '2 h'], [240, '4 h'], [480, '8 h'], [0, 'Nunca']];
 
@@ -383,6 +383,7 @@
         <p>${state.films ? 'De vez en cuando, 25 segundos de un vídeo donde salís.' : 'Todavía no hay ninguno procesado: van después de las fotos.'}${state.videos && !loud ? ' Si subes el volumen con el mando de la tele, se oye solo el que está saliendo.' : ''}</p>`),
       line('years', 'Años', years.length > 4 ? `${years.length} elegidos` : years.join(', ') || 'Todos', () => `<div class="row">${
         year(0, 'Todos', !years.length)}${state.all_years.map((y) => year(y, y, years.includes(y))).join('')}</div>`),
+      line('trips', 'Viajes', state.trips.length ? (state.trips.length > 1 ? `${state.trips.length} elegidos` : safe(state.trips[0].split('|')[2])) : 'Todo', journeyList),
       line('words', 'Texto en la foto', words.join(', ').toLowerCase().replace(/^./, (c) => c.toUpperCase()) || 'Nada', () => `<div class="row">${WORDS.map(([key, name]) =>
         `<button class="btn ${state[key] ? 'main' : ''}" data-do="option" data-value="${key}" aria-pressed="${state[key]}">${name}</button>`).join('')}</div>
         <p>El lugar solo sale si la foto guarda la ubicación.</p>`),
@@ -408,6 +409,8 @@
         <p>${state.everything ? 'Salen todas las fotos, también las de paisajes o de nadie conocido. Se saltan las borrosas, las oscuras, las capturas y los papeles.' : 'En todas sale alguien de Los de siempre.'} Con invitados no cambia nada.</p>`),
       state.everything ? '' : line('family', 'Los de siempre', state.family.length ? names(state.family) : 'Todos', () => `<p>Los que salen cuando no hay invitados. Si no eliges a nadie, salen fotos de todos.</p>
         ${finder('usual', usual)}<div class="strip saver-people" data-usual>${usualFaces()}</div>`),
+      state.everything ? '' : line('scenery', 'Paisajes de los viajes', state.scenery ? 'Sí' : 'No', () => `${choices('scenery', [[true, 'Sí'], [false, 'No']], state.scenery)}
+        <p>Entre las fotos vuestras de un viaje, alguna del sitio. Con invitados, no.</p>`),
       home ? line('folders', 'Carpetas', folders.length === state.folders.length ? 'Todas' : folders.map((f) => safe(f.name)).join(', ') || 'Ninguna', () => `<div class="row">${
         state.folders.map((f) => `<button class="btn ${folders.includes(f) ? 'main' : ''}" data-do="folder" data-value="${f.id}" aria-pressed="${folders.includes(f)}">${safe(f.name)}</button>`).join('')}</div>
         <p>Solo cambia lo que sale en la tele.</p>`) : '',
@@ -429,6 +432,27 @@
     ];
     return `${main.join('')}<button class="btn plain saver-advanced" data-do="advanced" aria-expanded="${advanced}">Ajustes avanzados ${ARROW}</button>
       ${advanced ? `<p class="mute">No hace falta tocar nada de esto: ya funciona bien así.</p>${rest.join('')}` : ''}`;
+  }
+
+  // They are many, and only asked for when they are going to be seen
+  function journeyList() {
+    if (!journeys) return '<p>Buscando los viajes…</p>';
+    if (!journeys.length) return '<p>Todavía no hay ninguno. Se encuentran solos, por la fecha y el lugar de las fotos.</p>';
+    return `<p>${state.trips.length ? 'Solo salen fotos de lo elegido. Con invitados, solo las suyas.' : 'Elige uno o varios para que solo salgan sus fotos.'}</p>
+      ${state.trips.length ? '<button class="btn" data-do="trip" data-value="">Volver a todas las fotos</button>' : ''}
+      <div class="journey-list">${journeys.map((one) => `<button role="checkbox" aria-checked="${one.on}" data-do="trip" data-value="${safe(one.key)}"><i></i><span><b>${safe(one.title)}</b><small>${safe(one.when)}</small></span></button>`).join('')}</div>`;
+  }
+
+  async function askJourneys() {
+    journeys = await fetch(`${api}/trips`).then((one) => one.json()).catch(() => []);
+    draw();
+  }
+
+  function chooseTrip(key) {
+    journeys.forEach((one) => { one.on = Boolean(key) && one.on !== (one.key === key); });
+    state.trips = journeys.filter((one) => one.on).map((one) => one.key);
+    draw();
+    call('change', { trips: state.trips });
   }
 
   function cast() {
@@ -591,13 +615,14 @@
     else if (action === 'folder') {
       const id = Number(value);
       call('change', { hidden: state.hidden.includes(id) ? state.hidden.filter((other) => other !== id) : [...state.hidden, id] });
-    } else if (action === 'open') { open = open === value ? '' : value; draw(); }
+    } else if (action === 'open') { open = open === value ? '' : value; draw(); if (open === 'trips') askJourneys(); }
+    else if (action === 'trip') chooseTrip(value);
     else if (action === 'advanced') { advanced = !advanced; draw(); }
     else if (action === 'cast-check') askCast('', state.cast_id, 'Preguntando a la tele…');
     else if (action === 'cast-try') askCast('/try', '', 'Abriéndola en la tele…');
     else if (action === 'cast-off') askCast('', '', '');
     else if (action === 'fold') { unfolded = unfolded === value ? '' : value; draw(); }
-    else if (action === 'calm' || action === 'everything' || action === 'all_photos' || action === 'screens_control') call('change', { [action]: value === 'true' });
+    else if (action === 'calm' || action === 'scenery' || action === 'everything' || action === 'all_photos' || action === 'screens_control') call('change', { [action]: value === 'true' });
     else if (action === 'pin') setPin(value === 'none' ? '' : root.querySelector('[data-pin]').value);
     else if (action === 'seconds' || action === 'memory') call('change', { [action]: Number(value) });
     else if (MORE[action]) call('change', { [action]: value !== '-1', ...(value !== '-1' && { [MORE[action]]: Number(value) }) });

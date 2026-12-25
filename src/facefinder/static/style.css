@@ -94,7 +94,6 @@ button, a { cursor: pointer; }
 .folds .found { display: block; margin-right: 30px; } .found h2 { margin-bottom: 14px; }
 .nobody::before { content: "Nadie se llama así."; flex: 0 0 100%; color: var(--mute); }
 .known button[hidden] { display: none; }
-.family-menu { padding: 10px; border-radius: 14px; background: var(--bg) !important; color: var(--ink); border: 1px solid var(--line); box-shadow: 0 8px 30px rgba(0, 0, 0, .25); }
 .family-menu p { margin: 4px 12px 8px; font-size: 15px; } .family-menu .btn { display: flex; width: 100%; justify-content: flex-start; } .family-menu .btn:hover { background: var(--soft); }
 .strip.big { gap: 30px 26px; }
 .strip.big .who { width: 136px; }
@@ -287,6 +286,21 @@ input.title-field { border: 0; background: none; font-size: 34px; font-weight: 6
 .film.unplayable > p { display: block; }
 .moments { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 7px 8px 71px; }
 .side .moments .btn { min-height: 28px; padding: 2px 10px; font-size: 14px; border-radius: 8px; }
+
+/* Trips */
+.head { margin-bottom: 26px; gap: 14px 20px; } .head h1 + .mute { margin-top: 6px; } .lead { max-width: 62ch; margin-top: 12px; }
+.journeys { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 26px 20px; margin: 14px 0 44px; }
+.journeys a { color: inherit; text-decoration: none; }
+.journeys img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--soft); margin-bottom: 10px; } .journeys a:hover img { filter: brightness(1.06); }
+.journeys b { display: block; font-size: 18px; font-weight: 600; line-height: 1.25; } .journeys small { color: var(--mute); font-size: 15px; }
+.journey-list { width: 100%; max-width: 560px; max-height: 420px; overflow-y: auto; }
+.journey-list button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; padding: 6px 4px; border: 0; background: none; text-align: left; } .journey-list button:hover { background: var(--soft); }
+.journey-list i { flex: none; position: relative; box-sizing: border-box; width: 26px; height: 26px; border: 2px solid var(--mute); border-radius: 8px; } .journey-list [aria-checked="true"] i { background: var(--accent); border-color: var(--accent); }
+.journey-list [aria-checked="true"] i::after { content: ""; position: absolute; left: 7px; top: 3px; width: 6px; height: 11px; border: solid var(--on-accent); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.line .journey-list span { margin: 0; color: inherit; } .journey-list b, .journey-list small { display: block; } .journey-list b { font-weight: 600; } .journey-list small { color: var(--mute); font-size: 15px; }
+a.who { color: inherit; text-decoration: none; }
+.more-menu, .family-menu { padding: 8px; border-radius: 14px; background: var(--bg) !important; color: var(--ink); border: 1px solid var(--line); box-shadow: 0 8px 30px rgb(0 0 0 / .2); }
+.more-menu .btn { display: flex; width: 100%; min-height: 44px; padding-inline: 14px; }
 
 /* Map */
 .map { height: 54vh; min-height: 340px; border-radius: 18px; margin-bottom: 28px; background: var(--soft); z-index: 0; }

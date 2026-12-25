@@ -31,6 +31,7 @@ from .saver_web import PORT, Network, controls, local_address, television_addres
 from .settings import library_page, other_page, settings_page
 from .shell import STATIC, Library, html, page
 from .television import Television, TelevisionError, find_adb, find_televisions, set_up
+from .trips_page import trip_page, trips_page
 from .update import Updater
 from .upgrade import upgrade
 
@@ -118,6 +119,17 @@ def build(lib: Library) -> None:
     @ui.page("/persona/{person}", title="Persona")
     def person(person: int) -> None:
         pages.person_page(lib, person)
+
+    @ui.page("/viajes", title="Viajes")
+    async def journeys() -> None:
+        if not list_folders(lib.con):
+            pages.welcome_page(lib, "Viajes")
+            return
+        await trips_page(lib)
+
+    @ui.page("/viaje", title="Viaje")
+    async def journey(cual: str = "") -> None:
+        await trip_page(lib, cual)
 
     @ui.page("/procesar", title="Procesar")
     def processing() -> None:
@@ -389,7 +401,8 @@ def _launch(native: bool, port: int | None) -> None:
     if config.FROZEN and sys.platform == "win32":
         lib.updater = Updater(config.CACHE_DIR / "update")
         lib.updater.start()
-    saver = Saver(config.DB_PATH, media)
+    saver = Saver(config.DB_PATH, media, lib.trips)
+    lib.saver = saver
     work.give_way = lambda: saver.hungry
     lib.doors, lib.nearby = Doors(config.DB_PATH), Nearby(config.DB_PATH)
     app.include_router(lib.nearby.window())
