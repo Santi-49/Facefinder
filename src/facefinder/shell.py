@@ -15,6 +15,7 @@ from . import db, people
 from .engine import Engine
 from .families import Family, list_families, split
 from .fetch import Fetcher
+from .folders import list_folders
 from .media import Media
 from .nearby import Doors, Nearby
 from .places import fold
@@ -291,13 +292,20 @@ def page(lib: Library, here: str) -> ui.element:
     ui.colors(primary="#08734f")
     with ui.element("header").classes("top"):
         html(f'<button class="back" title="Volver" aria-label="Volver">{BACK}</button>')
+        new = not list_folders(lib.con)
+        if new:  # everything would be empty: only the way to begin
+            html("<b>Facefinder</b>")
         for name, target in (
-            ("Fotos", "/"),
-            ("Personas", "/personas"),
-            ("Viajes", "/viajes"),
-            ("Mapa", "/mapa"),
-            ("Salvapantallas", "/salvapantallas"),
-            ("Biblioteca", "/biblioteca"),
+            ()
+            if new
+            else (
+                ("Fotos", "/"),
+                ("Personas", "/personas"),
+                ("Viajes", "/viajes"),
+                ("Mapa", "/mapa"),
+                ("Salvapantallas", "/salvapantallas"),
+                ("Biblioteca", "/biblioteca"),
+            )
         ):
             mark = " here" if name == here else ""
             html(f'<a href="{target}" class="{mark}">{name}</a>')
@@ -328,6 +336,8 @@ def page(lib: Library, here: str) -> ui.element:
             text = f"{number(pending)} sin procesar"
         elif total:
             text = "Todo procesado"
+        elif new:
+            return
         else:
             text = "Buscando fotos" if work.running else "Sin fotos"
         mark = " here" if here == "Procesar" else ""
