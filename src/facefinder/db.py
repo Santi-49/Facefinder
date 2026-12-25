@@ -389,6 +389,20 @@ def together(con: sqlite3.Connection, photos: Sequence[int]) -> dict[int, int]:
     )
 
 
+def in_company(con: sqlite3.Connection) -> dict[int, int]:
+    """Count the people with a name who are in the photos of each group without one."""
+    rows = con.execute(
+        """WITH seen AS (SELECT DISTINCT f.photo_id, f.person_id, n.name LIKE 'Grupo %' AS unnamed
+                         FROM faces f JOIN people n ON n.id = f.person_id
+                         WHERE f.photo_id IS NOT NULL AND NOT n.hidden),
+                known AS (SELECT photo_id, COUNT(*) AS people FROM seen
+                          WHERE NOT unnamed GROUP BY photo_id)
+           SELECT s.person_id, SUM(k.people) FROM seen s JOIN known k USING (photo_id)
+           WHERE s.unnamed GROUP BY s.person_id"""
+    )
+    return dict(rows.fetchall())
+
+
 def faces_of(con: sqlite3.Connection, person: int) -> list[tuple]:
     """Return (face, photo, year, score, path, second), the clearest matches first."""
     return con.execute(
