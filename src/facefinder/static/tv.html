@@ -29,7 +29,7 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 #panel h1 { font-size: 1.7em; font-weight: 600; letter-spacing: -.02em; margin: 0 0 .3em; }
 #keys { position: absolute; right: 5vw; top: 3.4vw; font-size: .82em; }
 #panel p { margin: 0; color: #a3b0a9; }
-#faces { display: flex; margin: 1vw -1vw 1.4vw; overflow: hidden; height: 14vw; }
+#faces { display: flex; margin: .8vw -1vw .4vw; overflow: hidden; height: 13.6vw; }
 .face { flex: none; width: 10.4vw; margin: 0 .6vw; padding-top: .8vw; text-align: center; font-size: .74em; color: #a3b0a9; }
 .face img { display: block; width: 8vw; height: 8vw; margin: 0 auto .6vw; border-radius: 30%; object-fit: cover; border: .35vw solid transparent; padding: .25vw; }
 .many { box-sizing: border-box; width: 8vw; height: 8vw; margin: 0 auto .6vw; border-radius: 30%; background: #2f3b35 content-box; border: .35vw solid transparent; padding: .25vw; color: #fff; font-size: 3vw; font-weight: 600; line-height: 6.8vw; } .face.on .many { border-color: #62d3a4; }
@@ -37,14 +37,31 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 /* From the sofa, where one is has to be clear: it is the only thing with a light background */
 .face.here { background: #edf2ef; border-radius: 1vw; color: #18211d; } .face.here.on { color: #08734f; } .face.here .many { color: #fff; } .face.here img { border-color: #edf2ef; } .face.here.on img, .face.here.on .many { border-color: #08734f; }
 #rows { width: 52vw; }
-.option { display: flex; justify-content: space-between; padding: .34vw 1.2vw; margin: 0 -1.2vw; border-radius: .8vw; }
+.option { display: flex; justify-content: space-between; padding: .26vw 1.2vw; margin: 0 -1.2vw; border-radius: .8vw; }
 .option span { color: #a3b0a9; } .option.here { background: #edf2ef; color: #18211d; } .option.here span { color: #08734f; }
 .option.turns.here span::before { content: '\2039\00a0\00a0'; } .option.turns.here span::after { content: '\00a0\00a0\203a'; }
 #codes { position: absolute; right: 5vw; bottom: 3.4vw; width: 15vw; text-align: center; font-size: .82em; line-height: 1.25; }
 #codes div { width: 15vw; } #codes img { display: block; width: 15vw; height: 15vw; margin-bottom: .8vw; border-radius: .8vw; } #codes b { display: block; font-weight: 600; }
+/* How the remote is used, one thing at a time */
+#lesson { z-index: 7; position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 4vw 6vw; background: #141a17; font-size: 1.85vw; }
+#lesson h1 { margin: 2.4vw 0 .5vw; font-size: 1.9em; font-weight: 600; letter-spacing: -.02em; } #lesson p { width: 78vw; margin: 0; color: #c3cec8; font-size: 1.15em; line-height: 1.35; }
+#lesson .scene { display: flex; align-items: center; height: 27vw; } #lesson .foot { position: absolute; left: 6vw; right: 6vw; bottom: 3vw; display: flex; justify-content: space-between; color: #a3b0a9; }
+.remote { flex: none; width: 13vw; margin-right: 5vw; padding: 1.6vw 0 1.4vw; border-radius: 3vw; background: #252e29; text-align: center; }
+.remote div { display: flex; justify-content: center; } .remote i { display: block; box-sizing: border-box; width: 3.2vw; height: 3.2vw; margin: .2vw; border-radius: 1vw; background: #3a4741; color: #dfe7e2; font: 600 1.15vw/3.2vw "Familjen Grotesk", sans-serif; }
+.remote .wide { width: 6.6vw; margin: 1vw .3vw 0; } .remote i.on { background: #62d3a4; color: #10201a; animation: press 1.8s ease infinite; } .remote i.on.twice { animation: twice 2.2s ease infinite; }
+@keyframes press { 0%, 45%, 100% { transform: none; } 20% { transform: scale(.82); } } @keyframes twice { 0%, 16%, 34%, 100% { transform: none; } 8%, 25% { transform: scale(.8); } }
+.set { position: relative; width: 46vw; height: 25.9vw; overflow: hidden; border-radius: 1vw; background: linear-gradient(#8fc1d8 0 46%, #3f7f9a 46% 62%, #d9c49a 62%); font-size: 1.5vw; box-shadow: 0 0 0 .5vw #050706; }
+.set.snow { background: linear-gradient(#a9c4dc 0 40%, #e9eff3 40%); } .set.sheet { background: #1b231f; padding: 1.8vw 2.2vw; box-sizing: border-box; }
+.set .place { position: absolute; left: 0; right: 0; bottom: 0; padding: 3vw 1.6vw 1.4vw; background: linear-gradient(transparent, rgba(0,0,0,.6)); text-shadow: 0 0 .5vw rgba(0,0,0,.6); } .set .place b { display: block; font-size: 1.2em; font-weight: 600; }
+.set .says { position: absolute; top: 1.4vw; left: 50%; transform: translateX(-50%); padding: .6vw 1.2vw; border-radius: .7vw; background: rgba(14,18,16,.9); white-space: nowrap; }
+.set .card { position: absolute; top: 1.4vw; right: 1.4vw; display: flex; align-items: center; padding: 1vw; border-radius: .9vw; background: rgba(14,18,16,.9); } .set .card svg { width: 7vw; height: 7vw; margin-right: 1vw; background: #fff; border-radius: .4vw; }
+.set .people { display: flex; margin: 1vw 0; } .set .people div { width: 5.4vw; margin-right: 1vw; padding: .5vw; border-radius: .8vw; text-align: center; color: #a3b0a9; font-size: .8em; } .set .people span { display: block; height: 4.4vw; margin-bottom: .4vw; border: .25vw solid transparent; border-radius: 30%; background: #3a4741; }
+.set .people .on { color: #62d3a4; } .set .people .on span { border-color: #62d3a4; } .set .people .here { background: #edf2ef; color: #18211d; }
+.set .menu { padding: .5vw 1vw; border-radius: .6vw; display: flex; justify-content: space-between; } .set .menu.here { background: #edf2ef; color: #18211d; }
 #take { z-index: 4; position: absolute; right: 3.2vw; top: 3.2vw; display: flex; align-items: center; background: rgba(14,18,16,.9); border-radius: 1.2vw; padding: 1.2vw; font-size: .8em; }
 #take img { width: 11vw; height: 11vw; border-radius: .7vw; margin-right: 1.4vw; } #take p { width: 17vw; margin: 0; color: #a3b0a9; } #take b { display: block; color: #fff; font-size: 1.15em; font-weight: 600; margin-bottom: .3vw; }
 #take.stay { font-size: 1em; padding: 1.5vw; } #take.stay img { width: 17vw; height: 17vw; } #take.stay p { width: 19vw; }
+.option svg { width: 1.15em; height: 1.15em; margin-right: .5em; vertical-align: -.2em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #wait { position: absolute; top: 50%; left: 0; right: 0; transform: translateY(-50%); text-align: center; color: #a3b0a9; }
 #help { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; flex-wrap: wrap; padding: 1.4vw 2vw; background: rgba(14,18,16,.94); font-size: .7em; transform: translateY(100%); transition: transform .35s ease; } #help.on { transform: none; }
 #help div { display: flex; align-items: center; margin: .4vw .85vw; } #help i { box-sizing: border-box; min-width: 2.7vw; height: 2.7vw; padding: 0 .7vw; margin-right: .7vw; border-radius: 1.35vw; background: #2f3b35; color: #62d3a4; font: 600 .85em/2.7vw "Familjen Grotesk", sans-serif; text-align: center; }
@@ -83,6 +100,7 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
   <div id="codes"><div><img id="ours" alt=""><b>Ajustes en el móvil</b><p>Con el wifi de casa</p></div>
   </div>
 </div>
+<div id="lesson" hidden></div>
 <script>
 // Old televisions have old browsers: nothing here is newer than 2018
 const $ = (id) => document.getElementById(id);
@@ -449,7 +467,7 @@ function farewell(key) {
   $('take').className = code ? 'stay' : '';
   if (!code) return;
   $('take').querySelector('img').src = 'saver/guests.svg?' + code;
-  $('take').querySelector('b').textContent = 'Fotos para llevar';
+  $('take').querySelector('b').textContent = 'Las fotos, en tu móvil';
   $('take').querySelector('span').textContent = 'Conecta el móvil al wifi de casa y escanea el código para verlas y descargarlas';
 }
 
@@ -521,8 +539,9 @@ const ROWS = [
   ['years', 'Años'], ['seconds', 'Cada foto', SECONDS], ['until', 'Los invitados se van'],
   ['calm', 'Poco a poco en el tiempo'], ['pairs', 'Antes y ahora', EVERY, 'pairs_every'],
   ['birthdays', 'Cumpleaños', EVERY, 'birthdays_every'], ['videos', 'Vídeos', VOLUMES, 'volume'],
-  ['words', 'Texto en la foto'],
+  ['words', 'Texto en la foto'], ['lesson', 'Cómo se usa el mando'],
 ];
+const BUTTONS = ['code', 'lesson'];  // the others change with the arrows
 const valueOf = (key, more) => (more ? (settings[key] ? settings[more] : -1) : settings[key]);
 let settings = null, chosen = [], unfolded = '', row = 0, column = 0, sending, removed = null;
 
@@ -582,10 +601,11 @@ function draw() {
   });
   $('rows').textContent = '';
   ROWS.forEach(([key, name, values, more], i) => {
-    const line = element($('rows'), 'option' + (key === 'code' ? '' : ' turns') + (row === i + 1 ? ' here' : ''), name);
+    const line = element($('rows'), 'option' + (BUTTONS.indexOf(key) < 0 ? ' turns' : '') + (row === i + 1 ? ' here' : ''), key === 'lesson' ? '' : name);
+    if (key === 'lesson') line.innerHTML = '<div><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.4a2.8 2.8 0 1 1 3.9 2.5c-.8.4-1.2.9-1.2 1.8M12 17v.1"/></svg>' + name + '</div>';
     const known = values && values.filter(([value]) => value === valueOf(key, more))[0];
     line.appendChild(document.createElement('span')).textContent =
-      key === 'code' ? (code ? 'Quitar' : 'Mostrar') : key === 'years' ? years() : key === 'words' ? (WORDS[wordsNow()] || ['Otro'])[0] : key === 'until' ? (settings.visitors ? clock(settings.until) : 'Sin invitados') : values ? (known ? known[1] : settings[key] + ' segundos') : settings[key] ? 'Sí' : 'No';
+      key === 'lesson' ? 'Ver' : key === 'code' ? (code ? 'Quitar' : 'Mostrar') : key === 'years' ? years() : key === 'words' ? (WORDS[wordsNow()] || ['Otro'])[0] : key === 'until' ? (settings.visitors ? clock(settings.until) : 'Sin invitados') : values ? (known ? known[1] : settings[key] + ' segundos') : settings[key] ? 'Sí' : 'No';
   });
 }
 
@@ -613,9 +633,38 @@ function open() {
   }).catch(() => note('El ordenador no contesta.', 5));
 }
 
+// How the remote is used. Each one has the keys that are pressed, and what is seen then
+const BEACH = '<div class="place"><b>Playa de Pals</b>Agosto de 2016</div>';
+const SNOW = '<div class="place"><b>La Molina</b>Enero de 2012</div>';
+const SQUARES = '<svg viewBox="0 0 9 9"><path d="M1 1h2v2H1zM6 1h2v2H6zM1 6h2v2H1zM4 1h1v2H4zM4 4h2v1H4zM1 4h2v1H1zM7 4h1v2H7zM4 6h1v2H4zM6 7h2v1H6z"/></svg>';
+const menu = (here) => ['Años', 'Cada foto', 'Vídeos'].map((name, i) => '<div class="menu' + (i === here ? ' here' : '') + '">' + name + '<span>' + (i === here ? '\u2039 30 segundos \u203a' : ['Todos', '30 segundos', 'Sin sonido'][i]) + '</span></div>').join('');
+const LESSONS = [
+  ['Pasar de foto', 'left right', 'snow', SNOW, 'Izquierda vuelve a la anterior y derecha pasa a la siguiente. Si no tocas nada, cambian solas.'],
+  ['Guardar una foto', 'ok', '', BEACH + '<div class="card">' + SQUARES + 'Guardada</div>', 'Pulsa OK cuando os guste una. Queda en Guardadas, para verla y descargarla desde el móvil. Con OK otra vez se quita.'],
+  ['Las fotos, en el móvil', 'ok twice', 'snow', SNOW + '<div class="card">' + SQUARES + 'Las fotos,<br>en tu móvil</div>', 'Pulsa OK dos veces seguidas y sale un código durante diez segundos. Se escanea con la cámara del móvil, conectado al wifi de casa.'],
+  ['Que una foto no vuelva a salir', 'down', '', BEACH + '<div class="says">Esta foto no volverá a salir</div>', 'Pulsa abajo. La foto no se borra, solo deja de salir aquí. Si ha sido sin querer, pulsa OK mientras se ve el aviso.'],
+  ['Abrir los ajustes', 'up', 'sheet', menu(-1), 'Pulsa arriba en cualquier foto. Los cambios se guardan solos.'],
+  ['Elegir quién sale', 'left right ok', 'sheet', 'Quién sale<div class="people"><div class="here"><span></span>Familia</div><div class="on"><span></span>Ana</div><div class="on"><span></span>Marc</div><div><span></span>Eva</div></div>', 'Está arriba del todo de los ajustes. Con OK abres un grupo y marcas a los invitados: desde entonces, en todas las fotos sale alguno de ellos.'],
+  ['Cambiar un ajuste', 'left right', 'sheet', menu(1), 'Baja hasta el que quieras y cámbialo con izquierda y derecha.'],
+  ['Volver a la tele', 'back', '', BEACH, 'Atrás cierra lo que esté abierto y, desde una foto, vuelve a la tele. Las fotos salen otra vez solas cuando nadie la use.'],
+];
+let lesson = 0;
+function teach(number) {
+  if (number >= LESSONS.length) { $('lesson').hidden = true; return; }
+  lesson = Math.max(0, number);
+  const [title, keys, kind, inside, text] = LESSONS[lesson];
+  const pressed = keys.split(' ');
+  const key = (name, sign, more) => '<i class="' + (more || '') + (pressed.indexOf(name) >= 0 ? ' on' : '') + (pressed.indexOf('twice') >= 0 ? ' twice' : '') + '">' + sign + '</i>';
+  $('lesson').innerHTML = '<div class="scene"><div class="remote"><div>' + key('up', '&#9650;') + '</div><div>' + key('left', '&#9668;') + key('ok', 'OK') + key('right', '&#9658;') + '</div><div>' + key('down', '&#9660;') + '</div><div>' + key('back', 'Atrás', 'wide') + '</div></div>'
+    + '<div class="set ' + kind + '">' + inside + '</div></div><h1>' + title + '</h1><p>' + text + '</p>'
+    + '<div class="foot"><span>' + (lesson + 1) + ' de ' + LESSONS.length + '</span><span>' + (lesson ? '\u2039 Anterior\u00a0\u00a0\u00a0\u00a0' : '') + (lesson === LESSONS.length - 1 ? 'OK para terminar' : 'Siguiente \u203a\u00a0\u00a0\u00a0\u00a0Atrás para salir') + '</span></div>';
+  $('lesson').hidden = false;
+}
+
 // The app calls this with the Back button: it tells whether there was something to close
 window.goBack = () => {
-  if (!$('panel').hidden) $('panel').hidden = true;
+  if (!$('lesson').hidden) $('lesson').hidden = true;
+  else if (!$('panel').hidden) $('panel').hidden = true;
   else if (code) showCode(false);
   else return false;
   return true;
@@ -628,6 +677,7 @@ function change(step) {
     showCode(!code);
     return;
   }
+  if (key === 'lesson') { teach(0); return; }
   if (key === 'words') {
     const [, place, date, clock] = WORDS[(wordsNow() + step + WORDS.length) % WORDS.length];
     Object.assign(settings, { place, date, clock });
@@ -689,7 +739,11 @@ document.addEventListener('keydown', (event) => {
   }
   const key = event.key;
   if (MEDIA[key]) { window.media(MEDIA[key]); event.preventDefault(); return; }
-  if (!$('panel').hidden) {
+  if (!$('lesson').hidden) {
+    if (key === 'ArrowRight' || key === 'Enter') teach(lesson + 1);
+    else if (key === 'ArrowLeft') teach(lesson - 1);
+    else if (key === 'Escape') window.goBack();
+  } else if (!$('panel').hidden) {
     if (key === 'ArrowUp') row = Math.max(0, row - 1);
     else if (key === 'ArrowDown') row = Math.min(ROWS.length, row + 1);
     else if (row === 0 && key === 'ArrowLeft') column = Math.max(0, column - 1);

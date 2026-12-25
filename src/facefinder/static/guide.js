@@ -84,7 +84,7 @@ const VISITS = [
   },
   {
     title: 'Para tenerlas en el móvil', key: 'ok', twice: true,
-    screen: scene('beach', `<div class="g-take large">${CODE}<b>Fotos para llevar</b></div>`),
+    screen: scene('beach', `<div class="g-take large">${CODE}<b>Las fotos, en tu móvil</b></div>`),
     text: 'Pulsa OK dos veces seguidas y sale un código durante diez segundos. Lo escanean con el wifi de casa y eligen cuáles descargar. En Móviles y otras pantallas decides si buscan entre todas las suyas o solo entre las guardadas.',
   },
   {
