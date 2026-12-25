@@ -312,10 +312,11 @@
     // The main button is what is missing: to put it on the television, or to go on
     const away = home && !state.watching;
     put('bar', `<div><b>${current ? text || 'Sin fecha' : ''}</b><small class="${state.watching ? 'live' : ''}">${where}</small></div>
-      ${away ? (state.tv_ip ? '<button class="btn main push" data-do="now">Poner en la tele</button>' : '<button class="btn main push" data-do="guide" data-value="television">Preparar la tele</button>')
+      ${away && !current ? (state.tv_ip ? '<button class="btn main push" data-do="now">Poner en la tele</button>' : '<button class="btn main push" data-do="guide" data-value="television">Preparar la tele</button>')
     : `<div class="player push">${round('keep', saved ? 'saved' : 'save', saved ? 'Quitar de las guardadas' : 'Guardar para llevar', `aria-pressed="${saved}" ${current ? '' : 'disabled'}`)}
       ${round('previous', 'previous', 'Anterior')}${round('pause', state.paused ? 'play' : 'pause', state.paused ? 'Seguir' : 'Pausar', `data-value="${!state.paused}"`, 'main large')}
       ${round('next', 'next', 'Siguiente')}</div>`}
+      ${away && current ? `<button class="btn main saver-stop" ${state.tv_ip ? 'data-do="now">Poner en la tele' : 'data-do="guide" data-value="television">Preparar la tele'}</button>` : ''}
       ${state.playing ? '<button class="btn saver-stop" data-do="stop">Quitar lo que enviaste</button>' : ''}`);
     put('next', state.next.map((item) => slide(item, 'thumb')).join('') || `<p class="mute">${state.nothing ? 'No hay fotos con estos ajustes.' : 'Preparando las fotos…'}</p>`);
     put('who', who());

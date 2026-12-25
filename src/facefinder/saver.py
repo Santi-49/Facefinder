@@ -771,6 +771,8 @@ class Saver:
         self._since = 0.0
         self._watched = 0.0
         self._paused = False
+        self._left_alone = False  # whether the television has stopped showing them
+        self._was_paused = False  # before that
         self._gone = 0.0  # seconds that the slide had been shown when it was paused
         self._chooser: Chooser | None = None
         self._for: tuple = ()
@@ -1103,6 +1105,13 @@ class Saver:
             follows = only_look and now - self._watched < WATCHING
             if not only_look:
                 self._watched = now
+                if self._left_alone:  # the television is back
+                    self.pause(self._was_paused)
+                    self._left_alone = False
+            elif not follows and self._watched and not self._left_alone:
+                # Someone has taken the photos off the television. They can still go on by hand
+                self._left_alone, self._was_paused = True, self._paused
+                self.pause(True)
             if self._guests() and not self.settings.visited:
                 self.settings.visited = True
                 self._save()

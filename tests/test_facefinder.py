@@ -63,6 +63,7 @@ from facefinder.pages import Search, find_with
 from facefinder.processing import Processor
 from facefinder.saver import (
     STEP,
+    WATCHING,
     Chooser,
     Saver,
     event_name,
@@ -1473,7 +1474,9 @@ def test_guests_take_the_photos_kept_for_them(con, saver, tmp_path, monkeypatch)
     saver.keep([first])  # again takes it out
     assert not saver.kept()
     saver.keep([first, second])
+    end = time.monotonic() + 10
     while any(p.read_bytes() != b"large" for p in saver.kept().values()):
+        assert time.monotonic() < end
         time.sleep(0.02)
     path = saver.kept()[first]
     old = time.time() - 24 * 3600
@@ -2285,7 +2288,10 @@ def test_other_screens_only_look_at_what_the_television_shows(saver, monkeypatch
     state = client.get(f"{place}/tv/state").json()
     assert state["slide"] == tv and state["gone"] >= 5000  # the television goes first
     saver._watched = start
-    assert client.get(f"{place}/tv/state").json()["slide"] != tv  # or is off
+    assert client.get(f"{place}/tv/state").json()["paused"]  # it stops when the television is off
+    saver.pause(False)
+    saver._since = start
+    assert client.get(f"{place}/tv/state").json()["slide"] != tv  # but can go on without it
     assert saver._watched == start
     for action in ("next", "change", "people"):  # not even the first one, unless they are let
         assert client.post(f"{place}/saver/{action}", json={"value": {}}).status_code in (403, 422)
@@ -2652,3 +2658,14 @@ def test_notices_an_older_version_that_is_open(installed, saver, monkeypatch) ->
     with pytest.raises(move.AlreadyOpenError):
         move.only_one(port)
     network.set(False)
+
+
+def test_stops_when_the_television_leaves_and_goes_on_when_it_is_back(saver, monkeypatch) -> None:
+    wait_for_photos(saver)
+    assert not saver.watch()["paused"]
+    saver._watched -= WATCHING + 1
+    assert saver.watch(only_look=True)["paused"]
+    saver.pause(False)  # by hand, to go on in the other screens
+    assert not saver.watch(only_look=True)["paused"]
+    saver.pause(True)
+    assert not saver.watch()["paused"]

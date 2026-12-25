@@ -3,6 +3,7 @@
 import logging
 import shutil
 import threading
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -51,12 +52,21 @@ class Kept:
         partial = target.with_suffix(".part")
         try:
             shutil.copyfile(original, partial)
-            with self._lock:
-                if target.exists():  # it may have been removed in the meantime
-                    partial.replace(target)
+            while not self._replace(partial, target):
+                time.sleep(0.2)
         except OSError as error:
             log.warning("Only the small copy of %s is kept: %s", original, error)
         partial.unlink(missing_ok=True)
+
+    def _replace(self, partial: Path, target: Path) -> bool:
+        """Put the original in place of the copy. Windows does not let it while it is being read."""
+        with self._lock:
+            if target.exists():  # it may have been removed in the meantime
+                try:
+                    partial.replace(target)
+                except PermissionError:
+                    return False
+        return True
 
     def remove(self, photo: int) -> None:
         """Stop keeping a photo."""
