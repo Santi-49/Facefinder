@@ -202,7 +202,7 @@ function drawAsk() {
   const button = large.querySelector('[data-do="ask"]');
   button.setAttribute('aria-pressed', here >= 0);
   button.title = here < 0 ? 'Saldrá en la tele después de la foto de ahora' : 'Quitar de la cola';
-  button.innerHTML = here < 0 ? `${icon('tv')}Poner en la tele` : `${icon('check')}${here ? `En la cola, ${here + 1}.ª` : 'Es la siguiente'}`;
+  button.innerHTML = here < 0 ? `${icon('queue')}Poner en la cola` : `${icon('check')}${here ? `En la cola, ${here + 1}.ª` : 'Es la siguiente'}`;
 }
 
 // The queue is of everyone: others may change it, and the television goes taking from it
