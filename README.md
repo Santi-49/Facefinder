@@ -27,6 +27,7 @@ Everything runs on your own computer. No photo is ever uploaded.
 |---|---|
 | **Find people** | Name a face once and see every photo of that person, from baby to today. |
 | **Search with words** | Snow, a cake, a town or a name. Filter by year, age, or who else is there. |
+| **Trips and days out** | Found on their own, by date and place. See one again, or put it on the television. |
 | **Photos on the TV** | A screensaver for Android TV and Google TV with the people you choose. |
 | **Made for visits** | Say who is coming and when. Their photos come up, without repeats, until they leave. |
 | **Take them home** | Guests scan a code on the television and download the photos they like. |

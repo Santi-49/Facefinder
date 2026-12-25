@@ -43,14 +43,18 @@ def export_gallery(con: sqlite3.Connection, folder: Path) -> int:
     return saved
 
 
+def copied_name(photo: Photo) -> str:
+    """Name a copy. The subfolders become part of it, so equal names do not clash."""
+    return photo.path.replace("/", " - ")
+
+
 def copy_photos(photos: Iterable[Photo], folder: Path) -> int:
     """Copy photos to one folder. Return how many could not be read."""
     folder.mkdir(parents=True, exist_ok=True)
     failed = 0
     for photo in photos:
         try:
-            # The subfolders become part of the name, so equal names do not clash
-            shutil.copy2(photo.file, folder / photo.path.replace("/", " - "))
+            shutil.copy2(photo.file, folder / copied_name(photo))
         except OSError as error:
             log.warning("Not copied %s: %s", photo.file, error)
             failed += 1
