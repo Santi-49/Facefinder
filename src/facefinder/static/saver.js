@@ -309,7 +309,8 @@
         <p>Solo cambia lo que sale en la tele.</p>`) : '',
       line('calm', 'Orden', named(ORDER, state.calm), () => `${choices('calm', ORDER, state.calm)}
         <p>Poco a poco: dos o tres fotos de cada momento y después otro cercano en el tiempo. Mezclado: salta de un año a otro.</p>`),
-      line('seconds', 'Cada foto', state.seconds ? named(DURATIONS, state.seconds) : `Auto, ${state.pace} s`, () => `${choices('seconds', DURATIONS, state.seconds)}
+      line('seconds', 'Cada foto', state.seconds ? named(DURATIONS, state.seconds) || `${state.seconds} s` : `Auto, ${state.pace} s`, () => `${choices('seconds', DURATIONS, state.seconds)}
+        <label class="row">Otro tiempo <input class="field" type="number" data-seconds inputmode="numeric" min="3" max="3600" value="${named(DURATIONS, state.seconds) ? '' : state.seconds}" placeholder="8" style="width: 96px"> segundos</label>
         <p>Auto: con invitados, reparte sus fotos hasta que se vayan. En todas sale alguno de ellos, y ninguna se repite mientras queden otras.</p>
         ${state.count && state.visitors ? `<p>${enough(state.count, state.pace, !state.seconds, Date.now() / 1000, state.until)}</p>` : ''}`),
       line('memory', 'Recordar las vistas', named(MEMORY, state.memory), () => `${choices('memory', MEMORY, state.memory)}
@@ -506,6 +507,11 @@
   let asked = false;
   root.addEventListener('change', (event) => {
     const { type, value, dataset } = event.target;
+    if ('seconds' in dataset && value) {
+      event.target.blur();
+      call('change', { seconds: Math.min(3600, Math.max(3, Math.round(Number(value)) || 3)) });
+      return;
+    }
     if (type !== 'time' || !value) return;
     if (dataset.plan) {
       if (plan) { plan[dataset.plan] = value; countPhotos(); }
