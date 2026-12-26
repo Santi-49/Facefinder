@@ -13,6 +13,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -273,14 +274,30 @@ public final class Disk {
 
     /** Bring the new photos from the computer, one at a time and one thread at most. */
     private void refresh() {
-        String address = Photos.address(context);
+        String home = Photos.address(context);
         File folder = ours(context);
-        if (folder != null && address != null && busy.compareAndSet(false, true)) {
+        if (folder != null && home != null && busy.compareAndSet(false, true)) {
             new Thread(() -> {
                 try {
-                    bring(address, folder);
-                } catch (Exception error) { // the computer or the disk may go at any moment
-                    Log.i(TAG, "The disk will be brought up to date later: " + error);
+                    // Each computer of the house has its photos, and tells where the others are
+                    Set<String> asked = new HashSet<>();
+                    for (String address : Photos.computers(context)) {
+                        try {
+                            asked.add(address);
+                            Photos.setOthers(context, bring(address, folder));
+                        } catch (Exception error) { // the computer or the disk may go at any moment
+                            Log.i(TAG, "The disk will be brought up to date later: " + error);
+                        }
+                    }
+                    for (String address : Photos.computers(context)) {
+                        if (asked.add(address)) { // it has just been known
+                            try {
+                                bring(address, folder);
+                            } catch (Exception error) {
+                                Log.i(TAG, "The disk will be brought up to date later: " + error);
+                            }
+                        }
+                    }
                 } finally {
                     busy.set(false);
                     if (!closed && copied < total) {
@@ -297,8 +314,9 @@ public final class Disk {
         main.postDelayed(again, wait);
     }
 
-    private void bring(String address, File folder) throws Exception {
-        byte[] text = read(connect(address + "/disk"));
+    /** Bring what a computer has. Return where the others of the house are. */
+    private JSONArray bring(String address, File folder) throws Exception {
+        byte[] text = ask(address + "/disk", new File(folder, LIST));
         JSONObject all = new JSONObject(new String(text, StandardCharsets.UTF_8));
         JSONArray photos = all.getJSONArray("photos");
         Set<String> wanted = new HashSet<>();
@@ -327,7 +345,7 @@ public final class Disk {
                 if (first) {
                     list(folder, all, here);
                 }
-                return; // the next time it goes on from here
+                return all.optJSONArray("others"); // the next time it goes on from here
             }
             try {
                 write(target, connect(address + "/disk/" + name).getInputStream());
@@ -349,10 +367,30 @@ public final class Disk {
             }
         }
         if (wanted.isEmpty()) {
-            return; // something is wrong in the computer: better what there is than nothing
+            return null; // something is wrong in the computer: better what there is than nothing
         }
         list(folder, all, here);
         tidy(folder, wanted);
+        return all.optJSONArray("others");
+    }
+
+    /** Tell a computer what there is in the disk, so that it says how it has to be. */
+    private static byte[] ask(String address, File list) throws IOException {
+        if (list.length() > 0) {
+            HttpURLConnection line = connect(address);
+            line.setDoOutput(true);
+            line.setRequestProperty("Content-Type", "application/json");
+            try (OutputStream out = line.getOutputStream(); InputStream in = new FileInputStream(list)) {
+                copy(in, out);
+            }
+            if (line.getResponseCode() == 200) {
+                return read(line);
+            }
+            if (line.getResponseCode() != 405) { // an older version, which only gives its own
+                throw new IOException("It answers " + line.getResponseCode());
+            }
+        }
+        return read(connect(address));
     }
 
     /** Bring the pictures of who can be a guest. They are few, and go first. */
@@ -438,7 +476,7 @@ public final class Disk {
         }
     }
 
-    private static void copy(InputStream in, java.io.OutputStream out) throws IOException {
+    private static void copy(InputStream in, OutputStream out) throws IOException {
         byte[] some = new byte[1 << 16];
         for (int size = in.read(some); size >= 0; size = in.read(some)) {
             out.write(some, 0, size);

@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.20.0](https://github.com/Santi-49/Facefinder/compare/v1.19.0...v1.20.0) (2026-12-26)
+
+
+### Features
+
+* choose only people or also places, with guests too ([f8ea15c](https://github.com/Santi-49/Facefinder/commit/f8ea15cce06921167e2fbdb5300b2545a7b3b23c))
+* the disk of the television is of all the house ([c6fecbc](https://github.com/Santi-49/Facefinder/commit/c6fecbc1fe6a7a3d67899ee9d8f4da0f49c1bc79))
+* the disk of the television is of all the house ([a899cc8](https://github.com/Santi-49/Facefinder/commit/a899cc89a98091e44e43688578a197e65a353db1))
+
 ## [1.19.0](https://github.com/Santi-49/Facefinder/compare/v1.18.0...v1.19.0) (2026-12-26)
 
 

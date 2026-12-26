@@ -340,11 +340,12 @@ def network_app(
             "go": saver.gone_to,
             "cast": saver.state()["cast_id"],
             "disk": saver.disk_wish,
-            "disk_mark": f"{saver.disk_most} {saver.disk_original} {saver.disk_people}",
+            "disk_mark": saver.disk_mark,
             "allowed": saver.settings.screens_control,
         }
 
-    inside.include_router(disk.serve(saver, media), prefix="/tv/disk")
+    others = sharing.televisions if sharing else lambda: []
+    inside.include_router(disk.serve(saver, media, others), prefix="/tv/disk")
     if doors:
         let = sharing.let if sharing else None
         app.include_router(

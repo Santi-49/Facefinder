@@ -11,7 +11,8 @@
   const MEMORY = [[1, '1 día'], [7, '1 semana'], [30, '1 mes'], [365, '1 año'], [0, 'Siempre']];
   const VOLUMES = [[-1, 'No'], [0, 'Mudo'], [20, 'Bajo'], [50, 'Medio'], [100, 'Alto']];
   const ORDER = [[true, 'Poco a poco'], [false, 'Mezclado']];
-  const USUALLY = [[false, 'Los que elijas'], [true, 'Todas las fotos']];
+  const WHAT = [['people', 'Solo personas'], ['places', 'Con paisajes'], ['all', 'Todo']];
+  const WHAT_GUESTS = WHAT.slice(0, 2);
   const TAKE = [[false, 'Solo las guardadas'], [true, 'Todas las suyas']];
   const SCREENS = [[false, 'Solo ver'], [true, 'Ver y controlar']];
   const WORDS = [['place', 'Lugar'], ['date', 'Fecha'], ['clock', 'Hora']];
@@ -204,7 +205,9 @@
     const [since, until] = stay();
     $('plan-from').hidden = plan.here;
     put('plan-when', plan.here ? `Empieza ahora, hasta ${at(until)}.` : `Empieza a ${at(since)}, hasta ${at(until)}.`);
-    put('plan-set', `<div class="choice">Vídeos${choices('plan-videos', VOLUMES, videos ? volume : -1)}</div>
+    const places = visit('guest_scenery' in later ? later : state);
+    put('plan-set', `<div class="choice" title="${VISIT[places]}">Qué sale${choices('plan-what', WHAT_GUESTS, places)}</div>
+      <div class="choice">Vídeos${choices('plan-videos', VOLUMES, videos ? volume : -1)}</div>
       <div class="choice">Cada foto${choices('plan-seconds', times, seconds)}</div>
       <p class="mute" role="status">${!people.length ? 'Elige a los invitados para ver cuántas fotos hay.' : !count ? 'Contando las fotos…'
     : enough(count, seconds || count.seconds, !seconds, since, until)}</p>`);
@@ -382,6 +385,9 @@
   }
 
   const named = (options, value) => (options.find(([one]) => one === value) || [0, ''])[1];
+  const what = () => (state.everything ? 'all' : state.scenery ? 'places' : 'people');
+  const visit = (show) => (show.guest_scenery ? 'places' : 'people');
+  const VISIT = { people: 'En todas sale alguno de ellos.', places: 'En todas sale alguno de ellos, y a veces un paisaje sin nadie de un viaje en el que estuvieron.' };
   const often = (key) => (state[key] ? state[`${key}_every`] : -1);
   const every = (key) => (state[key] ? `Cada ${named(EVERY, often(key))}`.replace('1 h', 'hora') : 'No');
 
@@ -398,6 +404,10 @@
     const television = home ? line('tv', 'La tele', brief(), times) : '';
     const main = [
       '<h2>Las fotos</h2>',
+      line('what', 'Qué sale', named(...(state.visitors ? [WHAT_GUESTS, visit(state)] : [WHAT, what()])), () => `<div class="choice">Sin invitados${choices('what', WHAT, what())}</div>
+        <p>${{ people: 'En todas sale alguien.', places: 'Fotos con personas y, entre las de un viaje, alguna del sitio.', all: 'Todas las fotos, también las de paisajes o de nadie conocido. Se saltan las borrosas, las oscuras, las capturas y los papeles.' }[what()]}</p>
+        <div class="choice">Con invitados${choices('what-guests', WHAT_GUESTS, visit(state))}</div>
+        <p>${VISIT[visit(state)]}</p>`),
       line('seconds', 'Cada foto', state.seconds ? named(DURATIONS, state.seconds) || `${state.seconds} s` : `Auto, ${state.pace} s`, () => `${choices('seconds', automatic(!state.seconds && state.pace), state.seconds)}
         <label class="row">Otro tiempo <input class="field" type="number" data-seconds inputmode="numeric" min="3" max="3600" value="${named(DURATIONS, state.seconds) ? '' : state.seconds}" placeholder="8" style="width: 96px"> segundos</label>
         <p>Auto: con invitados, reparte sus fotos hasta que se vayan. En todas sale alguno de ellos, y ninguna se repite mientras queden otras.</p>
@@ -431,14 +441,8 @@
     ];
     const rest = [
       '<h2>Qué fotos salen</h2>',
-      line('everything', 'Cuando no hay invitados', named(USUALLY, state.everything), () => `${choices('everything', USUALLY, state.everything)}
-        <p>${state.everything ? 'Salen todas las fotos, también las de paisajes o de nadie conocido. Se saltan las borrosas, las oscuras, las capturas y los papeles.' : 'En todas sale alguien de los que elijas justo debajo.'} Con invitados no cambia nada.</p>`,
-        'Qué fotos salen los días que nadie ha venido a casa.'),
       state.everything ? '' : line('family', 'Quién sale sin invitados', state.family.length ? names(state.family) : 'Todos', () => `<p>Toca a los que quieras. Si no eliges a nadie, salen fotos de todos.</p>
         ${finder('usual', usual)}<div class="strip saver-people" data-usual>${usualFaces()}</div>`),
-      state.everything ? '' : line('scenery', 'Paisajes de los viajes', state.scenery ? 'Sí' : 'No', () => `${choices('scenery', [[true, 'Sí'], [false, 'No']], state.scenery)}
-        <p>Entre las fotos vuestras de un viaje, alguna del sitio. Con invitados, no.</p>`,
-        'Entre las fotos vuestras de un viaje, alguna del sitio.'),
       home ? line('folders', 'Carpetas', folders.length === state.folders.length ? 'Todas' : folders.map((f) => safe(f.name)).join(', ') || 'Ninguna', () => `<div class="row">${
         state.folders.map((f) => `<button class="btn ${folders.includes(f) ? 'main' : ''}" data-do="folder" data-value="${f.id}" aria-pressed="${folders.includes(f)}">${safe(f.name)}</button>`).join('')}</div>
         <p>Solo cambia lo que sale en la tele.</p>`) : '',
@@ -615,6 +619,9 @@
     else if (action === 'plan-seconds') {
       plan.later.seconds = Number(value);
       drawPlan();
+    } else if (action === 'plan-what') {
+      plan.later.guest_scenery = value === 'places';
+      drawPlan();
     } else if (action === 'plan-videos') {
       delete plan.later.videos;
       delete plan.later.volume;
@@ -659,7 +666,9 @@
     else if (action === 'cast-try') askCast('/try', '', 'Abriéndola en la tele…');
     else if (action === 'cast-off') askCast('', '', '');
     else if (action === 'fold') { unfolded = unfolded === value ? '' : value; draw(); }
-    else if (action === 'calm' || action === 'scenery' || action === 'everything' || action === 'all_photos' || action === 'screens_control') call('change', { [action]: value === 'true' });
+    else if (action === 'what') call('change', { everything: value === 'all', scenery: value !== 'people' });
+    else if (action === 'what-guests') call('change', { guest_scenery: value === 'places' });
+    else if (action === 'calm' || action === 'all_photos' || action === 'screens_control') call('change', { [action]: value === 'true' });
     else if (action === 'pin') setPin(value === 'none' ? '' : root.querySelector('[data-pin]').value);
     else if (action === 'seconds' || action === 'memory') call('change', { [action]: Number(value) });
     else if (MORE[action]) call('change', { [action]: value !== '-1', ...(value !== '-1' && { [MORE[action]]: Number(value) }) });
