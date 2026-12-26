@@ -366,10 +366,9 @@ def test_a_photo_that_is_already_in_the_disk_is_not_copied(ready, con):
     disk.fill(disk.look(drive, saver), saver, media)
     copies = list((drive / disk.OURS).glob("photos/*/*.jpg"))
     # One of the photos is now in the disk as a JPEG. The other one is not of a kind to be shown
-    own = drive / "mine" / "año 2008" / "a photo.JPG"
+    own = drive / "mine" / "año 2008" / "a photo.jpg"
     own.parent.mkdir()
-    cv2.imwrite(str(own.with_suffix(".jpg")), np.zeros((40, 40, 3), np.uint8))
-    own = own.with_suffix(".jpg")
+    own.write_bytes(cv2.imencode(".jpg", np.zeros((40, 40, 3), np.uint8))[1].tobytes())
     add_folder(con, drive / "mine")
     scan_folders(con)
     with con:
