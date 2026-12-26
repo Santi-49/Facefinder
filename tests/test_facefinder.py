@@ -2272,6 +2272,11 @@ def test_subfolders_can_be_left_out_and_come_back(con, photos, index) -> None:
     assert progress(con)[db.DONE] == done - 2 and progress(con)[db.PENDING] == 0
     assert [one.ignored for one in list_subfolders(con, folder, "2012")] == [True]
     set_ignored(con, folder, "2012/WhatsApp", False)
+    assert progress(con)[db.DONE] == done  # also at once
+    (photos / "2012" / "WhatsApp" / "c.png").unlink()
+    scan_folders(con)
+    assert progress(con)[db.DONE] == done - 1  # it was gone
+    (photos / "2012" / "WhatsApp" / "c.png").write_bytes(PNG(200))
     scan_folders(con)
     assert progress(con)[db.DONE] == done  # nothing is processed again
 

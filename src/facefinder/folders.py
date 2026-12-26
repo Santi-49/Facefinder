@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .config import CACHE_DIR, EXPORT_DIR, ROOT
-from .db import MISSING
+from .db import DONE, MISSING, PENDING
 
 
 @dataclass
@@ -144,13 +144,20 @@ def restore_folder(con: sqlite3.Connection, folder: int) -> None:
 def set_ignored(con: sqlite3.Connection, folder: int, path: str, ignored: bool) -> None:
     """Leave a subfolder out, or use it again. Nothing is deleted, nor what is known of it.
 
-    Its photos disappear at once. To come back, they have to be found first.
+    Its photos disappear or come back at once. Those that are gone are noted when it is looked at.
     """
-    inside = "folder_id = ? AND substr(path, 1, ?) = ?"
-    values = (folder, len(path) + 1, f"{path}/")
+    inside = "folder_id = ? AND path > ? AND path < ?"  # this way it uses the index
+    values = (folder, f"{path}/", f"{path}0")  # the 0 goes after the /
     with con:
         if not ignored:
             con.execute("DELETE FROM ignored WHERE folder_id = ? AND path = ?", (folder, path))
+            con.execute(
+                f"""UPDATE files SET state = CASE WHEN (
+                        SELECT hash FROM photos WHERE id = photo_id) IS NULL
+                        THEN {PENDING} ELSE {DONE} END
+                    WHERE state = {MISSING} AND {inside}""",
+                values,
+            )
             return
         con.execute(f"DELETE FROM ignored WHERE {inside}", values)
         con.execute("INSERT OR IGNORE INTO ignored VALUES (?, ?)", (folder, path))
@@ -161,21 +168,20 @@ def list_subfolders(con: sqlite3.Connection, folder: int, path: str = "") -> lis
     """Return the folders with photos right inside another one."""
     start = f"{path}/" if path else ""
     ignored = list_ignored(con, folder)
-    found: dict[str, Subfolder] = {}
-    for file, state in con.execute(
-        "SELECT path, state FROM files WHERE folder_id = ? AND substr(path, 1, ?) = ?",
-        (folder, len(start), start),
+    there = []
+    for name, photos, everything, inside in con.execute(
+        """SELECT substr(rest, 1, instr(rest, '/') - 1) AS name, SUM(state != ?), COUNT(*),
+                  MAX(instr(substr(rest, instr(rest, '/') + 1), '/')) > 0
+           FROM (SELECT substr(path, ?) AS rest, state FROM files
+                 WHERE folder_id = ? AND path > ? AND path < ?)
+           WHERE instr(rest, '/') GROUP BY name""",
+        (MISSING, len(start) + 1, folder, start, f"{path}0" if path else "\U0010ffff"),
     ):
-        name, *rest = file[len(start) :].split("/")
-        if not rest:
-            continue
         one = start + name
-        if one not in found:
-            left_out = sum(other.startswith(f"{one}/") for other in ignored)
-            found[one] = Subfolder(one, 0, one in ignored, False, left_out)
-        found[one].photos += state != MISSING or found[one].ignored
-        found[one].inside |= len(rest) > 1
-    there = [one for one in found.values() if one.photos or one.left_out]
+        left_out = sum(other.startswith(f"{one}/") for other in ignored)
+        photos = everything if one in ignored else photos
+        if photos or left_out:
+            there.append(Subfolder(one, photos, one in ignored, bool(inside), left_out))
     return sorted(there, key=lambda one: one.path.casefold())
 
 
