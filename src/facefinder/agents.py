@@ -13,7 +13,8 @@ from dataclasses import asdict
 from pathlib import Path
 
 from . import config, db, people
-from .gallery import copied_name, copy_photos
+from .folders import is_theirs
+from .gallery import copy_photos, place_copy
 from .media import Media
 from .search import TextSearch
 from .trips import Trips
@@ -143,14 +144,13 @@ def _export(args: argparse.Namespace, con: sqlite3.Connection) -> dict:
     folder = args.folder.expanduser().resolve()
     if folder.exists() and not folder.is_dir():
         raise AgentError(f"{folder} is a file.")
-    for (path,) in con.execute("SELECT path FROM folders"):
-        if folder.is_relative_to(Path(path).resolve()):
-            raise AgentError(f"{path} has the photos of the user, and nothing is written there.")
+    if is_theirs(con, folder):
+        raise AgentError(f"{folder} has the photos of the user, and nothing is written there.")
     photos = _find(args, con)
     if not photos:
         raise AgentError("There are no photos like that.")
     # What is already there stays as it is
-    new = [photo for photo in photos if not (folder / copied_name(photo)).exists()]
+    new = [photo for photo in photos if place_copy(photo, folder)]
     size = sum(photo.size for photo in new)
     there = next(parent for parent in (folder, *folder.parents) if parent.exists())
     plan = {
@@ -185,8 +185,14 @@ def _name(args: argparse.Namespace, con: sqlite3.Connection) -> dict:
     }
     if args.apply:
         change = people.rename(con, args.id, name)
-        _keep(con, [*_changes(con), asdict(change)])
+        _keep(con, [*_changes(con), {"change": asdict(change), "left": _names(con, change)}])
     return plan
+
+
+def _names(con: sqlite3.Connection, change: people.Change) -> list[list]:
+    """Return how the people of a change are called now. An id may be given again to another."""
+    known = dict(con.execute("SELECT id, name FROM people"))
+    return [[row[0], known.get(row[0])] for row in change.people]
 
 
 def _changes(con: sqlite3.Connection) -> list[dict]:
@@ -204,8 +210,13 @@ def _undo(args: argparse.Namespace, con: sqlite3.Connection) -> dict:
     changes = _changes(con)
     if not changes:
         raise AgentError("There is nothing to undo.")
-    change = people.Change(**changes[-1])
+    change = people.Change(**changes[-1]["change"])
+    if _names(con, change) != changes[-1]["left"]:
+        raise AgentError("Those people have changed since then. The user can correct them.")
     if args.apply:
-        people.undo(con, change)
+        try:
+            people.undo(con, change)
+        except sqlite3.IntegrityError:
+            raise AgentError("Somebody else has that name now.") from None
         _keep(con, changes[:-1])
     return {"back_to": [row[1] for row in change.people], "applied": args.apply}

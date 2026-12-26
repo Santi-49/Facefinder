@@ -11,7 +11,7 @@ from tqdm import tqdm
 from . import agents, config, db, sync
 from .duplicates import stack_photos
 from .engine import Engine
-from .folders import add_folder
+from .folders import add_folder, is_theirs
 from .gallery import copy_photos, export_gallery
 from .group import group_unnamed
 from .identify import THRESHOLD, add_examples, identify, largest_face, similar_photos
@@ -142,7 +142,7 @@ def fill_disk(con, path: Path, apply: bool) -> None:
             print("No se ha escrito nada. Repítelo con --apply para copiarlas.")
             return
         with tqdm(total=len(plan.missing), unit="foto") as bar:
-            failed = disk.fill(plan, saver, media, going=lambda done, _: bar.update(done - bar.n))
+            failed = disk.fill(plan, saver, media, going=bar.update)
         print("Listo." + (f" {failed} no se han podido leer." if failed else ""))
     except disk.DiskError as error:
         raise SystemExit(str(error)) from None
@@ -152,7 +152,9 @@ def share_names(con, args: argparse.Namespace) -> None:
     """Exchange the names with other computers, by means of a folder."""
     try:
         if args.off:
-            sync.turn_off(con)
+            if sync.is_on(con):
+                file = sync.turn_off(con)
+                print(f"En la carpeta común queda {file}, con nombres y caras. Bórralo a mano.")
             print("Este ordenador ya no comparte. Los nombres se quedan como están.")
             return
         if args.undo:
@@ -178,6 +180,8 @@ def run(args: argparse.Namespace, con) -> None:
         text = json.dumps(agents.answer(args, con), ensure_ascii=False, indent=1)
         if args.out and args.out.suffix != ".json":  # never on top of a photo
             raise SystemExit("--out has to end in .json")
+        if args.out and is_theirs(con, args.out):
+            raise SystemExit("--out cannot be among the photos of the user")
         if args.out:  # the installed program has no console to write in
             args.out.write_text(text, "utf-8")
         else:
@@ -216,6 +220,8 @@ def run(args: argparse.Namespace, con) -> None:
         people = [db.person_id(con, name) for name in args.names]
         photos = db.find_photos(con, people, args.any, args.year_from, args.year_to)
         if args.copy:
+            if is_theirs(con, args.copy):
+                raise SystemExit("That folder has the photos of the user: choose another one.")
             copy_photos(photos, args.copy)
         else:
             print("\n".join(str(photo.file) for photo in photos))

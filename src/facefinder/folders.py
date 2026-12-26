@@ -5,7 +5,7 @@ import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
-from .config import CACHE_DIR, ROOT
+from .config import CACHE_DIR, EXPORT_DIR, ROOT
 from .db import MISSING
 
 
@@ -37,6 +37,17 @@ def list_folders(con: sqlite3.Connection) -> list[Folder]:
 def find_absent(paths: list[Path]) -> list[Path]:
     """Return the folders that are not where they should be, such as those of a disk unplugged."""
     return [path for path in paths if not path.is_dir()]
+
+
+def is_theirs(con: sqlite3.Connection, path: Path) -> bool:
+    """Tell whether a place is among the photos of the user, where nothing is ever written."""
+    folders = con.execute("SELECT path FROM folders")
+    return any(path.resolve().is_relative_to(Path(folder).resolve()) for (folder,) in folders)
+
+
+def place_for_copies(con: sqlite3.Connection) -> Path:
+    """Return where to leave the copies that the user asks for: in Pictures, if it is not theirs."""
+    return Path.home() / "Facefinder" if is_theirs(con, EXPORT_DIR) else EXPORT_DIR
 
 
 def _check_sense(path: Path) -> None:

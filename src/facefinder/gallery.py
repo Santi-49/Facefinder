@@ -4,6 +4,7 @@ import logging
 import shutil
 import sqlite3
 from collections.abc import Iterable
+from itertools import count
 from pathlib import Path
 
 import cv2
@@ -48,13 +49,25 @@ def copied_name(photo: Photo) -> str:
     return photo.path.replace("/", " - ")
 
 
+def place_copy(photo: Photo, folder: Path) -> Path | None:
+    """Return where to copy a photo without replacing anything, or None if it is there already."""
+    first = folder / copied_name(photo)
+    for number in count(1):
+        place = first if number == 1 else first.with_stem(f"{first.stem} ({number})")
+        if not place.exists():
+            return place
+        if place.stat().st_size == photo.size:
+            return None
+
+
 def copy_photos(photos: Iterable[Photo], folder: Path) -> int:
     """Copy photos to one folder. Return how many could not be read."""
     folder.mkdir(parents=True, exist_ok=True)
     failed = 0
     for photo in photos:
         try:
-            shutil.copy2(photo.file, folder / copied_name(photo))
+            if place := place_copy(photo, folder):
+                shutil.copy2(photo.file, place)
         except OSError as error:
             log.warning("Not copied %s: %s", photo.file, error)
             failed += 1
