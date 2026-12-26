@@ -360,7 +360,8 @@ async function ask() {
     heard = Date.now();
     minded(state.disk, state.disk_mark);
     if (Boolean(state.allowed) !== allowed) { allowed = !allowed; tell(); }
-    if (window.Television && state.cast !== undefined && state.cast !== cast) { cast = state.cast; window.Television.register(cast); setTimeout(tell, 1000); }
+    // Not empty at first: a computer that has just taken it may not know it yet, and the phones lose it
+    if (window.Television && state.cast !== undefined && state.cast !== cast && (state.cast || Date.now() - opened > 120000)) { cast = state.cast; window.Television.register(cast); setTimeout(tell, 1000); }
     pace = state.pace || pace;
     guests = state.guests;
     visitors = state.visitors || [];
@@ -397,6 +398,7 @@ async function ask() {
 
 // Another computer of the house has taken the television. If that one does not answer, it stays here
 let moving = 0;
+const opened = Date.now();
 function moveTo(address) {
   if (mirror || Date.now() - moving < 6000) return;
   moving = Date.now();

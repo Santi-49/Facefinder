@@ -70,13 +70,6 @@ picture("4-small.png")
 urllib.request.urlopen(f"http://127.0.0.1:{port}/facefinder/ven", b"").close()
 time.sleep(9)
 picture("5-back.png")
-found = subprocess.run(
-    ["powershell", "-NoProfile", "-Command", "(Get-Process python).Id"],
-    capture_output=True, text=True,
-).stdout.split()  # fmt: skip
-for one in found:
-    dump = subprocess.run(["uvx", "py-spy", "dump", "--pid", one], capture_output=True, text=True)
-    print(one, dump.stdout, dump.stderr[-300:], flush=True)
 
 
 def left() -> None:

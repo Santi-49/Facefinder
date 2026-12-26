@@ -116,7 +116,8 @@ class Library:
         self.idle_since = self.idle_since or time.monotonic()
         waited = time.monotonic() - self.idle_since > WAIT
         updating = self.updater and self.updater.ready and not self.updater.hidden
-        return waited and pending > self.put_off and not updating
+        asked = self.doors and self.doors.waiting()  # they are in the same corner
+        return waited and pending > self.put_off and not updating and not asked
 
     def was_corrected(self) -> None:
         """Take note of a correction, to recognise the faces again later on."""
@@ -508,7 +509,7 @@ def page(lib: Library, here: str) -> ui.element:
         some += [count(videos, "vídeo", "vídeos")] if videos else []
         with ui.element("aside").classes("update").props("role=status"):
             html(f"<b>Hay {' y '.join(some)} sin procesar</b>")
-            html("Al procesarlas se sabe quién sale, y pueden salir en la tele.", "p")
+            html("Al procesar se sabe quién sale, y ya puede salir en la tele.", "p")
             with ui.element("div").classes("row"):
                 button("Procesar", start, "main")
                 button("Ahora no", later, "plain")
@@ -579,8 +580,25 @@ async def ask_person(
     return name
 
 
-async def ask_shared(lib: Library) -> bool:
-    """Let the user choose which folders are shared with the other computers of the house."""
+async def ask_text(title: str, now: str = "") -> str:
+    """Let the user write a name. Return nothing if it was closed."""
+    with ui.dialog() as dialog, ui.element("div").classes("ask"):
+        html(escape(title), "h2")
+        text_field(lambda text: None, 'aria-label="Nombre" autofocus maxlength=40', now)
+        read = "() => emit(document.querySelector('.ask input').value)"
+        button("Guardar", lambda: None, "main").style("margin-top:14px").on(
+            "click", lambda e: dialog.submit(e.args), js_handler=read
+        )
+    name = await dialog
+    dialog.delete()
+    return (name or "").strip()
+
+
+async def ask_shared(lib: Library, begins: bool = False) -> bool:
+    """Let the user choose which folders are shared with the other computers of the house.
+
+    Who begins a house also gives it a name.
+    """
     private = lib.sharing.private()
     with ui.dialog() as dialog, ui.element("div").classes("ask"):
         html("¿Qué carpetas compartes?", "h2")
@@ -604,6 +622,16 @@ async def ask_shared(lib: Library) -> bool:
             rows.refresh()
 
         rows()
+        named = None
+        if begins and not lib.sharing.pairs():
+            named = "Casa"
+
+            def name(text: str) -> None:
+                nonlocal named
+                named = text
+
+            html("Nombre de la casa", "p").style("margin:20px 0 6px")
+            text_field(name, 'aria-label="Nombre de la casa" maxlength=40', named)
         with ui.element("div").classes("row").style("margin-top:18px"):
             button("Compartir", lambda: dialog.submit(True), "main")
             button("Cancelar", lambda: dialog.submit(False), "plain")
@@ -612,6 +640,8 @@ async def ask_shared(lib: Library) -> bool:
     if done:
         for folder in list_folders(lib.con):
             lib.sharing.set_private(folder.id, folder.id in private)
+        if named:
+            lib.sharing.name_house(named)
     return done
 
 

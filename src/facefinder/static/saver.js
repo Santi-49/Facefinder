@@ -331,10 +331,10 @@
     const current = state.current;
     put('now', current ? slide(current, 'preview') : '<div class="scene empty"><p>Las fotos aparecerán aquí al abrir el salvapantallas en la tele.</p></div>');
     const text = current ? current.photos.map(caption).filter(Boolean).map(safe).join(' y ') : '';
-    const where = state.elsewhere ? `${safe(state.elsewhere)} está poniendo sus fotos en la tele` : !state.watching ? state.tv_ip || !home ? 'Ahora la tele no las está mostrando' : 'Falta preparar la tele, solo la primera vez' : state.paused ? 'En pausa' : state.playing ? `En la tele, ${state.playing.at} de ${state.playing.of}` : 'En la tele';
+    const where = state.coming ? 'Cambiando la tele a este ordenador…' : state.elsewhere ? `${safe(state.elsewhere)} está poniendo sus fotos en la tele` : !state.watching ? state.tv_ip || !home ? 'Ahora la tele no las está mostrando' : 'Falta preparar la tele, solo la primera vez' : state.paused ? 'En pausa' : state.playing ? `En la tele, ${state.playing.at} de ${state.playing.of}` : 'En la tele';
     const saved = Boolean(current) && current.photos.every((p) => state.kept.includes(p.id));
     // The main button is what is missing: to put it on the television, or to go on
-    const away = home && !state.watching;
+    const away = home && !state.watching && !state.coming;
     put('bar', `<div><b>${current ? text || 'Sin fecha' : ''}</b><small class="${state.watching ? 'live' : ''}">${where}</small></div>
       ${state.elsewhere ? '<button class="btn main push" data-do="take">Ponerlas desde este</button>' : away && !current ? (state.tv_ip ? '<button class="btn main push" data-do="now">Poner en la tele</button>' : '<button class="btn main push" data-do="guide" data-value="television">Preparar la tele</button>')
     : `<div class="player push">${round('keep', saved ? 'saved' : 'save', saved ? 'Quitar de las guardadas' : 'Guardar para llevar', `aria-pressed="${saved}" ${current ? '' : 'disabled'}`)}

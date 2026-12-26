@@ -11,7 +11,6 @@ from nicegui import run, ui
 
 from . import config, folders, move, startup, sync
 from .disk_page import disk_section
-from .export import export
 from .nearby import Computer, computer_name, set_computer_name
 from .pages import choose_folder
 from .pairing import pair_with
@@ -19,6 +18,7 @@ from .saver_web import local_address
 from .shell import (
     Library,
     ask_folder,
+    ask_text,
     button,
     count,
     html,
@@ -30,7 +30,6 @@ from .shell import (
     text_field,
 )
 from .update import restart
-from .viewer import show_file
 
 GUIDE = "https://github.com/Santi-49/Facefinder/blob/main/docs/ayuda.md"
 RAW_GUIDE = "https://raw.githubusercontent.com/Santi-49/Facefinder/main/docs/ayuda.md"
@@ -185,30 +184,20 @@ def library_page(lib: Library) -> None:
 
             tell("Ya no se usa esa carpeta. Las fotos siguen en su sitio.", "Deshacer", undo)
 
-        async def pack() -> None:
-            name = "Facefinder para otro equipo.zip"
-            try:
-                target = folders.place_for_copies(lib.con, name, Path.home() / "Downloads")
-            except ValueError as error:
-                tell(str(error))
-                return
-            tell("Preparando la copia…")
-            await run.io_bound(export, target)
-            tell(f"Copia guardada en {target.parent.name}.", "Abrir carpeta",
-                 lambda: show_file(target))  # fmt: skip
-
         @ui.refreshable
         def others() -> None:
-            html("Otros ordenadores de casa" + info(
-                "Al emparejarlos comparten los nombres, los grupos, los viajes y lo que ya se ha"
-                " mirado, para no repetirlo. Se ponen al día solos cuando los dos tienen"
-                " Facefinder abierto en la misma red. Las fotos no se copian."
-            ), "h2").classes("gap")  # fmt: skip
-            if looking:
-                html("Buscándolos en el wifi…", "p").classes("mute")
-                return
-            computers = lib.nearby.computers.values() if lib.nearby else ()
             pairs = lib.sharing.pairs() if lib.sharing else {}
+            title = escape(lib.sharing.house_name()) if pairs else "Otros ordenadores de casa"
+            with ui.element("div").classes("row gap"):
+                html(title + info(
+                    "Los ordenadores de una casa comparten los nombres, los grupos, los viajes, la"
+                    " tele y lo que ya se ha mirado, para no repetirlo. Te acepta cualquiera y ya"
+                    " estás con todos. Se ponen al día solos cuando están abiertos en la misma red."
+                    " Las fotos no se copian: cada uno enseña las que tiene."
+                ), "h2")  # fmt: skip
+                if pairs:
+                    button("Cambiar el nombre", rename_house, "plain")
+            computers = lib.nearby.computers.values() if lib.nearby else ()
             for computer, pair in pairs.items():
                 with ui.element("div").classes("place"):
                     now = lib.sharing.said.get(computer, "Buscándolo…")
@@ -217,17 +206,23 @@ def library_page(lib: Library) -> None:
                         now += ". Las fotos no se copian"
                     which = lib.sharing.versions.get(computer, "")
                     if which and which != version("facefinder"):
-                        now += f". Tiene la versión {which}, y este la {version('facefinder')}"
+                        now = (
+                            now.rstrip(".…")
+                            + f". Tiene la versión {which}, y este la {version('facefinder')}"
+                        )
                     elif which:
-                        now += f". Versión {which}, como este"
+                        now = now.rstrip(".…") + f". Versión {which}, como este"
                     html(f"<b>{escape(pair['name'])}</b><small role=status>{escape(now)}</small>")
-                    button("Dejar de compartir", lambda c=computer: part(c), "plain")
+                    button("Quitar de la casa", lambda c=computer: part(c), "plain")
             for ask in sync.questions(lib.con) if pairs and sync.is_on(lib.con) else []:
                 with ui.element("div").classes("place"):
                     html(f"<b>¿{escape(ask.name)} es la misma persona en los dos?</b>"
                          "<small>Se llaman igual, pero no se parecen</small>")  # fmt: skip
                     button("Sí", lambda ask=ask: same(ask), "main")
                     button("No, cambiar el nombre", lambda ask=ask: rename(ask))
+            if looking:
+                html("Buscando otros en el wifi…", "p").classes("mute").style("margin-top:14px")
+                return
             computers = [one for one in computers if one.id not in pairs]
             if not computers and not pairs:
                 html("Aquí salen los que tengan Facefinder abierto en la misma red.", "p").classes(
@@ -236,6 +231,8 @@ def library_page(lib: Library) -> None:
             for other in computers:
                 with ui.element("div").classes("place"):
                     detail = "Está poniendo fotos en la tele" if other.watching else "Abierto"
+                    if other.house:
+                        detail += f". Es de «{escape(other.house)}»"
                     if asked == other.id:
                         detail = "Acéptalo en ese ordenador. Sale un aviso en una esquina"
                         detail += f", con el número {code}" if code else ""
@@ -243,8 +240,11 @@ def library_page(lib: Library) -> None:
                     if asked != other.id:
                         if other.on:
                             button("Ver aquí", lambda other=other: enter(other), "plain")
-                        button("Emparejar", lambda other=other: pair(other), "main")
-            button("Buscar otra vez", search).style("margin-top:14px")
+                        button("Emparejar", lambda other=other: join(other), "main")
+            with ui.element("div").classes("row").style("margin-top:14px"):
+                button("Buscar otros ordenadores" if pairs else "Buscar otra vez", search)
+                if pairs:
+                    button("Salir de esta casa", leave, "plain")
 
         async def search() -> None:
             nonlocal looking
@@ -257,33 +257,37 @@ def library_page(lib: Library) -> None:
             looking = False
             others.refresh()
 
-        async def pair(other: Computer) -> None:
+        async def join(other: Computer) -> None:
             def wait(number: str) -> None:
                 nonlocal asked, code
                 asked, code = other.id if number else "", number
                 others.refresh()
 
-            await pair_with(lib, other, wait)
+            if await pair_with(lib, other, wait):
+                places.refresh()
 
         def part(computer: str) -> None:
             lib.sharing.part(computer)
             others.refresh()
-            tell("Ya no se comparte nada. Lo que hay en cada uno se queda.")
+            tell("Ya no comparte con los demás. Lo que hay en cada uno se queda.")
+
+        async def leave() -> None:
+            await run.io_bound(lib.sharing.leave_house)
+            others.refresh()
+            tell("Este ordenador ya no comparte nada. Lo que sabe se queda.")
+
+        async def rename_house() -> None:
+            name = await ask_text("¿Cómo se llama la casa?", lib.sharing.house_name())
+            if name:
+                lib.sharing.name_house(name)
+                others.refresh()
 
         def same(ask: sync.Ask) -> None:
             sync.answer(lib.con, ask.uid, True)
             others.refresh()
 
         async def rename(ask: sync.Ask) -> None:
-            with ui.dialog() as dialog, ui.element("div").classes("ask"):
-                html(f"¿Cómo se llama el otro {escape(ask.name)}?", "h2")
-                text_field(lambda text: None, 'aria-label="Nombre" autofocus')
-                read = "() => emit(document.querySelector('.ask input').value)"
-                button("Guardar", lambda: None, "main").style("margin-top:14px").on(
-                    "click", lambda e: dialog.submit(e.args), js_handler=read
-                )
-            name = await dialog
-            dialog.delete()
+            name = await ask_text(f"¿Cómo se llama el otro {ask.name}?")
             if name:
                 try:
                     sync.answer(lib.con, ask.uid, False, name)
@@ -316,12 +320,6 @@ def library_page(lib: Library) -> None:
         places()
         others()
         disk_section(lib)
-        html("Llevarlo a otro ordenador" + info(
-            "Para uno que no está en esta red. Crea un archivo con el programa, los nombres y las"
-            " caras, sin las fotos. En el otro, descomprímelo, abre Facefinder y di dónde están"
-            " allí las carpetas."
-        ), "h2").classes("gap").style("margin-bottom:14px")  # fmt: skip
-        button("Preparar la copia", pack)
         ui.timer(0.1, search, once=True)
 
         def tick() -> None:

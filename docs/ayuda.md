@@ -11,7 +11,7 @@ salvapantallas en la tele. Las fotos no se suben a internet, y nunca se mueven, 
 ## Empezar
 
 1. Descarga `Facefinder-Setup` de la [última versión](https://github.com/Santi-49/Facefinder/releases/latest) y ábrelo. Si Windows avisa de que no lo conoce, pulsa «Más información» y «Ejecutar de todas formas».
-2. Pulsa «Elegir carpetas con fotos». Se usa también todo lo que tengan dentro. Añade todas las que quieras, también de discos o de la red, y pulsa «No hay más, empezar».
+2. Pulsa «Elegir carpetas con fotos». Se usa también todo lo que tengan dentro. Añade todas las que quieras, también de discos o de la red, y pulsa «No hay más, empezar». Si otro ordenador de casa ya usa Facefinder, ofrece emparejarlos antes: así solo se mira lo que falte.
 3. La primera vez descarga alrededor de 1 GB para reconocer las caras. Después no necesita internet, salvo para el mapa y las versiones nuevas.
 4. En «Personas», pon nombre a las caras. Con la familia y los amigos más cercanos basta.
 
@@ -54,6 +54,10 @@ ordenador: sigue donde lo dejó.
 | Añadir, quitar o mover una carpeta | «Biblioteca» |
 | Ver las fotos de otro ordenador de casa | «Biblioteca», «Otros ordenadores de casa» |
 | Que se abra al encender el ordenador | «Ajustes», el botón de la rueda dentada |
+| Que siga o no al cerrar la ventana | «Ajustes», «Al cerrar la ventana» |
+| Volver a abrirlo o cerrarlo del todo | El icono junto al reloj, con el botón derecho |
+| Cambiar el nombre de la casa, o salir de ella | «Biblioteca», junto a los otros ordenadores |
+| Poner en la tele las fotos de este ordenador | «Salvapantallas», «Ponerlas desde este» |
 | Que la tele funcione sin el ordenador | «Biblioteca», «Disco para la tele» |
 | Compartirlo todo con otro ordenador | «Biblioteca», «Otros ordenadores de casa», «Emparejar» |
 | Leer cómo funciona todo | «Ajustes», «Cómo funciona» |
@@ -103,7 +107,7 @@ sin corregir nada, Facefinder vuelve a repasar el resto.
 cuál está usando.
 
 **Al abrirlo otra vez aparece el de antes.** Es a propósito: solo puede haber uno. Si no contesta,
-avisa de que ya está abierto: búscalo en la barra de tareas.
+avisa de que ya está abierto: búscalo en la barra de tareas o junto al reloj.
 
 **No llega la versión nueva.** Hace falta internet. En «Ajustes», «Versión» siempre pone qué pasa: si
 está buscando, cuándo lo comprobó por última vez o cuánto lleva descargado. Hasta la 1.2.0 no podía comprobarlo en algunos

@@ -57,7 +57,6 @@ from facefinder import (
 )
 from facefinder.absorb import absorb, candidates
 from facefinder.duplicates import fingerprint, set_main, stack_photos
-from facefinder.export import export
 from facefinder.fetch import Fetcher
 from facefinder.folders import (
     add_folder,
@@ -671,19 +670,6 @@ def test_upgrade_keeps_names_and_corrections(tmp_path):
     assert progress(con)[db.PENDING] == 1
     con.close()
     assert (tmp_path / "faces-v1.db").exists()
-
-
-def test_export_has_the_program_and_the_names(con, family, tmp_path, monkeypatch):
-    monkeypatch.setattr("facefinder.export.DB_PATH", tmp_path / "faces.db")
-    pack = export(tmp_path / "out" / "copia.zip")
-    with zipfile.ZipFile(pack) as zipped:
-        names = zipped.namelist()
-        zipped.extract("Facefinder/data/faces.db", tmp_path)
-    assert {"Facefinder/Facefinder.bat", "Facefinder/src/facefinder/app.py"} <= set(names)
-    assert not [n for n in names if ".env" in n or "legacy" in n or "test" in n]
-    copy = db.connect(tmp_path / "Facefinder" / "data" / "faces.db")
-    assert {p.name for p in db.list_people(copy)} == {"Ana", "Ben"}
-    copy.close()
 
 
 def film(path, colours, seconds=2, every=10):

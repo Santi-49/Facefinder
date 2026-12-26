@@ -91,8 +91,8 @@ PARTS = (
         "Quien se lleve el disco puede ver esas fotos.",
     )),
     ("Varios ordenadores en casa", (
-        "En «Biblioteca», «Otros ordenadores de casa», pulsa «Emparejar» y acéptalo en el otro. Se"
-        " hace una sola vez.",
+        "En «Biblioteca», «Otros ordenadores de casa», pulsa «Emparejar» y acéptalo en el otro. Desde"
+        " entonces son una casa, con el nombre que quieras. A los siguientes los acepta cualquiera.",
         "Comparten las personas, los grupos y todo lo que ya se ha mirado, para no repetirlo. Las"
         " fotos no se copian: cada ordenador enseña las que tiene a mano.",
         "Las carpetas que marques como «Solo aquí» no se comparten.",
@@ -100,6 +100,11 @@ PARTS = (
         " pulsa «Ponerlas desde este» en «Salvapantallas».",
         "Se ponen al día cuando los dos tienen Facefinder abierto en la misma red. Si uno está"
         " apagado, lo hace al volver.",
+    )),
+    ("Al cerrar la ventana", (
+        "Facefinder sigue en segundo plano, para la tele y los otros ordenadores. Gasta muy poco.",
+        "Hay un icono junto al reloj para volver a abrirlo o para cerrarlo del todo.",
+        "En «Ajustes» eliges si sigue o se cierra, y si se abre al encender el ordenador.",
     )),
     ("Las versiones nuevas", (
         "Se descargan solas. Puedes instalarlas cuando quieras, o se instalan cuando llevas un rato"

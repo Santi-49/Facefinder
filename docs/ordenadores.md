@@ -1,6 +1,7 @@
 # Varios ordenadores en casa
 
-Se emparejan una vez y comparten todo lo que saben de las fotos. Lo que uno ha procesado no se
+Forman una casa: se emparejan una vez y comparten todo lo que saben de las fotos. A un ordenador nuevo
+lo acepta cualquiera de la casa, y queda unido a todos. No depende del wifi. Lo que uno ha procesado no se
 procesa otra vez en el otro, y lo que corriges en uno llega al otro.
 
 1. En los dos tiene que estar abierto Facefinder, en la misma red. Si Windows pregunta si lo dejas
@@ -26,7 +27,9 @@ volver.
 - **Si no coinciden:** lo que dice una persona gana a lo que reconoce el programa. Entre dos
   personas, gana la última.
 - **Dos personas con el mismo nombre:** si no se parecen, lo pregunta en Biblioteca.
-- **Dejar de compartir:** cada uno se queda con lo que tiene.
+- **Quién aparece:** en cada ordenador, solo las personas que salen en alguna foto que él tiene.
+- **Nombre:** se pone al emparejar los dos primeros. De serie, «Casa». Se cambia en Biblioteca.
+- **Quitar de la casa** o **Salir de esta casa:** cada uno se queda con lo que sabe.
 
 ## La tele
 

@@ -52,6 +52,12 @@ def computer_name(con: sqlite3.Connection) -> str:
     return row[0] if row and row[0] else socket.gethostname()
 
 
+def house_name(con: sqlite3.Connection) -> str:
+    """Return how the computers that share everything are called together."""
+    row = con.execute("SELECT value FROM settings WHERE key = 'house'").fetchone()
+    return row[0] if row and row[0] else "Casa"
+
+
 def set_computer_name(con: sqlite3.Connection, name: str) -> None:
     """Change how this computer is called. Without a name, it is the one of the system."""
     with con:
@@ -82,7 +88,11 @@ class Doors:
         """Return what anyone in the house may know."""
         con = db.connect(self._database)
         try:
-            return {"facefinder": db.library(con) or "first", "name": computer_name(con)}
+            return {
+                "facefinder": db.library(con) or "first",
+                "name": computer_name(con),
+                "house": house_name(con) if db.read_setting(con, "pairs", {}) else "",
+            }
         finally:
             con.close()
 
@@ -161,6 +171,7 @@ class Computer:
     ip: str
     watching: bool = False  # whether a television is showing its photos
     on: bool = True  # whether its screensaver is on, to see it here
+    house: str = ""  # the name of its house, if it is in one
     port: int = PORT  # where it answers: only that of the screensaver before version 1.13
 
 
@@ -194,7 +205,7 @@ class Nearby:
                 said = json.loads(answer.read(2000))
             return Computer(
                 str(said["facefinder"])[:20], str(said["name"])[:40], ip, bool(said["watching"]),
-                bool(said.get("on", True)), port,
+                bool(said.get("on", True)), str(said.get("house", ""))[:40], port,
             )  # fmt: skip
         except (OSError, ValueError, KeyError, TypeError):  # something else, or an older version
             return None

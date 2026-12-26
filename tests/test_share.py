@@ -343,3 +343,54 @@ def test_what_was_chosen_for_the_television_is_the_same_in_both(house):
     marks = sync.mark(one.con), sync.mark(two.con)
     two.sharing.round()
     assert marks == (sync.mark(one.con), sync.mark(two.con))  # and nothing goes back and forth
+
+
+def test_who_is_let_in_by_one_is_with_all_the_house(tmp_path, monkeypatch):
+    """Three computers: the third one only pairs with the second."""
+    webs, sharing, me = {}, {}, {}
+    for name in ("a", "b", "c"):
+        con = db.connect(tmp_path / f"{name}.db")
+        with con:
+            con.execute("INSERT INTO settings VALUES ('library', ?)", (name,))
+        con.close()
+        one = sharing[name] = share.Sharing(tmp_path / f"{name}.db", None)
+        one.port, me[id(one)] = 1, name
+        app = FastAPI()
+        app.include_router(one.door())
+        webs[name] = TestClient(app, client=(name, 1))
+
+    def ask(one, pair, path, body=None):
+        web, place = webs[pair["ip"]], f"/compartir/{pair['key']}/{path}"
+        web.headers["x"] = "y"
+        web._transport.client = (me[id(one)], 1)
+        answer = web.get(place) if body is None else web.post(place, json=body)
+        if answer.status_code != 200:
+            raise share.ShareError(answer.text)
+        return answer.json()
+
+    def pair(caller, other):
+        sharing[caller].keep(other, other, other, sharing[other].let(caller, caller), 1)
+
+    def rounds():
+        for _ in range(3):
+            for one in sharing.values():
+                one.round()
+
+    def seen():
+        return {name: set(one.pairs()) for name, one in sharing.items()}
+
+    monkeypatch.setattr(share.Sharing, "_ask", ask)
+    pair("b", "a")
+    pair("c", "b")
+    rounds()
+    assert seen() == {"a": {"b", "c"}, "b": {"a", "c"}, "c": {"a", "b"}}
+    assert set(sharing["a"].said.values()) | set(sharing["c"].said.values()) == {"Al día"}
+    sharing["a"].part("c")
+    rounds()
+    assert seen()["a"] == {"b"} and seen()["b"] == {"a"}
+    pair("c", "a")  # and it is let in again
+    rounds()
+    assert seen() == {"a": {"b", "c"}, "b": {"a", "c"}, "c": {"a", "b"}}
+    sharing["b"].leave_house()
+    rounds()
+    assert seen() == {"a": {"c"}, "b": set(), "c": {"a"}}

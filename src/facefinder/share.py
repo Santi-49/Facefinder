@@ -1,15 +1,16 @@
-"""Two computers of the house that share everything they know of their photos.
+"""The computers of a house, which share everything they know of their photos.
 
-They are paired once. From then on, what one of them processed is not processed again in the other,
-and whatever the user changes in one reaches the other. The photos themselves never travel: each
-computer shows those that it can open. What is only in a folder that the user keeps for this
-computer is never told to the others.
+They are paired once, and whoever is let in by one of them is with all the others too. From then on,
+what one of them processed is not processed again in the other, and whatever the user changes in one
+reaches the other. The photos themselves never travel: each computer shows those that it can open.
+What is only in a folder that the user keeps for this computer is never told to the others.
 
 One of them calls and the other answers, so that only one has to be found in the network. A file is
 known by its name and size, as reading all of them through the network would take hours. See sync.py
 for how the names and the corrections are merged.
 """
 
+import contextlib
 import json
 import logging
 import re
@@ -36,11 +37,14 @@ from . import db, sync
 from .engine import Face
 from .index import Loaded, Seen, link_file, store_photo
 from .media import Media
+from .nearby import house_name
 from .video import is_video
 
 log = logging.getLogger(__name__)
 
 PAIRS = "pairs"  # in the settings
+MET = "introduced"  # the same: the keys given to each two that met through this one
+PARTED = "parted"  # who was taken out of the house, and when
 AT_ONCE = 1000  # files in each request
 WHOLE = 100  # the same, with their pictures
 AHEAD = 3  # requests that are answered while others are being kept
@@ -218,6 +222,7 @@ class Sharing:
         self._names = threading.Lock()  # only one exchange at a time
         self._last: dict[str, tuple[str, str]] = {}
         self._tried: dict[str, tuple] = {}
+        self._meets: set[str] = set()  # those whose version knows what a house is
         self._told: dict[str, set[int]] = {}  # files of each one that were told by their names
         self.versions: dict[str, str] = {}  # of the program in each one
         self._pictured = 0  # the last photo whose small copy was looked for
@@ -265,22 +270,126 @@ class Sharing:
     def let(self, computer: str, name: str) -> str:
         """Pair with a computer that has asked for it. Return its key."""
         key = secrets.token_urlsafe(24)
-        self._change(lambda p: p.update({computer: {"name": name, "key": key, "calls": False}}))
+        pair = {"name": name, "key": key, "calls": False, "since": time.time()}
+        self._change(lambda p: p.update({computer: pair}))
         self.said[computer] = "Emparejado"
         return key
 
     def keep(self, computer: str, name: str, ip: str, key: str, port: int = 8123) -> None:
         """Remember a computer that has accepted, which this one will call."""
         pair = {"name": name, "key": key, "ip": ip, "port": port, "calls": True}
+        pair["since"] = time.time()
         self._change(lambda pairs: pairs.update({computer: pair}))
         self._last.pop(computer, None)
         self._tried.pop(computer, None)
         self.said[computer] = "Empezando…"
 
     def part(self, computer: str) -> None:
-        """Stop sharing with a computer. What it told stays."""
+        """Take a computer out of the house. What it told stays."""
+        con = self._open()
+        try:
+            self._note_parted(con, {computer: time.time()})
+        finally:
+            con.close()
         self._change(lambda pairs: pairs.pop(computer, None))
         self.said.pop(computer, None)
+
+    def leave_house(self) -> None:
+        """Stop sharing with everybody, telling those that can be reached."""
+        con = self._open()
+        try:
+            me = db.library(con) or "first"
+        finally:
+            con.close()
+        for computer, pair in self.pairs().items():
+            place = self._places.get(computer, (pair.get("ip"), pair.get("port")))
+            if place[0] and computer in self._meets:
+                body = {"members": [], "parted": {me: time.time()}}
+                with contextlib.suppress(ShareError, ConnectionError):
+                    self._ask(pair | {"ip": place[0], "port": place[1]}, "house", body)
+        self._change(lambda pairs: pairs.clear())
+        self.said.clear()
+
+    # The house: whoever is let in by one is with all of them
+
+    def house_name(self) -> str:
+        """Return how the user calls all of them together."""
+        con = self._open()
+        try:
+            return house_name(con)
+        finally:
+            con.close()
+
+    def name_house(self, name: str) -> None:
+        """Change it, for everybody: see sync.py."""
+        con = self._open()
+        try:
+            with con:
+                name = " ".join(name.split())[:40] or "Casa"
+                con.execute("INSERT OR REPLACE INTO settings VALUES ('house', ?)", (name,))
+        finally:
+            con.close()
+
+    def _note_parted(self, con: sqlite3.Connection, news: dict[str, float]) -> dict[str, float]:
+        parted = db.read_setting(con, PARTED, {})
+        parted |= {one: at for one, at in news.items() if at > parted.get(one, 0)}
+        with con:
+            con.execute(
+                "INSERT OR REPLACE INTO settings VALUES (?, ?)", (PARTED, json.dumps(parted))
+            )
+        return parted
+
+    def _tell_house(self, computer: str) -> dict:
+        """Return who else is in the house, with a key for each two, and who has left it."""
+        con = self._open()
+        try:
+            pairs, met = db.read_setting(con, PAIRS, {}), db.read_setting(con, MET, {})
+            known, members = len(met), []
+            for other, pair in pairs.items():
+                if other == computer or other not in self._meets:
+                    continue  # or it has a version that would not understand it
+                place = self._places.get(other, (pair.get("ip", ""), pair.get("port", 0)))
+                key = met.setdefault("|".join(sorted((computer, other))), secrets.token_urlsafe(24))
+                members.append({
+                    "id": other, "name": pair["name"], "key": key, "calls": computer < other,
+                    "ip": place[0], "port": place[1], "since": pair.get("since", 1),
+                })  # fmt: skip
+            if len(met) > known:
+                with con:
+                    con.execute(
+                        "INSERT OR REPLACE INTO settings VALUES (?, ?)", (MET, json.dumps(met))
+                    )
+            return {"members": members, "parted": db.read_setting(con, PARTED, {})}
+        finally:
+            con.close()
+
+    def _hear_house(self, members: list[dict], news: dict[str, float]) -> None:
+        """Pair with those that another one has let in, and leave those that were taken out."""
+        con = self._open()
+        try:
+            me = db.library(con) or "first"
+            parted = self._note_parted(con, {str(k): float(v) for k, v in news.items() if k != me})
+            now = db.read_setting(con, PAIRS, {})
+        finally:
+            con.close()
+        new = {
+            str(one["id"]): {k: one[k] for k in ("name", "key", "calls", "ip", "port", "since")}
+            for one in members
+            if one["id"] != me and one["id"] not in now
+            and one["since"] > parted.get(one["id"], 0)
+        }  # fmt: skip
+        gone = [one for one, pair in now.items() if parted.get(one, 0) > pair.get("since", 1)]
+        if new or gone:
+
+            def change(pairs: dict) -> None:
+                pairs.update({one: pair for one, pair in new.items() if one not in pairs})
+                for one in gone:
+                    pairs.pop(one, None)
+
+            self._change(change)
+            log.info("In the house: %d more, %d less", len(new), len(gone))
+        for one in gone:
+            self.said.pop(one, None)
 
     def set_private(self, folder: int, private: bool) -> None:
         """Keep a folder only for this computer, or share it."""
@@ -382,12 +491,16 @@ class Sharing:
             watching: bool = False,
             version_: str = "",
             port: int = 0,
+            meets: bool = False,
             computer: str = Depends(check),
         ) -> dict:
-            self._hear(computer, watching)
+            if meets:
+                self._meets.add(computer)
+            if version_:  # else it only asks for the mark
+                self._hear(computer, watching)
+                self.versions[computer] = version_[:20]
             if port:
                 self._places[computer] = request.client.host, port
-            self.versions[computer] = version_[:20]
             con = self._open()
             try:
                 self.said[computer] = "Al día"
@@ -397,11 +510,22 @@ class Sharing:
                     "done": done,
                     "light": True,
                     "alike": True,
+                    "meets": True,
                     "version": version("facefinder"),
                     "watching": self.showing(),
                 }
             finally:
                 con.close()
+
+        @router.post("/house")
+        def house(
+            members: Annotated[list[dict], Body(max_length=50)],
+            parted: Annotated[dict[str, float], Body()],
+            computer: str = Depends(check),
+        ) -> dict:
+            told = self._tell_house(computer)
+            self._hear_house(members, parted)
+            return told
 
         @router.post("/hand")
         def hand(
@@ -565,7 +689,7 @@ class Sharing:
                 self._change(lambda pairs, p=place: pairs.get(computer, {}).update(p))
             try:
                 here = f"watching={int(self.showing())}&version_={version('facefinder')}"
-                pair |= self._ask(pair, f"mark?{here}&port={self.port}")
+                pair |= self._ask(pair, f"mark?{here}&port={self.port}&meets=1")
                 self.versions[computer] = str(pair.get("version", ""))[:20]
                 self._hear(computer, bool(pair.get("watching")))
                 return True
@@ -692,6 +816,10 @@ class Sharing:
                 if not self._reach(computer, pair):
                     self.said[computer] = "Apagado o en otra red"
                     continue
+                if pair.get("meets"):
+                    self._meets.add(computer)
+                    told = self._ask(pair, "house", self._tell_house(computer))
+                    self._hear_house(told["members"], told["parted"])
                 pending = len(list_pending(con))
                 if (
                     pending

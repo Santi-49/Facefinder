@@ -47,7 +47,7 @@ CHOICES = (
     "all_photos", "screens_control", "usual_asked", "pin",
 )  # fmt: skip
 CHOSEN = ("family", "avoid")  # the same, with people
-TELEVISION = ("tv_ip", "cast_id")  # in the settings of the program
+TELEVISION = ("tv_ip", "cast_id", "house")  # in the settings of the program
 KEPT = 20  # exchanges that can be undone
 PRIVATE = "private_folders"  # in the settings, those that are not shared
 OVERLAP = 0.5  # of two boxes, to be the same face

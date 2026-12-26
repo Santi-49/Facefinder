@@ -15,7 +15,7 @@ async def pair_with(lib: Library, other: Computer, wait: Callable[[str], None]) 
     wait is called with the number that is seen in both while it waits, and with nothing at the end.
     """
     here = ui.context.client  # as the button that was pressed may be drawn again
-    if not await ask_shared(lib):
+    if not await ask_shared(lib, begins=not other.house):
         return False
     code = f"{secrets.randbelow(9000) + 1000}"
     wait(code)

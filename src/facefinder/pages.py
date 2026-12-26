@@ -1519,7 +1519,10 @@ def welcome_page(lib: Library, here: str) -> None:
         with ui.element("div").classes("chosen"):
             for other in others():
                 with ui.element("div").classes("place"):
-                    html(f"<b>{escape(other.name)}</b><small>En tu red</small>")
+                    html(
+                        f"<b>{escape(other.name)}</b><small>"
+                        f"{escape(other.house or 'En tu red')}</small>"
+                    )
                     button("Emparejar", lambda other=other: pair(other), "main")
         with ui.element("div").classes("row"):
             button("Empezar sin emparejar", start, "plain")

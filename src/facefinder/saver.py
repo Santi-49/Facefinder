@@ -44,6 +44,7 @@ SHARP = 30  # of the photos with nobody known. The good ones are nearly always o
 DARK = 25  # out of 255
 POOR = 17.5  # quality of a face too dark or blurred, measured when processing the photo
 APART = 6  # years between the two photos of 'then and now'
+COMING = 30  # seconds that the television may take to change of computer
 DISK_FRESH = 30  # seconds that count what the television said about its disk
 EVERY_VIDEO = 7  # one slide in so many
 LEAST, STEP = 45, 240  # days between an event and the next one, when going little by little
@@ -866,6 +867,7 @@ class Saver:
         self._threads: list[threading.Thread] = []
         self.elsewhere: Callable[[], tuple[str, str] | None] = lambda: None  # see share.py
         self.take: Callable[[], None] = lambda: None
+        self._taken = 0.0  # when the television was asked to come here
 
     # What the user does
 
@@ -881,6 +883,7 @@ class Saver:
         """Show the photos of this computer again."""
         with self._lock, self._con:
             self._con.execute("DELETE FROM settings WHERE key = 'go'")
+        self._taken = time.time()
 
     def was_let_in(self) -> None:
         """Note that the television accepts this computer."""
@@ -1440,6 +1443,7 @@ class Saver:
                 "chosen": self._chosen(),
                 "tv_ip": self._saved("tv_ip"),
                 "tv_new": bool(self._saved("tv_new")),  # it has not let this computer in yet
+                "coming": not self.is_watched and time.time() - self._taken < COMING,
                 "elsewhere": (self.elsewhere() or ("", ""))[1],
                 "cast_id": self._saved("cast_id"),
                 "films": self._films(),
