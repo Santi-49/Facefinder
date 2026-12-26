@@ -193,3 +193,33 @@ document.addEventListener('click', (event) => {
   const button = event.target.closest?.('[data-window]');
   if (button) fetch('/window/' + button.dataset.window, { method: 'POST' });
 });
+
+// What the marks with an i explain: while they are pointed at, with the keyboard or when touched
+{
+  let tip = null;
+  let shown = null;
+  const hide = () => { tip?.remove(); tip = shown = null; };
+  const show = (mark) => {
+    if (mark === shown) return;
+    hide();
+    shown = mark;
+    tip = document.createElement('div');
+    tip.className = 'hint';
+    tip.setAttribute('role', 'tooltip');
+    tip.textContent = mark.dataset.tip;
+    (mark.closest('dialog, .q-dialog') || document.body).append(tip);
+    const [at, size, room] = [mark.getBoundingClientRect(), tip.getBoundingClientRect(), 12];
+    const left = at.left + at.width / 2 - size.width / 2;
+    tip.style.left = Math.max(room, Math.min(left, innerWidth - size.width - room)) + 'px';
+    const under = at.bottom + 8;
+    const above = under + size.height > innerHeight - room;
+    tip.style.top = (above ? at.top - size.height - 8 : under) + 'px';
+  };
+  const mark = (event) => event.target.closest?.('.info');
+  document.addEventListener('pointerover', (e) => { if (mark(e)) show(mark(e)); else if (e.pointerType === 'mouse') hide(); });
+  document.addEventListener('focusin', (e) => { if (mark(e)) show(mark(e)); else hide(); });
+  // Inside a line that unfolds, touching it unfolds it, and it is explained there
+  document.addEventListener('click', (e) => { if (mark(e) && !e.target.closest('.line')) { e.preventDefault(); show(mark(e)); } else hide(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
+  addEventListener('scroll', hide, true);
+}

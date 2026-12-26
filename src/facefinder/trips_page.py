@@ -16,6 +16,7 @@ from .shell import (
     count,
     face_url,
     html,
+    info,
     label,
     menu,
     page,
@@ -81,7 +82,11 @@ async def trips_page(lib: Library) -> None:
         @ui.refreshable
         def listing() -> None:
             with ui.element("div").classes("row head"):
-                html("Viajes", "h1")
+                html("Viajes" + info(
+                    "Salen solos, por la fecha y el lugar que guardan las fotos del móvil. Si no lo"
+                    " guardan, por el nombre de la carpeta. Si algo no es un viaje, ábrelo y"
+                    " quítalo: se puede recuperar."
+                ), "h1")  # fmt: skip
                 if len({trip.is_day for trip in trips}) > 1:
                     switch(
                         {"Todos": None, "Viajes": False, "Salidas de un día": True}, days, choose

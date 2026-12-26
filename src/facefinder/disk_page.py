@@ -14,7 +14,7 @@ from nicegui import run, ui
 from . import disk
 from .media import Media
 from .saver import Saver
-from .shell import Library, button, count, html, number, switch, tell
+from .shell import Library, button, count, html, info, number, switch, tell
 
 log = logging.getLogger(__name__)
 
@@ -106,7 +106,11 @@ def disk_section(lib: Library) -> None:
 
     @ui.refreshable
     def section() -> None:
-        html("Disco para la tele", "h2").classes("gap")
+        html("Disco para la tele" + info(
+            "Lleva copias pequeñas de tus fotos, con los nombres. Vale un disco o un USB que ya"
+            " tenga cosas: no se tocan. Si lo dejas en la tele, recibe las fotos nuevas solo, y no"
+            " hay que volver a desenchufarlo. No sirve como copia de seguridad."
+        ), "h2").classes("gap")  # fmt: skip
         html("Con un disco o un USB preparado, la tele sigue poniendo fotos con el ordenador"
              " apagado.", "p").classes("mute").style("margin:4px 0 14px")  # fmt: skip
         if filler.running:

@@ -517,12 +517,25 @@ button.shot { padding: 0; border: 0; background: none; cursor: pointer; } button
 .filters + div, .filters + p { margin-top: 24px; }
 .more .field[type="datetime-local"] { width: auto; min-width: 235px; }
 .welcome .chosen { margin: 24px 0 8px; border-bottom: 1px solid var(--line); } .welcome .chosen small { overflow-wrap: anywhere; }
-.about details { border-top: 1px solid var(--line); } .about > p { margin: 6px 0 22px; } .about summary { display: flex; align-items: center; justify-content: space-between; min-height: 58px; font-size: 18px; font-weight: 600; cursor: pointer; list-style: none; } .about summary::-webkit-details-marker { display: none; }
-.about summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 6px 0 16px; border: solid var(--mute); border-width: 0 2px 2px 0; transform: rotate(45deg); } .about [open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
-.about details p { margin: 0 0 12px; max-width: 62ch; line-height: 1.55; } .about details[open] { padding-bottom: 10px; }
-.about table { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 16px; } .about th { color: var(--mute); font-weight: 500; text-align: left; } .about th, .about td { padding: 11px 14px 11px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 
 /* The bar of the window, when the page does its work: it is moved from any place that is not a button */
 .top.own { app-region: drag; padding-right: 0; } .top.own :is(a, button, nav, input) { app-region: no-drag; } .top .name { flex: none; margin-right: 34px; cursor: default; user-select: none; }
+.top.own .status { white-space: nowrap; } @media (max-width: 1100px) { .top.own .status span + span { display: none; } }
 .window { display: flex; align-self: stretch; margin-left: 14px; } .window > * { display: flex; } .window button { display: grid; place-items: center; width: 50px; height: 100%; border: 0; background: none; color: var(--mute); cursor: default; } .window svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.1; }
 .window button:hover { background: var(--soft); color: var(--ink); } .window button[data-window="close"]:hover { background: #c42b1c; color: #fff; } .window button:focus-visible { outline-offset: -3px; } @media (max-width: 860px) { .top.own .name { display: none; } }
+
+/* A mark that explains something, and what it says */
+.info { display: inline-grid; place-items: center; width: 34px; height: 34px; margin: -8px 0 -8px 2px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--mute); vertical-align: middle; cursor: help; } .info:hover { color: var(--ink); background: var(--soft); }
+.info svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; } .info path { stroke-width: 2; }
+.line .info { margin: -8px auto -8px -4px; } @media (hover: none) { .line .info { display: none; } }
+.hint { position: fixed; z-index: 9999; left: 0; top: 0; width: max-content; max-width: min(340px, calc(100vw - 24px)); padding: 12px 16px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: 15px; font-weight: 400; line-height: 1.45; pointer-events: none; }
+
+/* How it works: what there is at the left, and all of it to read at the right */
+.about { display: grid; grid-template-columns: 250px minmax(0, 720px); gap: 0 64px; align-items: start; }
+.about nav { position: sticky; top: 84px; display: grid; } .about nav a { padding: 9px 0; text-decoration: none; color: var(--mute); font-size: 16px; line-height: 1.3; } .about nav a:hover { color: var(--ink); }
+.about h1 { margin-bottom: 6px; } .about section { padding: 30px 0 22px; scroll-margin-top: 50px; } .about section + section { border-top: 1px solid var(--line); } .about h2 { margin: 0 0 12px; font-size: 23px; }
+.about p { margin: 0 0 13px; font-size: 17px; line-height: 1.55; max-width: 64ch; } .about p b { font-weight: 600; } .about table + p { margin-top: 18px; color: var(--mute); }
+.about table { width: 100%; border-collapse: collapse; font-size: 16px; line-height: 1.4; } .about th { color: var(--mute); font-weight: 500; text-align: left; } .about th, .about td { padding: 12px 18px 12px 0; border-bottom: 1px solid var(--line); vertical-align: top; } .about tr:last-child td { border: 0; }
+.about td.on::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 9px; border-radius: 50%; background: var(--accent); } .about td.off { color: var(--mute); }
+@media (max-width: 960px) { .about { display: block; } .about nav { display: none; } }
+@media (max-width: 620px) { .about thead { display: none; } .about tr { display: block; padding: 12px 0; border-bottom: 1px solid var(--line); } .about td { display: block; padding: 3px 0; border: 0; } .about td:first-child { font-weight: 600; } .about td.on::after, .about td.off::after { content: ": " attr(data-of); } }

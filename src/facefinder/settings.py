@@ -23,6 +23,7 @@ from .shell import (
     button,
     count,
     html,
+    info,
     number,
     page,
     switch,
@@ -68,10 +69,10 @@ def library_page(lib: Library) -> None:
 
         @ui.refreshable
         def places() -> None:
-            html("Dónde están tus fotos", "h1")
-            html("Facefinder mira las fotos y los vídeos de estas carpetas, y de las que tengan"
-                 " dentro. Solo los mira: no los mueve, no los cambia y no los sube a internet.",
-                 "p").classes("mute").style("margin:4px 0 14px")  # fmt: skip
+            html("Dónde están tus fotos" + info(
+                "Se miran estas carpetas y las que tengan dentro. Solo se miran: las fotos no se"
+                " mueven, no se cambian y no se suben a internet."
+            ), "h1").style("margin-bottom:14px")  # fmt: skip
             sharing = bool(lib.sharing and lib.sharing.pairs())
             for folder in folders.list_folders(lib.con):
                 with ui.element("div").classes("place"):
@@ -99,6 +100,12 @@ def library_page(lib: Library) -> None:
                         private = folder.id in lib.sharing.private()
                         button("Compartir" if private else "Solo aquí",
                                lambda i=folder.id, p=private: keep_here(i, not p))  # fmt: skip
+                        html(info(
+                            "Los otros ordenadores sabrán quién sale y qué se ve en estas fotos."
+                            " Las fotos no se copian." if private else
+                            "Los otros ordenadores no sabrán nada de esta carpeta: ni quién sale ni"
+                            " que existe."
+                        ), "span")  # fmt: skip
                     button("Quitar", lambda i=folder.id: remove(i), "plain")
                 if here in opened:
                     html("Quita la marca de lo que no quieras ver aquí. No se borra nada.",
@@ -193,7 +200,11 @@ def library_page(lib: Library) -> None:
 
         @ui.refreshable
         def others() -> None:
-            html("Otros ordenadores de casa", "h2").classes("gap")
+            html("Otros ordenadores de casa" + info(
+                "Al emparejarlos comparten los nombres, los grupos, los viajes y lo que ya se ha"
+                " mirado, para no repetirlo. Se ponen al día solos cuando los dos tienen"
+                " Facefinder abierto en la misma red. Las fotos no se copian."
+            ), "h2").classes("gap")  # fmt: skip
             if looking:
                 html("Buscándolos en el wifi…", "p").classes("mute")
                 return
@@ -322,10 +333,11 @@ def library_page(lib: Library) -> None:
         places()
         others()
         disk_section(lib)
-        html("Llevarlo a otro ordenador", "h2").classes("gap")
-        html("Crea un archivo con el programa, los nombres y las caras, pero sin las fotos. En el "
-             "otro, descomprímelo, abre Facefinder y di dónde están allí las carpetas.",
-             "p").classes("mute").style("margin:4px 0 14px")  # fmt: skip
+        html("Llevarlo a otro ordenador" + info(
+            "Para uno que no está en esta red. Crea un archivo con el programa, los nombres y las"
+            " caras, sin las fotos. En el otro, descomprímelo, abre Facefinder y di dónde están"
+            " allí las carpetas."
+        ), "h2").classes("gap").style("margin-bottom:14px")  # fmt: skip
         button("Preparar la copia", pack)
         ui.timer(0.1, search, once=True)
 
@@ -386,10 +398,10 @@ def settings_page(lib: Library) -> None:
 
         @ui.refreshable
         def boot() -> None:
-            html("Al encender el ordenador", "h2").classes("gap")
-            html("Si se abre solo, la tele tiene fotos sin que nadie se acuerde. Mientras el"
-                 " ordenador esté apagado, la tele se queda en negro.",
-                 "p").classes("mute").style("margin:4px 0 14px")  # fmt: skip
+            html("Al encender el ordenador" + info(
+                "Si se abre solo, la tele tiene fotos sin que nadie se acuerde. Con el ordenador"
+                " apagado, la tele solo pone fotos si tiene un disco preparado."
+            ), "h2").classes("gap").style("margin-bottom:14px")  # fmt: skip
             switch({"No hacer nada": False, "Abrir Facefinder": True}, startup.is_on(), set_boot)
 
         def set_boot(on: bool) -> None:
@@ -442,9 +454,6 @@ def settings_page(lib: Library) -> None:
         html("Ayuda", "h2").classes("gap")
         with ui.element("div").classes("row").style("margin:10px 0 22px"):
             button("Cómo funciona", lambda: ui.navigate.to("/como-funciona"), "main")
-        html("Copia un texto con la guía de Facefinder, pégalo en ChatGPT, Claude u otro"
-             " asistente y escribe tu duda al final. No lleva fotos, nombres ni carpetas.",
-             "p").classes("mute").style("margin:4px 0 14px")  # fmt: skip
         with ui.element("div").classes("row"):
             button("Copiar para un asistente", copy_question)
             button("Leer la guía", lambda: ui.navigate.to(GUIDE, new_tab=True), "plain")

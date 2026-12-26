@@ -1,5 +1,6 @@
 """What can be done with the program and how, for whoever has never used it."""
 
+import re
 from html import escape
 
 from nicegui import ui
@@ -106,27 +107,46 @@ PARTS = (
 )  # fmt: skip
 
 
-def _table(heads: tuple[str, ...], rows: tuple[tuple[str, ...], ...]) -> str:
-    def cells(tag: str, row: tuple[str, ...]) -> str:
-        return "".join(f"<{tag}>{escape(cell)}</{tag}>" for cell in row)
+MARKS = {ON: "on", OFF: "off"}
 
-    body = "".join(f"<tr>{cells('td', row)}</tr>" for row in rows)
-    return f"<table><thead><tr>{cells('th', heads)}</tr></thead><tbody>{body}</tbody></table>"
+
+def _written(text: str) -> str:
+    """Return a text with the names of the screen as they are seen there."""
+    return re.sub("«(.+?)»", r"<b>\1</b>", escape(text))
+
+
+def _table(heads: tuple[str, ...], rows: tuple[tuple[str, ...], ...]) -> str:
+    def cells(row: tuple[str, ...]) -> str:
+        # In a narrow window each row is a block, and each cell needs its title
+        return "".join(
+            f'<td data-of="{escape(head)}" class="{MARKS.get(cell, "")}">{_written(cell)}</td>'
+            for head, cell in zip(heads, row, strict=True)
+        )
+
+    top = "".join(f"<th>{escape(head)}</th>" for head in heads)
+    body = "".join(f"<tr>{cells(row)}</tr>" for row in rows)
+    return f"<table><thead><tr>{top}</tr></thead><tbody>{body}</tbody></table>"
 
 
 def about_page(lib: Library) -> None:
-    """Explain everything that can be done, one thing at a time."""
-    with page(lib, "Ajustes"), ui.element("div").classes("work about"):
-        html("Cómo funciona", "h1")
-        html("Todo lo que puedes hacer con Facefinder. Toca lo que te interese.", "p").classes(
-            "mute"
-        )
-        for title, lines in PARTS:
-            text = "".join(f"<p>{escape(line)}</p>" for line in lines)
-            html(f"<summary>{escape(title)}</summary>{text}", "details")
-        html("Qué tiene que estar encendido", "h2").classes("gap")
-        html(_table(("Para", "Ordenador", "Tele", "Otro ordenador"), NEEDS))
-        html("Cuándo pasa cada cosa", "h2").classes("gap")
-        html(_table(("Qué", "Cuándo"), TIMES))
-        html("La tele, los móviles y los ordenadores tienen que estar en la misma red de casa. Un"
-             " wifi de invitados suele ser otra red.", "p").classes("mute gap")  # fmt: skip
+    """Explain everything that can be done, with a list of it at the side."""
+    network = (
+        "La tele, los móviles y los ordenadores tienen que estar en la misma red de casa. Un wifi"
+        " de invitados suele ser otra red."
+    )
+    parts = [
+        (title, "".join(f"<p>{_written(line)}</p>" for line in lines)) for title, lines in PARTS
+    ]
+    needs = _table(("Para", "Ordenador", "Tele", "Otro ordenador"), NEEDS)
+    parts.append(("Qué tiene que estar encendido", f"{needs}<p>{network}</p>"))
+    parts.append(("Cuándo pasa cada cosa", _table(("Qué", "Cuándo"), TIMES)))
+    with page(lib, "Ajustes"), ui.element("div").classes("about"):
+        html("".join(
+            f'<a href="#parte-{i}">{escape(title)}</a>' for i, (title, _) in enumerate(parts)
+        ), "nav").props('aria-label="Partes"')  # fmt: skip
+        with ui.element("div"):
+            html("Cómo funciona", "h1")
+            html("".join(
+                f'<section id="parte-{i}"><h2>{escape(title)}</h2>{text}</section>'
+                for i, (title, text) in enumerate(parts)
+            ))  # fmt: skip

@@ -353,9 +353,11 @@
   }
 
   // Each setting is a line with its value, and only one is open
-  function line(key, name, value, content) {
+  const INFO = '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 9.2v4.6M10 6.2v.1"/></svg>';
+  function line(key, name, value, content, about = '') {
     const here = open === key;
-    return `<div class="line"><button data-do="open" data-value="${key}" aria-expanded="${here}"><b>${name}</b><span>${value}</span>${ARROW}</button>
+    const mark = about && !here ? `<i class="info" data-tip="${safe(about)}">${INFO}</i>` : '';
+    return `<div class="line"><button data-do="open" data-value="${key}" aria-expanded="${here}"><b>${name}</b>${mark}<span>${value}</span>${ARROW}</button>
       ${here ? `<div class="more">${content()}</div>` : ''}</div>`;
   }
 
@@ -426,11 +428,13 @@
     const rest = [
       '<h2>Qué fotos salen</h2>',
       line('everything', 'Cuando no hay invitados', named(USUALLY, state.everything), () => `${choices('everything', USUALLY, state.everything)}
-        <p>${state.everything ? 'Salen todas las fotos, también las de paisajes o de nadie conocido. Se saltan las borrosas, las oscuras, las capturas y los papeles.' : 'En todas sale alguien de los que elijas justo debajo.'} Con invitados no cambia nada.</p>`),
+        <p>${state.everything ? 'Salen todas las fotos, también las de paisajes o de nadie conocido. Se saltan las borrosas, las oscuras, las capturas y los papeles.' : 'En todas sale alguien de los que elijas justo debajo.'} Con invitados no cambia nada.</p>`,
+        'Qué fotos salen los días que nadie ha venido a casa.'),
       state.everything ? '' : line('family', 'Quién sale sin invitados', state.family.length ? names(state.family) : 'Todos', () => `<p>Toca a los que quieras. Si no eliges a nadie, salen fotos de todos.</p>
         ${finder('usual', usual)}<div class="strip saver-people" data-usual>${usualFaces()}</div>`),
       state.everything ? '' : line('scenery', 'Paisajes de los viajes', state.scenery ? 'Sí' : 'No', () => `${choices('scenery', [[true, 'Sí'], [false, 'No']], state.scenery)}
-        <p>Entre las fotos vuestras de un viaje, alguna del sitio. Con invitados, no.</p>`),
+        <p>Entre las fotos vuestras de un viaje, alguna del sitio. Con invitados, no.</p>`,
+        'Entre las fotos vuestras de un viaje, alguna del sitio.'),
       home ? line('folders', 'Carpetas', folders.length === state.folders.length ? 'Todas' : folders.map((f) => safe(f.name)).join(', ') || 'Ninguna', () => `<div class="row">${
         state.folders.map((f) => `<button class="btn ${folders.includes(f) ? 'main' : ''}" data-do="folder" data-value="${f.id}" aria-pressed="${folders.includes(f)}">${safe(f.name)}</button>`).join('')}</div>
         <p>Solo cambia lo que sale en la tele.</p>`) : '',
@@ -438,20 +442,24 @@
         <div class="saver-next">${state.unwanted.slice(0, 60).map((id) => `<button class="shot" data-do="accept" data-value="${id}" title="Que vuelva a salir" aria-label="Que vuelva a salir"><img src="${media}/thumb/${id}" alt="" loading="lazy"></button>`).join('')}</div>`) : '',
       '<h2>En qué orden</h2>',
       line('calm', 'Orden', named(ORDER, state.calm), () => `${choices('calm', ORDER, state.calm)}
-        <p>Poco a poco: dos o tres fotos de cada momento y después otro cercano en el tiempo. Mezclado: salta de un año a otro.</p>`),
+        <p>Poco a poco: dos o tres fotos de cada momento y después otro cercano en el tiempo. Mezclado: salta de un año a otro.</p>`,
+        'Poco a poco sigue un momento y luego otro cercano. Mezclado salta de un año a otro.'),
       line('memory', 'Recordar las vistas', named(MEMORY, state.memory), () => `${choices('memory', MEMORY, state.memory)}
         <p>Una foto que ya ha salido no vuelve hasta que pase este tiempo, si quedan otras.</p>
         <div class="choice">Olvidar solo lo último<div class="row"><button class="btn" data-do="forget" data-value="1">Última hora</button><button class="btn" data-do="forget" data-value="24">Último día</button></div></div>
         <label class="row">Desde <input class="field" type="datetime-local" data-forget value="${local(opened)}"> hasta ahora <button class="btn" data-do="forget">Olvidar</button></label>
         <p role="status">${forgotten}</p>
         ${sure ? '<p>Se olvidan todas las que han salido, y pueden volver desde el principio. No se puede deshacer.</p><div class="row"><button class="btn main" data-do="again">Olvidarlas todas</button><button class="btn" data-do="again-ask">No</button></div>'
-    : '<button class="btn" data-do="again-ask">Empezar de cero…</button>'}`),
+    : '<button class="btn" data-do="again-ask">Empezar de cero…</button>'}`,
+        'Cuánto tiene que pasar para que una foto que ya ha salido pueda volver.'),
       line('pairs', 'Antes y ahora', every('pairs'), () => `${choices('pairs', EVERY, often('pairs'))}
-        <p>Las mismas personas en dos fotos con años de diferencia.</p>`),
+        <p>Las mismas personas en dos fotos con años de diferencia.</p>`,
+        'Las mismas personas en dos fotos, con años de diferencia.'),
       line('birthdays', 'Cumpleaños', every('birthdays'), () => `${choices('birthdays', EVERY, often('birthdays'))}
-        <p>El día de su cumpleaños, una foto suya de cada año, sin repetir.</p>`),
+        <p>El día de su cumpleaños, una foto suya de cada año, sin repetir.</p>`,
+        'El día de su cumpleaños, una foto suya de cada año.'),
       home && state.tv_ip ? '<h2>En pruebas</h2>' : '',
-      home && state.tv_ip ? line('cast', 'Google Cast', state.cast_id ? 'En pruebas' : 'No', cast) : '',
+      home && state.tv_ip ? line('cast', 'Google Cast', state.cast_id ? 'En pruebas' : 'No', cast, 'Para manejar la tele desde los móviles de casa sin abrir nada.') : '',
     ];
     return `${main.join('')}<button class="btn plain saver-advanced" data-do="advanced" aria-expanded="${advanced}">Ajustes avanzados ${ARROW}</button>
       ${advanced ? `<p class="mute">No hace falta tocar nada de esto: ya funciona bien así.</p>${rest.join('')}` : ''}`;

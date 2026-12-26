@@ -160,6 +160,16 @@ def label(name: str | None) -> str:
     return name if name and people.is_named(name) else "Sin nombre"
 
 
+def info(text: str) -> str:
+    """Return the markup of a mark that explains something when it is pointed at or touched."""
+    text = escape(text, quote=True)
+    return (
+        f'<button type="button" class="info" data-tip="{text}" aria-label="Qué es esto: {text}">'
+        '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/>'
+        '<path d="M10 9.2v4.6M10 6.2v.1"/></svg></button>'
+    )
+
+
 def icon(name: str) -> str:
     """Return the markup of an icon of icons.svg."""
     source = f"/static/icons.svg?{(STATIC / 'icons.svg').stat().st_mtime_ns}#{name}"
