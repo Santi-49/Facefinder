@@ -130,7 +130,8 @@ def take_bar(address: str) -> None:
             request = urllib.request.Request(f"{address}/window/ready", b"")
             browser = urllib.request.build_opener(urllib.request.ProxyHandler({}))
             browser.open(request, timeout=10).close()
-            form.Invoke(Action(form.webview.Reload))  # both things count from the next page
+            # Both things count from the next page. Not Reload: the first one may not be there yet
+            form.Invoke(Action(lambda: form.webview.CoreWebView2.Navigate(address)))
     except Exception:
         log.warning("The window keeps the bar of Windows", exc_info=True)
 
