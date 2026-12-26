@@ -14,7 +14,7 @@ from nicegui import run, ui
 from . import db, people, trip_move
 from .dates import MONTHS
 from .labels import LABELS, count_labels, set_labels
-from .pages import copy_out, watch_photos
+from .pages import back_up, copy_out, watch_photos
 from .places import fold
 from .shell import (
     Library,
@@ -278,6 +278,11 @@ async def trip_page(lib: Library, key: str) -> None:
         shown = db.group_copies([photos[i] for i in trip.photos if i in photos])
         picked: list[int] = []
 
+        def everything() -> list[db.Photo]:
+            """Return its photos, also those almost equal to the ones shown."""
+            stacks = {photo.stack or photo.id for photo in shown}
+            return [p for i in trip.photos if (p := photos.get(i)) and (p.stack or i) in stacks]
+
         def left(some: list[int]) -> None:
             """Take out of the page the photos that are not of this trip any more."""
             shown[:] = [photo for photo in shown if photo.id not in set(some)]
@@ -386,6 +391,11 @@ async def trip_page(lib: Library, key: str) -> None:
                         text = "Quitarlo del" if is_chosen() else "Dejar solo este viaje en el"
                         button(f"{text} salvapantallas", use, "plain")
                     button("Copiar a una carpeta", lambda: copy(shown), "plain")
+                    button(
+                        "Copia de seguridad",
+                        lambda: back_up(lib, trip.title, everything()),
+                        "plain",
+                    )
                     button("No es un viaje", forget, "plain")
 
             actions()
