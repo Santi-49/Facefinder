@@ -27,7 +27,7 @@ from . import sync
 from .db import MISSING, files_of, library
 from .engine import decode
 from .media import PREVIEW_SIDE, Media, shrink, to_jpeg
-from .saver import Photo, Saver, write_date
+from .saver import Photo, Saver, find_for_disk, write_date
 from .video import make_clip
 
 log = logging.getLogger(__name__)
@@ -105,6 +105,7 @@ def list_wanted(
     most: int | None = None,
     guests: list[int] | None = None,
     folders: dict[str, dict] | None = None,
+    search: dict | None = None,
 ) -> dict[str, Photo]:
     """Return the photos for when there are no guests, and those of whoever can be one.
 
@@ -116,10 +117,13 @@ def list_wanted(
         # The disk is of all the house: what is kept for this computer does not go there
         private = sync.find_private(con)[0] if sync.is_on(con) else set()
         there = _choose_from(con, saver.disk_folders if folders is None else folders)
+        found = find_for_disk(con, saver.disk_search if search is None else search)
         hashes = {
             photo: one
             for photo, one in hashes.items()
-            if one.hex() not in private and (there is None or photo in there)
+            if one.hex() not in private
+            and (there is None or photo in there)
+            and (found is None or photo in found)
         }
     finally:
         con.close()
@@ -131,7 +135,8 @@ def list_wanted(
 
     guests = saver.disk_people if guests is None else guests
     now = most is not None  # it is being chosen
-    usual, theirs = name(saver.usual_photos(now)), name(saver.photos_of(guests)) if guests else {}
+    usual = name(saver.usual_photos(now, search))
+    theirs = name(saver.photos_of(guests)) if guests else {}
     named = theirs | usual
     most = saver.disk_most if most is None else most
     if not most or len(named) <= most:
@@ -153,9 +158,10 @@ def weigh(
     most: int | None = None,
     guests: list[int] | None = None,
     folders: dict[str, dict] | None = None,
+    search: dict | None = None,
 ) -> tuple[int, int, int]:
     """Return how many photos would go to the disk, and their bytes for a television and whole."""
-    wanted = list_wanted(saver, most, guests, folders)
+    wanted = list_wanted(saver, most, guests, folders, search)
     con = sqlite3.connect(saver.database, timeout=30)
     try:
         sizes = dict(con.execute("SELECT photo_id, MAX(size) FROM files GROUP BY photo_id"))

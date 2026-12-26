@@ -435,3 +435,37 @@ def test_only_the_folders_that_were_chosen_go(ready, con):
     before = saver.disk_mark
     saver.choose_disk_folders({"first": every | {"in": []}, "another": every})
     assert not disk.list_wanted(saver) and saver.disk_mark != before
+
+
+def test_the_disk_can_be_a_search_and_only_what_fits_it_goes_later(con, saver):
+    ids = {name: i for i, name in con.execute("SELECT id, name FROM people")}
+    ana, ben = ids["Ana"], ids["Ben"]
+    con.execute("UPDATE photos SET year = 2000, place = 'Cadaqués, Cataluña, España' WHERE id <= 6")
+    con.commit()
+    saver.change(everything=True)
+    everything = {photo.id for photo in saver.usual_photos()}
+
+    def found(**search):
+        saver.choose_disk_search({"who": [], "any": True, "years": None, "place": ""} | search)
+        return {photo.id for photo in saver.usual_photos()}
+
+    def has(*people):
+        rows = "SELECT photo_id FROM faces WHERE person_id = ?"
+        return [{i for (i,) in con.execute(rows, (person,))} & everything for person in people]
+
+    with_ana, with_ben = has(ana, ben)
+    assert found() == everything and saver.disk_search == {}
+    assert found(who=[ana]) == with_ana and found(who=[ana, ben]) == with_ana | with_ben
+    assert found(who=[ana, ben], any=False) == with_ana & with_ben
+    early = {i for i in everything if i <= 6}
+    assert found(years=[1999, 2000]) == early == found(place="cadaques")
+    assert found(place="Roma") == set()
+    # What is chosen later for the television does not change it
+    saver.change(everything=False, years=[1990])
+    assert {photo.id for photo in saver.usual_photos()} == set()
+    found(who=[ana])
+    assert {photo.id for photo in saver.usual_photos()} == with_ana
+    # A computer that does not know who it is about has nothing for it
+    with con:
+        con.execute("UPDATE settings SET value = '[]' WHERE key = 'disk_who'")
+    assert saver.usual_photos() == []

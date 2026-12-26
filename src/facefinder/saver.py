@@ -27,7 +27,7 @@ from .kept import Kept, is_from_before
 from .labels import Labels
 from .media import Media
 from .names import event_name, is_screenshot
-from .places import fold
+from .places import fold, matches, words_of
 from .trips import Trips, choose_covers, find_again, who_went
 from .video import make_clip
 
@@ -203,6 +203,35 @@ def short_place(place: str | None) -> str:
     """Return the town, and the country when it is abroad."""
     town, *_, country = (place or "").split(", ") * 2
     return town if country in ("España", town) else f"{town}, {country}"
+
+
+def is_search(search: dict) -> bool:
+    """Tell whether something was asked for."""
+    return any(search.get(key) for key in ("who", "many", "years", "place"))
+
+
+def find_for_disk(con: sqlite3.Connection, search: dict) -> set[int] | None:
+    """Return the photos with some people, of some years and in a place, or None for any."""
+    if not is_search(search):
+        return None
+    who, words = search.get("who", []), words_of(search.get("place", ""))
+    first, last = search.get("years") or (0, 9999)
+    found = {
+        photo
+        for photo, year, place in con.execute("SELECT id, year, place FROM album")
+        if first <= (year or 0) <= last and (not words or matches(place or "", words))
+    }
+    many = search.get("many", len(who))  # this computer may not know some of them
+    if not many:
+        return found
+    if not who or not search.get("any", True) and len(who) < many:
+        return set()
+    rows = con.execute(
+        "SELECT photo_id FROM faces WHERE person_id IN (SELECT value FROM json_each(?))"
+        " GROUP BY photo_id HAVING COUNT(DISTINCT person_id) >= ?",
+        (json.dumps(who), 1 if search.get("any", True) else len(who)),
+    )
+    return found & {photo for (photo,) in rows}
 
 
 def rest_of_place(place: str, trip: str) -> str:
@@ -1005,26 +1034,34 @@ class Saver:
                           until=now + max(60.0, until - since), seconds=0, since=now)  # fmt: skip
         return chooser.count(chooser.shown) | {"seconds": chooser.seconds}
 
-    def usual_photos(self, now: bool = False) -> list[Photo]:
+    def usual_photos(self, now: bool = False, search: dict | None = None) -> list[Photo]:
         """Return the photos of when there are no guests, for a television without the computer.
 
         They are chosen as when its disk was prepared, unless it is asked with what there is now.
+        If the user made a search for it, they are all the good ones that it finds.
         """
+        search = self.disk_search if search is None else search
         with self._lock:
             show = replace(self.settings)
             if not now and (kept := read_setting(self._con, "disk_show", {})):
                 known = {name: kept[name] for name in DISK_SHOW if name in kept}
                 family = read_setting(self._con, "disk_family", [])
                 show = replace(show, **known, family=family)
+            if is_search(search):
+                show = replace(show, everything=True, years=[], trips=[])
             away = [person for person in self._all_away() if person not in show.family]
             people = [p["id"] for p in self._people()]
+            away = [person for person in away if person not in search.get("who", [])]
         family = [] if show.everything else show.family
         con = sqlite3.connect(self.database, timeout=30)  # it takes a while: without the lock
         try:
             photos, scenery = self._load_usable(con, family or people, show, away, True)
+            photos |= {photo.id: photo for some in scenery for photo in some}
+            found = find_for_disk(con, search)
         finally:
             con.close()
-        photos |= {photo.id: photo for some in scenery for photo in some}
+        if found is not None:
+            photos = {i: photo for i, photo in photos.items() if i in found}
         return sorted(photos.values(), key=lambda photo: (photo.day, photo.id))
 
     @property
@@ -1046,6 +1083,23 @@ class Saver:
         """The folders of each computer that go to the disk: see disk.py. All, if it is not said."""
         with self._lock:
             return read_setting(self._con, "disk_folders", {})
+
+    @property
+    def disk_search(self) -> dict:
+        """What the photos of the disk have to be: see find_for_disk. Empty if it was not said."""
+        with self._lock:
+            who = read_setting(self._con, "disk_who", [])
+            search = read_setting(self._con, "disk_search", {})
+            return search | {"who": who} if search else {}
+
+    def choose_disk_search(self, search: dict) -> None:
+        """Say what the photos of the disk have to be, now and when there are new ones."""
+        who = sorted(search.get("who", []))
+        kept = {key: value for key, value in search.items() if key != "who"} | {"many": len(who)}
+        kept = kept if is_search(search) else {}
+        rows = [("disk_search", json.dumps(kept)), ("disk_who", json.dumps(who))]
+        with self._lock, self._con:
+            self._con.executemany("INSERT OR REPLACE INTO settings VALUES (?, ?)", rows)
 
     def choose_disk_folders(self, folders: dict[str, dict]) -> None:
         """Say which folders go to the disk."""
@@ -1714,7 +1768,8 @@ class Saver:
         """What the photos of the disk are chosen with, to know if it changes."""
         with self._lock:
             show = " ".join(
-                str(self._saved(name)) for name in ("disk_show", "disk_family", "disk_folders")
+                str(self._saved(name))
+                for name in ("disk_show", "disk_family", "disk_folders", "disk_search", "disk_who")
             )
         return f"{self.disk_most} {self.disk_original} {self.disk_people} {show}"
 

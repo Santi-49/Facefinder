@@ -58,9 +58,17 @@ CHOICES = (
 CHOSEN = ("family", "avoid")  # the same, with people
 TELEVISION = ("tv_ip", "cast_id", "house")  # in the settings of the program
 # The disk of the television, which is of all the house, and who is in it
-DISK = ("disk", "disk_most", "disk_original", "disk_show", "disk_folders", "tv_originals")
+DISK = (
+    "disk",
+    "disk_most",
+    "disk_original",
+    "disk_show",
+    "disk_folders",
+    "disk_search",
+    "tv_originals",
+)
 TEXTS = (*DISK, "label_names")  # what is copied as it is
-DISK_PEOPLE = ("disk_people", "disk_family")
+DISK_PEOPLE = ("disk_people", "disk_family", "disk_who")
 KEPT = 20  # exchanges that can be undone
 PRIVATE = "private_folders"  # in the settings, those that are not shared
 OVERLAP = 0.5  # of two boxes, to be the same face

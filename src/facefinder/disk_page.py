@@ -15,8 +15,8 @@ from nicegui import run, ui
 from . import db, disk
 from .folders import list_folders, list_subfolders
 from .media import Media
-from .saver import Saver
-from .shell import Library, button, count, face_url, html, info, number, switch, tell
+from .saver import Saver, is_search
+from .shell import Library, button, count, face_url, html, info, number, switch, tell, text_field
 
 log = logging.getLogger(__name__)
 
@@ -122,6 +122,8 @@ def disk_section(lib: Library) -> None:
     unfolded = ""  # the group whose faces are seen
     inside = 0  # the folder whose folders are seen
     sources: dict[str, dict] = {}
+    nothing = {"who": [], "any": True, "years": None, "place": ""}
+    search = dict(nothing)
 
     def read_sources() -> dict[str, dict]:
         """Return the folders that go now. Those that nobody has left out, all of them."""
@@ -130,6 +132,10 @@ def disk_section(lib: Library) -> None:
         others = lib.sharing.folders() if lib.sharing else {}
         every |= {computer: [one for one, _ in some] for computer, (_, some) in others.items()}
         return kept | {one: {"in": ids, "out": []} for one, ids in every.items() if one not in kept}
+
+    def read_search() -> None:
+        kept = saver.disk_search
+        search.update({key: kept.get(key, value) for key, value in nothing.items()})
 
     def told() -> dict | None:
         return saver.state()["disk"]
@@ -196,11 +202,13 @@ def disk_section(lib: Library) -> None:
         nonlocal opened, most, original, who, sources
         opened, most, original = True, saver.disk_most, saver.disk_original
         who, sources = set(saver.disk_people), read_sources()
+        read_search()
         await measure()
 
     def change() -> None:
         """Choose again how many photos and who, with the disk where it is."""
         amount()
+        which()
         origins()
         guests()
         button("Guardar", use, "main")
@@ -208,9 +216,8 @@ def disk_section(lib: Library) -> None:
     def amount() -> None:
         with ui.element("div").classes("row").style("margin:14px 0"):
             html("Cuántas fotos" + info(
-                "Lleva las que salen ahora en la tele sin invitados: esas personas y esos años. Si"
-                " luego cambias el salvapantallas, el disco sigue igual hasta que lo guardes aquí"
-                " otra vez. Cualquier ordenador de la casa le añade las suyas."
+                "Si no caben todas, van de todos los años. Aunque luego cambies el salvapantallas,"
+                " el disco sigue igual hasta que lo guardes aquí otra vez."
             ), "span")  # fmt: skip
             switch(SOME, most, set_most)
         with ui.element("div").classes("row").style("margin:14px 0"):
@@ -240,9 +247,13 @@ def disk_section(lib: Library) -> None:
         nonlocal weight
         weight = None
         section.refresh()
-        asked = most, sorted(who), json.dumps(sources)
-        found = await run.io_bound(disk.weigh, saver, *asked[:2], json.loads(asked[2]))
-        if asked == (most, sorted(who), json.dumps(sources)):  # it may have been changed meanwhile
+
+        def now() -> tuple:
+            return most, sorted(who), json.dumps(sources), json.dumps(search)
+
+        asked = now()
+        found = await run.io_bound(disk.weigh, saver, *asked[:2], *map(json.loads, asked[2:]))
+        if asked == now():  # it may have been changed meanwhile
             weight = found
             section.refresh()
 
@@ -250,6 +261,7 @@ def disk_section(lib: Library) -> None:
         html("Sirve uno que ya tenga cosas: no se tocan. Quien lo tenga puede ver esas fotos.",
              "p").classes("mute")  # fmt: skip
         amount()
+        which()
         origins()
         guests()
         if there and there["there"]:
@@ -267,45 +279,101 @@ def disk_section(lib: Library) -> None:
                  "p")  # fmt: skip
         button("Cancelar", unfold, "plain").style("margin-top:10px")
 
-    def guests() -> None:
-        """Let the user choose who can be a guest without the computer, by groups."""
+    def pick(what: str, chosen: set[int], change, home: bool) -> bool:
+        """Let the user choose people one by one, or by groups. Return whether there is anyone."""
         everyone, families = saver.list_people()
         named = {person["id"]: person for person in everyone}
         groups = [
             (family["name"], [i for i in family["people"] if i in named])
-            for family in families if not family["home"]
+            for family in families if home or not family["home"]
         ]  # fmt: skip
         grouped = {person for family in families for person in family["people"]}
         groups.append(("Los demás", [person for person in named if person not in grouped]))
         groups = [(name, some) for name, some in groups if some]
-        if not groups:
-            return
-        chosen = who
-        html("Quién podrá ser invitado sin el ordenador", "p").style("margin:18px 0 8px")
         with ui.element("div").classes("row"):
             for name, some in groups:
                 on = len(chosen & set(some))
                 kind = "main" if on == len(some) else "some" if on else ""
-                fold = button(name, lambda name=name: show_group(name), f"fold {kind}")
+                fold = button(name, lambda name=name: show_group(what + name), f"fold {kind}")
                 part = f"{on} de " if 0 < on < len(some) else ""
                 fold.props(f'data-amount="{part}{len(some)}"')
-                fold.props(f"aria-expanded={str(name == unfolded).lower()}")
+                fold.props(f"aria-expanded={str(what + name == unfolded).lower()}")
         for name, some in groups:
-            if name == unfolded:
+            if what + name == unfolded:
                 whole = set(some) <= chosen
                 button("Quitar a todos" if whole else "Elegir a todos",
-                       lambda some=some, on=not whole: turn(some, on)
+                       lambda some=some, on=not whole: change(some, on)
                        ).style("margin:14px 0")  # fmt: skip
                 with ui.element("div").classes("strip").style("margin-bottom:14px"):
                     for person in some:
                         on = person in chosen
                         face = ui.element("button").classes("who on" if on else "who")
                         face.props(f"aria-pressed={str(on).lower()}")
-                        with face.on("click", lambda _, i=person, on=on: turn([i], not on)):
+                        with face.on("click", lambda _, i=person, on=on: change([i], not on)):
                             html(f'<img src="{face_url(named[person]["face"])}" alt="">'
                                  f"<b>{escape(named[person]['name'])}</b>"
                                  ).style("display:contents")  # fmt: skip
-        text = "Los de casa salen siempre. "
+        return bool(groups)
+
+    def which() -> None:
+        """Let the user look for the photos of the disk as in Fotos: who, when and where."""
+        html("Qué fotos" + info(
+            "Sin elegir nada, van las que salen en la tele sin invitados. Si eliges personas, años"
+            " o un lugar, van solo las que lo cumplan. Después solo se añaden las nuevas que"
+            " también lo cumplan."
+        ), "h2").classes("gap").style("margin-bottom:14px")  # fmt: skip
+        people = set(search["who"])
+        pick("search ", people, look_for, True)
+        if len(people) > 1:
+            with ui.element("div").classes("row").style("margin:14px 0"):
+                html("Tienen que salir", "span")
+                switch({"Cualquiera de ellos": True, "Todos juntos": False}, search["any"],
+                       lambda value: update(any=value))  # fmt: skip
+        years = [y for y, in lib.con.execute(
+            "SELECT DISTINCT year FROM photos WHERE year > 0 ORDER BY year")]  # fmt: skip
+        first, last = search["years"] or (0, 0)
+        with ui.element("div").classes("row").style("margin:14px 0"):
+            for text, chosen, change in (
+                ("Desde", first, lambda y: set_years(y, last)),
+                ("Hasta", last, lambda y: set_years(first, y)),
+            ):
+                options = f'<option value="0">{text} cualquier año</option>' + "".join(
+                    f'<option value="{y}"{" selected" if y == chosen else ""}>{text} {y}</option>'
+                    for y in years
+                )
+                html(options, "select").classes("field").style("width:auto").props(
+                    f'aria-label="{text}"'
+                ).on(
+                    "change", lambda e, change=change: change(int(e.args)),
+                    js_handler="(e) => emit(e.target.value)",
+                )  # fmt: skip
+            text_field(lambda text: update(place=" ".join(text.split())[:60]),
+                       'placeholder="Un lugar: Cadaqués, Italia…" aria-label="Lugar"',
+                       search["place"]).style("width:260px")  # fmt: skip
+
+    async def update(**changes) -> None:
+        search.update(changes)
+        await measure()
+
+    async def look_for(people: list[int], on: bool) -> None:
+        now = set(search["who"])
+        await update(who=sorted(now | set(people) if on else now - set(people)))
+
+    async def set_years(first: int, last: int) -> None:
+        if last and first > last:
+            first, last = last, first
+        await update(years=[first, last or 9999] if first or last else None)
+
+    def guests() -> None:
+        """Let the user choose who can be a guest without the computer."""
+        html("Quién podrá ser invitado sin el ordenador", "h2").classes("gap").style(
+            "margin-bottom:14px"
+        )
+        chosen = who
+        if not pick("guests ", chosen, turn, False):
+            return
+        text = "Sin invitados salen todas las del disco. " if is_search(search) else (
+            "Los de casa salen siempre. ")  # fmt: skip
         text += (
             "El disco guarda el nombre y la cara de estas personas."
             if chosen else "Sin elegir a nadie, el disco no guarda nombres ni caras."
@@ -326,7 +394,7 @@ def disk_section(lib: Library) -> None:
         html("De qué carpetas" + info(
             "Las de otros ordenadores de casa las lleva cada uno al disco, por la red, cuando está"
             " encendido y el disco está en la tele. Las nuevas de estas carpetas llegan solas."
-        ), "p").style("margin:18px 0 8px")  # fmt: skip
+        ), "h2").classes("gap").style("margin-bottom:14px")  # fmt: skip
         for folder in list_folders(lib.con):
             on = folder.id in sources[me]["in"]
             with ui.element("div").classes("place"):
@@ -380,6 +448,7 @@ def disk_section(lib: Library) -> None:
     async def unfold() -> None:
         nonlocal opened, disks, sources
         opened, sources = not opened, read_sources()
+        read_search()
         filler.text = ""
         disks = await run.io_bound(list_disks) if opened else []
         await measure() if opened else section.refresh()
@@ -399,6 +468,7 @@ def disk_section(lib: Library) -> None:
         opened = False
         saver.choose_disk_people(sorted(who))
         saver.choose_disk_folders(sources)
+        saver.choose_disk_search(search)
         filler.start(path, most, original)
         section.refresh()
 
@@ -407,6 +477,7 @@ def disk_section(lib: Library) -> None:
         opened = False
         saver.choose_disk_people(sorted(who))
         saver.choose_disk_folders(sources)
+        saver.choose_disk_search(search)
         saver.use_disk(True, most, original)
         section.refresh()
 

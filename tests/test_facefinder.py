@@ -2273,10 +2273,13 @@ def test_subfolders_can_be_left_out_and_come_back(con, photos, index) -> None:
     assert [one.ignored for one in list_subfolders(con, folder, "2012")] == [True]
     set_ignored(con, folder, "2012/WhatsApp", False)
     assert progress(con)[db.DONE] == done  # also at once
-    (photos / "2012" / "WhatsApp" / "c.png").unlink()
+    lost = photos / "2012" / "WhatsApp" / "c.png"
+    date = lost.stat().st_mtime
+    lost.unlink()
     scan_folders(con)
     assert progress(con)[db.DONE] == done - 1  # it was gone
-    (photos / "2012" / "WhatsApp" / "c.png").write_bytes(PNG(200))
+    lost.write_bytes(PNG(200))
+    os.utime(lost, (date, date))  # the same file is back
     scan_folders(con)
     assert progress(con)[db.DONE] == done  # nothing is processed again
 

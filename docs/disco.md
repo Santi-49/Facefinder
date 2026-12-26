@@ -3,16 +3,17 @@
 1. Conecta un disco o un USB al ordenador, o a la tele con las fotos puestas. Sirve uno que ya tenga
    cosas: Facefinder solo escribe en `Android\data\es.facefinder.tv\files\Facefinder`.
 2. En Biblioteca, «Disco para la tele», pulsa «Preparar un disco».
-3. Elige cuántas fotos y pulsa «Prepararlo» junto al disco. Si se corta, sigue por donde iba.
+3. Elige cuántas fotos y, si quieres, cuáles: por personas, años, lugar y carpetas. Pulsa
+   «Prepararlo» junto al disco. Si se corta, sigue por donde iba.
 4. Si estaba en el ordenador, conéctalo a la tele. Ya puedes apagar el ordenador.
 
 Cuando lo enciendes, la tele vuelve a él en un minuto y se trae las fotos nuevas. «Dejar de usarlo»
 borra solo esas copias. Hace falta la aplicación de la tele 1.10.
 
-El disco es de toda la casa. Lleva las fotos que salían sin invitados cuando lo preparaste, y
-cualquier ordenador emparejado le añade las suyas si cumplen lo mismo. Cada uno quita solo lo que
-trajo él, y lo de las carpetas «Solo aquí» no va. Lo que alguien marca para que no salga se quita siempre. Para esto hace falta la
-aplicación de la tele 1.16.
+El disco es de toda la casa. Lleva las fotos que elegiste al prepararlo (si no elegiste nada, las que
+salían sin invitados), y cualquier ordenador emparejado le añade las suyas si cumplen lo mismo. Cada uno quita solo lo que
+trajo él, y lo de las carpetas «Solo aquí» no va. Lo que alguien marca para que no salga se
+quita siempre. Para esto hace falta la aplicación de la tele 1.16.
 
 Si en ese disco ya están tus fotos en JPG, no se copian otra vez: la tele enseña las tuyas, que no se
 tocan. Para esto hace falta la 1.17. La aplicación de la tele se actualiza sola con el programa.
