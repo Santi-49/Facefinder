@@ -372,7 +372,7 @@ def store_photo(
 
     taken = best_date(folder_date(path), item.taken)
     # Two different videos may start with the same image
-    mark = None if item.duration else fingerprint(item.thumb)
+    mark = None if item.duration or not item.thumb else fingerprint(item.thumb)
     latitude, longitude = item.position or (None, None)
     con.execute(
         """UPDATE photos SET hash = ?, year = COALESCE(year, ?), taken = ?, duration = ?,

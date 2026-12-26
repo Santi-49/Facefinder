@@ -144,7 +144,7 @@ def test_a_full_disk_can_still_be_tidied(ready, monkeypatch):
     assert len(listed) == 1 == len(list((drive / disk.OURS).glob("photos/*/*.jpg")))
 
 
-def test_the_disk_has_what_is_seen_without_guests_and_tells_nothing_else(con, saver):
+def test_the_disk_has_what_is_seen_without_guests(con, saver):
     con.execute("UPDATE photos SET year = 2000, taken = '2000' WHERE id <= 6")
     con.commit()
     saver.change(years=[2000])
@@ -216,3 +216,42 @@ def test_a_disk_is_filled_in_the_background_and_can_be_stopped(ready):
     filler.start(drive / "nothing", 0)
     filler._thread.join()
     assert "conectado" in filler.text
+
+
+def test_the_disk_knows_who_can_be_a_guest_only_if_they_are_chosen(
+    con, saver, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(disk, "FREE", 0)
+    monkeypatch.setattr(disk.Path, "is_mount", lambda path: path.name == "drive")
+    ana, ben = (con.execute("SELECT id FROM people WHERE name = ?", (n,)).fetchone()[0]
+                for n in ("Ana", "Ben"))  # fmt: skip
+    saver.change(family=[ben])
+    (tmp_path / "copy.jpg").write_bytes(b"picture")
+
+    def write(con, media, photo, target):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"photo")
+
+    monkeypatch.setattr(disk, "_copy", write)
+    drive = tmp_path / "drive"
+    drive.mkdir()
+
+    def fill():
+        disk.fill(disk.look(drive, saver), saver, saver._media)
+        return json.loads((drive / disk.OURS / disk.LIST).read_text("utf-8"))
+
+    told = fill()
+    assert told["people"] == [] and "Ana" not in str(told) and "Ben" not in str(told)
+    before = len(told["photos"])
+    saver.choose_disk_people([ana])
+    told = fill()
+    assert [one["name"] for one in told["people"]] == ["Ana"]
+    assert (drive / disk.OURS / told["people"][0]["face"]).read_bytes() == b"picture"
+    theirs = [one for one in told["photos"] if one["who"] == [0]]
+    assert theirs and not any(one["usual"] for one in theirs)  # never without her
+    assert sum(one["usual"] for one in told["photos"]) == before
+    saver.limit_disk(4)
+    some = fill()["photos"]
+    assert len(some) == 4 and any(one["who"] for one in some) and any(one["usual"] for one in some)
+    saver.choose_disk_people([])
+    assert fill()["people"] == [] and not any((drive / disk.OURS / "faces").iterdir())

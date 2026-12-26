@@ -179,3 +179,11 @@ document.addEventListener('click', ({ target }) => {
   }
 });
 arrive();
+
+// So that it only updates by itself while nobody is using it
+let toldAt = 0;
+['pointerdown', 'pointermove', 'keydown', 'wheel'].forEach((kind) => document.addEventListener(kind, () => {
+  if (Date.now() - toldAt < 30000) return;
+  toldAt = Date.now();
+  fetch('/used', { method: 'POST' }).catch(() => {});
+}, { passive: true }));

@@ -9,13 +9,21 @@ body { margin: 0; height: 100vh; overflow: hidden; background: #000; color: #fff
 .slide .back { object-fit: cover; filter: blur(40px) brightness(.45); transform: scale(1.15); }
 .slide p { position: absolute; left: 4vw; bottom: 3.4vw; margin: 0; text-shadow: 0 0 .5vw rgba(0,0,0,.7), 0 0 2vw rgba(0,0,0,.6); } .slide small { display: block; font-weight: 400; font-size: .72em; }
 #paused { z-index: 1; position: absolute; right: 4vw; top: 3.4vw; width: 1vw; height: 3vw; border: solid #fff; border-width: 0 .8vw; } [hidden] { display: none; }
+#who { position: absolute; inset: 0; z-index: 2; padding: 4vh 4vw; background: rgba(16,20,18,.95); overflow: hidden; } #who h1 { margin: 0; font-size: 1.5em; } #who > p { margin: .4em 0 1em; color: #a3b0a9; font-weight: 400; font-size: .8em; }
+#who h2 { margin: .8em 0 .4em; font-size: .85em; } #who .row { display: flex; flex-wrap: wrap; gap: 1vw; }
+.face { width: 8.4vw; text-align: center; font-size: .56em; font-weight: 400; border: 0; padding: .4vw; border-radius: 1vw; background: none; color: inherit; font-family: inherit; } .face img { display: block; width: 100%; height: 7.4vw; object-fit: cover; border-radius: 30%; box-sizing: border-box; }
+.face:focus { outline: .25vw solid #fff; } .face.on img { border: .4vw solid #5fd3a3; } .face.on { color: #5fd3a3; font-weight: 600; } .action { font: inherit; font-size: .8em; padding: .5em 1em; border: 0; border-radius: .6em; background: #2a332f; color: #fff; } .action:focus { outline: .25vw solid #fff; }
 #said { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #a3b0a9; font-weight: 400; }
 </style>
 <div id="said" hidden>No hay fotos en el disco.</div>
 <div id="paused" hidden></div>
+<div id="who" hidden></div>
 <script>
 // What is seen with the computer off: the photos that it left in a disk. See disk.py
 let list = null, order = [], at = 0, paused = false, timer = 0, failed = 0;
+let guests = null;  // the names of who is visiting, until when, and since the computer said so
+const HOURS = 8;
+const $ = (id) => document.getElementById(id);
 
 const keep = (name, value) => { try { localStorage.setItem(name, JSON.stringify(value)); } catch (error) { /* it starts again */ } };
 const kept = (name) => { try { return JSON.parse(localStorage.getItem(name)); } catch (error) { return null; } };
@@ -36,21 +44,104 @@ function mix(photos) {
   return [].concat(...groups).map((i) => photos[i].file);
 }
 
+// With guests, only photos where one of them is. Without them, those of the house
+function suits(photo) {
+  if (!guests) return photo.usual !== false;
+  return (photo.who || []).some((i) => guests.names.includes(list.people[i].name));
+}
+
 async function start() {
   try { list = await fetch('list.json').then((answer) => answer.json()); } catch (error) { list = { photos: [] }; }
-  if (!list.photos.length) { document.getElementById('said').hidden = false; return; }
-  const there = {};
-  list.photos.forEach((photo) => { there[photo.file] = photo; });
+  list.people = list.people || [];
+  const told = await fetch('guests.json').then((answer) => answer.json()).catch(() => null);
+  const ours = kept('guests');
+  // What was chosen here is worth until the computer says something else
+  guests = ours && ours.told === JSON.stringify(told) ? ours.guests : told;
+  if (guests && guests.until < Date.now()) guests = null;
+  choose();
+}
+
+function choose() {
+  document.querySelectorAll('.slide').forEach((old) => old.remove());
+  clearTimeout(timer);
+  const photos = list.photos.filter(suits), there = {};
+  photos.forEach((photo) => { there[photo.file] = photo; });
+  $('said').hidden = photos.length > 0;
+  $('said').textContent = guests ? 'En este disco no hay fotos de estos invitados.' : 'No hay fotos en el disco.';
+  list.shown = photos;
+  list.there = there;
+  if (!photos.length) { order = []; return; }
   // What was left to see goes on, and the new ones are put in between
-  const before = kept('disk') || { order: [], at: 0 };
+  const before = !guests && kept('disk') || { order: [], at: 0 };
   order = before.order.slice(before.at).filter((file) => there[file]);
   const known = {};
   before.order.forEach((file) => { known[file] = true; });
-  mix(list.photos.filter((photo) => !known[photo.file])).forEach((file) => order.splice(Math.floor(Math.random() * (order.length + 1)), 0, file));
-  if (!order.length) order = mix(list.photos);
-  list.there = there;
-  keep('disk', { order, at: 0 });
+  mix(photos.filter((photo) => !known[photo.file])).forEach((file) => order.splice(Math.floor(Math.random() * (order.length + 1)), 0, file));
+  if (!order.length) order = mix(photos);
+  at = 0;
+  remember();
   show();
+}
+
+const remember = () => { if (!guests) keep('disk', { order, at }); };
+
+// Who is there, to choose the guests with the remote
+async function setGuests(names) {
+  guests = names.length ? { names, until: Date.now() + HOURS * 3600000 } : null;
+  const told = await fetch('guests.json').then((answer) => answer.json()).catch(() => null);
+  keep('guests', { guests, told: JSON.stringify(told) });
+}
+
+function openWho() {
+  if (!list || !list.people.length) return;
+  const box = $('who'), chosen = new Set(guests ? guests.names : []);
+  const groups = {};
+  list.people.forEach((person) => (groups[person.group] = groups[person.group] || []).push(person));
+  box.textContent = '';
+  const add = (parent, tag, text, kind) => { const one = document.createElement(tag); if (text) one.textContent = text; if (kind) one.className = kind; parent.appendChild(one); return one; };
+  add(box, 'h1', '¿Quién ha venido?');
+  add(box, 'p', 'Elige con OK. Con invitados solo salen fotos suyas, durante ' + HOURS + ' horas.');
+  const actions = add(box, 'div', '', 'row');
+  const done = add(actions, 'button', 'Ver las fotos', 'action');
+  done.onclick = () => { closeWho(); setGuests([...chosen]).then(choose); };
+  const none = add(actions, 'button', 'Se han ido todos', 'action');
+  none.onclick = () => { closeWho(); setGuests([]).then(choose); };
+  Object.keys(groups).sort((a, b) => !a - !b || a.localeCompare(b)).forEach((name) => {
+    add(box, 'h2', name || 'Los demás');
+    const row = add(box, 'div', '', 'row');
+    groups[name].forEach((person) => {
+      const one = add(row, 'button', '', 'face' + (chosen.has(person.name) ? ' on' : ''));
+      const image = add(one, 'img');
+      image.src = person.face;
+      add(one, 'span', person.name);
+      one.onclick = () => { if (!chosen.delete(person.name)) chosen.add(person.name); one.classList.toggle('on'); };
+    });
+  });
+  box.hidden = false;
+  clearTimeout(timer);
+  (box.querySelector('.face.on') || box.querySelector('.face')).focus();
+}
+
+function closeWho() { $('who').hidden = true; }
+window.goBack = () => { const open = !$('who').hidden; if (open) { closeWho(); wait(); } return open; };
+
+// To the nearest one in that direction
+function walk(key) {
+  const now = document.activeElement.getBoundingClientRect();
+  const x = (box) => box.left + box.width / 2, y = (box) => box.top + box.height / 2;
+  let best = null, least = Infinity;
+  document.querySelectorAll('#who button').forEach((one) => {
+    const box = one.getBoundingClientRect(), dx = x(box) - x(now), dy = y(box) - y(now);
+    const ahead = { ArrowRight: dx, ArrowLeft: -dx, ArrowDown: dy, ArrowUp: -dy }[key];
+    const aside = Math.abs(key === 'ArrowLeft' || key === 'ArrowRight' ? dy : dx);
+    if (ahead < 5 || (key === 'ArrowLeft' || key === 'ArrowRight') && aside > now.height / 2) return;
+    if (ahead + aside < least) { least = ahead + aside; best = one; }
+  });
+  if (!best) return;
+  best.focus({ preventScroll: true });
+  const box = best.getBoundingClientRect(), who = $('who');
+  if (box.bottom > innerHeight * .92) who.scrollTop += box.bottom - innerHeight * .6;
+  if (box.top < innerHeight * .08) who.scrollTop -= innerHeight * .4 - box.top;
 }
 
 function show() {
@@ -66,7 +157,7 @@ function show() {
     slide.offsetWidth;
     slide.classList.add('on');
     document.querySelectorAll('.slide').forEach((old) => { if (old !== slide) setTimeout(() => old.remove(), 1300); });
-    keep('disk', { order, at });
+    remember();
     if (film) media.play();
     else wait();
   };
@@ -88,13 +179,13 @@ function show() {
   slide.appendChild(text);
 }
 
-function wait() { clearTimeout(timer); if (!paused) timer = setTimeout(() => go(1), list.seconds * 1000); }
+function wait() { clearTimeout(timer); if (!paused && $('who').hidden) timer = setTimeout(() => go(1), list.seconds * 1000); }
 
 function go(way) {
   if (!order.length) return;
   at += way;
   if (at < 0) at = 0;
-  if (at >= order.length) { order = mix(list.photos); at = 0; }
+  if (at >= order.length) { order = mix(list.shown); at = 0; }
   show();
 }
 
@@ -106,9 +197,15 @@ window.media = (button) => {
   if (film) { if (paused) film.pause(); else film.play(); } else wait();
 };
 document.onkeydown = (event) => {
+  if (!$('who').hidden) {
+    if (/^Arrow/.test(event.key)) { walk(event.key); event.preventDefault(); }
+    return;  // OK presses the button by itself
+  }
+  if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { openWho(); event.preventDefault(); return; }
   const button = { ArrowRight: 'next', ArrowLeft: 'previous', Enter: 'toggle' }[event.key];
   if (button) { window.media(button); event.preventDefault(); }
 };
+setInterval(() => { if (guests && guests.until < Date.now()) { guests = null; choose(); } }, 60000);
 start();
 </script>
 </html>

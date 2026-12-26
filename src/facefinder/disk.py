@@ -6,12 +6,14 @@ television can use there.
 """
 
 import ctypes
+import hashlib
 import json
 import logging
 import re
 import shutil
 import sqlite3
 import sys
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -65,21 +67,32 @@ def name_copy(photo: Photo, digest: bytes) -> str:
 
 
 def list_wanted(saver: Saver) -> dict[str, Photo]:
-    """Return the photos of when there are no guests, by the name of their copies."""
+    """Return the photos for when there are no guests, and those of whoever can be one."""
     con = sqlite3.connect(saver.database, timeout=30)
     try:
         hashes = dict(con.execute("SELECT id, hash FROM photos WHERE hash IS NOT NULL"))
     finally:
         con.close()
-    named = {
-        name_copy(photo, hashes[photo.id]): photo
-        for photo in saver.usual_photos()
-        if photo.id in hashes
-    }
-    # The names have no order, so the first ones are of all the years, and always the same
+
+    def name(photos: list[Photo]) -> dict[str, Photo]:
+        return {name_copy(p, hashes[p.id]): p for p in photos if p.id in hashes}
+
+    guests = saver.disk_people
+    usual, theirs = name(saver.usual_photos()), name(saver.photos_of(guests)) if guests else {}
+    named = theirs | usual
     most = saver.disk_most
-    kept = set(sorted(named)[:most]) if most else named
-    return {name: photo for name, photo in named.items() if name in kept}
+    if not most or len(named) <= most:
+        return named
+    # The names have no order, so the first ones are of all the years, and always the same
+    share = most // 2 // max(1, len(guests))  # so that each guest has something to see
+    seen: Counter = Counter()
+    kept = set()
+    for one in sorted(theirs):
+        if any(seen[person] < share for person in theirs[one].who):
+            kept.add(one)
+            seen.update(theirs[one].who)
+    kept |= set([one for one in sorted(usual) if one not in kept][: max(0, most - len(kept))])
+    return {one: photo for one, photo in named.items() if one in kept}
 
 
 def look(disk: Path, saver: Saver) -> Plan:
@@ -133,6 +146,7 @@ def fill(
     con = sqlite3.connect(saver.database, timeout=30)
     try:
         _begin(plan.folder)
+        _write_faces(plan.folder, saver, media)
         for number, name in enumerate(plan.missing):
             if number % 50 == 0 and shutil.disk_usage(plan.folder).free < FREE:
                 write_list(plan, saver)
@@ -174,19 +188,79 @@ def write_list(plan: Plan, saver: Saver) -> None:
 
 
 def describe(copies: dict[str, Photo], saver: Saver) -> dict:
-    """Return what the television needs to know about some copies."""
+    """Return what the television needs to know about some copies, and who can be a guest."""
     show = saver.settings
     events: dict[str, int] = {}  # only a number: the name of a folder may tell too much
+    people, order = list_guests(saver)
+    who = _find_who(saver, [photo.id for photo in copies.values()], order)
+    usual = {photo.id for photo in saver.usual_photos()}
     photos = [
         {
             "file": f"photos/{name[:2]}/{name}",
             "event": events.setdefault(photo.event, len(events)),
             "place": photo.title if show.place else "",
             "date": write_date(photo.taken, photo.year) if show.date else "",
+            "who": who.get(photo.id, []),
+            "usual": photo.id in usual,
         }
         for name, photo in copies.items()
     ]
-    return {"seconds": show.seconds or 60, "photos": photos}
+    return {"seconds": show.seconds or 60, "people": people, "photos": photos}
+
+
+def list_guests(saver: Saver) -> tuple[list[dict], dict[int, int]]:
+    """Return who can be a guest without the computer, and the place of each one in the list."""
+    chosen = saver.disk_people
+    if not chosen:
+        return [], {}
+    everyone, families = saver.list_people()
+    group = {person: family["name"] for family in families for person in family["people"]}
+    people = [one for one in everyone if one["id"] in set(chosen)]
+    told = [
+        {"name": one["name"], "group": group.get(one["id"], ""), "face": name_face(one)}
+        for one in people
+    ]
+    return told, {one["id"]: place for place, one in enumerate(people)}
+
+
+def name_face(person: dict) -> str:
+    """Name the picture of somebody, so that it changes when they choose another one."""
+    text = f"{person['name']}|{person['face']}"
+    return f"faces/{hashlib.sha256(text.encode()).hexdigest()[:24]}.jpg"
+
+
+def _find_who(saver: Saver, photos: list[int], order: dict[int, int]) -> dict[int, list[int]]:
+    """Return which of the guests are in each photo."""
+    if not order:
+        return {}
+    con = sqlite3.connect(saver.database, timeout=30)
+    try:
+        rows = con.execute(
+            "SELECT DISTINCT photo_id, person_id FROM faces"
+            " WHERE photo_id IN (SELECT value FROM json_each(?))"
+            " AND person_id IN (SELECT value FROM json_each(?))",
+            (json.dumps(photos), json.dumps(list(order))),
+        ).fetchall()
+    finally:
+        con.close()
+    who: dict[int, list[int]] = {}
+    for photo, person in rows:
+        who.setdefault(photo, []).append(order[person])
+    return who
+
+
+def _write_faces(folder: Path, saver: Saver, media: Media) -> None:
+    """Leave the picture of each guest, and take away those that are not used."""
+    chosen = set(saver.disk_people)
+    faces = {name_face(p): p["face"] for p in saver.list_people()[0] if p["id"] in chosen}
+    (folder / "faces").mkdir(exist_ok=True)
+    for name, face in faces.items():
+        source = None if (folder / name).exists() else media.get("face", face)
+        if source:
+            _write(folder / name, source.read_bytes())
+    for path in (folder / "faces").iterdir():
+        if COPY.fullmatch(path.name) and f"faces/{path.name}" not in faces:
+            path.unlink(missing_ok=True)
 
 
 def _is_ours(folder: Path) -> bool:
@@ -253,6 +327,16 @@ def serve(saver: Saver, media: Media) -> APIRouter:
         wanted.clear()
         wanted.update(found)
         return describe(found, saver)
+
+    @router.get("/faces/{name}")
+    def face(name: str) -> FileResponse:
+        chosen = set(saver.disk_people)
+        people = [p for p in saver.list_people()[0] if p["id"] in chosen]
+        found = next((p["face"] for p in people if name_face(p) == f"faces/{name}"), 0)
+        path = found and media.get("face", found)
+        if not path:
+            raise HTTPException(404)
+        return FileResponse(path)
 
     @router.get("/photos/{_}/{name}")
     def copy(_: str, name: str) -> FileResponse:

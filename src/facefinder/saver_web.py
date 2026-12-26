@@ -274,6 +274,7 @@ def _screens(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
             "control": control,
             "over": is_late(key),
         }
+        state.pop("visitors", None)
         return state | {"slide": None, "next": []} if state["over"] else state
 
     @router.get("/tv/past")

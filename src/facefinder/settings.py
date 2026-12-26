@@ -203,7 +203,8 @@ def library_page(lib: Library) -> None:
                 with ui.element("div").classes("place"):
                     now = lib.sharing.said.get(computer, "Buscándolo…")
                     if going := lib.sharing.going:
-                        now = f"Trayendo lo procesado: {number(going[0])} de {number(going[1])}"
+                        now = f"Trayendo caras y datos: {number(going[0])} de {number(going[1])}"
+                        now += ". Las fotos no se copian"
                     html(f"<b>{escape(pair['name'])}</b><small role=status>{escape(now)}</small>")
                     button("Dejar de compartir", lambda c=computer: part(c), "plain")
             for ask in sync.questions(lib.con) if pairs and sync.is_on(lib.con) else []:

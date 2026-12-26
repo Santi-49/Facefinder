@@ -92,8 +92,12 @@ def test_what_one_processed_comes_whole_with_its_people(house):
     assert house.two.con.execute(looks).fetchall() == house.one.con.execute(looks).fetchall()
     assert house.who(house.two) == {("2012/a.png", "Ana")}
     photo, mine = house.two.con.execute("SELECT photo_id, id FROM faces LIMIT 1").fetchone()
+    assert not house.two.media.path("thumb", photo).exists()  # they are not needed
+    assert house.two.media.get("face", mine).exists()  # it comes from its own photo
+    house.two.media.path("thumb", photo).unlink()
+    house.two.sharing.round()
+    house.two.sharing.round()
     assert house.two.media.path("thumb", photo).exists()
-    assert house.two.media.path("face", mine).exists()
     assert house.bring() == 0
 
 
@@ -227,3 +231,17 @@ def test_the_computers_see_each_other_with_the_screensaver_off(saver, tmp_path):
     assert key and web.post("/join", json=ticket).json()["share"] == key  # the same if it repeats
     assert web.get(f"/compartir/{key}/mark").status_code == 200
     assert web.get("/compartir/another/mark").status_code == 404
+
+
+def test_an_older_version_still_gets_its_pictures(house, monkeypatch):
+    ask = share.Sharing._ask
+
+    def old(self, pair, path, body=None):
+        answer = ask(self, pair, path, body)
+        answer.pop("light", None)
+        return answer
+
+    monkeypatch.setattr(share.Sharing, "_ask", old)
+    assert house.bring() == 2
+    photo = house.two.con.execute("SELECT photo_id FROM faces").fetchone()[0]
+    assert house.two.media.path("thumb", photo).exists() and "photos" in house.asked

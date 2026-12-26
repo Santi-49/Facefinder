@@ -32,9 +32,10 @@ public final class Disk {
     static final String PAGE = "https://disk.facefinder/";
     private static final String TAG = "Facefinder";
     private static final String LIST = "list.json";
+    private static final String GUESTS = "guests.json";
     private static final String MARK = "facefinder.json";
     private static final int LISTED = 100; // copies between one list and the next
-    private static final String NAME = "photos/[0-9a-f]{2}/[0-9a-f]{24}\\.(jpg|mp4)";
+    private static final String NAME = "(photos/[0-9a-f]{2}|faces)/[0-9a-f]{24}\\.(jpg|mp4)";
     private static final long FREE = 500_000_000;
     private static final int RETRY = 60_000;
     private static final int REFRESH = 6 * 3600_000;
@@ -116,6 +117,12 @@ public final class Disk {
         }).start();
     }
 
+    /** Who the guests are, or null, for when the computer does not answer. */
+    @JavascriptInterface
+    public void guests(String told) {
+        Photos.preferences(context).edit().putString(GUESTS, told).apply();
+    }
+
     /** What the computer tells the user about the disk. */
     @JavascriptInterface
     public String status() {
@@ -173,6 +180,10 @@ public final class Disk {
         try {
             if (name.isEmpty()) {
                 return new WebResourceResponse("text/html", "utf-8", context.getAssets().open("disk.html"));
+            }
+            if (name.equals(GUESTS)) {
+                String told = Photos.preferences(context).getString(GUESTS, "null");
+                return new WebResourceResponse("application/json", "utf-8", text(told));
             }
             File folder = folder(context);
             if (folder != null && (name.equals(LIST) || name.matches(NAME))) {
@@ -256,6 +267,7 @@ public final class Disk {
         boolean first = !new File(folder, LIST).exists();
         total = photos.length();
         copied = 0;
+        faces(address, folder, all.optJSONArray("people"), wanted);
         for (int i = 0; i < photos.length(); i++) {
             String name = photos.getJSONObject(i).getString("file");
             if (!name.matches(NAME)) {
@@ -304,9 +316,31 @@ public final class Disk {
         tidy(folder, wanted);
     }
 
+    /** Bring the pictures of who can be a guest. They are few, and go first. */
+    private void faces(String address, File folder, JSONArray people, Set<String> wanted) throws Exception {
+        for (int i = 0; people != null && i < people.length(); i++) {
+            String name = people.getJSONObject(i).getString("face");
+            File target = new File(folder, name);
+            if (!name.matches(NAME) || closed) {
+                continue;
+            }
+            wanted.add(name);
+            if (target.length() == 0) {
+                try {
+                    write(target, connect(address + "/disk/" + name).getInputStream());
+                } catch (java.net.SocketException | java.net.SocketTimeoutException error) {
+                    throw error;
+                } catch (IOException error) {
+                    Log.i(TAG, "Not brought: " + name);
+                }
+            }
+        }
+    }
+
     /** Write what there is, never what is missing. */
     private static void list(File folder, JSONObject all, JSONArray here) throws IOException, JSONException {
         JSONObject some = new JSONObject().put("seconds", all.optInt("seconds", 60)).put("photos", here);
+        some.put("people", all.has("people") ? all.getJSONArray("people") : new JSONArray());
         write(new File(folder, LIST), text(some.toString()));
     }
 
@@ -324,6 +358,12 @@ public final class Disk {
                 if (name.matches(NAME) && !wanted.contains(name)) {
                     new File(folder, name).delete();
                 }
+            }
+        }
+        String[] faces = new File(folder, "faces").list();
+        for (String one : faces == null ? new String[0] : faces) {
+            if (("faces/" + one).matches(NAME) && !wanted.contains("faces/" + one)) {
+                new File(folder, "faces/" + one).delete();
             }
         }
     }

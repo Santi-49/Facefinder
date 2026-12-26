@@ -20,7 +20,8 @@ from .config import ROOT
 log = logging.getLogger(__name__)
 
 LATEST = "https://api.github.com/repos/Santi-49/Facefinder/releases/latest"
-EVERY = 6 * 3600  # seconds
+EVERY = 300  # seconds. Only for now, while there are several versions a day: then, some hours
+QUIET = 600  # seconds without using the program before it updates by itself
 SOON = (15, 60, 300, 600)  # if it could not look, or it is not ready: each time a bit later
 PIECE = 1 << 20
 
@@ -86,6 +87,7 @@ class Updater:
         self.failed = False
         self.soon = ""  # a version whose installer is not ready yet
         self.hidden = False  # whether the user has closed the notice
+        self.used_at = time.monotonic()  # when the user did something for the last time
 
     def start(self) -> None:
         """Start looking, without stopping the program."""
@@ -136,6 +138,12 @@ class Updater:
 
     def _going(self, name: str, done: float) -> None:
         self.coming = name, done
+
+    def may_install(self, busy: bool) -> bool:
+        """Tell whether it can be installed without asking, as nobody is using the program."""
+        if busy:  # it counts from when it ends
+            self.used_at = max(self.used_at, time.monotonic() - QUIET + 60)
+        return bool(self.ready) and not busy and time.monotonic() - self.used_at > QUIET
 
     def install(self, leave: Callable[[], None]) -> None:
         """Close the program and install the new version, which opens at the end."""

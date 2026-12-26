@@ -147,3 +147,20 @@ def test_it_says_that_the_disk_of_the_photos_is_not_there(saver, tmp_path):
     assert not saver.state()["absent"]
     saver.absent = True
     assert saver.state()["absent"] and saver.watch()["absent"]
+
+
+def test_it_updates_alone_only_when_nobody_uses_it(tmp_path, monkeypatch):
+    from facefinder import update
+
+    now = [10000.0]
+    monkeypatch.setattr(update.time, "monotonic", lambda: now[0])
+    updater = update.Updater(tmp_path)
+    now[0] += update.QUIET + 1
+    assert not updater.may_install(False)  # there is nothing new
+    updater.ready = ("9.9.9", tmp_path / "setup.exe")
+    assert not updater.may_install(True)  # it is processing, or on the television
+    assert not updater.may_install(False)  # it has just ended
+    now[0] += 61
+    assert updater.may_install(False)
+    updater.used_at = now[0]
+    assert not updater.may_install(False)

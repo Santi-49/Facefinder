@@ -37,7 +37,8 @@ from .media import Media
 log = logging.getLogger(__name__)
 
 PAIRS = "pairs"  # in the settings
-AT_ONCE = 100  # files in each request
+AT_ONCE = 1000  # files in each request
+WHOLE = 100  # the same, with their pictures
 AHEAD = 3  # requests that are answered while others are being kept
 EVERY = 15  # seconds between two rounds
 SEARCH = 180  # seconds between two searches of a computer that does not answer
@@ -60,14 +61,18 @@ def _read(path: Path) -> bytes | None:
         return None
 
 
-def pack(con: sqlite3.Connection, media: Media, photo: int) -> dict | None:
-    """Return everything that is known of a photo, except who is in it."""
+def pack(con: sqlite3.Connection, photo: int, media: Media | None = None) -> dict | None:
+    """Return everything that is known of a photo, except who is in it.
+
+    The pictures only go to versions before 1.14: with the boxes, each computer takes them out of
+    its own photo.
+    """
     row = con.execute(
         "SELECT hash, year, taken, duration, lat, lon, place, fingerprint FROM photos WHERE id = ?",
         (photo,),
     ).fetchone()
-    thumb = _read(media.path("thumb", photo))
-    if not row or not row[0] or not thumb:
+    thumb = media and _read(media.path("thumb", photo))
+    if not row or not row[0] or media and not thumb:
         return None
     digest, year, taken, duration, lat, lon, place, fingerprint = row
     looks = con.execute("SELECT second, vector FROM looks WHERE photo_id = ?", (photo,))
@@ -82,7 +87,8 @@ def pack(con: sqlite3.Connection, media: Media, photo: int) -> dict | None:
         "thumb": _text(thumb),
         "looks": [[second, _text(vector)] for second, vector in looks],
         "faces": [
-            [*box, _text(vector), quality, second, seconds, _text(_read(media.path("face", face)))]
+            [*box, _text(vector), quality, second, seconds,
+             media and _text(_read(media.path("face", face)))]
             for face, *box, vector, quality, second, seconds in faces
         ],
     }  # fmt: skip
@@ -103,7 +109,7 @@ def unpack(con: sqlite3.Connection, file: int, told: dict) -> list[tuple[str, in
     portraits = [b64decode(face[8] or "") for face in told["faces"]]
     vectors = db.from_blobs([b64decode(face[4]) for face in told["faces"]])
     looks = [(second, db.from_blobs([b64decode(v)], 768)[0]) for second, v in told["looks"]]
-    item = Loaded(digest, told["taken"], position, told["duration"], b64decode(told["thumb"]))
+    item = Loaded(digest, told["taken"], position, told["duration"], b64decode(told["thumb"] or ""))
     seen = Seen(
         faces, portraits, vectors, np.array([face[5] or 0 for face in told["faces"]]),
         [json.loads(face[7] or "[]") for face in told["faces"]], looks,
@@ -115,7 +121,7 @@ def unpack(con: sqlite3.Connection, file: int, told: dict) -> list[tuple[str, in
          told["fingerprint"] and b64decode(told["fingerprint"]), photo),
     )  # fmt: skip
     pictures = [("face", face, one) for face, one in zip(ids, portraits, strict=True) if one]
-    return [("thumb", photo, item.thumb), *pictures]
+    return [("thumb", photo, item.thumb), *pictures] if item.thumb else pictures
 
 
 class Known:
@@ -178,6 +184,7 @@ class Sharing:
         self._names = threading.Lock()  # only one exchange at a time
         self._last: dict[str, tuple[str, str]] = {}
         self._tried: dict[str, tuple] = {}
+        self._pictured = 0  # the last photo whose small copy was looked for
         self.busy = lambda: False  # whether the photos are being processed here
         self.share: Callable[[], None] = lambda: None  # brings what is processed there
         self.recognise: Callable[[], None] = lambda: None
@@ -261,10 +268,12 @@ class Sharing:
             self._known = time.monotonic(), Known(con)
         return self._known[1]
 
-    def _pack(self, con: sqlite3.Connection, files: list) -> list[dict | None]:
+    def _pack(
+        self, con: sqlite3.Connection, files: list, media: Media | None = None
+    ) -> list[dict | None]:
         ours = self._ours(con)
         photos = [ours.find(str(path), int(size)) for path, size in files]
-        return [photo and pack(con, self._media, photo) for photo in photos]
+        return [photo and pack(con, photo, media) for photo in photos]
 
     def _take(self, con: sqlite3.Connection, files: list[tuple[int, dict | None]]) -> int:
         """Keep what another computer knows of some files. Return of how many."""
@@ -303,7 +312,7 @@ class Sharing:
             try:
                 self.said[computer] = "Al día"
                 done = con.execute("SELECT COUNT(*) FROM photos WHERE hash NOTNULL").fetchone()[0]
-                return {"mark": sync.mark(con), "done": done}
+                return {"mark": sync.mark(con), "done": done, "light": True}
             finally:
                 con.close()
 
@@ -313,7 +322,29 @@ class Sharing:
         ) -> dict:
             con = self._open()
             try:
+                return {"photos": self._pack(con, files[:WHOLE], self._media)}
+            finally:
+                con.close()
+
+        @router.post("/known")
+        def known(
+            files: Annotated[list, Body(embed=True, max_length=AT_ONCE)], _: str = Depends(check)
+        ) -> dict:
+            con = self._open()
+            try:
                 return {"photos": self._pack(con, files)}
+            finally:
+                con.close()
+
+        @router.post("/pictures")
+        def pictures(
+            hashes: Annotated[list, Body(embed=True, max_length=WHOLE)], _: str = Depends(check)
+        ) -> dict:
+            con = self._open()
+            try:
+                private, _uids = sync.find_private(con)
+                found = [self._thumb(con, one) if one not in private else None for one in hashes]
+                return {"pictures": found}
             finally:
                 con.close()
 
@@ -351,6 +382,11 @@ class Sharing:
             return {"message": answer}
 
         return router
+
+    def _thumb(self, con: sqlite3.Connection, digest: str) -> str | None:
+        row = con.execute("SELECT id FROM photos WHERE hash = ?", (bytes.fromhex(digest),))
+        photo = row.fetchone()
+        return photo and _text(_read(self._media.path("thumb", photo[0])))
 
     # What we ask
 
@@ -411,10 +447,11 @@ class Sharing:
     def _bring(self, con, computer: str, pair: dict, stop: threading.Event, step: Callable) -> int:
         pending = list_pending(con)
         brought = done = 0
-        batches = [pending[i : i + AT_ONCE] for i in range(0, len(pending), AT_ONCE)]
+        size, path = (AT_ONCE, "known") if pair.get("light") else (WHOLE, "photos")
+        batches = [pending[i : i + size] for i in range(0, len(pending), size)]
 
         def ask(some: list) -> list:
-            return self._ask(pair, "photos", {"files": [file[1:] for file in some]})["photos"]
+            return self._ask(pair, path, {"files": [file[1:] for file in some]})["photos"]
 
         with ThreadPoolExecutor(AHEAD) as pool:
             asked = deque()
@@ -442,10 +479,39 @@ class Sharing:
             for file, path, size in self._ask(pair, "wanted")["files"]
             if (photo := ours.find(path, size))
         ]
-        for first in range(0, len(wanted), AT_ONCE):
-            some = wanted[first : first + AT_ONCE]
-            told = [[file, pack(con, self._media, photo)] for file, photo in some]
+        for first in range(0, len(wanted), WHOLE):
+            some = wanted[first : first + WHOLE]
+            media = None if pair.get("light") else self._media
+            told = [[file, pack(con, photo, media)] for file, photo in some]
             self._ask(pair, "given", {"files": told})
+
+    def _fetch_pictures(self, con: sqlite3.Connection, computer: str, pair: dict) -> None:
+        """Bring the small copies of the photos, so that they need not be made one by one.
+
+        Without them everything works, but each photo has to be opened the first time it is seen.
+        """
+        done = con.execute("SELECT MAX(id) FROM photos WHERE hash NOTNULL").fetchone()[0] or 0
+        if done <= self._pictured:
+            return
+        rows = con.execute(
+            "SELECT id, hash FROM photos WHERE hash NOTNULL AND id > ? ORDER BY year DESC, id",
+            (self._pictured,),
+        ).fetchall()
+        missing = [row for row in rows if not self._media.path("thumb", row[0]).exists()]
+        for first in range(0, len(missing), WHOLE):
+            if self.busy():
+                return  # it goes on later
+            some = missing[first : first + WHOLE]
+            told = self._ask(pair, "pictures", {"hashes": [digest.hex() for _, digest in some]})
+            pictures = [
+                ("thumb", photo, b64decode(one))
+                for (photo, _), one in zip(some, told["pictures"], strict=True)
+                if one
+            ]
+            list(self._writers.map(lambda one: self._media.save(*one), pictures))
+            left = len(missing) - first - len(some)
+            self.said[computer] = f"Al día. Faltan {left} miniaturas" if left else "Al día"
+        self._pictured = done
 
     def _exchange(self, con: sqlite3.Connection, computer: str, pair: dict) -> bool:
         """Tell each other the names and the corrections, if there is anything new."""
@@ -481,6 +547,8 @@ class Sharing:
                     self.recognise()
                 self._give(con, pair)
                 self.said[computer] = "Al día"
+                if pair.get("light") and not self.busy():
+                    self._fetch_pictures(con, computer, pair)
             except (ShareError, sync.SyncError) as error:
                 self.said[computer] = str(error)
             except ConnectionError:

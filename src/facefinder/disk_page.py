@@ -163,6 +163,7 @@ def disk_section(lib: Library) -> None:
                 f"Unos {most * 0.6 / 1000:.1f} GB".replace(".", ",") if most else "Las que quepan"
             )
             html(size, "span").classes("mute")
+        guests()
         if there and there["there"]:
             with ui.element("div").classes("place"):
                 free = f"{there['free'] / 1e9:.0f} GB libres. Las fotos llegan por la red"
@@ -177,6 +178,32 @@ def disk_section(lib: Library) -> None:
             html("Conecta un disco o un USB a este ordenador, o a la tele con las fotos puestas.",
                  "p")  # fmt: skip
         button("Cancelar", unfold, "plain").style("margin-top:10px")
+
+    def guests() -> None:
+        """Let the user choose who can be a guest without the computer, by groups."""
+        _, families = saver.list_people()
+        groups = [family for family in families if not family["home"]]
+        if not groups:
+            return
+        chosen = set(saver.disk_people)
+        html("Quién podrá ser invitado sin el ordenador", "p").style("margin:18px 0 8px")
+        with ui.element("div").classes("row"):
+            for group in groups:
+                on = set(group["people"]) <= chosen
+                button(f"{group['name']} ({len(group['people'])})",
+                       lambda g=group, on=on: turn(g["people"], not on),
+                       "main" if on else "").props(f"aria-pressed={str(on).lower()}")  # fmt: skip
+        text = "Los de casa salen siempre. "
+        text += (
+            "El disco guarda el nombre y la cara de estas personas."
+            if chosen else "Sin elegir a nadie, el disco no guarda nombres ni caras."
+        )  # fmt: skip
+        html(text, "p").classes("mute").style("margin:8px 0 14px")
+
+    def turn(people: list[int], on: bool) -> None:
+        chosen = set(saver.disk_people)
+        saver.choose_disk_people(sorted(chosen | set(people) if on else chosen - set(people)))
+        section.refresh()
 
     async def unfold() -> None:
         nonlocal opened, disks

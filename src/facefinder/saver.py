@@ -20,6 +20,7 @@ import numpy as np
 
 from . import db
 from .dates import MONTHS
+from .db import read_setting
 from .families import CHOSEN, in_order, list_families
 from .folders import list_folders
 from .kept import Kept, is_from_before
@@ -961,6 +962,36 @@ class Saver:
         photos |= {photo.id: photo for some in scenery for photo in some}
         return sorted(photos.values(), key=lambda photo: (photo.day, photo.id))
 
+    @property
+    def disk_people(self) -> list[int]:
+        """Who can be chosen as a guest in a television without the computer."""
+        with self._lock:
+            chosen = set(read_setting(self._con, "disk_people", []))
+            return [p["id"] for p in self._people() if p["id"] in chosen]
+
+    def choose_disk_people(self, people: list[int]) -> None:
+        """Say who can be a guest without the computer."""
+        with self._lock, self._con:
+            self._con.execute(
+                "INSERT OR REPLACE INTO settings VALUES ('disk_people', ?)", (json.dumps(people),)
+            )
+
+    def photos_of(self, people: list[int]) -> list[Photo]:
+        """Return the photos that some people would see as guests."""
+        with self._lock:
+            show = replace(self.settings, trips=[], years=[])
+        con = sqlite3.connect(self.database, timeout=30)
+        try:
+            photos, _ = self._load_usable(con, people, show, [], False)
+        finally:
+            con.close()
+        return sorted(photos.values(), key=lambda photo: (photo.day, photo.id))
+
+    def list_people(self) -> tuple[list[dict], list[dict]]:
+        """Return everyone with a name, and the groups they are in."""
+        with self._lock:
+            return self._people(), self._families()
+
     def _welcome(self) -> None:
         """Change the settings that were left for when the guests came."""
         if self.settings.later and self._guests():
@@ -1267,6 +1298,8 @@ class Saver:
                 "ended": time.time() - self._ended < WATCHING,
                 "absent": self.absent,
                 "guests": self._guests(),
+                "until": self.settings.until,
+                "visitors": self._visitors(),
             }
 
     def _notice(self) -> None:
@@ -1464,6 +1497,18 @@ class Saver:
     def _guests(self) -> bool:
         show = self.settings
         return bool(show.guests) and show.since <= time.time() < show.until
+
+    def _visitors(self) -> list[str]:
+        """Return the names of the guests that a television without the computer also knows."""
+        if not self._guests():
+            return []
+        known = set(read_setting(self._con, "disk_people", []))
+        guests = [person for person in self.settings.guests if person in known]
+        rows = self._con.execute(
+            "SELECT name FROM people WHERE id IN (SELECT value FROM json_each(?))",
+            (json.dumps(guests),),
+        )
+        return [name for (name,) in rows]
 
     def _expected(self) -> bool:
         show = self.settings

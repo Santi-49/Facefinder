@@ -219,8 +219,8 @@ function watchOver() {
   if (own || Date.now() - heard < 6000 || Date.now() < due + 2000 || $('black').classList.contains('on')) return;
   // What was stopped stays, but not for hours: it would mark the screen
   if (!(paused ? Date.now() - heard > 600000 : !goAlone())) return;
-  // The app goes on with the photos of its disk, which are not for the guests
-  if (!guests && window.Disk && window.Disk.open()) return;
+  // The app goes on with the photos of its disk. With guests, only if it knows who they are
+  if (window.Disk && (!guests || window.Disk.guests) && window.Disk.open()) return;
   dark(true);
 }
 setInterval(watchOver, 1000);
@@ -363,6 +363,8 @@ async function ask() {
     if (window.Television && state.cast !== undefined && state.cast !== cast) { cast = state.cast; window.Television.register(cast); setTimeout(tell, 1000); }
     pace = state.pace || pace;
     guests = state.guests;
+    visitors = state.visitors || [];
+    until = state.until || 0;
     begun = Date.now() - (state.gone || 0) * 1000;
     due = Date.now() + (state.left === undefined ? pace : state.left) * 1000;
     if (page && page !== state.page && !$('finder')) { location.reload(); return; }
@@ -393,7 +395,7 @@ async function ask() {
 }
 
 // The disk of the television, which only the app can use. The computer tells the user about it
-let minding = 0;
+let minding = 0, visitors = [], until = 0;
 function minded(wish) {
   if (mirror || !window.Disk || !window.Disk.status || Date.now() - minding < 5000) return;
   minding = Date.now();
@@ -401,6 +403,9 @@ function minded(wish) {
   if (wish === 'on' && !now.used) window.Disk.use();
   if (wish === 'off' && now.used) window.Disk.leave();
   act('disk', now).catch(() => {});
+  // Who is there, for when the computer does not answer or the television is turned on again
+  const told = JSON.stringify(guests ? { names: visitors, until: until * 1000 } : null);
+  if (window.Disk.guests && told !== minded.told) window.Disk.guests(minded.told = told);
 }
 
 const act = (action, value) => get('saver/' + action, {

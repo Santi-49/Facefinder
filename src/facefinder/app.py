@@ -416,6 +416,18 @@ def _launch(native: bool) -> None:
     if config.FROZEN and sys.platform == "win32":
         lib.updater = Updater(config.CACHE_DIR / "update")
         lib.updater.start()
+
+        @app.post("/used")
+        def used() -> None:
+            lib.updater.used_at = time.monotonic()
+
+        def update_alone() -> None:
+            filling = lib.filler and lib.filler.running
+            if lib.updater.may_install(work.running or lib.saver.is_watched or bool(filling)):
+                log.info("Nobody is using it: it updates by itself")
+                lib.updater.install(app.shutdown)
+
+        app.timer(30, update_alone)
     saver = Saver(config.DB_PATH, media, lib.trips)
     lib.saver = saver
     work.give_way = lambda: saver.hungry
