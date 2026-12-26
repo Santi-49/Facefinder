@@ -34,6 +34,11 @@ def list_folders(con: sqlite3.Connection) -> list[Folder]:
     return [Folder(folder, Path(path), photos) for folder, path, photos in rows]
 
 
+def find_absent(paths: list[Path]) -> list[Path]:
+    """Return the folders that are not where they should be, such as those of a disk unplugged."""
+    return [path for path in paths if not path.is_dir()]
+
+
 def _check_sense(path: Path) -> None:
     """Refuse the folders that someone may choose by mistake, full of pictures of programs."""
     names = ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData")

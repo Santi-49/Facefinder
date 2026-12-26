@@ -13,7 +13,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from facefinder import app as app_module
-from facefinder import move, update
+from facefinder import folders, move, update
 
 
 @pytest.fixture
@@ -138,3 +138,12 @@ def test_says_the_day_of_the_last_look() -> None:
     assert update._moment(now).startswith("hoy")
     assert update._moment(now - 24 * 3600).startswith("ayer")
     assert re.match(r"el \d+/\d+ a las", update._moment(now - 72 * 3600))
+
+
+def test_it_says_that_the_disk_of_the_photos_is_not_there(saver, tmp_path):
+    here, gone = tmp_path / "here", tmp_path / "gone"
+    here.mkdir()
+    assert folders.find_absent([here, gone]) == [gone]
+    assert not saver.state()["absent"]
+    saver.absent = True
+    assert saver.state()["absent"] and saver.watch()["absent"]

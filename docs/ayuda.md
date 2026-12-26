@@ -26,6 +26,9 @@ ordenador: sigue donde lo dejó.
 | Ver todas las fotos, o cambiar el orden | «Fotos», sin elegir a nadie. El orden está junto a los filtros |
 | Filtrar por año, mes, edad o solo vídeos | «Fotos», botón de filtros |
 | Poner nombre, juntar o separar personas | «Personas» |
+| Decir que dos personas son la misma | «Personas», abre a una, botón de los tres puntos |
+| Agrupar a la gente | «Personas», botón de los tres puntos. Para cambiar a alguien de grupo, botón derecho en su cara |
+| Copiar fotos a una carpeta, o verlas en el mapa | «Fotos», busca, botón de los tres puntos de los resultados |
 | Ver un viaje o una salida | «Viajes». Se encuentran solos, por la fecha y el lugar de las fotos |
 | Quitar algo que no es un viaje | «Viajes», ábrelo, botón de los tres puntos, «No es un viaje» |
 | Que en la tele solo salga un viaje | Ábrelo en «Viajes», botón de los tres puntos. O «Salvapantallas», «Viajes» |
@@ -34,7 +37,7 @@ ordenador: sigue donde lo dejó.
 | Que salgan o no los paisajes de un viaje | «Salvapantallas», «Ajustes avanzados», «Paisajes de los viajes» |
 | Que vuelvan a salir las fotos vistas hace poco | «Salvapantallas», «Ajustes avanzados», «Recordar las vistas» |
 | Preparar una visita | «Salvapantallas», «Preparar invitados» |
-| Poner un PIN | «Salvapantallas», en los ajustes avanzados |
+| Poner un PIN | «Salvapantallas», «La tele y los móviles», «PIN para el móvil» |
 | Añadir, quitar o mover una carpeta | «Biblioteca» |
 | Ver las fotos de otro ordenador de casa | «Biblioteca», «Otros ordenadores de casa» |
 | Que se abra al encender el ordenador | «Ajustes», el botón de la rueda dentada |
@@ -70,6 +73,9 @@ otro nombre suele ser otra red.
 
 **La guía no encuentra la tele.** Tiene que estar encendida y con la depuración activada. Si la has
 activado y sigue sin salir, apágala del todo y vuelve a encenderla.
+
+**Arriba pone «No se encuentran tus fotos».** El disco donde están no está conectado. Al conectarlo
+vuelve todo solo, sin hacer nada más.
 
 **No encuentra una carpeta.** Si está en un disco externo, conéctalo. Si la has movido, pulsa «Está
 en otro sitio» en «Biblioteca». No se pierde nada de lo hecho.
