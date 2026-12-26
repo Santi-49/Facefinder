@@ -353,3 +353,55 @@ def test_the_disk_keeps_what_it_was_prepared_with(ready):
     before = saver.usual_photos()
     saver.change(everything=False, years=[1990])
     assert before and saver.usual_photos() == before and not saver.usual_photos(now=True)
+
+
+def test_a_photo_that_is_already_in_the_disk_is_not_copied(ready, con):
+    import cv2
+    import numpy as np
+
+    from facefinder.folders import add_folder
+    from facefinder.index import scan_folders
+
+    drive, saver, media = ready
+    disk.fill(disk.look(drive, saver), saver, media)
+    copies = list((drive / disk.OURS).glob("photos/*/*.jpg"))
+    # One of the photos is now in the disk as a JPEG. The other one is not of a kind to be shown
+    own = drive / "mine" / "año 2008" / "a photo.JPG"
+    own.parent.mkdir()
+    cv2.imwrite(str(own.with_suffix(".jpg")), np.zeros((40, 40, 3), np.uint8))
+    own = own.with_suffix(".jpg")
+    add_folder(con, drive / "mine")
+    scan_folders(con)
+    with con:
+        folder = con.execute("SELECT MAX(id) FROM folders").fetchone()[0]
+        con.execute("DELETE FROM files WHERE folder_id = ?", (folder,))
+        con.execute(
+            "INSERT INTO files(folder_id, path, photo_id, size, state) SELECT ?, ?, id, 9, 1"
+            " FROM photos WHERE id = 1",
+            (folder, "año 2008/a photo.jpg"),
+        )
+    assert not disk.look(drive, saver).own  # until the television says that it can
+    saver.hear_disk({"originals": True, "version": 18})
+    plan = disk.look(drive, saver)
+    assert list(plan.own.values()) == ["mine/año 2008/a photo.jpg"]
+    assert not plan.missing and len(plan.old) == 1
+    disk.fill(plan, saver, media)
+    assert own.exists() and len(list((drive / disk.OURS).glob("photos/*/*.jpg"))) == 1 < len(copies)
+    listed = json.loads((drive / disk.OURS / disk.LIST).read_text("utf-8"))
+    assert [one.get("original") for one in listed["photos"]].count(plan.own.popitem()[1]) == 1
+    # The network does not make it copy it either
+    told = disk.merge(listed, disk.describe(disk.list_wanted(saver), saver), saver)
+    assert sum("original" in one for one in told["photos"]) == 1
+    # And if it goes from there, it is copied again
+    own.unlink()
+    plan = disk.look(drive, saver)
+    assert len(plan.missing) == 1 and not plan.own
+
+
+def test_the_program_knows_which_app_it_brings():
+    from pathlib import Path
+
+    from facefinder.television import VERSION
+
+    build = (Path(__file__).parents[1] / "tv" / "build.sh").read_text("utf-8")
+    assert f"--version-code {VERSION} " in build

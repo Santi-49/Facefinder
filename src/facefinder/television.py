@@ -18,6 +18,7 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 
+VERSION = 18  # of the app that comes with this program: see tv/build.sh
 APK = Path(__file__).parent / "static" / "fotos.apk"
 TOOLS = "https://dl.google.com/android/repository/platform-tools-latest-windows.zip"
 APP = "es.facefinder.tv"
@@ -169,9 +170,18 @@ class Television:
         self._run("-s", self._name, "shell", f"rm -f {SCREEN}", check=False)
         return found
 
+    def update(self) -> None:
+        """Put the app of this version, and let it read the photos of a disk connected there."""
+        self._run("-s", self._name, "install", "-r", str(APK))
+        for permission in ("READ_EXTERNAL_STORAGE", "READ_MEDIA_IMAGES"):  # as its Android is
+            self._run(
+                "-s", self._name, "shell", f"pm grant {APP} android.permission.{permission}",
+                check=False,
+            )  # fmt: skip
+
     def install(self, address: str) -> None:
         """Install the app, tell it where the computer is and make it the screensaver."""
-        self._run("-s", self._name, "install", "-r", str(APK))
+        self.update()
         self._shell(f"settings put secure screensaver_components {DREAM}")
         self._shell("settings put secure screensaver_enabled 1")
         self._shell("settings put secure screensaver_activate_on_sleep 1")

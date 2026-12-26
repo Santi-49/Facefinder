@@ -55,7 +55,7 @@ CHOICES = (
 CHOSEN = ("family", "avoid")  # the same, with people
 TELEVISION = ("tv_ip", "cast_id", "house")  # in the settings of the program
 # The disk of the television, which is of all the house, and who is in it
-DISK = ("disk", "disk_most", "disk_original", "disk_show")
+DISK = ("disk", "disk_most", "disk_original", "disk_show", "tv_originals")
 DISK_PEOPLE = ("disk_people", "disk_family")
 KEPT = 20  # exchanges that can be undone
 PRIVATE = "private_folders"  # in the settings, those that are not shared
