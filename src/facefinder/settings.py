@@ -1,5 +1,6 @@
 """The photos that are used, and the settings of the program itself."""
 
+import asyncio
 import re
 import sys
 from collections.abc import Callable
@@ -9,7 +10,7 @@ from pathlib import Path
 
 from nicegui import run, ui
 
-from . import config, folders, move, startup, sync
+from . import config, db, folders, move, startup, sync
 from .disk_page import disk_section
 from .nearby import Computer, computer_name, set_computer_name
 from .pages import choose_folder
@@ -33,6 +34,8 @@ from .update import restart
 
 GUIDE = "https://github.com/Santi-49/Facefinder/blob/main/docs/ayuda.md"
 RAW_GUIDE = "https://raw.githubusercontent.com/Santi-49/Facefinder/main/docs/ayuda.md"
+
+SETTLE = 1  # seconds without choosing folders before counting and looking for photos again
 
 
 def last_error(log: str) -> str:
@@ -63,6 +66,7 @@ def copy_question() -> None:
 def library_page(lib: Library) -> None:
     """Show where the photos are, and choose which are used."""
     work = lib.work
+    turns, saving = 0, asyncio.Lock()
     with page(lib, "Biblioteca"), ui.element("div").classes("work"):
 
         @ui.refreshable
@@ -130,7 +134,11 @@ def library_page(lib: Library) -> None:
                         box = (
                             ui.element("button")
                             .classes("tick")
-                            .on("click", lambda _, one=one: include(folder, one))
+                            .on(
+                                "click",
+                                lambda e, one=one: include(folder, one.path, e.args),
+                                js_handler="(e) => emit(turnTick(e.currentTarget))",
+                            )
                         )
                         box.props(
                             f"role=checkbox aria-checked={str(included).lower()}"
@@ -144,9 +152,24 @@ def library_page(lib: Library) -> None:
             opened.symmetric_difference_update({here})
             places.refresh()
 
-        def include(folder: int, one: folders.Subfolder) -> None:
-            folders.set_ignored(lib.con, folder, one.path, not one.ignored)
-            changed()
+        async def include(folder: int, path: str, used: bool) -> None:
+            """Use a folder or not. The mark changes before, and the rest waits for the last."""
+            nonlocal turns
+            turns += 1
+            turn = turns
+
+            def save() -> None:
+                con = db.connect(lib.database)  # one of its own, as it works in another thread
+                try:
+                    folders.set_ignored(con, folder, path, not used)
+                finally:
+                    con.close()
+
+            async with saving:  # in the order they were pressed
+                await run.io_bound(save)
+            await asyncio.sleep(SETTLE)
+            if turn == turns:
+                changed()
 
         def keep_here(folder: int, private: bool) -> None:
             lib.sharing.set_private(folder, private)
@@ -156,7 +179,7 @@ def library_page(lib: Library) -> None:
 
         def changed() -> None:
             places.refresh()
-            work.check_folder()
+            work.look_again()  # also if it is already looking, as it may have passed by there
 
         async def pick(action: Callable[[Path], None]) -> None:
             """Ask for a folder and do something with it."""

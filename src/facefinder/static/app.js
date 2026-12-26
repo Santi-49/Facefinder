@@ -71,6 +71,14 @@ document.addEventListener('pointerover', (event) => {
     (item) => item.classList.toggle('lit', item.dataset.face === face));
 });
 
+// The mark of a folder changes at once, as with many photos it takes a while to count them again
+function turnTick(tick) {
+  const used = tick.getAttribute('aria-checked') !== 'true';
+  tick.setAttribute('aria-checked', used);
+  tick.closest('.branch').classList.toggle('out', !used);
+  return used;
+}
+
 // The file picker only opens from a click handled here
 function pickFile(id) {
   getElement(id).$refs.qRef.pickFiles();
