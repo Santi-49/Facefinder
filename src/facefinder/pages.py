@@ -255,9 +255,11 @@ async def watch_photos(lib: Library, photos: list[db.Photo]) -> bool:
     return True
 
 
-async def copy_out(title: str, photos: list[db.Photo]) -> None:
+async def copy_out(lib: Library, title: str, photos: list[db.Photo]) -> None:
     """Copy some photos to a folder with that name."""
-    folder = config.EXPORT_DIR / re.sub(r'[<>:"/\\|?*]', "", title)[:120].strip(". ")
+    folder = folders.place_for_copies(lib.con) / re.sub(r'[<>:"/\\|?*]', "", title)[:120].strip(
+        ". "
+    )
     tell(f"Copiando {count(len(photos), 'foto', 'fotos')}…")
     failed = await run.io_bound(copy_photos, photos, folder)
     done = count(len(photos) - failed, "foto copiada", "fotos copiadas")
@@ -663,7 +665,7 @@ def photos_page(lib: Library, search: Search) -> None:
         async def copy_to(names: str, photos: list[db.Photo]) -> None:
             named = search.people or search.text  # otherwise the years are already in the title
             title = names + (" {}-{}".format(*search.years) if named and search.years else "")
-            await copy_out(title, photos)
+            await copy_out(lib, title, photos)
             unselect()
 
         content()

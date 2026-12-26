@@ -2,11 +2,13 @@
 
 import argparse
 import json
+from types import SimpleNamespace
 
 import pytest
 
-from facefinder import agents, config, db
+from facefinder import agents, config, db, folders, people
 from facefinder.cli import main
+from facefinder.gallery import copy_photos
 
 
 @pytest.fixture
@@ -66,8 +68,8 @@ def test_photos_are_copied_out_but_never_among_those_of_the_user(ask, con, famil
     kept = out / photo.path.replace("/", " - ")
     kept.write_bytes(b"something else")
     done = ask("export", out, "--person", ana, "--apply")
-    assert done["to_copy"] == plan["photos"] - 1 and done["failed"] == 0
-    assert len(list(out.iterdir())) == plan["photos"]
+    assert done["to_copy"] == plan["photos"] and done["failed"] == 0
+    assert len(list(out.iterdir())) == plan["photos"] + 1
     assert kept.read_bytes() == b"something else"
     assert sorted(root.rglob("*")) == before
 
@@ -79,3 +81,52 @@ def test_the_answer_can_be_left_in_a_file(con, ask, tmp_path, capsys):
         main(["agent", "--out", str(tmp_path / "photo.jpg"), "people"])
     main(["agent", "trips"])
     assert json.loads(capsys.readouterr().out) == {"trips": []}
+
+
+def test_an_old_change_is_not_undone_on_top_of_somebody_else(con, family, ask):
+    group = people.new_group(con)
+    con.execute("UPDATE faces SET person_id = ? WHERE id = 1", (group,))
+    con.commit()
+    ask("name", group, "Eva", "--apply")
+    again = people.new_group(con)  # it takes the name that was free
+    con.commit()
+    assert "error" in ask("undo", "--apply")
+    con.execute("DELETE FROM people WHERE id = ?", (again,))
+    con.commit()
+    assert ask("undo", "--apply")["applied"]
+    ask("name", group, "Ben", "--apply")
+    con.execute("INSERT INTO people(id, name) VALUES (?, 'Lola')", (group,))
+    con.commit()
+    assert "error" in ask("undo", "--apply")
+
+
+def test_nothing_is_written_among_the_photos_nor_on_top_of_another(con, ask, photos, tmp_path):
+    folders.add_folder(con, photos)
+    before = {path: path.read_bytes() for path in photos.rglob("*") if path.is_file()}
+    with pytest.raises(SystemExit):
+        main(["agent", "--out", str(photos / "one.jpg.json"), "people"])
+    with pytest.raises(SystemExit):
+        main(["find", "Ana", "--copy", str(photos / "2012")])
+    assert {path: path.read_bytes() for path in photos.rglob("*") if path.is_file()} == before
+    out = tmp_path / "out"
+    twins = []
+    for root, data in (("a", b"first"), ("b", b"the second")):
+        file = tmp_path / root / "one.jpg"
+        file.parent.mkdir()
+        file.write_bytes(data)
+        twins.append(SimpleNamespace(path="one.jpg", file=file, size=len(data)))
+    for _ in range(2):
+        assert copy_photos(twins, out) == 0
+    assert sorted(path.read_bytes() for path in out.iterdir()) == [b"first", b"the second"]
+
+
+def test_the_copies_are_not_left_among_the_photos_even_if_they_are_in_pictures(
+    con, tmp_path, monkeypatch
+):
+    pictures = tmp_path / "Pictures"
+    pictures.mkdir()
+    monkeypatch.setattr(folders, "EXPORT_DIR", pictures / "Facefinder")
+    monkeypatch.setattr(folders.Path, "home", lambda: tmp_path)
+    assert folders.place_for_copies(con) == pictures / "Facefinder"
+    folders.add_folder(con, pictures)
+    assert folders.place_for_copies(con) == tmp_path / "Facefinder"

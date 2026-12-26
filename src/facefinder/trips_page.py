@@ -30,8 +30,17 @@ from .viewer import Viewer
 LEAST = 0.02  # of the photos of a trip, for someone to be said to have gone
 
 
-def _read(lib: Library) -> tuple[list[Trip], dict[str, int]]:
-    """Return the trips and the cover of each one. The first time it takes a moment."""
+def _read(lib: Library) -> list[Trip]:
+    """Return the trips. The first time it takes a moment."""
+    con = db.connect(lib.database)  # one of its own, as it works in another thread
+    try:
+        return lib.trips.list(con)
+    finally:
+        con.close()
+
+
+def _read_covers(lib: Library) -> tuple[list[Trip], dict[str, int]]:
+    """Return the trips and the cover of each one."""
     con = db.connect(lib.database)  # one of its own, as it works in another thread
     try:
         trips = lib.trips.list(con)
@@ -39,7 +48,7 @@ def _read(lib: Library) -> tuple[list[Trip], dict[str, int]]:
             con.execute(
                 """SELECT f.photo_id, COUNT(DISTINCT f.person_id) FROM faces f
                    JOIN people n ON n.id = f.person_id
-                   WHERE n.name NOT LIKE 'Grupo %' AND NOT n.hidden GROUP BY f.photo_id"""
+                   WHERE n.name NOT GLOB 'Grupo [0-9]*' AND NOT n.hidden GROUP BY f.photo_id"""
             )
         )
         videos = {i for (i,) in con.execute("SELECT id FROM photos WHERE duration IS NOT NULL")}
@@ -59,7 +68,7 @@ def _link(trip: Trip) -> str:
 
 async def trips_page(lib: Library) -> None:
     """Show every trip and every day out, by year."""
-    trips, covers = await run.io_bound(_read, lib)
+    trips, covers = await run.io_bound(_read_covers, lib)
     days: bool | None = None
 
     def choose(value: bool | None) -> None:
@@ -109,7 +118,7 @@ def _short(trip: Trip) -> str:
 
 async def trip_page(lib: Library, key: str) -> None:
     """Show the photos of a trip, by day."""
-    trips, _ = await run.io_bound(_read, lib)
+    trips = await run.io_bound(_read, lib)
     trip = find_again(key, trips)
     with page(lib, "Viajes"):
         if not trip:
@@ -135,7 +144,7 @@ async def trip_page(lib: Library, key: str) -> None:
             tell(f"{trip.title} ya no sale en Viajes.", "Deshacer", undo)
 
         async def copy(some: list[db.Photo]) -> None:
-            await copy_out(f"{trip.title} {trip.when}", some)
+            await copy_out(lib, f"{trip.title} {trip.when}", some)
             unselect()
 
         async def watch(some: list[db.Photo]) -> None:
