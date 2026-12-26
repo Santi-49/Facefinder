@@ -16,6 +16,7 @@ from .engine import Engine
 from .families import Family, list_families, split
 from .fetch import Fetcher
 from .folders import list_folders
+from .labels import Labels
 from .media import Media
 from .nearby import Doors, Nearby
 from .places import fold
@@ -65,6 +66,7 @@ class Library:
     television: Callable[[list[int]], str] | None = None  # shows photos there, or says why not
     has_television: Callable[[], bool] = lambda: True  # noqa: RUF009
     trips: Trips = field(default_factory=Trips)
+    labels: Labels = field(default_factory=Labels)
     opened: dict[str, str] = field(default_factory=dict)  # the group left open in each page
     _people: list[db.Person] = field(default_factory=list)
     _seen: tuple[int, int] | None = None

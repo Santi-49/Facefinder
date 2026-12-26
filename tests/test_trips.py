@@ -7,11 +7,19 @@ import numpy as np
 import pytest
 from conftest import add_photo, unit
 
-from facefinder import db
+from facefinder import db, labels
 from facefinder.dates import folder_date
 from facefinder.metadata import written_date
 from facefinder.saver import KINDS, Chooser, Photo, Saver
-from facefinder.trips import Trips, find_again, find_trips, is_about_a_place, set_wrong
+from facefinder.trips import (
+    Trips,
+    find_again,
+    find_trips,
+    is_about_a_place,
+    set_wrong,
+    who_went,
+)
+from facefinder.trips_page import Filter, _All, _choose
 
 HOME = (40.42, -3.70, "Madrid, Madrid, España")
 ROME = (41.90, 12.48, "Roma, Lacio, Italia")
@@ -306,3 +314,70 @@ def test_a_trip_says_who_went_only_if_it_means_something(lived) -> None:
     assert title("Elena Ruiz", "Dani", "Ana", "Ben") == "Roma"  # of everywhere
     title.day = "2025-08-10"
     assert title("Elena Ruiz", folder="2025/2508 ROMA ABUELOS") == "Roma Abuelos"
+
+
+def see(con, photos, label=""):
+    """Say what is seen in some photos. Without a label, something ordinary."""
+    names = [*labels.LABELS, *labels.ORDINARY]
+    with np.load(labels.FILE) as known:
+        # Something that is only like that one, and not like the others
+        vector = np.linalg.pinv(known["vectors"].astype(np.float32))[
+            :, names.index(label or "a car")
+        ]
+    vector /= np.linalg.norm(vector)
+    con.executemany(
+        "INSERT INTO looks VALUES (?, NULL, ?)", [(i, db.to_blob(vector)) for i in photos]
+    )
+    con.commit()
+
+
+def test_the_labels_say_what_tells_a_trip_from_others(lived) -> None:
+    con = lived
+    see(con, [photo.id for photo in db.all_photos(con)])
+    rome, segovia = shoot(con, "2018-08-10", ROME, 9), shoot(con, "2018-10-20", SEGOVIA, 9)
+    see(con, rome[:4], "Ruinas")
+    see(con, rome[4:6], "Nieve")  # too few
+    see(con, rome[6:])
+    see(con, segovia)
+    trips, made = find_trips(con), labels.Labels()
+    day, trip = trips
+    assert made.of(con, trips) == {trip.key: ["Ruinas"], day.key: []}
+    labels.set_labels(con, day, ["Con los primos"], trips)
+    labels.set_labels(con, trip, [], trips)
+    assert made.of(con, trips) == {trip.key: [], day.key: ["Con los primos"]}
+    # They stay when there are more photos of it
+    more = shoot(con, "2018-10-21", SEGOVIA, 6)
+    see(con, more)
+    trips = find_trips(con)
+    assert made.of(con, trips)[trips[0].key] == ["Con los primos"]
+    labels.set_labels(con, trips[1], None, trips)
+    assert made.of(con, trips)[trips[1].key] == ["Ruinas"]
+
+
+def test_who_went_is_not_who_is_only_in_some_photo(lived) -> None:
+    con = lived
+    ana, ben = (db.person_id(con, name, create=True) for name in ("Ana", "Ben"))
+    rome = shoot(con, "2018-08-10", ROME, 30)
+    for i, photo in enumerate(rome):
+        con.execute("INSERT INTO faces(photo_id, person_id) VALUES (?, ?)", (photo, ana))
+        if i < 2:
+            con.execute("INSERT INTO faces(photo_id, person_id) VALUES (?, ?)", (photo, ben))
+    con.commit()
+    trips = find_trips(con)
+    went = who_went(con, trips)
+    assert went == {trips[0].key: ([ana], {ana, ben})}
+
+    class Lib:
+        def people(self):
+            return db.list_people(con)
+
+    known = _All(trips, {}, [], {trips[0].key: ["Ruinas"]}, went)
+
+    def found(**query) -> int:
+        return len(_choose(Lib(), known, Filter.read(Lib(), query)))
+
+    assert found() == found(p=str(ana)) == found(p=str(ben), alguna="1") == 1
+    assert found(p=str(ben)) == found(e="Nieve") == found(dias="no") == found(q="roma nieve") == 0
+    assert found(q="ruinas ROMA 2018 ana") == found(e="Ruinas", dias="si") == 1
+    chosen = Filter("con espacio", "Ruinas", ana, True, False)
+    assert "e=Ruinas" in chosen.address() and "dias=no" in chosen.address()

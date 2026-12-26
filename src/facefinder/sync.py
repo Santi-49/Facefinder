@@ -45,6 +45,7 @@ MORE = (
     "unwanted",
     "saver",
     "trip_name",
+    "trip_label",
 )  # what is not about one person or face
 # What was chosen for the television, the same from any computer. Not the folders, nor the keys
 CHOICES = (
@@ -483,6 +484,8 @@ def _read_more(con: sqlite3.Connection) -> dict[tuple[str, str], object]:
         found["trips", "wrong"] = sorted(wrong)
     names = read_setting(con, "trip_names", {})
     found |= {("trip_name", key): {"name": name} for key, name in names.items()}
+    labels = read_setting(con, "trip_labels", {})
+    found |= {("trip_label", key): {"is": some} for key, some in labels.items()}
     if con.execute("SELECT 1 FROM sqlite_master WHERE name = 'unwanted'").fetchone():
         rows = con.execute(
             "SELECT p.hash FROM unwanted u JOIN photos p ON p.id = u.photo_id WHERE p.hash NOTNULL"
@@ -611,6 +614,12 @@ def _show_more(con: sqlite3.Connection, here: dict[str, int]) -> None:
             if value:
                 names[record.key] = str(value["name"])
             _set(con, "trip_names", json.dumps(names))
+        elif record.kind == "trip_label":
+            labels = read_setting(con, "trip_labels", {})
+            labels.pop(record.key, None)
+            if value:
+                labels[record.key] = value["is"]
+            _set(con, "trip_labels", json.dumps(labels))
         elif record.kind == "trips":
             _set(con, "not_trips", json.dumps(value or []))
         elif con.execute("SELECT 1 FROM sqlite_master WHERE name = 'unwanted'").fetchone():
