@@ -58,8 +58,33 @@ def open_app(ip: str, app: str) -> None:
     raise CastError("La tele no contesta. Vuelve a intentarlo.")
 
 
-def _talk(ip: str, question: dict) -> Iterator[dict]:
-    """Send something and return what the television says from then on, for a while."""
+def explain_notice(ip: str, app: str) -> str:
+    """Say what is missing for the phones to show the notice, reading the same as they do."""
+    for answer in _talk(ip, {"type": "GET_STATUS"}, app):
+        if answer.get("type") != "MEDIA_STATUS":
+            continue
+        seen = next(iter(answer.get("status", [])), None)
+        if not seen or seen.get("playerState") == "IDLE" or not seen.get("media"):
+            return "La tele está abierta, pero no dice qué foto enseña."
+        if not seen["media"].get("duration"):
+            return "Falta la aplicación 1.8 en la tele: esta no dice todo lo que pide Google."
+        if not seen.get("supportedMediaCommands"):
+            return (
+                "Los móviles no pueden cambiar la tele, y así Google no enseña el aviso. Déjalos"
+                " en «Móviles y otras pantallas»."
+            )
+        return (
+            "La tele lo cuenta todo bien. Si no sale en el móvil, mira en sus ajustes: Google,"
+            " Dispositivos y uso compartido, Opciones de envío."
+        )
+    return "La tele no ha abierto la aplicación."
+
+
+def _talk(ip: str, question: dict, app: str = "") -> Iterator[dict]:
+    """Send something and return what the television says from then on, for a while.
+
+    With an app, the question is for it, once the television tells where it is.
+    """
     context = ssl.create_default_context()
     context.check_hostname = False  # each television makes its own certificate
     context.verify_mode = ssl.CERT_NONE
@@ -69,13 +94,24 @@ def _talk(ip: str, question: dict) -> Iterator[dict]:
             context.wrap_socket(plain) as line,
         ):
             line.sendall(pack("tp.connection", {"type": "CONNECT"}))
-            line.sendall(pack("receiver", question | {"requestId": 1}))
+            first = {"type": "GET_STATUS"} if app else question
+            line.sendall(pack("receiver", first | {"requestId": 1}))
             while True:
                 size = struct.unpack(">I", _read(line, 4))[0]
                 message = _read(line, size)
                 start = message.find(b"{")  # the text goes at the end, and the rest is known
-                if start >= 0:
-                    yield json.loads(message[start:].decode())
+                if start < 0:
+                    continue
+                answer = json.loads(message[start:].decode())
+                if app and answer.get("type") == "RECEIVER_STATUS":
+                    apps = answer["status"].get("applications", [])
+                    place = next((a["transportId"] for a in apps if a.get("appId") == app), "")
+                    if not place:
+                        return
+                    app = ""
+                    line.sendall(pack("tp.connection", {"type": "CONNECT"}, place))
+                    line.sendall(pack("media", question | {"requestId": 2}, place))
+                yield answer
     except (OSError, ValueError) as error:
         raise CastError("La tele no contesta. Comprueba que está encendida.") from error
 
@@ -90,7 +126,7 @@ def _read(line: socket.socket, size: int) -> bytes:
     return data
 
 
-def pack(space: str, content: dict) -> bytes:
+def pack(space: str, content: dict, target: str = "receiver-0") -> bytes:
     """Write a message of Cast: a few fields in the format of Protocol Buffers."""
 
     def text(field: int, value: str) -> bytes:
@@ -104,7 +140,7 @@ def pack(space: str, content: dict) -> bytes:
     body = (
         b"\x08\x00"  # the version
         + text(2, "sender-0")
-        + text(3, "receiver-0")
+        + text(3, target)
         + text(4, SPACE + space)
         + b"\x28\x00"  # it is text
         + text(6, json.dumps(content))
