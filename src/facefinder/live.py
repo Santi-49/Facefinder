@@ -5,7 +5,6 @@ It can wait its turn in the queue or, while somebody is live, be seen as soon as
 
 import base64
 import json
-import sqlite3
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -101,7 +100,7 @@ class Live:
         driver = self._driver()
         try:
             if driver:
-                con = sqlite3.connect(self._saver.database, timeout=30)
+                con = db.join(self._saver.database)
                 try:
                     rows = dict(con.execute(
                         "SELECT id, hash FROM photos WHERE hash NOTNULL"
@@ -119,7 +118,7 @@ class Live:
 
     def _pack(self, photo: int) -> dict:
         """Return a photo for a computer that may not have it."""
-        con = sqlite3.connect(self._saver.database, timeout=30)
+        con = db.join(self._saver.database)
         try:
             digest, year, taken, place = con.execute(
                 "SELECT hash, year, taken, place FROM photos WHERE id = ?", (photo,)
@@ -170,7 +169,7 @@ class Live:
 
     def _find(self, digest: str) -> int | None:
         """Return the photo with those contents, if its file is here."""
-        con = sqlite3.connect(self._saver.database, timeout=30)
+        con = db.join(self._saver.database)
         try:
             row = con.execute(
                 "SELECT id FROM photos WHERE hash = ?", (bytes.fromhex(digest) or None,)

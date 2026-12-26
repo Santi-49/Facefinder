@@ -153,6 +153,14 @@ def progress(con: sqlite3.Connection) -> dict[int, int]:
     return found
 
 
+def count_known(con: sqlite3.Connection) -> int:
+    """Count the files of which only is known who is in them, until who processed them answers."""
+    return con.execute(
+        "SELECT COUNT(*) FROM files JOIN folders d ON d.id = folder_id AND d.active"
+        " WHERE state = ?", (KNOWN,),
+    ).fetchone()[0]  # fmt: skip
+
+
 def pending_work(con: sqlite3.Connection) -> tuple[int, int, int]:
     """Return how many photos and videos are pending, and the size of those videos."""
     photos, videos, size = con.execute(

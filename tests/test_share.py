@@ -342,6 +342,26 @@ def test_who_answers_also_knows_that_the_other_has_the_television(house):
     assert house.one.sharing.elsewhere() == ("two", "Portatil")
 
 
+def test_who_has_the_television_is_known_without_waiting_for_a_round(house):
+    one, two = house.one.sharing, house.two.sharing
+    one.showing = lambda: True
+    two.look_at_televisions()
+    assert two.elsewhere() == ("one", "Salon") and one.elsewhere() is None
+    one.showing, two.showing = lambda: False, lambda: True
+    two.look_at_televisions()
+    assert one.elsewhere() == ("two", "Portatil") and two.elsewhere() is None
+
+
+def test_a_file_that_was_read_is_not_read_again_after_closing(house, tmp_path, monkeypatch):
+    photo = tmp_path / "una.jpg"
+    photo.write_bytes(b"photo")
+    monkeypatch.setattr(share, "hash_file", lambda path: (b"\x01", "picture"))
+    read = house.two.sharing._read_content(photo)
+    monkeypatch.setattr(share, "hash_file", lambda path: pytest.fail("it was read"))
+    again = share.Sharing(house.two.sharing._database, house.two.media)
+    assert again._read_content(photo) == read == (5, "01", "picture")
+
+
 def test_the_saver_remembers_where_the_television_went(saver):
     assert saver.gone_to == ""
     assert saver.hand_over("http://192.168.1.3:8123/k/tv")["guests"] == []

@@ -463,8 +463,9 @@ def page(lib: Library, here: str) -> ui.element:
         total = done + pending
         share = done / total * 100 if total else 100
         if work.running and work.state == "sharing":
-            share = (lib.sharing.going.share if lib.sharing and lib.sharing.going else 0) * 100
-            text = f"Sincronizando, {share:.0f} %"
+            ready, files = work.synchronised  # not what goes of this round, as there are several
+            share = ready / files * 100 if files else 100
+            text = f"Sincronizando, faltan {number(files - ready)}"
         elif work.running and work.state == "recalling":
             share = work.recalled.share * 100
             text = f"Identificando, {share:.0f} %"

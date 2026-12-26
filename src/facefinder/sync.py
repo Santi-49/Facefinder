@@ -219,7 +219,6 @@ def write_message(con: sqlite3.Connection) -> dict:
     if not is_on(con):
         raise SyncError("Primero hay que encender la sincronización.")
     with con:
-        con.execute("BEGIN IMMEDIATE")  # the open program may be writing too
         _collect(con)
     rows = con.execute("SELECT kind, key, value, manual, stamp, origin FROM sync_records")
     records = [[kind, key, json.loads(value), *more] for kind, key, value, *more in rows]
@@ -321,7 +320,6 @@ def read_message(con: sqlite3.Connection, message: dict, now: float | None = Non
     if message["now"] - now > MOST_LATE:  # the other way round, the other computer will notice
         raise SyncError("Los relojes no coinciden. Pon en hora los dos ordenadores.")
     with con:
-        con.execute("BEGIN IMMEDIATE")  # the open program may be writing too
         _collect(con)
         batch = con.execute("SELECT COALESCE(MAX(batch), 0) + 1 FROM sync_undo").fetchone()[0]
         news = [Record(*record) for record in message["records"]]
@@ -390,7 +388,6 @@ def meet(con: sqlite3.Connection, folder: Path) -> tuple[int, list[str]]:
 def undo(con: sqlite3.Connection) -> int:
     """Put back what the last exchange changed here. The others will know when they meet again."""
     with con:
-        con.execute("BEGIN IMMEDIATE")  # the open program may be writing too
         _collect(con)
         row = con.execute("SELECT MAX(batch) FROM sync_undo").fetchone()
         if not row[0]:
@@ -426,7 +423,6 @@ def answer(con: sqlite3.Connection, uid: str, same: bool, name: str = "") -> Non
     other, person = row
     if same:
         with con:
-            con.execute("BEGIN IMMEDIATE")
             _collect(con)
             _join(con, uid, other)
             _show(con)
@@ -945,7 +941,6 @@ def known_faces(con: sqlite3.Connection) -> dict[str, list[list[int]]]:
 def name_faces(con: sqlite3.Connection) -> None:
     """Give each face to whom it is said to be, with nobody to ask."""
     with con:
-        con.execute("BEGIN IMMEDIATE")  # the open program may be writing too
         _collect(con)
         _show(con)
 

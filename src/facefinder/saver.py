@@ -860,7 +860,7 @@ class Saver:
         self._lock = threading.RLock()
         db.connect(database).close()
         # Used by several threads, always with the lock
-        self._con = sqlite3.connect(database, timeout=30, check_same_thread=False)
+        self._con = db.join(database, any_thread=True)
         self._con.executescript(SCHEMA)
         known = db.read_setting(self._con, "saver", {})
         if "birthdays_every" not in known:
@@ -1028,7 +1028,7 @@ class Saver:
         with self._lock:
             show = replace(self.settings)
             away, home = [p for p in self._away() if p not in people], self._home()
-        con = sqlite3.connect(self.database, timeout=30)  # it takes a while: without the lock
+        con = db.join(self.database)  # it takes a while: without the lock
         try:
             photos = load_photos(con, people, False, show.hidden, show.avoid + away)
             photos = self._chosen_ones(con, photos, show)
@@ -1061,7 +1061,7 @@ class Saver:
             people = [p["id"] for p in self._people()]
             away = [person for person in away if person not in search.get("who", [])]
         family = [] if show.everything else show.family
-        con = sqlite3.connect(self.database, timeout=30)  # it takes a while: without the lock
+        con = db.join(self.database)  # it takes a while: without the lock
         try:
             photos, scenery = self._load_usable(con, family or people, show, away, True)
             photos |= {photo.id: photo for some in scenery for photo in some}
@@ -1120,7 +1120,7 @@ class Saver:
         """Return the photos that some people would see as guests."""
         with self._lock:
             show = replace(self.settings, trips=[], years=[])
-        con = sqlite3.connect(self.database, timeout=30)
+        con = db.join(self.database)
         try:
             photos, _ = self._load_usable(con, people, show, [], False)
         finally:
@@ -1398,6 +1398,11 @@ class Saver:
         """Whether a television is showing the photos."""
         return 0 <= time.time() - self._watched < WATCHING  # the clock may have been put back
 
+    @property
+    def _is_coming(self) -> bool:
+        """Whether the television was just taken, and it is changing of computer."""
+        return not self.is_watched and time.time() - self._taken < COMING
+
     def _chosen(self) -> list[int]:
         if self._guests():
             return self.settings.guests
@@ -1569,8 +1574,8 @@ class Saver:
                 "chosen": self._chosen(),
                 "tv_ip": televisions.current(self._con),
                 "tv_new": bool(self._saved("tv_new")),  # it has not let this computer in yet
-                "coming": not self.is_watched and time.time() - self._taken < COMING,
-                "elsewhere": (self.elsewhere() or ("", ""))[1],
+                "coming": self._is_coming,
+                "elsewhere": "" if self._is_coming else (self.elsewhere() or ("", ""))[1],
                 "cast_id": self._saved("cast_id"),
                 "films": self._films(),
                 "absent": self.absent,
@@ -1884,8 +1889,6 @@ class Saver:
     def _save(self) -> None:
         with self._lock:
             with self._con:
-                if not self._con.in_transaction:
-                    self._con.execute("BEGIN IMMEDIATE")  # two people may be being joined
                 self._follow()
                 self._written = json.dumps(asdict(self.settings))
                 self._were = asdict(self.settings)

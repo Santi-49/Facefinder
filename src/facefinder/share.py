@@ -52,6 +52,7 @@ WHOLE = 100  # the same, with their pictures
 READ = 40  # the same, when they have to be read
 AHEAD = 3  # requests that are answered while others are being kept
 EVERY = 15  # seconds between two rounds
+LOOK = 5  # seconds between two looks at who has the television
 OVERLAP = 3600  # seconds that are told twice, of what has been seen
 CALM = 300  # the same, to tell only what the program has recognised, which nobody waits for
 SEARCH = 180  # seconds between two searches of a computer that does not answer
@@ -253,7 +254,6 @@ class Progress:
         self.name = name
         # What takes to ask by the names, then to open some of the photos and then to read others
         self._names, self._opens = (1, 0) if whole else (0.4, 0.3) if reads else (0.7, 0.3)
-        self._began = time.monotonic()
         self.share = 0.0
 
     def step(self, done: int, total: int, reading: bool = False, opening: bool = False) -> None:
@@ -266,12 +266,6 @@ class Progress:
         else:
             share = self._names * part
         self.share = max(self.share, share)
-
-    @property
-    def seconds_left(self) -> float | None:
-        """Estimate it from what it has taken until now, once there is enough to know."""
-        gone = time.monotonic() - self._began
-        return gone * (1 - self.share) / self.share if self.share > 0.01 and gone > 10 else None
 
 
 class Sharing:
@@ -291,7 +285,6 @@ class Sharing:
         self._tried: dict[str, tuple] = {}
         self._meets: set[str] = set()  # those whose version knows what a house is
         self._told: dict[str, set[int]] = {}  # files of each one that were told by their names
-        self._read: dict[int, tuple[int, str, str]] = {}  # files whose content is already known
         self._looked_for: dict[str, int] = {}  # how many were left after asking each one
         self._off: set[str] = set()  # those that do not answer
         self.versions: dict[str, str] = {}  # of the program in each one
@@ -338,7 +331,6 @@ class Sharing:
         con = self._open()
         try:
             with con:
-                con.execute("BEGIN IMMEDIATE")
                 pairs = db.read_setting(con, PAIRS, {})
                 change(pairs)
                 con.execute(
@@ -527,22 +519,22 @@ class Sharing:
                 "SELECT d.path, f.path FROM files f JOIN folders d ON d.id = f.folder_id"
                 " WHERE f.id = ?", (file,),
             ).fetchone()  # fmt: skip
-            known = self._read_content(file, Path(root, inside))
+            known = self._read_content(Path(root, inside))
             if known and known[2] == picture:
                 return photo
         return None
 
-    def _read_content(self, file: int, path: Path) -> tuple[int, str, str] | None:
+    def _read_content(self, path: Path) -> tuple[int, str, str] | None:
         """Return the size of a file and what identifies it and its picture. Read it only once."""
         try:
             size = path.stat().st_size
-            if (known := self._read.get(file)) and known[0] == size:
+            if (known := self._stock.find_read(path)) and known[0] == size:
                 return known
             digest, picture = hash_file(path)
         except OSError:
             return None
-        self._read[file] = size, digest.hex(), picture
-        return self._read[file]
+        self._stock.note_read(path, size, digest.hex(), picture)
+        return size, digest.hex(), picture
 
     def _pack_alike(self, con: sqlite3.Connection, photo: int | None) -> dict | None:
         """Return what is known of a photo with the shape that it has to have."""
@@ -646,6 +638,11 @@ class Sharing:
                 }
             finally:
                 con.close()
+
+        @router.get("/showing")
+        def showing(watching: bool, computer: str = Depends(check)) -> bool:
+            self._hear(computer, watching)
+            return self.showing()
 
         @router.post("/house")
         def house(
@@ -998,7 +995,7 @@ class Sharing:
             if stop.is_set():
                 break
             some = left[first : first + READ]
-            read = [self._read_content(file, Path(roots[file], path)) for file, path, _ in some]
+            read = [self._read_content(Path(roots[file], path)) for file, path, _ in some]
             told = self._stock.read([bytes.fromhex(one[1]) if one else None for one in read])
             brought += self._take(con, [(f[0], one) for f, one in zip(some, told, strict=True)])
             self.going.step(first + len(some), len(left), reading=True)
@@ -1098,7 +1095,7 @@ class Sharing:
                     break
                 self.going.step(first, len(left), reading=True)
                 some = [file for file in left[first : first + READ] if file[0] in roots]
-                read = list(pool.map(lambda f: self._read_content(f[0], roots[f[0]] / f[1]), some))
+                read = list(pool.map(lambda f: self._read_content(roots[f[0]] / f[1]), some))
                 there = [(file, one) for file, one in zip(some, read, strict=True) if one]
                 files = [[file[1], *one] for file, one in there]
                 told = self._ask(pair, "contents", {"files": files})["photos"]
@@ -1293,7 +1290,21 @@ class Sharing:
                 self.round()
                 time.sleep(EVERY)
 
+        def watch() -> None:
+            while True:
+                self.look_at_televisions()
+                time.sleep(LOOK)
+
         threading.Thread(target=work, daemon=True).start()
+        threading.Thread(target=watch, daemon=True).start()
+
+    def look_at_televisions(self) -> None:
+        """Ask who has the television. It cannot wait for a round, that may take many minutes."""
+        for computer, pair in self.pairs().items():
+            if pair["calls"] and computer not in self._off:
+                with contextlib.suppress(ShareError, ConnectionError):  # an older one: in its round
+                    here = f"showing?watching={int(self.showing())}"
+                    self._hear(computer, bool(self._ask(pair, here)))
 
 
 def _seen_from_here(page: str, ip: str) -> str:

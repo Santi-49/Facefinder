@@ -1777,24 +1777,20 @@ def processing_page(lib: Library) -> None:
             """Show how it goes with another computer, which is not to process anything."""
             recalls = work.state == "recalling"
             going = work.recalled if recalls else lib.sharing and lib.sharing.going
-            done = going.share * 100 if going else 0
-            left = going and going.seconds_left
+            # What is ready of all, that never goes back. A round may be followed by another one
+            ready, files = work.synchronised
+            if recalls:
+                ready, files = work.counts[db.DONE], files
+            done = ready / files if files else 1
             with ui.element("div").classes("row wheel"):
-                html(f'<span class="ring" style="--done:{done:.1f}"></span><b>{done:.0f} %</b>')
+                html(f'<span class="ring" style="--done:{done * 100:.1f}"></span>'
+                     f"<b>{percent(ready, files) if files else '100 %'}</b>")  # fmt: skip
                 with ui.element("div"):
                     title = f"Sincronizando con {going.name}" if going else "Sincronizando"
                     if recalls:
                         title = "Identificando tus fotos"
                     html(escape(title), "h1")
-                    text = (
-                        "Calculando cuánto queda…"
-                        if left is None
-                        else (
-                            "Queda menos de un minuto."
-                            if left < 60
-                            else f"Quedan {duration(left)}."
-                        )
-                    )
+                    text = f"Listas {number(ready)} de {number(files)}."
                     html(text, "p").props("role=status")
             text = (
                 "Los otros ordenadores de la casa no contestan, pero ya le habían dicho a este"

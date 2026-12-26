@@ -23,7 +23,7 @@ from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
-from . import sync
+from . import db, sync
 from .db import MISSING, files_of, library
 from .engine import decode
 from .media import PREVIEW_SIDE, Media, shrink, to_jpeg
@@ -111,7 +111,7 @@ def list_wanted(
 
     How many, and who, are those that the user saved, unless others are said.
     """
-    con = sqlite3.connect(saver.database, timeout=30)
+    con = db.join(saver.database)
     try:
         hashes = dict(con.execute("SELECT id, hash FROM photos WHERE hash IS NOT NULL"))
         # The disk is of all the house: what is kept for this computer does not go there
@@ -162,7 +162,7 @@ def weigh(
 ) -> tuple[int, int, int]:
     """Return how many photos would go to the disk, and their bytes for a television and whole."""
     wanted = list_wanted(saver, most, guests, folders, search)
-    con = sqlite3.connect(saver.database, timeout=30)
+    con = db.join(saver.database)
     try:
         sizes = dict(con.execute("SELECT photo_id, MAX(size) FROM files GROUP BY photo_id"))
     finally:
@@ -243,7 +243,7 @@ def fill(
         if not plan.wanted:
             raise DiskError("El disco está lleno. Haz sitio, o elige otro.")
     failed = 0
-    con = sqlite3.connect(saver.database, timeout=30)
+    con = db.join(saver.database)
     try:
         _begin(plan.folder)
         _write_faces(plan.folder, saver, media)
@@ -306,7 +306,7 @@ def write_list(plan: Plan, saver: Saver) -> None:
 def _find_own(disk: Path, wanted: dict[str, Photo], saver: Saver) -> dict[str, str]:
     """Return where the disk already has some photos, which then need no copy of ours."""
     found = {}
-    con = sqlite3.connect(saver.database, timeout=30)
+    con = db.join(saver.database)
     try:
         for name, photo in wanted.items():
             for file in files_of(con, photo.id) if not photo.duration else ():
@@ -374,7 +374,7 @@ def merge(there: dict, told: dict, saver: Saver) -> dict:
 
 def _find_gone(saver: Saver) -> set[str]:
     """Return the photos that must not be in any disk, whoever brought them."""
-    con = sqlite3.connect(saver.database, timeout=30)
+    con = db.join(saver.database)
     try:
         rows = con.execute(
             "SELECT hash FROM photos WHERE hash NOTNULL AND (COALESCE(stack, id) IN ("
@@ -419,7 +419,7 @@ def describe(copies: dict[str, Photo], saver: Saver) -> dict:
 
 def _read_ids(saver: Saver) -> dict[int, str]:
     """Return the name of each photo, which is the same in any computer and quality."""
-    con = sqlite3.connect(saver.database, timeout=30)
+    con = db.join(saver.database)
     try:
         rows = con.execute("SELECT id, hash FROM photos WHERE hash NOTNULL").fetchall()
     finally:
@@ -454,7 +454,7 @@ def _find_who(saver: Saver, photos: list[int], order: dict[int, int]) -> dict[in
     """Return which of the guests are in each photo."""
     if not order:
         return {}
-    con = sqlite3.connect(saver.database, timeout=30)
+    con = db.join(saver.database)
     try:
         rows = con.execute(
             "SELECT DISTINCT photo_id, person_id FROM faces"
@@ -583,7 +583,7 @@ def serve(saver: Saver, media: Media, others: Callable[[], list[str]] = lambda: 
         if not photo:
             raise HTTPException(404)
         path = media.path("disk", photo.id).with_suffix(Path(name).suffix)
-        con = sqlite3.connect(saver.database, timeout=30)
+        con = db.join(saver.database)
         try:
             if not path.exists():
                 _copy(con, media, photo, path, saver.disk_original)

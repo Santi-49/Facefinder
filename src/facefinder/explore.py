@@ -156,7 +156,7 @@ def explore(
             way = possible[-1]
         everything = way == "todas"
         some = saved() | theirs() if way == "invitados" else saved()
-        with closing(sqlite3.connect(saver.database, timeout=30)) as con:
+        with closing(db.join(saver.database)) as con:
             born = dict(con.execute("SELECT id, born FROM people"))
             groups_of, away = {}, set()
             if everything:
@@ -273,7 +273,7 @@ def explore(
         some += saver.who_is_in(saved())[1]
         cover = next((one["face"] for one in some if one["id"] == person), None)
         if cover is None and everything:
-            with closing(sqlite3.connect(saver.database, timeout=30)) as con:
+            with closing(db.join(saver.database)) as con:
                 row = con.execute("SELECT cover_id FROM people WHERE id = ?", (person,)).fetchone()
             cover = row and row[0]
         path = media.get("face", cover) if cover else None

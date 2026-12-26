@@ -19,6 +19,7 @@ from itertools import groupby, pairwise
 
 import numpy as np
 
+from . import db
 from .dates import MONTHS, without_impossible_day
 from .db import copies, read_setting
 from .families import list_families
@@ -648,7 +649,7 @@ class Trips:
         path = next(path for _, name, path in con.execute("PRAGMA database_list") if name == "main")
 
         def look() -> None:
-            own = sqlite3.connect(path, timeout=30)
+            own = db.join(path)
             try:
                 self._look(own, version)
             except sqlite3.Error as error:

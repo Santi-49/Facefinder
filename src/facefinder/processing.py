@@ -15,7 +15,7 @@ from .engine import Engine
 from .folders import find_absent
 from .group import group_unnamed
 from .identify import identify
-from .index import index_photos, pending_work, progress, scan_folders
+from .index import count_known, index_photos, pending_work, progress, scan_folders
 from .look import Looker
 from .media import Media
 from .model import explain
@@ -30,6 +30,7 @@ log = logging.getLogger(__name__)
 METHOD = 2  # raised when the way to recognise the faces gets better, to do it again
 MOST_WAIT = 15  # seconds left to the screensaver between two batches
 REVIEW_EVERY = 5000  # photos between two rounds of recognition
+TRIES, BUSY = 5, 10  # times that it goes on if the database is busy, and seconds between them
 LEARN_EVERY = 900  # seconds between two rounds because of corrections, as each takes minutes
 LOOK_EVERY = 600  # seconds between two searches of new photos, while there are only videos left
 
@@ -88,6 +89,12 @@ class Processor:
     def videos_unknown(self) -> bool:
         """Whether the estimate leaves out the videos, because none was ever processed."""
         return bool(self.work[1]) and not self.video_speed
+
+    @property
+    def synchronised(self) -> tuple[int, int]:
+        """How many files have all that can be known of them, and how many there are."""
+        done, pending = self.counts[db.DONE], self.counts[db.PENDING]
+        return done - self.known, done + pending
 
     def check_folder(self) -> None:
         """Look for new photos without opening them."""
@@ -154,6 +161,7 @@ class Processor:
     def _refresh(self, con: sqlite3.Connection) -> None:
         self.counts = progress(con)
         self.work = pending_work(con)
+        self.known = count_known(con)
 
     def _launch(self, work) -> None:
         if self.running:
@@ -169,7 +177,14 @@ class Processor:
     def _run(self, work) -> None:
         con = db.connect(self._database)
         try:
-            work(con)
+            for tries in range(TRIES, 0, -1):
+                try:
+                    work(con)
+                    break
+                except sqlite3.OperationalError as error:
+                    if tries == 1 or not db.is_busy(error) or self._stop.wait(BUSY):
+                        raise
+                    log.warning("The database was busy: it goes on where it was")
         except Exception as error:
             log.exception("Background work failed: %s", explain(error))
             self.error = explain(error)

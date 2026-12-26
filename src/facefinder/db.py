@@ -25,6 +25,7 @@ BACK = f"""CASE WHEN (SELECT hash FROM photos WHERE id = photo_id) IS NULL THEN 
                  AND embedding IS NULL) THEN {KNOWN} ELSE {DONE} END"""
 # A face this much smaller than the people searched is just someone passing by
 BACKGROUND = 0.4
+TURN = 30  # seconds waiting for the others to write
 VERSION = 3
 
 # faces.source: 'manual' (set by the user, never changed), 'reference' (trusted
@@ -139,10 +140,35 @@ CREATE VIEW IF NOT EXISTS album AS
 """
 
 
+class Connection(sqlite3.Connection):
+    """One of several that write at once: the pages, the television, the processing and the others.
+
+    In a 'with' block it takes its turn to write from the beginning, waiting for it. Otherwise it
+    could read, somebody else write, and then it would be told at once that the database is locked,
+    as what it had read is not true any more. No wait helps with that.
+    """
+
+    def __enter__(self) -> "Connection":
+        if not self.in_transaction:
+            self.execute("BEGIN IMMEDIATE")
+        return super().__enter__()
+
+
+def is_busy(error: Exception) -> bool:
+    """Tell whether somebody else was writing for too long, so that it may go well later."""
+    codes = (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+    return (getattr(error, "sqlite_errorcode", None) or 0) & 0xFF in codes
+
+
+def join(path: Path, any_thread: bool = False) -> sqlite3.Connection:
+    """Open a database that is already created."""
+    return sqlite3.connect(path, timeout=TURN, factory=Connection, check_same_thread=not any_thread)
+
+
 def connect(path: Path) -> sqlite3.Connection:
     """Open the database, creating it if needed."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(path, timeout=30)
+    con = join(path)
     con.execute("PRAGMA foreign_keys = ON")
     con.execute("PRAGMA journal_mode = WAL")  # searches keep working while photos are indexed
     if con.execute("PRAGMA user_version").fetchone()[0] == 2:
@@ -153,7 +179,8 @@ def connect(path: Path) -> sqlite3.Connection:
                     con.execute(f"ALTER TABLE {table} ADD COLUMN {column}")
             con.execute(f"PRAGMA user_version = {VERSION}")
     con.executescript(SCHEMA)
-    con.execute(f"PRAGMA user_version = {VERSION}")
+    if con.execute("PRAGMA user_version").fetchone()[0] != VERSION:  # to say it again is to write
+        con.execute(f"PRAGMA user_version = {VERSION}")
     return con
 
 

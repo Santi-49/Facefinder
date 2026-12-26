@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS photos (id INTEGER PRIMARY KEY, hash BLOB UNIQUE, tol
 CREATE TABLE IF NOT EXISTS files (
     photo_id INTEGER REFERENCES photos(id), path TEXT, size INTEGER, UNIQUE (photo_id, path)
 );
+CREATE TABLE IF NOT EXISTS read (path TEXT PRIMARY KEY, size INTEGER, hash TEXT, picture TEXT)
+    WITHOUT ROWID;
 """
 
 
@@ -55,7 +57,7 @@ class Stock:
         self._path = database.with_name(NAME)
 
     def open(self) -> sqlite3.Connection:
-        con = sqlite3.connect(self._path, timeout=30)
+        con = db.join(self._path)
         con.execute("PRAGMA journal_mode = WAL")
         con.execute("PRAGMA synchronous = NORMAL")
         con.executescript(SCHEMA)
@@ -81,10 +83,32 @@ class Stock:
             for first in range(0, len(missing), AT_ONCE):
                 if not goes_on() or shutil.disk_usage(self._path.parent).free < ROOM:
                     break
+                answer = ask(missing[first : first + AT_ONCE])
                 with con:
-                    for told in ask(missing[first : first + AT_ONCE]):
+                    for told in answer:
                         brought += bool(told) and self._keep(con, told)
             return brought
+        finally:
+            con.close()
+
+    def find_read(self, path: Path) -> tuple[int, str, str] | None:
+        """Return the size of one of our files and its contents, if it was ever read for this."""
+        con = self.open()
+        try:
+            found = "SELECT size, hash, picture FROM read WHERE path = ?"
+            return con.execute(found, (str(path),)).fetchone()
+        finally:
+            con.close()
+
+    def note_read(self, path: Path, size: int, digest: str, picture: str) -> None:
+        """Remember it also when the program is closed, as to read a whole disk takes long."""
+        con = self.open()
+        try:
+            with con:
+                con.execute(
+                    "INSERT OR REPLACE INTO read VALUES (?, ?, ?, ?)",
+                    (str(path), size, digest, picture),
+                )
         finally:
             con.close()
 
