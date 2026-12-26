@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.17.0](https://github.com/Santi-49/Facefinder/compare/v1.16.0...v1.17.0) (2026-12-26)
+
+
+### Features
+
+* see the photos before they are processed ([179e0fd](https://github.com/Santi-49/Facefinder/commit/179e0fdd560d7438859eff3f4bb6b67ccb7ab874))
+* the television and its settings go from one paired computer to another ([a29a634](https://github.com/Santi-49/Facefinder/commit/a29a634fb2fcff19b4e2916d426a3f0662d9e0cc))
+
+
+### Bug Fixes
+
+* say when the photos will be seen ([4cdba75](https://github.com/Santi-49/Facefinder/commit/4cdba758070b394180b977ac8958595c6f7214e5))
+
 ## [1.16.0](https://github.com/Santi-49/Facefinder/compare/v1.15.0...v1.16.0) (2026-12-26)
 
 
