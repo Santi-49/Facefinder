@@ -14,6 +14,9 @@ cualquier ordenador emparejado le añade las suyas si cumplen lo mismo. Cada uno
 trajo él, y lo que alguien marca para que no salga se quita siempre. Para esto hace falta la
 aplicación de la tele 1.16.
 
+Si en ese disco ya están tus fotos en JPG, no se copian otra vez: la tele enseña las tuyas, que no se
+tocan. Para esto hace falta la 1.17. La aplicación de la tele se actualiza sola con el programa.
+
 En el disco están las copias, con su lugar y su fecha si se enseñan en la tele, y el nombre y la cara
 de quienes elijas como posibles invitados. Quien tenga el disco puede verlo.
 
