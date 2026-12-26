@@ -90,6 +90,7 @@ def test_the_television_brings_what_is_new_once_there_is_a_disk(ready):
     assert web.get(place).status_code == 404
     disk.fill(disk.look(drive, saver), saver, media)
     listed = web.get(place).json()
+    assert listed.pop("others") == []
     assert listed == json.loads((drive / disk.OURS / disk.LIST).read_text("utf-8"))
     name = listed["photos"][0]["file"]
     copy = web.get(f"{place}/{name}")
@@ -153,7 +154,7 @@ def test_the_disk_has_what_is_seen_without_guests(con, saver):
     photos = saver.usual_photos()
     assert photos and all(photo.year == 2000 for photo in photos)
     told = disk.describe({f"{photo.id:024x}.jpg": photo for photo in photos}, saver)
-    assert all(isinstance(one["event"], int) and "year" not in one for one in told["photos"])
+    assert all(one["event"].split()[1].isdigit() and "year" not in one for one in told["photos"])
 
 
 def test_a_link_to_another_place_is_not_followed(ready):
@@ -299,3 +300,56 @@ def test_only_what_fits_is_copied_and_it_says_how_many_are_left(ready, monkeypat
     filler.start(drive, 0)
     filler._thread.join()
     assert "1 foto" in filler.text and "No han cabido 1" in filler.text
+
+
+def test_several_computers_fill_the_same_disk(ready):
+    drive, saver, media = ready
+    disk.fill(disk.look(drive, saver), saver, media)
+    folder = drive / disk.OURS
+    listed = json.loads((folder / disk.LIST).read_text("utf-8"))
+    mine = listed["photos"]
+    theirs = {  # brought by another computer, with somebody who is not known here
+        "file": f"photos/ab/{'ab' * 12}.jpg", "id": "ab" * 12, "from": "another", "event": "x 0",
+        "place": "", "date": "", "who": [0], "usual": True,
+    }  # fmt: skip
+    copy = folder / theirs["file"]
+    copy.parent.mkdir(exist_ok=True)
+    copy.write_bytes(b"photo")
+    listed["photos"].append(theirs)
+    listed["people"] = [{"name": "Eva", "group": "", "face": f"faces/{'0' * 24}.jpg"}]
+    (folder / disk.LIST).write_text(json.dumps(listed), "utf-8")
+
+    def refresh():
+        disk.fill(disk.look(drive, saver), saver, media)
+        return json.loads((folder / disk.LIST).read_text("utf-8"))["photos"]
+
+    now = refresh()
+    assert copy.exists() and [one["id"] for one in now] == [one["id"] for one in mine]
+    assert now[-1] == theirs | {"who": []}  # who cannot be a guest is not remembered
+    # What was brought from here goes when it is not wanted, and what others brought stays
+    saver.reject(1)
+    assert len(refresh()) == 2 and copy.exists()
+    # The television asks the same, and what nobody wants to see goes whoever brought it
+    told = disk.describe(disk.list_wanted(saver), saver)
+    rejected = disk._find_gone(saver).pop()
+    there = {
+        "people": listed["people"],
+        "photos": [*told["photos"], theirs, theirs | {"id": rejected}],
+    }
+    saver.settings.key = saver.settings.key or "key"
+    web = TestClient(network_app(saver, media, None))
+    answer = web.post(f"/{saver.settings.key}/tv/disk", json=there).json()
+    assert [one["id"] for one in answer["photos"]] == [told["photos"][0]["id"], "ab" * 12]
+    assert web.post(f"/{saver.settings.key}/tv/disk", json={"photos": [1]}).status_code == 400
+    # With a limit, what is there stays
+    saver.limit_disk(1)
+    full = {"photos": [theirs]}
+    assert disk.merge(full, told, saver)["photos"] == [theirs | {"who": []}]
+
+
+def test_the_disk_keeps_what_it_was_prepared_with(ready):
+    _, saver, _ = ready
+    saver.limit_disk(0)
+    before = saver.usual_photos()
+    saver.change(everything=False, years=[1990])
+    assert before and saver.usual_photos() == before and not saver.usual_photos(now=True)

@@ -17,8 +17,9 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
@@ -35,6 +36,7 @@ OURS = Path("Android", "data", "es.facefinder.tv", "files", "Facefinder")
 LIST = "list.json"
 MARK = "facefinder.json"  # says that the folder is ours
 COPY = re.compile(r"[0-9a-f]{24}\.(jpg|mp4)")
+FILE = re.compile(r"photos/[0-9a-f]{2}/[0-9a-f]{24}\.(jpg|mp4)")  # as the list says it
 FREE = 500_000_000  # bytes that are always left in the disk
 USUAL = {"jpg": 600_000, "mp4": 6_000_000}  # bytes of a copy, until some of them are made
 USED = "disk"  # in the settings, once there is a disk
@@ -92,7 +94,8 @@ def list_wanted(
         return {name_copy(p, hashes[p.id], original): p for p in photos if p.id in hashes}
 
     guests = saver.disk_people if guests is None else guests
-    usual, theirs = name(saver.usual_photos()), name(saver.photos_of(guests)) if guests else {}
+    now = most is not None  # it is being chosen
+    usual, theirs = name(saver.usual_photos(now)), name(saver.photos_of(guests)) if guests else {}
     named = theirs | usual
     most = saver.disk_most if most is None else most
     if not most or len(named) <= most:
@@ -155,7 +158,12 @@ def look(disk: Path, saver: Saver) -> Plan:
         if COPY.fullmatch(path.name) and path.stat().st_size
     }
     missing = [name for name in wanted if name not in there]
-    plan = Plan(folder, wanted, missing, [there[name] for name in there if name not in wanted])
+    listed = _read_list(folder)
+    kept = {
+        Path(one["file"]).name for one in merge(listed, describe(wanted, saver), saver)["photos"]
+    }
+    old = [there[name] for name in there if name not in wanted and name not in kept]
+    plan = Plan(folder, wanted, missing, old)
     kinds = dict(USUAL)
     if saver.disk_original and wanted:
         many, _, whole = weigh(saver)
@@ -230,7 +238,71 @@ def fill(
 def write_list(plan: Plan, saver: Saver) -> None:
     """Write what the television needs to choose and show the copies that are there."""
     there = {n: photo for n, photo in plan.wanted.items() if _place(plan.folder, n).exists()}
-    _write(plan.folder / LIST, json.dumps(describe(there, saver), ensure_ascii=False).encode())
+    told = merge(_read_list(plan.folder), describe(there, saver), saver)
+    told["photos"] = [one for one in told["photos"] if (plan.folder / one["file"]).exists()]
+    _write(plan.folder / LIST, json.dumps(told, ensure_ascii=False).encode())
+
+
+def _read_list(folder: Path) -> dict:
+    try:
+        return json.loads((folder / LIST).read_text("utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def merge(there: dict, told: dict, saver: Saver) -> dict:
+    """Add what this computer has for the disk to what is there, which may be from another one.
+
+    Each computer only takes out what it brought itself, or what nobody wants to see any more.
+    """
+    before = [one for one in there.get("photos", []) if FILE.fullmatch(str(one.get("file")))]
+    if not any(one.get("from") for one in before):  # older than this: all of the same computer
+        return told
+    mine = {one["id"]: one for one in told["photos"]}
+    gone = _find_gone(saver)
+    # Who can be a guest, also those that this computer does not know
+    people = list(told["people"])
+    place = {one["name"]: i for i, one in enumerate(people)}
+    others = there.get("people", [])
+    kept = []
+    for one in before:
+        if one.get("from") == told["from"] or one.get("id") in mine or one.get("id") in gone:
+            continue
+        who = []
+        for i in one.get("who", []):
+            name = others[i]["name"]
+            if name in told["chosen"] and name not in place:
+                place[name] = len(people)
+                people.append(others[i])
+            who += [place[name]] if name in place else []
+        if one.get("usual") or who:
+            kept.append(one | {"who": who})
+    most = saver.disk_most
+    if most and len(kept) + len(mine) > most:
+        had = {one.get("id") for one in before}
+        if len(before) <= most:  # what is there stays, and the new ones only if they have room
+            old = [one for one in mine.values() if one["id"] in had]
+            new = [one for one in mine.values() if one["id"] not in had]
+            mine = {one["id"]: one for one in old + new[: max(0, most - len(kept) - len(old))]}
+        else:
+            kept = kept[: max(0, most - len(mine))]
+    return told | {"people": people, "photos": [*mine.values(), *kept]}
+
+
+def _find_gone(saver: Saver) -> set[str]:
+    """Return the photos that must not be in any disk, whoever brought them."""
+    con = sqlite3.connect(saver.database, timeout=30)
+    try:
+        rows = con.execute(
+            "SELECT hash FROM photos WHERE hash NOTNULL AND (COALESCE(stack, id) IN ("
+            "  SELECT COALESCE(o.stack, o.id) FROM unwanted u JOIN photos o ON o.id = u.photo_id)"
+            " OR id IN (SELECT photo_id FROM faces"
+            "           WHERE person_id IN (SELECT value FROM json_each(?))))",
+            (json.dumps(saver.settings.avoid),),
+        ).fetchall()
+    finally:
+        con.close()
+    return {digest.hex()[:24] for (digest,) in rows}
 
 
 def describe(copies: dict[str, Photo], saver: Saver) -> dict:
@@ -240,10 +312,14 @@ def describe(copies: dict[str, Photo], saver: Saver) -> dict:
     people, order = list_guests(saver)
     who = _find_who(saver, [photo.id for photo in copies.values()], order)
     usual = {photo.id for photo in saver.usual_photos()}
+    here = hashlib.sha256(saver.settings.key.encode()).hexdigest()[:8]  # says nothing of the key
+    ids = _read_ids(saver)
     photos = [
         {
             "file": f"photos/{name[:2]}/{name}",
-            "event": events.setdefault(photo.event, len(events)),
+            "id": ids[photo.id],
+            "from": here,
+            "event": f"{here} {events.setdefault(photo.event, len(events))}",
             "place": photo.title if show.place else "",
             "date": write_date(photo.taken, photo.year) if show.date else "",
             "who": who.get(photo.id, []),
@@ -251,7 +327,21 @@ def describe(copies: dict[str, Photo], saver: Saver) -> dict:
         }
         for name, photo in copies.items()
     ]
-    return {"seconds": show.seconds or 60, "people": people, "photos": photos}
+    chosen = [person["name"] for person in people]
+    return {
+        "seconds": show.seconds or 60, "people": people, "photos": photos, "from": here,
+        "chosen": chosen,
+    }  # fmt: skip
+
+
+def _read_ids(saver: Saver) -> dict[int, str]:
+    """Return the name of each photo, which is the same in any computer and quality."""
+    con = sqlite3.connect(saver.database, timeout=30)
+    try:
+        rows = con.execute("SELECT id, hash FROM photos WHERE hash NOTNULL").fetchall()
+    finally:
+        con.close()
+    return {photo: digest.hex()[:24] for photo, digest in rows}
 
 
 def list_guests(saver: Saver) -> tuple[list[dict], dict[int, int]]:
@@ -367,7 +457,7 @@ def _copy(
     _write(target, to_jpeg(shrink(image, PREVIEW_SIDE / max(image.shape[:2])), 88))
 
 
-def serve(saver: Saver, media: Media) -> APIRouter:
+def serve(saver: Saver, media: Media, others: Callable[[], list[str]] = lambda: []) -> APIRouter:
     """Give the television the photos that its disk does not have yet.
 
     There is nothing here until somebody has filled a disk. It is only for the television, whose
@@ -383,7 +473,16 @@ def serve(saver: Saver, media: Media) -> APIRouter:
         found = list_wanted(saver)
         wanted.clear()
         wanted.update(found)
-        return describe(found, saver)
+        return describe(found, saver) | {"others": others()}
+
+    @router.post("")
+    def join(there: Annotated[dict, Body()]) -> dict:
+        """Say how the disk has to be, given how it is."""
+        told = everything()
+        try:
+            return merge(there, told, saver)
+        except (TypeError, KeyError, IndexError, AttributeError):
+            raise HTTPException(400) from None
 
     @router.get("/faces/{name}")
     def face(name: str) -> FileResponse:

@@ -330,10 +330,16 @@ def test_what_was_chosen_for_the_television_is_the_same_in_both(house):
     write(two, seconds=90, key="yours")
     with one.con as con:
         con.execute("INSERT INTO settings VALUES ('tv_ip', '192.168.1.48')")
+        disk = {"disk": 0, "disk_original": 1, "disk_people": json.dumps([ana])}
+        con.executemany("INSERT INTO settings VALUES (?, ?)", disk.items())
+    one.sharing.page = lambda: "http://127.0.0.1:8123/k-1/tv"
     house.bring()
     two.sharing.round()
     there = two.con.execute("SELECT id FROM people WHERE name = 'Ana'").fetchone()[0]
     assert read(two) == usual | {"seconds": 30, "family": [there], "key": "yours"}
+    disk = dict(two.con.execute("SELECT key, value FROM settings WHERE key LIKE 'disk%'"))
+    assert disk == {"disk": "0", "disk_original": "1", "disk_people": json.dumps([there])}
+    assert two.sharing.televisions() == ["http://192.168.1.2:8123/k-1/tv"]
     new = two.con.execute("SELECT value FROM settings WHERE key = 'tv_new'").fetchone()
     assert new == (1,)
     assert read(one)["key"] == "mine"

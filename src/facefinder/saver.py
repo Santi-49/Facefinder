@@ -45,6 +45,8 @@ DARK = 25  # out of 255
 POOR = 17.5  # quality of a face too dark or blurred, measured when processing the photo
 APART = 6  # years between the two photos of 'then and now'
 COMING = 30  # seconds that the television may take to change of computer
+# What chooses the photos of the disk, as it was when it was prepared. What is never shown is of now
+DISK_SHOW = ("years", "trips", "everything", "scenery", "videos")
 DISK_FRESH = 30  # seconds that count what the television said about its disk
 EVERY_VIDEO = 7  # one slide in so many
 LEAST, STEP = 45, 240  # days between an event and the next one, when going little by little
@@ -977,10 +979,17 @@ class Saver:
                           until=now + max(60.0, until - since), seconds=0, since=now)  # fmt: skip
         return chooser.count(chooser.shown) | {"seconds": chooser.seconds}
 
-    def usual_photos(self) -> list[Photo]:
-        """Return the photos of when there are no guests, for a television without the computer."""
+    def usual_photos(self, now: bool = False) -> list[Photo]:
+        """Return the photos of when there are no guests, for a television without the computer.
+
+        They are chosen as when its disk was prepared, unless it is asked with what there is now.
+        """
         with self._lock:
             show = replace(self.settings)
+            if not now and (kept := read_setting(self._con, "disk_show", {})):
+                known = {name: kept[name] for name in DISK_SHOW if name in kept}
+                family = read_setting(self._con, "disk_family", [])
+                show = replace(show, **known, family=family)
             away = [person for person in self._all_away() if person not in show.family]
             people = [p["id"] for p in self._people()]
         family = [] if show.everything else show.family
@@ -1653,12 +1662,28 @@ class Saver:
     def disk_original(self) -> bool:
         """Whether the photos go to the disk as they are, and not at the size of a television."""
         with self._lock:
-            return bool(self._saved("disk_original"))
+            return str(self._saved("disk_original")) == "1"
+
+    @property
+    def disk_mark(self) -> str:
+        """What the photos of the disk are chosen with, to know if it changes."""
+        with self._lock:
+            show = f"{self._saved('disk_show')} {self._saved('disk_family')}"
+        return f"{self.disk_most} {self.disk_original} {self.disk_people} {show}"
 
     def limit_disk(self, most: int, original: bool = False) -> None:
-        """Say how many photos the disk has, and with which quality."""
-        rows = [("disk_most", max(0, most)), ("disk_original", int(original))]
+        """Say how many photos the disk has, and with which quality.
+
+        Which ones are those of now, although other ones are chosen later for the television.
+        """
         with self._lock, self._con:
+            show = {name: getattr(self.settings, name) for name in DISK_SHOW}
+            rows = [
+                ("disk_most", max(0, most)),
+                ("disk_original", int(original)),
+                ("disk_show", json.dumps(show)),
+                ("disk_family", json.dumps(self.settings.family)),
+            ]
             self._con.executemany("INSERT OR REPLACE INTO settings VALUES (?, ?)", rows)
 
     def use_disk(self, on: bool, most: int = 0, original: bool = False) -> None:

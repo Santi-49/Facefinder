@@ -54,6 +54,9 @@ CHOICES = (
 )  # fmt: skip
 CHOSEN = ("family", "avoid")  # the same, with people
 TELEVISION = ("tv_ip", "cast_id", "house")  # in the settings of the program
+# The disk of the television, which is of all the house, and who is in it
+DISK = ("disk", "disk_most", "disk_original", "disk_show")
+DISK_PEOPLE = ("disk_people", "disk_family")
 KEPT = 20  # exchanges that can be undone
 PRIVATE = "private_folders"  # in the settings, those that are not shared
 OVERLAP = 0.5  # of two boxes, to be the same face
@@ -497,6 +500,12 @@ def _read_more(con: sqlite3.Connection) -> dict[tuple[str, str], object]:
             "until": saver.get("until", 0),
         }
     found |= {("saver", name): {"is": one} for name in TELEVISION if (one := _get(con, name, ""))}
+    disk = {name: _get(con, name, "") for name in DISK}
+    found |= {("saver", name): {"is": str(one)} for name, one in disk.items() if one != ""}
+    for name in DISK_PEOPLE:
+        if _get(con, name, ""):
+            some = read_setting(con, name, [])
+            found["saver", name] = {"people": sorted(uids[p] for p in some if p in uids)}
     return found
 
 
@@ -570,6 +579,11 @@ def _show_more(con: sqlite3.Connection, here: dict[str, int]) -> None:
                 _set(con, record.key, str(value["is"]))
                 if record.key == "tv_ip":
                     _set(con, "tv_new", 1)  # it has to let this computer in
+            elif record.key in DISK:
+                _set(con, record.key, str(value["is"]))
+            elif record.key in DISK_PEOPLE:
+                some = [here[uid] for uid in value["people"] if uid in here]
+                _set(con, record.key, json.dumps(some))
             elif record.key == "visit":
                 people = [here[uid] for uid in value["people"] if uid in here]
                 saver |= {"guests": people, "since": value["since"], "until": value["until"]}

@@ -231,6 +231,8 @@ class Sharing:
         self.recognise: Callable[[], None] = lambda: None
         self.showing: Callable[[], bool] = lambda: False  # whether a television shows our photos
         self.hand: Callable[[str], dict] = lambda address: {}  # sends the television there
+        self.page: Callable[[], str] = lambda: ""  # what a television opens here
+        self._pages: dict[str, str] = {}  # the same of each one, for the disk of the television
         self.port = 0  # where this one answers the others
         self._places: dict[str, tuple[str, int]] = {}  # from where the others call
         self._shown: dict[str, float] = {}  # when each one last had the television
@@ -359,7 +361,8 @@ class Sharing:
                     con.execute(
                         "INSERT OR REPLACE INTO settings VALUES (?, ?)", (MET, json.dumps(met))
                     )
-            return {"members": members, "parted": db.read_setting(con, PARTED, {})}
+            parted = db.read_setting(con, PARTED, {})
+            return {"members": members, "parted": parted, "page": self.page()}
         finally:
             con.close()
 
@@ -519,10 +522,13 @@ class Sharing:
 
         @router.post("/house")
         def house(
+            request: Request,
             members: Annotated[list[dict], Body(max_length=50)],
             parted: Annotated[dict[str, float], Body()],
+            page: Annotated[str, Body(max_length=200)] = "",
             computer: str = Depends(check),
         ) -> dict:
+            self._hear_page(computer, page, request.client.host)
             told = self._tell_house(computer)
             self._hear_house(members, parted)
             return told
@@ -533,11 +539,10 @@ class Sharing:
             address: Annotated[str, Body(embed=True, max_length=200)],
             _: str = Depends(check),
         ) -> dict:
-            page = re.fullmatch(r"http://[\w.-]+(:\d+/[\w-]+/tv)", address)
-            if not page:
+            there = _seen_from_here(address, request.client.host)
+            if not there:
                 raise HTTPException(400)
-            # Only to the computer that asks for it, where it is seen from here
-            return self.hand(f"http://{request.client.host}{page[1]}")
+            return self.hand(there)
 
         @router.post("/photos")
         def photos(
@@ -614,6 +619,14 @@ class Sharing:
         return photo and _text(_read(self._media.path("thumb", photo[0])))
 
     # The television, which only one of them has at a time
+
+    def _hear_page(self, computer: str, page: str, ip: str) -> None:
+        if there := _seen_from_here(page, ip):
+            self._pages[computer] = there
+
+    def televisions(self) -> list[str]:
+        """Return the pages for the television of the others, which can have photos for its disk."""
+        return [page for computer, page in list(self._pages.items()) if computer in self.pairs()]
 
     def _hear(self, computer: str, watching: bool) -> None:
         if watching:
@@ -820,6 +833,7 @@ class Sharing:
                     self._meets.add(computer)
                     told = self._ask(pair, "house", self._tell_house(computer))
                     self._hear_house(told["members"], told["parted"])
+                    self._hear_page(computer, str(told.get("page", "")), pair["ip"])
                 pending = len(list_pending(con))
                 if (
                     pending
@@ -853,6 +867,12 @@ class Sharing:
                 time.sleep(EVERY)
 
         threading.Thread(target=work, daemon=True).start()
+
+
+def _seen_from_here(page: str, ip: str) -> str:
+    """Return the page for the television of a computer, only if it is really of that one."""
+    found = re.fullmatch(r"http://[\w.-]+(:\d+/[\w-]+/tv)", page)
+    return f"http://{ip}{found[1]}" if found else ""
 
 
 _DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))
