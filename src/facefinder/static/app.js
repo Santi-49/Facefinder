@@ -6,7 +6,8 @@ function tileClick(event, emit) {
   const root = tile.closest('.tiles');
   if (event.shiftKey) root.querySelectorAll('[data-cells]').forEach(draw);
   const tiles = [...root.querySelectorAll('[data-id]')];
-  const selecting = root.dataset.select === 'always' || root.querySelector('.on');
+  const selecting = root.dataset.select === 'always' || root.querySelector('.on')
+    || event.ctrlKey || event.metaKey;
   if (event.target.closest('[data-open]') || !(selecting || event.target.closest('[data-check]'))) {
     emit({ open: Number(tile.dataset.id) });
     return;
@@ -29,6 +30,30 @@ function clearTiles() {
   });
   document.querySelectorAll('.tiles').forEach((t) => t.classList.remove('selecting'));
 }
+
+// Take out the photos that are not of this page any more
+function dropTiles(ids) {
+  document.querySelectorAll('.photos [data-cells]').forEach(draw);
+  ids.forEach((id) => document.querySelectorAll(`.photos [data-id="${id}"]`).forEach((tile) => {
+    const section = tile.closest('section');
+    tile.remove();
+    const left = section.querySelectorAll('[data-id]').length;
+    if (left) section.style.setProperty('--count', left);
+    else section.remove();
+  }));
+}
+
+// A key does something with the photos chosen or, without any, with the one pointed at: see tiles
+document.addEventListener('keydown', (event) => {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+  if (event.target.closest?.('input, textarea') || document.querySelector('.q-dialog')) return;
+  const root = document.querySelector('.tiles.photos');
+  const chosen = root ? [...root.querySelectorAll('.tile.on')] : [];
+  const tiles = chosen.length ? chosen : [root?.querySelector('.tile:hover, .tile:focus-visible')];
+  if (!tiles[0]) return;
+  const detail = tiles.map((tile) => Number(tile.dataset.id));
+  root.dispatchEvent(new CustomEvent(`key-${event.key.toLowerCase()}`, { detail }));
+});
 
 // Choosing years: press on one, or drag across several
 let firstYear = null;

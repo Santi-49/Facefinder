@@ -6,6 +6,7 @@ folders often do: '1405 MARRAKECH'.
 """
 
 import json
+import secrets
 import sqlite3
 import threading
 from collections import Counter, defaultdict
@@ -18,7 +19,7 @@ from itertools import groupby, pairwise
 import numpy as np
 
 from .dates import MONTHS, without_impossible_day
-from .db import read_setting
+from .db import copies, read_setting
 from .families import list_families
 from .names import event_name, is_screenshot
 from .places import fold, locate, town_names
@@ -30,6 +31,8 @@ USUAL = 0.25  # of all the months: another house, or the one of the grandparents
 HERE = "España"  # where most of the trips are
 QUIET = 3  # days without photos that do not end a trip
 LEAST = 4  # photos of a trip
+MADE = "hecho|"  # how the keys of the trips that the user makes begin
+NEAR = 15  # days. A photo from further away does not change the dates of the trip it is put in
 LEAST_DAY = 6  # the same, of only one day
 LEAST_NAMED = 5  # photos in a folder with the name of a place
 PRESENT = 0.12  # of the photos with somebody, to say that they went
@@ -63,11 +66,14 @@ class Trip:
     last: str
     photos: tuple[int, ...]  # in order
     found: str = ""  # its title before the user changed it, if so
+    origin: str = (
+        ""  # its key before the user put photos in it or took them out, or if they made it
+    )
 
     @property
     def key(self) -> str:
         """Identify it, also when there are more photos of it: see find_again."""
-        return f"{self.first}|{self.last}|{self.found or self.title}"
+        return self.origin or f"{self.first}|{self.last}|{self.found or self.title}"
 
     @property
     def is_day(self) -> bool:
@@ -76,11 +82,14 @@ class Trip:
 
     @property
     def year(self) -> int:
-        return int(self.first[:4])
+        """Return the one when it began, or 0 if nothing says it."""
+        return int(self.first[:4] or 0)
 
     @property
     def when(self) -> str:
         """Write its dates: 'del 3 al 9 de agosto de 2018'."""
+        if len(self.first) < 7:  # made by the user, with photos that hardly say when
+            return self.first or "Sin fecha"
         (year, month, *day), (other_year, other_month, *other_day) = (
             [int(part) for part in value.split("-")] for value in (self.first, self.last)
         )
@@ -385,19 +394,55 @@ def _describe(shots: list[_Shot]) -> Trip:
 
 def find_again(key: str, trips: Iterable[Trip]) -> Trip | None:
     """Return the trip with a key, or what it is now if more photos have been found since."""
-    first, _, rest = key.partition("|")
-    last, _, title = rest.partition("|")
+    first, last, title = key.split("|", 2) if key.count("|") > 1 else (key, "", "")
     best, most = None, 0.0
     for trip in trips:
         if trip.key == key:
             return trip
+        if trip.key.startswith(MADE) or key.startswith(MADE):
+            continue
+        begins, ends, called = trip.key.split("|", 2)
         # The dates may lack the day: '2018-12~' goes after every day of December
-        if trip.first <= last + "~" and first <= trip.last + "~":
-            same = sum(a == b for a, b in ((trip.first, first), (trip.last, last)))
-            worth = 1 + same + 2 * ((trip.found or trip.title) == title)
+        if begins <= last + "~" and first <= ends + "~":
+            worth = 1 + (begins == first) + (ends == last) + 2 * (called == title)
             if worth > most:
                 best, most = trip, worth
     return best
+
+
+def _who_is_seen(con: sqlite3.Connection) -> dict[int, set[int]]:
+    """Return the people with a name in each photo."""
+    seen: dict[int, set[int]] = defaultdict(set)
+    for photo, person in con.execute(
+        "SELECT DISTINCT f.photo_id, f.person_id FROM faces f JOIN people n ON n.id = f.person_id"
+        " WHERE n.name NOT GLOB 'Grupo [0-9]*'"
+    ):
+        seen[photo].add(person)
+    return seen
+
+
+def _times(trip: Trip, seen: dict[int, set[int]]) -> tuple[Counter, int]:
+    """Return in how many photos each one is, and in how many there is somebody."""
+    photos = [seen[photo] for photo in trip.photos if photo in seen]
+    return Counter(person for some in photos for person in some), len(photos)
+
+
+def _present(times: Counter, photos: int) -> list[int]:
+    """Return who went, first those in more photos, and not who is just in some of them."""
+    least = max(3 if photos >= ENOUGH else 2, PRESENT * photos)
+    return [person for person, many in times.most_common() if many >= least]
+
+
+def who_went(
+    con: sqlite3.Connection, trips: Iterable[Trip]
+) -> dict[str, tuple[list[int], set[int]]]:
+    """Return for each trip who went, and everybody that is in any of its photos."""
+    seen = _who_is_seen(con)
+    found = {}
+    for trip in trips:
+        times, photos = _times(trip, seen)
+        found[trip.key] = _present(times, photos), set(times)
+    return found
 
 
 def with_whom(con: sqlite3.Connection, trips: list[Trip]) -> list[Trip]:
@@ -406,21 +451,15 @@ def with_whom(con: sqlite3.Connection, trips: list[Trip]) -> list[Trip]:
     Only what says something: a couple of people, or a group that is most of those who went.
     """
     names = dict(con.execute("SELECT id, name FROM people WHERE name NOT GLOB 'Grupo [0-9]*'"))
-    seen: dict[int, set[int]] = defaultdict(set)
-    for photo, person in con.execute(
-        "SELECT DISTINCT photo_id, person_id FROM faces WHERE person_id NOTNULL"
-    ):
-        if person in names:
-            seen[photo].add(person)
+    seen = _who_is_seen(con)
     families = list_families(con)
     home = {person for family in families if family.home for person in family.people}
     places = _known_places()
 
     def company(trip: Trip) -> str:
-        photos = [seen[photo] for photo in trip.photos if photo in seen]
-        times = Counter(person for some in photos for person in some if person not in home)
-        there = {p for p, many in times.items() if many >= max(3, PRESENT * len(photos))}
-        if len(photos) < ENOUGH or not there:
+        times, many = _times(trip, seen)
+        there = {p for p in _present(times, many) if p not in home}
+        if many < ENOUGH or not there:
             return ""
         if len(there) <= 2:
             some = sorted(there, key=lambda person: -times[person])
@@ -453,6 +492,8 @@ class Trips:
         self._lock = threading.Lock()
         self._version: tuple = ()
         self._found: list[Trip] = []
+        self._changes: tuple = ()  # what the user has put where
+        self._arranged: list[Trip] = []
 
     def list(self, con: sqlite3.Connection, wrong: bool = False) -> list[Trip]:
         """Return the trips, or those that the user says that are not."""
@@ -464,7 +505,10 @@ class Trips:
         with self._lock:
             if version != self._version:
                 self._found, self._version = with_whom(con, find_trips(con)), version
-            found = self._found
+            changes = (version, _moved(con), _made(con), _wrong(con))
+            if changes != self._changes:
+                self._arranged, self._changes = _arrange(con, self._found), changes
+            found = self._arranged
         if names := _names(con):
             called = {}
             for key, name in names.items():
@@ -522,3 +566,132 @@ def set_wrong(con: sqlite3.Connection, key: str, wrong: bool = True) -> None:
     keys = [other for other in _wrong(con) if other != key] + ([key] if wrong else [])
     with con:
         con.execute("INSERT OR REPLACE INTO settings VALUES ('not_trips', ?)", (json.dumps(keys),))
+
+
+def _moved(con: sqlite3.Connection) -> dict[int, str]:
+    """Return the key of the trip where the user has put each photo, or nothing if in none."""
+    return dict(con.execute("SELECT photo_id, trip FROM trip_photos"))
+
+
+def _made(con: sqlite3.Connection) -> dict[str, str]:
+    """Return the names of the trips made by the user, by their keys."""
+    return read_setting(con, "trips_made", {})
+
+
+def make_trip(con: sqlite3.Connection, name: str) -> str:
+    """Make a trip, which is not seen until it has photos. Return its key."""
+    key = f"{MADE}{secrets.token_hex(6)}"
+    with con:
+        _keep_made(con, _made(con) | {key: " ".join(name.split())})
+    return key
+
+
+def _keep_made(con: sqlite3.Connection, made: dict[str, str]) -> None:
+    con.execute("INSERT OR REPLACE INTO settings VALUES ('trips_made', ?)", (json.dumps(made),))
+
+
+def put_photos(con: sqlite3.Connection, photos: Iterable[int], key: str) -> dict[int, str | None]:
+    """Put some photos in a trip or, without a key, in none, with those almost equal to them.
+
+    Return what has to be given to 'put_back' to undo it.
+    """
+    every = sorted({copy for photo in photos for copy in copies(con, photo)})
+    before = _moved(con)
+    with con:
+        con.executemany(
+            "INSERT OR REPLACE INTO trip_photos VALUES (?, ?)", [(photo, key) for photo in every]
+        )
+    return {photo: before.get(photo) for photo in every}
+
+
+def put_back(con: sqlite3.Connection, before: dict[int, str | None]) -> None:
+    """Undo 'put_photos'. A trip that was made for them, and is empty now, goes too."""
+    with con:
+        con.executemany("DELETE FROM trip_photos WHERE photo_id = ?", [(i,) for i in before])
+        con.executemany(
+            "INSERT INTO trip_photos VALUES (?, ?)",
+            [(photo, key) for photo, key in before.items() if key is not None],
+        )
+        used = set(_moved(con).values())
+        _keep_made(con, {key: name for key, name in _made(con).items() if key in used})
+
+
+def free_photos(con: sqlite3.Connection, trips: Iterable[Trip], first: str, last: str) -> list[int]:
+    """Return the photos of some days that are in no trip, and were not taken out of one."""
+    taken = {photo for trip in trips for photo in trip.photos} | _moved(con).keys()
+    rows = con.execute(
+        "SELECT id, path FROM album WHERE LENGTH(taken) >= 10 AND substr(taken, 1, 10)"
+        " BETWEEN ? AND ? AND hash IS NOT NULL ORDER BY taken, id",
+        (first, last),
+    )
+    return [photo for photo, path in rows if photo not in taken and not is_screenshot(path)]
+
+
+def _arrange(con: sqlite3.Connection, found: list[Trip]) -> list[Trip]:
+    """Put each photo where the user wants, and add the trips that they have made."""
+    moved, made = _moved(con), _made(con)
+    if not moved:
+        return found
+    wrong = set(_wrong(con))
+    where = {}
+    for key in set(moved.values()):
+        trip = key and key not in made and find_again(key, found)
+        where[key] = trip.key if trip else key
+    known = {trip.key for trip in found} | made.keys() | {""}
+    goes = {photo: where[key] for photo, key in moved.items() if where[key] in known}
+    new: dict[str, list[int]] = defaultdict(list)
+    for photo, key in goes.items():
+        new[key].append(photo)
+    # Those of a trip that was removed are again where they were
+    goes = {photo: key for photo, key in goes.items() if not (key in made and key in wrong)}
+    trips = []
+    for trip in found:
+        own = [photo for photo in trip.photos if goes.get(photo, trip.key) == trip.key]
+        more = [photo for photo in new[trip.key] if photo not in set(trip.photos)]
+        if len(own) == len(trip.photos) and not more:
+            trips.append(trip)
+        elif changed := _with_photos(con, trip, own, more):
+            trips.append(changed)
+    for key, name in made.items():
+        empty = Trip(name, "", "", "", (), origin=key)
+        if trip := _with_photos(con, empty, new[key], []):
+            trips.append(trip)
+    return sorted(trips, key=lambda trip: (trip.first, trip.last), reverse=True)
+
+
+def _with_photos(
+    con: sqlite3.Connection, trip: Trip, own: list[int], more: list[int]
+) -> Trip | None:
+    """Return a trip with its photos and some more, in order. The user has said that they are."""
+    taken = {
+        photo: when or (str(year) if year else "")
+        for photo, when, year in con.execute(
+            "SELECT id, substr(taken, 1, 10), year FROM album"
+            " WHERE id IN (SELECT value FROM json_each(?))",
+            (json.dumps(own + more),),
+        )
+    }
+    if not taken:
+        return None
+    first, last = _extent([taken[photo] for photo in own or more if photo in taken])
+    if len(own) == len(trip.photos) and trip.first:
+        first, last = trip.first, trip.last
+    for photo in more:
+        when = taken.get(photo, "")[: len(first)]
+        if len(first) >= 7 and len(when) == len(first):
+            begins, ends, day = (
+                date.fromisoformat(f"{one}-01"[:10]).toordinal() for one in (first, last, when)
+            )
+            if begins - NEAR <= day <= ends + NEAR:
+                first, last = min(first, when), max(last, when)
+    photos = tuple(sorted(taken, key=lambda photo: (taken[photo], photo)))
+    return replace(trip, first=first, last=last, photos=photos, origin=trip.key)
+
+
+def _extent(dates: list[str]) -> tuple[str, str]:
+    """Return the first and the last of some dates, as exactly as most of them are known."""
+    for length in (10, 7, 4):
+        some = [when[:length] for when in dates if len(when) >= length]
+        if some and len(some) * 2 >= len(dates):
+            return min(some), max(some)
+    return "", ""

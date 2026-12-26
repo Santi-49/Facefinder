@@ -16,6 +16,7 @@ from .engine import Engine
 from .families import Family, list_families, split
 from .fetch import Fetcher
 from .folders import list_folders
+from .labels import Labels
 from .media import Media
 from .nearby import Doors, Nearby
 from .places import fold
@@ -65,6 +66,7 @@ class Library:
     television: Callable[[list[int]], str] | None = None  # shows photos there, or says why not
     has_television: Callable[[], bool] = lambda: True  # noqa: RUF009
     trips: Trips = field(default_factory=Trips)
+    labels: Labels = field(default_factory=Labels)
     opened: dict[str, str] = field(default_factory=dict)  # the group left open in each page
     _people: list[db.Person] = field(default_factory=list)
     _seen: tuple[int, int] | None = None
@@ -248,18 +250,27 @@ def html(content: str, tag: str = "div") -> ui.html:
 
 
 def tiles(
-    items: Iterable[tuple[object, list[str]]], kind: str, handler: Callable, always: bool
+    items: Iterable[tuple[object, list[str]]],
+    kind: str,
+    handler: Callable,
+    always: bool,
+    keys: dict[str, Callable[[list[int]], object]] | None = None,
 ) -> None:
-    """Show tiles in sections, usually one per year. app.js draws those near the view."""
+    """Show tiles in sections, usually one per year. app.js draws those near the view.
+
+    The keys do something with the photos chosen or, if there are none, the one pointed at.
+    """
     sections = "".join(
         f'<section id="y{name}" style="--count:{len(cells)}"><h2>{name or "Sin fecha"}</h2>'
         f'<div class="grid" data-cells="{escape(" ".join(cells))}"></div></section>'
         for name, cells in items
     )
     select = "always" if always else "check"
-    html(sections).classes(f"tiles {kind}").props(f"data-select={select}").on(
-        "click", handler, js_handler="(event) => tileClick(event, emit)"
-    )
+    shown = html(sections).classes(f"tiles {kind}").props(f"data-select={select}")
+    shown.on("click", handler, js_handler="(event) => tileClick(event, emit)")
+    for key, action in (keys or {}).items():
+        shown.on(f"key-{key}", lambda e, action=action: action(e.args),
+                 js_handler="(event) => emit(event.detail)")  # fmt: skip
 
 
 def photo_tile(photo: db.Photo, copies: int = 1) -> str:

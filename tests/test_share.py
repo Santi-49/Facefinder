@@ -1,5 +1,6 @@
 """Two computers paired once: what one processed is not processed again in the other."""
 
+import json
 import shutil
 import threading
 import time
@@ -209,6 +210,58 @@ def test_what_the_one_that_calls_processed_also_goes_to_the_other(house, photos)
     house.two.sharing.round()
     house.two.sharing.round()
     assert "new.png" not in [path for _, path, _ in share.list_pending(house.one.con)]
+
+
+def test_the_labels_of_the_trips_are_the_same_in_both(house):
+    key = "2018-08-10|2018-08-13|Roma"
+
+    def keep(computer, labels):
+        with computer.con as con:
+            con.execute(
+                "INSERT OR REPLACE INTO settings VALUES ('trip_labels', ?)", (json.dumps(labels),)
+            )
+
+    house.bring()
+    keep(house.one, {key: ["Con los primos"]})
+    time.sleep(0.01)
+    house.two.sharing.round()
+    assert db.read_setting(house.two.con, "trip_labels", {}) == {key: ["Con los primos"]}
+    keep(house.two, {key: []})  # none, which is not the same as those that were found
+    time.sleep(0.01)
+    house.two.sharing.round()
+    assert db.read_setting(house.one.con, "trip_labels", {}) == {key: []}
+    keep(house.one, {})
+    time.sleep(0.01)
+    house.two.sharing.round()
+    assert db.read_setting(house.two.con, "trip_labels", {}) == {}
+
+
+def test_the_photos_put_in_a_trip_are_shared(house):
+    from facefinder.trips import make_trip, put_back, put_photos
+
+    house.bring()
+
+    def photo(computer):
+        row = computer.con.execute("SELECT photo_id FROM files WHERE path LIKE '%b.png'")
+        return row.fetchone()[0]
+
+    def there(computer):
+        rows = computer.con.execute("SELECT photo_id, trip FROM trip_photos").fetchall()
+        return rows, db.read_setting(computer.con, "trips_made", {})
+
+    key = make_trip(house.one.con, "En casa")
+    before = put_photos(house.one.con, [photo(house.one)], key)
+    time.sleep(0.01)
+    house.two.sharing.round()
+    assert there(house.two) == ([(photo(house.two), key)], {key: "En casa"})
+    put_photos(house.two.con, [photo(house.two)], "")
+    time.sleep(0.01)
+    house.two.sharing.round()
+    assert there(house.one)[0] == [(photo(house.one), "")]
+    put_back(house.one.con, before)
+    time.sleep(0.01)
+    house.two.sharing.round()
+    assert there(house.two) == ([], {})
 
 
 def test_the_computers_see_each_other_with_the_screensaver_off(saver, tmp_path):
