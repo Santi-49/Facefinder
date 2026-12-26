@@ -231,7 +231,7 @@ def read_ages(text: str) -> tuple[int, int] | None:
 def find_with(lib: Library, search: Search) -> list[db.Photo]:
     """Find the photos of some people, or all of them if there are none."""
     if not search.people:
-        return [p for p in db.all_photos(lib.con) if search.allows(p)]
+        return [p for p in db.all_photos(lib.con, waiting=True) if search.allows(p)]
     photos = db.find_photos(lib.con, search.people, search.match_any, alone=search.alone)
     if search.ages:
         born = {p.id: p.born for p in lib.people()}
@@ -363,9 +363,7 @@ def photos_page(lib: Library, search: Search) -> None:
             shown = [p for p in photos if in_years(p)]
             if not searching_now():
                 with ui.element("div").classes("row").style("margin-bottom:28px"):
-                    title = "Todavía no hay nadie con nombre"
-                    if lib.is_starting():
-                        title = "Todavía se están mirando tus fotos"
+                    title = "Tus fotos" if photos else "Todavía no hay fotos"
                     html("¿A quién buscas?" if everyone else title, "h1")
                     ui.element("span").classes("push")
                     order_menu()
@@ -377,7 +375,7 @@ def photos_page(lib: Library, search: Search) -> None:
                 if not everyone:
                     text = "Pon nombre a las caras en Personas."
                     if lib.is_starting():
-                        text = "Las caras irán saliendo en Personas, para ponerles nombre."
+                        text = "Las caras irán saliendo en Personas. Mientras, ya puedes verlas."
                     html(text, "p").classes("mute")
                 choose_years(Counter(p.year for p in photos if p.year))
                 show(groups)
@@ -435,6 +433,13 @@ def photos_page(lib: Library, search: Search) -> None:
                     "mute"
                 )
             selection(names, shown)
+
+        def follow() -> None:
+            """Show the first photos as soon as they are found."""
+            nonlocal empty
+            if empty and db.all_photos(lib.con, waiting=True):
+                empty = False
+                content.refresh()
 
         def searching_now() -> bool:
             return not search.is_empty
@@ -688,6 +693,9 @@ def photos_page(lib: Library, search: Search) -> None:
             unselect()
 
         content()
+        empty = search.is_empty and not db.all_photos(lib.con, waiting=True)
+        if empty:
+            ui.timer(2, follow)
 
 
 # It works in the window: see app.js

@@ -2964,3 +2964,22 @@ def test_new_folders_are_checked_with_the_others(tmp_path):
         check_new(photos, [inside.resolve()])
     with pytest.raises(ValueError, match="no existe"):
         check_new(tmp_path / "gone", [])
+
+
+def test_photos_can_be_seen_before_they_are_processed(tmp_path):
+    from facefinder.folders import add_folder
+    from facefinder.index import scan_folders
+
+    root = tmp_path / "fotos"
+    (root / "2019").mkdir(parents=True)
+    for name in ("2019/IMG_20190712_1.jpg", "suelta.jpg", "clip.mp4"):
+        (root / name).write_bytes(b"x")
+    con = db.connect(tmp_path / "faces.db")
+    add_folder(con, root)
+    scan_folders(con)
+    assert db.all_photos(con) == []
+    seen = db.all_photos(con, waiting=True)  # but not the videos
+    assert [(p.path, p.taken) for p in seen] == [
+        ("2019/IMG_20190712_1.jpg", "2019-07-12"),
+        ("suelta.jpg", None),
+    ]

@@ -12,6 +12,8 @@ from typing import NamedTuple
 
 import numpy as np
 
+from .video import is_video
+
 log = logging.getLogger(__name__)
 
 # files.state
@@ -262,10 +264,16 @@ def _meet(con: sqlite3.Connection, video: int, people: Sequence[int]) -> bool:
     return len(moments) == len(set(people)) and bool(set.intersection(*moments.values()))
 
 
-def all_photos(con: sqlite3.Connection) -> list[Photo]:
-    """Return everything that has been processed, the latest first."""
-    rows = con.execute(f"SELECT {PHOTO} FROM album WHERE hash IS NOT NULL ORDER BY year DESC, path")
-    return [Photo(*row) for row in rows]
+def all_photos(con: sqlite3.Connection, waiting: bool = False) -> list[Photo]:
+    """Return everything that has been processed, the latest first.
+
+    waiting adds the photos that have not been opened yet, with what their names tell. Not the
+    videos: how long they last is needed to show them.
+    """
+    which = "1" if waiting else "hash IS NOT NULL"
+    rows = con.execute(f"SELECT {PHOTO}, hash IS NULL FROM album WHERE {which}"
+                       " ORDER BY year DESC, path")  # fmt: skip
+    return [Photo(*row[:-1]) for row in rows if not (row[-1] and is_video(row[2]))]
 
 
 def years(con: sqlite3.Connection) -> Counter[int]:
