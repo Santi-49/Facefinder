@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.30.4](https://github.com/Santi-49/Facefinder/compare/v1.30.3...v1.30.4) (2026-12-26)
+
+
+### Bug Fixes
+
+* what is put in the queue is read first, and the television waits for it ([853db1f](https://github.com/Santi-49/Facefinder/commit/853db1f962200ee864f741e09785f7508b9d731f))
+
 ## [1.30.3](https://github.com/Santi-49/Facefinder/compare/v1.30.2...v1.30.3) (2026-12-26)
 
 
