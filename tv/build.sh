@@ -23,7 +23,7 @@ cp "$libraries"/*.jar out/jars/
 "$tools/aapt2" link -I "$platform" --manifest src/main/AndroidManifest.xml --min-sdk-version 24 \
     --target-sdk-version 34 --version-code 9 --version-name 1.8 --auto-add-overlay --no-version-vectors \
     --rename-manifest-package es.facefinder.tv --extra-packages "${packages#:}" --java out/java \
-    --proguard out/kept.txt -o out/raw.apk $(printf -- '-R %s ' out/res/*.zip) -R out/res.zip
+    --proguard out/kept.txt -o out/raw.apk $(printf -- '-R %s ' out/res/*.zip) -A src/main/assets -R out/res.zip
 javac -nowarn --release 11 -cp "$platform:$(printf '%s:' out/jars/*.jar)" -d out/classes \
     src/main/java/es/facefinder/tv/*.java $(find out/java -name '*.java')
 # Only what is used of the libraries

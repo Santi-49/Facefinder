@@ -42,7 +42,7 @@ public final class MainActivity extends Activity {
     private void stop() {
         unregisterReceiver(volume);
         cast.stop();
-        view.destroy();
+        Photos.close(view);
     }
 
     @Override

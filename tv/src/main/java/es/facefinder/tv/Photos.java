@@ -13,6 +13,7 @@ import android.os.Looper;
 import android.view.KeyEvent;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -37,6 +38,7 @@ final class Photos {
 
     static WebView create(Context context) {
         WebView view = new WebView(context);
+        view.setTag(new Disk(view));
         view.setBackgroundColor(Color.BLACK);
         view.getSettings().setJavaScriptEnabled(true);
         view.getSettings().setMediaPlaybackRequiresUserGesture(false); // videos start alone
@@ -44,8 +46,18 @@ final class Photos {
         Handler handler = new Handler(Looper.getMainLooper());
         view.setWebViewClient(new WebViewClient() {
             @Override
+            public WebResourceResponse shouldInterceptRequest(WebView web, WebResourceRequest request) {
+                String address = request.getUrl().toString();
+                return address.startsWith(Disk.PAGE) ? Disk.answer(context, address) : null;
+            }
+
+            @Override
             public void onReceivedError(WebView web, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) {
+                    if (Disk.folder(context) != null) {
+                        ((Disk) web.getTag()).show();
+                        return;
+                    }
                     say(web, "No encuentro el ordenador. ¿Está encendido, con Facefinder abierto?");
                     handler.removeCallbacksAndMessages(null);
                     handler.postDelayed(() -> open(web), RETRY);
@@ -122,12 +134,21 @@ final class Photos {
     }
 
     static void open(WebView view) {
-        String address = preferences(view.getContext()).getString(ADDRESS, null);
+        String address = address(view.getContext());
         if (address == null) {
             say(view, "Falta conectar la tele con el ordenador.");
         } else {
             view.loadUrl(address);
         }
+    }
+
+    static String address(Context context) {
+        return preferences(context).getString(ADDRESS, null);
+    }
+
+    static void close(WebView view) {
+        ((Disk) view.getTag()).close();
+        view.destroy();
     }
 
     private static void say(WebView view, String text) {
