@@ -87,14 +87,17 @@ async def trips_page(lib: Library) -> None:
                         {"Todos": None, "Viajes": False, "Salidas de un día": True}, days, choose
                     )
             shown = [trip for trip in trips if days is None or trip.is_day == days]
-            for year, some in groupby(shown, key=lambda trip: trip.year):
-                html(str(year), "h2")
+            years = ""
+            for year, group in groupby(shown, key=lambda trip: trip.year):
+                some = list(group)
                 cards = "".join(
                     f'<a href="{_link(trip)}"><img src="/media/thumb/{covers[trip.key]}" alt=""'
                     f' loading="lazy"><b>{escape(trip.title)}</b><small>{_short(trip)}</small></a>'
                     for trip in some
                 )
-                html(cards).classes("journeys")
+                years += f'<section style="--count:{len(some)}"><h2>{year}</h2><div>{cards}</div>'
+                years += "</section>"
+            html(years).classes("journeys")
 
         if trips:
             listing()
@@ -158,12 +161,17 @@ async def trip_page(lib: Library, key: str) -> None:
         def use() -> None:
             """Show only this trip in the screensaver, or everything again."""
             on = not is_chosen()
-            lib.saver.change(trips=[trip.key] if on else [])
+            others = [k for k in lib.saver.settings.trips if find_again(k, trips) != trip]
+            lib.saver.change(trips=[trip.key] if on else others)
             actions.refresh()
+            if on:
+                text = f"En la tele solo saldrán fotos de {trip.title}."
+            elif others:
+                text = f"{trip.title} ya no sale en la tele."
+            else:
+                text = "En la tele vuelven a salir todas."
             tell(
-                f"En la tele solo saldrán fotos de {trip.title}."
-                if on
-                else "En la tele vuelven a salir todas.",
+                text,
                 "Ver el salvapantallas",
                 lambda: ui.navigate.to("/salvapantallas"),
             )

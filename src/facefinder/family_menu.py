@@ -17,15 +17,21 @@ class FamilyMenu:
         lib: Library,
         changed: Callable[[], None],
         create: Callable[[int], None] | None = None,
+        box: ui.dialog | None = None,
     ) -> None:
         self._lib, self._changed, self._create = lib, changed, create
         self._person: db.Person | None = None
-        with ui.context_menu().classes("family-menu") as self._menu:
-            self._content = ui.element("div")
+        with box or ui.context_menu().classes("family-menu") as self._menu:
+            self._content = ui.element("div").classes("ask" if box else "")
 
     def add(self, face: ui.element, person: db.Person) -> None:
         """Open it with the right button on this face."""
         face.on("contextmenu", lambda: self._show(person))
+
+    def open(self, person: db.Person) -> None:
+        """Open it as a dialog, for whoever does not know about the right button."""
+        self._show(person)
+        self._menu.open()
 
     def _show(self, person: db.Person) -> None:
         self._person = person
@@ -33,7 +39,7 @@ class FamilyMenu:
         now = next((family for family in everyone if person.id in family.people), None)
         self._content.clear()
         with self._content:
-            html(f"Mover a {escape(person.name)}", "p").classes("mute")
+            html(f"¿En qué grupo va {escape(person.name)}?", "p").classes("mute")
             for family in everyone:
                 if family is not now:
                     self._line(family.name, lambda name=family.name: self._move(name))

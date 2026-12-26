@@ -283,8 +283,6 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
     def play(photos: list[int]) -> str:
         """Show some photos on the television now. Return what went wrong, if anything."""
         ip = saver.state()["tv_ip"]
-        if not ip and not saver.state()["watching"]:
-            return "Primero hay que preparar la tele, en Salvapantallas."
         if not saver.settings.on:
             network.set(True)
         saver.play(photos)
@@ -302,6 +300,7 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
         return ""
 
     lib.television = play
+    lib.has_television = lambda: bool(saver.settings.tv_ip) or saver.is_watched
 
     @app.post("/saver/cast/serial")
     def cast_serial() -> dict:

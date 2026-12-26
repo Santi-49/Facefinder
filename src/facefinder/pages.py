@@ -244,6 +244,10 @@ async def watch_photos(lib: Library, photos: list[db.Photo]) -> bool:
     """Show some photos on the television, in the order in which they are seen here."""
     some = photos[:MOST_WATCHED]
     tell("Poniéndolo en la tele…")
+    if not lib.has_television():
+        tell("Falta preparar la tele, solo la primera vez.", "Prepararla",
+             lambda: ui.navigate.to("/salvapantallas"))  # fmt: skip
+        return False
     problem = await run.io_bound(lib.television, [p.id for p in some])
     if problem:
         tell(problem)
@@ -341,7 +345,7 @@ def photos_page(lib: Library, search: Search) -> None:
             html(icon("search")).style("display:contents")
             ui.element("input").classes("field").props(
                 'type=search aria-label="Buscar con palabras"'
-                ' placeholder="Busca con palabras: nieve, tarta, Burgos, un nombre…"'
+                ' placeholder="Busca: nieve, Burgos, un nombre…"'
             ).on("search", lambda e: look_for(e.args), js_handler="(e) => emit(e.target.value)")
             button("Buscar con una foto", lambda: ui.navigate.to("/foto"), "only inside", "camera")
         if search.text:
@@ -402,6 +406,12 @@ def photos_page(lib: Library, search: Search) -> None:
             choose_years(Counter(p.year for p in photos if p.year))
             if shown:
                 show(groups)
+            elif search.text and not lib.con.execute("SELECT 1 FROM looks LIMIT 1").fetchone():
+                html("Todavía no se puede buscar por lo que se ve", "h2")
+                html(
+                    "Estará cuando acabe de mirar las fotos. Mientras, busca por nombre o por"
+                    " lugar.", "p",
+                ).classes("mute")  # fmt: skip
             elif search.text:
                 html("No se ha encontrado nada parecido", "h2")
                 html(
@@ -759,7 +769,7 @@ def people_page(lib: Library, limit: int) -> None:
             nonlocal editing, old_name
             editing = copy.deepcopy(family)  # it may not be saved
             old_name = family.name if family and family.people else ""
-            known.refresh()
+            update()
 
         def edit_family(parts: list[tuple[families.Family | None, list[db.Person]]]) -> None:
             """Choose who is in a family, and how it is called."""
@@ -803,8 +813,7 @@ def people_page(lib: Library, limit: int) -> None:
             text = (
                 "Toca a los que viven en casa. Salen los primeros y no van en otros grupos."
                 if editing.home
-                else "Toca a quienes forman parte. Si tocas dos veces a alguien, sigue en el grupo"
-                " pero no sale con él en el salvapantallas."
+                else "Toca a quienes forman parte."
             )
             html(text, "p").classes("mute")
             with ui.element("div").classes("row family"):
@@ -827,8 +836,13 @@ def people_page(lib: Library, limit: int) -> None:
             members = [person for _, some in parts for person in some if person.id in inside]
             if members:
                 choices(members)
+                if not editing.home:
+                    html("Si tocas dos veces a alguien, sigue en el grupo pero no sale con él en"
+                         " el salvapantallas.", "p").classes("mute")  # fmt: skip
                 html("Añadir a alguien", "h2")
             html(FILTER)
+            if not lib.opened.get("Grupo"):  # with nobody in sight, there is nothing to touch
+                lib.opened["Grupo"] = parts[-1][0].name if parts[-1][0] else "Los demás"
             folds = Folds(lib, "Grupo")
             for family, some in parts:
                 others = [person for person in some if person.id not in inside]
@@ -857,6 +871,8 @@ def people_page(lib: Library, limit: int) -> None:
         @ui.refreshable
         def question() -> None:
             """Ask about one pair at a time, the most likely first."""
+            if editing is not None:
+                return
             everyone = {p.id: p for p in lib.people()}
             pair = next_pair(lib.con, skipped)
             if not pair or not everyone.keys() >= set(pair):
@@ -898,6 +914,8 @@ def people_page(lib: Library, limit: int) -> None:
 
         @ui.refreshable
         def groups() -> None:
+            if editing is not None:
+                return
             unnamed = [p for p in lib.people() if not people.is_named(p.name) and not p.hidden]
             company = db.in_company(lib.con)
             unnamed.sort(key=lambda p: -p.photos - company.get(p.id, 0))
@@ -968,7 +986,9 @@ def people_page(lib: Library, limit: int) -> None:
                 box.delete()
 
         def put_away(person: db.Person, box: ui.element) -> None:
-            tell_change(lib, "Oculto.", people.hide(lib.con, person.id))
+            tell_change(
+                lib, "No se volverá a preguntar por esta persona.", people.hide(lib.con, person.id)
+            )
             hidden.refresh()
             classmates.refresh()
             box.delete()
@@ -976,6 +996,8 @@ def people_page(lib: Library, limit: int) -> None:
         @ui.refreshable
         def classmates() -> None:
             """Offer to put away at once those who go with others of no interest."""
+            if editing is not None:
+                return
             here = {p.id: p for p in lib.people()}
             some = [i for i in db.of_no_interest(lib.con) if i in here and i not in wanted][:24]
             if len(some) < 3:
@@ -1030,6 +1052,10 @@ def people_page(lib: Library, limit: int) -> None:
 
         @ui.refreshable
         def hidden() -> None:
+            if editing is not None:
+                return
+            html(MISSING, "details").classes("tip")
+            ui.element("div").classes("gap")
             away = [p for p in lib.people() if p.hidden]
             if away:
                 verb = "Dejar de ver" if show_hidden else "Ver"
@@ -1037,15 +1063,15 @@ def people_page(lib: Library, limit: int) -> None:
             if show_hidden:
                 with ui.element("div").classes("known"):
                     for person in away:
-                        card(person)
+                        card(person).on(
+                            "click", lambda person=person: ui.navigate.to(f"/persona/{person.id}")
+                        )
 
         known()
         question()
         classmates()
         groups()
-        html(MISSING, "details").classes("tip")
         ui.timer(3, follow)
-        ui.element("div").classes("gap")
         hidden()
 
 
@@ -1103,6 +1129,9 @@ def person_page(lib: Library, person: int) -> None:
             who.hidden = not who.hidden
             actions.refresh()
 
+        with ui.dialog() as box:
+            family_menu = FamilyMenu(lib, lambda: None, box=box)
+
         @ui.refreshable
         def actions() -> None:
             if named:
@@ -1112,6 +1141,8 @@ def person_page(lib: Library, person: int) -> None:
             with menu("Más opciones"):
                 if named:
                     button("Es la misma persona que…", join, "plain")
+                if named and families.list_families(lib.con):
+                    button("Cambiar de grupo", lambda: family_menu.open(who), "plain")
                 button("Dejar de ocultar" if who.hidden else "Ocultar", hide, "plain")
 
         async def choose_cover() -> None:
@@ -1208,7 +1239,8 @@ def person_page(lib: Library, person: int) -> None:
                 .classes("row")
                 .style("margin-bottom:24px" + (";margin-top:32px" if doubtful else ""))
             ):
-                html("Elige las caras que estén mal para moverlas, separarlas o quitarlas.", "p")
+                html(f"Toca las caras que no sean de {escape(who.name)}." if named
+                     else "Toca las caras que sean de otra persona.", "p")  # fmt: skip
                 ui.element("span").classes("push")
                 switch({"Por año": False, "Las dudosas primero": True}, doubtful, set_doubtful)
 
@@ -1273,11 +1305,12 @@ def person_page(lib: Library, person: int) -> None:
             if picked:
                 with ui.element("div").classes("bar"):
                     html(count(len(picked), "cara elegida", "caras elegidas"), "span")
-                    button("Mover a…", move)
-                    button("Separar", separate)
-                    button("Quitar", remove)
-                    if len(picked) == 1:
-                        button("Usar de portada", cover)
+                    button("Es otra persona…", move)
+                    button(f"No es {who.name}" if named else "Quitar", remove)
+                    with menu("Más opciones"):
+                        button("Separar en alguien nuevo", separate, "plain")
+                        if len(picked) == 1:
+                            button("Usar de portada", cover, "plain")
                     button("Cancelar", unselect, "plain")
 
         waiting: list[Candidate] = []

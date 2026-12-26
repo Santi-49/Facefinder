@@ -88,7 +88,7 @@ button, a { cursor: pointer; }
 .folds { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 36px; } .folds > section { display: contents; }
 .fold::after { content: ""; width: 7px; height: 7px; margin: -4px 2px 0 10px; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .fold::before { content: attr(data-amount); order: 1; margin-left: 8px; font-weight: 500; opacity: .65; } .fold::after { order: 2; }
-.fold { display: inline-flex; align-items: center; } .fold.some::before { color: var(--accent); opacity: 1; font-weight: 600; }
+.fold { display: inline-flex; align-items: center; } .fold.some::before { color: var(--accent); opacity: 1; font-weight: 600; } .fold.main::before { opacity: 1; }
 .fold[aria-expanded="true"] { box-shadow: 0 0 0 2px var(--accent); } .fold[aria-expanded="true"]::after { transform: rotate(-135deg); margin-top: 4px; }
 .folds .inside, .folds .chosen { order: 1; flex: 0 0 100%; margin: 18px 0 0; } .folds .inside:empty, .folds > section:not(.unfolded) .inside { display: none; }
 .folds .inside > .btn { margin-bottom: 22px; } .folds .inside .strip, .folds .inside .known { margin: 0; }
@@ -193,7 +193,7 @@ input.title-field { border: 0; background: none; font-size: 34px; font-weight: 6
 .bar {
   position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 30;
   display: flex; align-items: center; gap: 8px; padding: 10px 12px 10px 20px; border-radius: 16px;
-  background: var(--ink); color: var(--bg); max-width: calc(100vw - 32px);
+  background: var(--ink); color: var(--bg); max-width: calc(100vw - 32px); width: max-content; box-sizing: border-box;
 }
 .bar .btn { background: rgb(128 140 134 / .3); }
 .bar .btn:hover { background: rgb(128 140 134 / .5); }
@@ -295,7 +295,9 @@ input.title-field { border: 0; background: none; font-size: 34px; font-weight: 6
 
 /* Trips */
 .head { margin-bottom: 26px; gap: 14px 20px; } .head h1 + .mute { margin-top: 6px; } .lead { max-width: 62ch; margin-top: 12px; }
-.journeys { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 26px 20px; margin: 14px 0 44px; }
+/* Years with few trips share a row */
+.journeys { display: flex; flex-wrap: wrap; gap: 38px 28px; margin-bottom: 44px; } .journeys section { width: min(100%, var(--count) * 260px - 20px); } .journeys h2 { margin: 0 0 14px; }
+.journeys section div { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 26px 20px; }
 .journeys a { color: inherit; text-decoration: none; }
 .journeys img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--soft); margin-bottom: 10px; } .journeys a:hover img { filter: brightness(1.06); }
 .journeys b { display: block; font-size: 18px; font-weight: 600; line-height: 1.25; } .journeys small { color: var(--mute); font-size: 15px; }
@@ -361,6 +363,8 @@ a.who { color: inherit; text-decoration: none; }
   .page { padding-inline: 18px; } .top { padding-inline: 18px; } .top, .top nav { gap: 18px; } .top .status span + span { display: none; }
   /* Not all the years fit */
   .years span { visibility: hidden; } .years button:nth-child(5n + 1) span, .years .in span { visibility: visible; display: block; margin-inline: -20px; } .years button:first-child span { margin-left: 0; text-align: left; }
+  .bar { flex-wrap: wrap; justify-content: center; } .row > .push + .switch { margin-left: 0; }
+  .saver-next .away { top: -4px; right: -4px; } .saver-next .away::before { inset: 12px; }
   .top nav { mask: linear-gradient(to left, transparent, #000 24px); padding-right: 24px; }
   .viewer { flex-direction: column; } .side { box-sizing: border-box; width: 100%; max-height: 40vh; } .side .shut { position: fixed; top: 12px; right: 12px; margin: 0; } .side .shut + h2 { margin-top: 0; } .stage { padding: 8px; }
 }
