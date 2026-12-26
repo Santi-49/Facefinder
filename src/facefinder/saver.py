@@ -19,6 +19,7 @@ import cv2
 import numpy as np
 
 from . import db
+from .dates import MONTHS
 from .families import in_order, list_families
 from .folders import list_folders
 from .kept import Kept, is_from_before
@@ -64,9 +65,6 @@ PATIENCE = 10  # seconds waiting for the photo that was there when it was closed
 CLIP = 25  # seconds of a video that are shown
 MOST_CLIPS = 150  # kept on the system drive
 PEOPLE_EVERY = 60  # seconds between two looks at who appears with whom
-MONTHS = (
-    "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre"
-).split()
 SECRET = (
     "on",
     "key",
@@ -223,7 +221,7 @@ def load_photos(
         f"""SELECT p.id, COALESCE(p.stack, p.id), p.year, p.taken, p.place, p.path,
                    GROUP_CONCAT(DISTINCT f.person_id), p.duration, JSON_GROUP_ARRAY(f.seconds),
                    p.id IN (SELECT o.photo_id FROM faces o JOIN people n ON n.id = o.person_id
-                            WHERE n.id NOT IN ({marks}) AND n.name NOT LIKE 'Grupo %'),
+                            WHERE n.id NOT IN ({marks}) AND n.name NOT GLOB 'Grupo [0-9]*'),
                    AVG(f.quality),
                    (SELECT COUNT(*) FROM faces o WHERE o.photo_id = p.id
                     AND COALESCE(o.w, {FAR}) >= {FAR // 2}
@@ -831,13 +829,14 @@ class Saver:
         self._watched = 0.0
         self._paused = True  # until a television asks for them, or someone presses play
         self._left_alone = True  # whether no television is showing them
-        self._was_paused = False  # before that
         self._gone = 0.0  # seconds that the slide had been shown when it was paused
         self._chooser: Chooser | None = None
         self._trips = trips or Trips()
         self._for: tuple = ()
         self._loaded = 0.0
         self._place = self._read_place()  # what was on the screen when the program was closed
+        self._was_paused = bool(self._place.get("paused"))  # before the television left
+        self._closed_at = float(self._place.get("at", 0))
         self._first: Slide | None = None  # the same, until there is a copy of it
         self._resumed = False  # whether that has already been looked at
         self._place_at = 0.0
@@ -854,8 +853,6 @@ class Saver:
         self._whole: dict[int, Path] = {}  # the files of the videos that are played whole
         self._planned = 0  # slides chosen since the screensaver was turned on
         self._threads: list[threading.Thread] = []
-        self._was_paused = bool(self._place.get("paused"))
-        self._closed_at = float(self._place.get("at", 0))
 
     # What the user does
 
@@ -943,16 +940,16 @@ class Saver:
     def usual_photos(self) -> list[Photo]:
         """Return the photos of when there are no guests, for a television without the computer."""
         with self._lock:
-            show, away = replace(self.settings), self._away()
+            show = replace(self.settings)
+            away = [person for person in self._all_away() if person not in show.family]
             people = [p["id"] for p in self._people()]
         family = [] if show.everything else show.family
         con = sqlite3.connect(self.database, timeout=30)  # it takes a while: without the lock
         try:
-            photos = load_photos(
-                con, family or people, show.videos, show.hidden, show.avoid + away, show.everything
-            )
+            photos, scenery = self._load_usable(con, family or people, show, away, True)
         finally:
             con.close()
+        photos |= {photo.id: photo for some in scenery for photo in some}
         return sorted(photos.values(), key=lambda photo: (photo.day, photo.id))
 
     def _welcome(self) -> None:
@@ -1156,7 +1153,7 @@ class Saver:
                 """SELECT p.id, COALESCE(p.year, 0), COALESCE(p.size, 0) FROM album p
                    WHERE (?6 OR p.duration IS NULL) AND (?1 = 0 OR p.id = ?1)
                      AND p.id IN (SELECT f.photo_id FROM faces f JOIN people n ON n.id = f.person_id
-                                  WHERE NOT n.hidden AND n.name NOT LIKE 'Grupo %'
+                                  WHERE NOT n.hidden AND n.name NOT GLOB 'Grupo [0-9]*'
                                     AND (?2 = 0 OR n.id = ?2)
                                     AND n.id IN (SELECT value FROM json_each(?5)))
                      AND p.id NOT IN (SELECT photo_id FROM unwanted)
@@ -1257,6 +1254,7 @@ class Saver:
                 "code_left": max(0.0, self._code_until - time.time()),
                 "ended": time.time() - self._ended < WATCHING,
                 "absent": self.absent,
+                "guests": self._guests(),
             }
 
     def _notice(self) -> None:
@@ -1277,6 +1275,7 @@ class Saver:
                 gone, slide, self._first = self._gone, self._first, None
                 self._set_current(slide)
                 self._gone, self._since = gone, now - gone
+                self.keep_place()  # with the moment where the video was
             elif now - self._loaded > PATIENCE:
                 self._first = None
         elif not self._paused and self._resumed:
@@ -1384,7 +1383,7 @@ class Saver:
         """Return everyone with a name in the folders that are shown, close to their company."""
         names = self._con.execute(
             """SELECT id, name, cover_id FROM people
-               WHERE NOT hidden AND name NOT LIKE 'Grupo %' ORDER BY id"""
+               WHERE NOT hidden AND name NOT GLOB 'Grupo [0-9]*' ORDER BY id"""
         ).fetchall()
         key = names, self.settings.hidden, list_families(self._con)
         if key != self._people_of or time.time() - self._people_at > PEOPLE_EVERY:
@@ -1423,8 +1422,10 @@ class Saver:
 
     def _away(self) -> list[int]:
         """Return who does not appear any more, unless they are chosen one by one."""
-        away = [person for family in list_families(self._con) for person in family.away]
-        return [person for person in away if person not in self._chosen()]
+        return [person for person in self._all_away() if person not in self._chosen()]
+
+    def _all_away(self) -> list[int]:
+        return [person for family in list_families(self._con) for person in family.away]
 
     def _seconds(self) -> int:
         """Return how long each photo stays."""
@@ -1542,6 +1543,7 @@ class Saver:
         following = next((slide for slide in self._queue if self._is_ready(slide)), None)
         if not following:
             return  # better the same photo than none
+        self._first = None
         if self._current:
             self._past.append(self._current)
         self._queue.remove(following)
@@ -1700,6 +1702,14 @@ class Saver:
             whole=whole and bool(duration),
         )
 
+    def miss(self, absent: bool) -> None:
+        """Know whether the disk of the photos is missing. When it is back, try them all again."""
+        with self._lock:
+            if self.absent and not absent:
+                self._lost.clear()
+                self._loaded = 0.0
+            self.absent = absent
+
     def play(self, photos: list[int]) -> None:
         """Show some photos now, one after another, and the videos whole. Then it goes on as before.
 
@@ -1810,23 +1820,7 @@ class Saver:
         ).fetchall()
         done += [(s.birthday, s.photos[0].year) for s in self._queue if s.birthday]
         alone = not self._guests()
-        photos = load_photos(
-            self._con,
-            people,
-            show.videos,
-            show.hidden,
-            show.avoid + self._away(),
-            alone and (show.everything or show.scenery or bool(show.trips)),
-        )
-        usable = self._chosen_ones(
-            self._con, {i: p for i, p in photos.items() if i not in self._lost}, show
-        )
-        # With only some trips, everything good in them is shown
-        travelling = show.trips and usable.keys() <= self._trips.photos(self._con, show.trips)
-        scenery: list[list[Photo]] = []
-        if alone and not show.everything and not travelling:
-            scenery = self._scenery(usable) if show.scenery else []
-            usable = {i: photo for i, photo in usable.items() if not photo.nobody}
+        usable, scenery = self._load_usable(self._con, people, show, self._away(), alone)
         looks = load_looks(self._con, usable.keys() | shown.keys())
         self._chooser = Chooser(
             usable,
@@ -1852,6 +1846,26 @@ class Saver:
         elif not self._resumed:
             self._resume()
 
+    def _load_usable(
+        self,
+        con: sqlite3.Connection,
+        people: list[int],
+        show: Settings,
+        away: list[int],
+        alone: bool,
+    ) -> tuple[dict[int, Photo], list[list[Photo]]]:
+        """Return the photos that can be shown, and those of the landscapes of each trip."""
+        nobody = alone and (show.everything or show.scenery or bool(show.trips))
+        photos = load_photos(con, people, show.videos, show.hidden, show.avoid + away, nobody)
+        photos = {i: photo for i, photo in photos.items() if i not in self._lost}
+        photos = self._chosen_ones(con, photos, show)
+        # With only some trips, everything good in them is shown
+        travelling = show.trips and photos.keys() <= self._trips.photos(con, show.trips)
+        if not alone or show.everything or travelling:
+            return photos, []
+        scenery = self._scenery(con, photos) if show.scenery else []
+        return {i: photo for i, photo in photos.items() if not photo.nobody}, scenery
+
     def _chosen_ones(self, con, photos: dict[int, Photo], show: Settings) -> dict[int, Photo]:
         """Leave only the photos of the years and the trips that the user wants."""
         if show.years:
@@ -1862,11 +1876,11 @@ class Saver:
             photos = {i: photo for i, photo in photos.items() if i in inside} or photos
         return photos
 
-    def _scenery(self, photos: dict[int, Photo]) -> list[list[Photo]]:
+    def _scenery(self, con: sqlite3.Connection, photos: dict[int, Photo]) -> list[list[Photo]]:
         """Return the photos of each trip in which there is nobody, not even in the distance."""
-        crowded = {i for (i,) in self._con.execute("SELECT DISTINCT photo_id FROM faces")}
+        crowded = {i for (i,) in con.execute("SELECT DISTINCT photo_id FROM faces")}
         found = []
-        for trip in self._trips.list(self._con):
+        for trip in self._trips.list(con):
             some = [photos[i] for i in trip.photos if i in photos]
             some = [p for p in some if not p.nobody or not p.duration and p.id not in crowded]
             if any(p.nobody for p in some) and not all(p.nobody for p in some):

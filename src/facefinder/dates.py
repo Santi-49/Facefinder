@@ -12,11 +12,20 @@ MONTHS = (
 ).split()
 
 
+def without_impossible_day(value: str) -> str:
+    """Leave only the month of dates such as 2018-02-30, which some cameras and names have."""
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return value[:7]
+    return value
+
+
 def folder_date(path: str) -> str | None:
     """Read the date from names such as '2018/1812 LAPONIA (3).JPG' or 'IMG-20220730-WA5.jpg'."""
     named = FULL_DATE.search(path.rsplit("/", 1)[-1])
     if named:
-        return "-".join(named.groups())
+        return without_impossible_day("-".join(named.groups()))
     year = re.match(r"(19|20)\d\d", path)
     if not year:
         return None

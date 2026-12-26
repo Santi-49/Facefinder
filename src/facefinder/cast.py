@@ -99,7 +99,7 @@ def _talk(ip: str, question: dict, app: str = "") -> Iterator[dict]:
             while True:
                 size = struct.unpack(">I", _read(line, 4))[0]
                 message = _read(line, size)
-                start = message.find(b"{")  # the text goes at the end, and the rest is known
+                start = message.find(b'{"')  # the text goes at the end, and the rest is known
                 if start < 0:
                     continue
                 answer = json.loads(message[start:].decode())

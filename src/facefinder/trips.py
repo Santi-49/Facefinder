@@ -17,7 +17,8 @@ from itertools import groupby
 
 import numpy as np
 
-from .dates import MONTHS
+from .dates import MONTHS, without_impossible_day
+from .names import event_name, is_screenshot
 from .places import fold, town_names
 
 CELL = 0.2  # degrees, some 20 km: places so close are the same one
@@ -106,18 +107,16 @@ class _Shot:
 
 def find_trips(con: sqlite3.Connection) -> list[Trip]:
     """Return all the trips and days out, the latest first."""
-    from .saver import event_name, is_screenshot  # it also needs this module
-
     rows = con.execute(
         "SELECT id, taken, lat, lon, place, path FROM album"
         " WHERE taken IS NOT NULL AND LENGTH(taken) >= 7 AND hash IS NOT NULL"
     )
     shots = [
-        _Shot(photo, taken[:10], lat, lon, place or "", event_name(path))
+        _Shot(photo, without_impossible_day(taken[:10]), lat, lon, place or "", event_name(path))
         for photo, taken, lat, lon, place, path in rows
         if not is_screenshot(path)
     ]
-    names = con.execute("SELECT name FROM people WHERE name NOT LIKE 'Grupo %'")
+    names = con.execute("SELECT name FROM people WHERE name NOT GLOB 'Grupo [0-9]*'")
     people = {word for (name,) in names for word in fold(name).split()}
     found = _by_position(shots)
     taken = {shot.id for some in found for shot in some}

@@ -8,6 +8,8 @@ import pytest
 from conftest import add_photo, unit
 
 from facefinder import db
+from facefinder.dates import folder_date
+from facefinder.metadata import written_date
 from facefinder.saver import KINDS, Chooser, Photo, Saver
 from facefinder.trips import Trips, find_again, find_trips, is_about_a_place, set_wrong
 
@@ -211,3 +213,12 @@ def test_a_place_goes_on_after_opening_the_program_again(travelled) -> None:
     saver._resumed = False
     saver._resume()
     assert saver._first.photos[0].id == trip[7]
+
+
+def test_an_impossible_date_stops_nothing(lived) -> None:
+    assert folder_date("2018/20180230_120000.jpg") == "2018-02"
+    assert written_date("2018:02:30 10:00:00") == "2018-02"
+    rome = shoot(lived, "2018-08-10", ROME, 5)
+    shoot(lived, "2018-02-30", HOME, 1)  # as it was kept by older versions
+    (trip,) = find_trips(lived)
+    assert set(trip.photos) == set(rome)

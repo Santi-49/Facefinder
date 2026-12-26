@@ -5,13 +5,15 @@ from io import BytesIO
 
 from PIL import Image
 
+from .dates import without_impossible_day
+
 Position = tuple[float, float] | None
 
 
 def written_date(text: object) -> str | None:
     """Read the date from '2018:12:26 10:30:00' or '2018-12-26T10:30:00Z'."""
     match = re.match(r"((?:19|20)\d\d)[:-](0[1-9]|1[0-2])[:-](0[1-9]|[12]\d|3[01])", str(text))
-    return "-".join(match.groups()) if match else None
+    return without_impossible_day("-".join(match.groups())) if match else None
 
 
 def valid(latitude: float, longitude: float) -> Position:
