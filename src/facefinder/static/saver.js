@@ -334,7 +334,7 @@
     const current = state.current;
     put('now', current ? slide(current, 'preview') : '<div class="scene empty"><p>Las fotos aparecerán aquí al abrir el salvapantallas en la tele.</p></div>');
     const text = current ? current.photos.map(caption).filter(Boolean).map(safe).join(' y ') : '';
-    const where = state.coming ? 'Cambiando la tele a este ordenador…' : state.elsewhere ? `${safe(state.elsewhere)} está poniendo sus fotos en la tele` : !state.watching ? state.tv_ip || !home ? 'Ahora la tele no las está mostrando' : 'Falta preparar la tele, solo la primera vez' : state.paused ? 'En pausa' : state.playing ? `En la tele, ${state.playing.at} de ${state.playing.of}` : 'En la tele';
+    const where = state.coming ? 'Cambiando la tele a este ordenador…' : state.elsewhere ? `${safe(state.elsewhere)} está poniendo sus fotos en la tele` : !state.watching ? state.tv_ip || !home ? 'Ahora la tele no las está mostrando' : 'Falta preparar la tele, solo la primera vez' : state.live ? `En directo: ${safe(state.live)}` : state.paused ? 'En pausa' : state.playing ? `En la tele, ${state.playing.at} de ${state.playing.of}` : 'En la tele';
     const saved = Boolean(current) && current.photos.every((p) => state.kept.includes(p.id));
     // The main button is what is missing: to put it on the television, or to go on
     const away = home && !state.watching && !state.coming;

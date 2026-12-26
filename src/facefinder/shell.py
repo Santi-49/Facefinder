@@ -9,7 +9,7 @@ from functools import cached_property
 from html import escape
 from pathlib import Path
 
-from nicegui import app, ui
+from nicegui import app, run, ui
 
 from . import db, people
 from .engine import Engine
@@ -17,6 +17,7 @@ from .families import Family, list_families, split
 from .fetch import Fetcher
 from .folders import list_folders
 from .labels import Labels
+from .live import Live
 from .media import Media
 from .nearby import Doors, Nearby
 from .places import fold
@@ -66,7 +67,7 @@ class Library:
     filler: object = None  # copies the photos to a disk for the television: see disk_page
     copier: object = None  # makes the backup: see backup_page
     to_copy: tuple[str, list[int]] | None = None  # the only photos that the user wants in it
-    television: Callable[[list[int]], str] | None = None  # shows photos there, or says why not
+    live: Live | None = None  # sends photos there
     has_television: Callable[[], bool] = lambda: True  # noqa: RUF009
     trips: Trips = field(default_factory=Trips)
     labels: Labels = field(default_factory=Labels)
@@ -372,6 +373,46 @@ TABS = (
 )
 
 
+LIVE_IN = ("Fotos", "Personas", "Viajes", "Mapa")  # where photos are opened
+
+
+def live_button(lib: Library, on_begin: Callable | None = None, kind: str = "") -> None:
+    """Offer to show on the television what is opened here, and say it while it is so."""
+    live = lib.live
+    if not live:
+        return
+
+    async def turn() -> None:
+        if live.on:
+            await run.io_bound(live.stop)
+            tell("Ya no estás en directo. La tele sigue con lo suyo.")
+        elif not lib.has_television():
+            tell("Falta preparar la tele, solo la primera vez.", "Prepararla",
+                 lambda: ui.navigate.to("/salvapantallas"))  # fmt: skip
+        else:
+            live.on = True
+            if on_begin:
+                await on_begin()
+            else:
+                tell("Estás en directo: la foto que abras sale en la tele.")
+        shown.refresh()
+
+    @ui.refreshable
+    def shown() -> None:
+        nonlocal seen
+        seen = live.on
+        text = "Salir del directo" if live.on else "En directo"
+        what = "La foto que abras sale en la tele al momento"
+        button(text, turn, "live on" if live.on else "live", "tv").props(
+            f'title="{text if live.on else what}" aria-pressed={str(live.on).lower()}'
+        )
+
+    seen = live.on
+    with ui.element("div").classes(f"live-place {kind}"):
+        shown()
+    ui.timer(1, lambda: shown.refresh() if seen != live.on else None)
+
+
 def page(lib: Library, here: str) -> ui.element:
     """Create the header and return the container for the page."""
     style, script = (  # with the date, so that the window never keeps an old version
@@ -394,6 +435,8 @@ def page(lib: Library, here: str) -> ui.element:
                 for name, target in TABS
             ), "nav")  # fmt: skip
         status = html("").classes("status")
+        if not new and here in LIVE_IN:
+            live_button(lib)
         mark = " here" if here == "Ajustes" else ""
         html(f'<a href="/ajustes" class="gear{mark}" title="Ajustes" aria-label="Ajustes">'
              f"{GEAR}</a>")  # fmt: skip

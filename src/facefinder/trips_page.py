@@ -424,8 +424,8 @@ async def trip_page(lib: Library, key: str) -> None:
 
             @ui.refreshable
             def actions() -> None:
-                if lib.television:
-                    button("Ver en la tele", lambda: watch(shown), "main", "tv")
+                if lib.live:
+                    button("Poner en la cola", lambda: watch(shown), "main", "queue")
                 with menu("Más opciones"):
                     if lib.saver:
                         text = "Quitarlo del" if is_chosen() else "Dejar solo este viaje en el"
@@ -469,8 +469,8 @@ async def trip_page(lib: Library, key: str) -> None:
                 some = [photo for photo in shown if photo.id in set(picked)]
                 with ui.element("div").classes("bar"):
                     html(count(len(picked), "foto elegida", "fotos elegidas"), "span")
-                    if lib.television:
-                        button("Ver en la tele", lambda: watch(some), "main", "tv")
+                    if lib.live:
+                        button("Poner en la cola", lambda: watch(some), "main", "queue")
                     button("Copiar a una carpeta", lambda: copy(some))
                     if lib.saver:
                         button(off_television.text(lib, picked), lambda: take_off(list(picked)))

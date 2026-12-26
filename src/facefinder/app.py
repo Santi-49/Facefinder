@@ -29,9 +29,10 @@ from .backup_page import backup_page
 from .cast import CastError, clean_id, explain_notice, is_ready, open_app
 from .fetch import Fetcher
 from .folders import find_absent, find_moved, list_folders
+from .live import Live
 from .lookup import lookup_page
 from .media import Media
-from .nearby import HOUSE_PORT, Doors, Nearby
+from .nearby import HOUSE_PORT, Doors, Nearby, computer_name
 from .processing import Processor
 from .saver import Saver
 from .saver_web import PORT, House, Network, controls, local_address, television_address
@@ -57,6 +58,7 @@ log = logging.getLogger(__name__)
 
 
 READERS = 2  # copies made at once: more only make a hard disk slower
+LIVE_EVERY = 15  # seconds between two times that it says that it is still live
 FOLLOW_EVERY = 300  # seconds between two looks at which television is here
 DISKS_EVERY = 10  # seconds between two looks at whether the folders are there
 LOOK_EVERY = 6 * 3600  # seconds between two looks for new photos without the window
@@ -443,13 +445,12 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
 
     app.timer(FOLLOW_EVERY, follow_television)
 
-    def play(photos: list[int]) -> str:
-        """Show some photos on the television now. Return what went wrong, if anything."""
+    def wake() -> str:
+        """Put the photos on the television, if they are not. Return what went wrong, if so."""
         ip = saver.state()["tv_ip"]
         if not saver.settings.on:
             network.set(True)
-        saver.play(photos)
-        if saver.state()["watching"]:
+        if saver.is_watched:
             return ""
         take_back()
         try:
@@ -461,7 +462,16 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
             return f"No se ha podido encender: {error}"
         return ""
 
-    lib.television = play
+    def my_name() -> str:
+        con = db.connect(config.DB_PATH)
+        try:
+            return computer_name(con)
+        finally:
+            con.close()
+
+    live = lib.live = Live(saver, lib.sharing, lib.media, my_name, wake)
+    lib.sharing.hear_live, lib.sharing.hear_queue = live.hear, live.hear_queue
+    app.timer(LIVE_EVERY, lambda: run.io_bound(live.beat) if live.on else None)
     lib.has_television = lambda: bool(saver.state()["tv_ip"]) or saver.is_watched
 
     @app.post("/saver/cast/serial")

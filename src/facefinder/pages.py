@@ -279,18 +279,20 @@ def choose_best(lib: Library, photos: list[db.Photo]) -> list[db.Photo]:
 
 
 async def watch_photos(lib: Library, photos: list[db.Photo]) -> bool:
-    """Show some photos on the television, in the order in which they are seen here."""
+    """Put some photos in the queue of the television, in the order in which they are here."""
     some = photos[:MOST_WATCHED]
-    tell("Poniéndolo en la tele…")
+    tell("Poniéndolo en la cola…")
     if not lib.has_television():
         tell("Falta preparar la tele, solo la primera vez.", "Prepararla",
              lambda: ui.navigate.to("/salvapantallas"))  # fmt: skip
         return False
-    problem = await run.io_bound(lib.television, [p.id for p in some])
+    problem, missing = await run.io_bound(lib.live.queue, [p.id for p in some])
     if problem:
         tell(problem)
         return False
-    text = f"En la tele: {count(len(some), 'foto o vídeo', 'fotos y vídeos')}."
+    text = f"En la cola: {count(len(some) - missing, 'foto o vídeo', 'fotos y vídeos')}."
+    if missing:
+        text += f" El ordenador que lleva la tele no tiene {count(missing, 'otra', 'otras')}."
     if len(some) < len(photos):
         text += f" Solo caben los {len(some)} primeros."
     tell(text, "Controlarla", lambda: ui.navigate.to("/salvapantallas"))
@@ -455,8 +457,8 @@ def photos_page(lib: Library, search: Search) -> None:
                     order_menu()
                 filters_button()
                 if shown:
-                    if lib.television:
-                        button("Ver en la tele", lambda: watch(shown), "main", "tv")
+                    if lib.live:
+                        button("Poner en la cola", lambda: watch(shown), "main", "queue")
                     with menu("Más opciones"):
                         button("Copiar a una carpeta", lambda: copy_to(names, shown), "plain")
                         button("Copia de seguridad", lambda: back_up(lib, names, shown), "plain")
@@ -730,8 +732,8 @@ def photos_page(lib: Library, search: Search) -> None:
                 chosen = [p for p in shown if p.id in set(picked)]
                 with ui.element("div").classes("bar"):
                     html(count(len(picked), "foto elegida", "fotos elegidas"), "span")
-                    if lib.television:
-                        button("Ver en la tele", lambda: watch(chosen), "main", "tv")
+                    if lib.live:
+                        button("Poner en la cola", lambda: watch(chosen), "main", "queue")
                     button("Copiar a una carpeta", lambda: copy_to(names, chosen))
                     if lib.saver:
                         button(off_television.text(lib, picked), lambda: take_off(list(picked)))

@@ -12,7 +12,17 @@ from nicegui.events import KeyEventArguments
 from . import db, off_television, people, trip_move
 from .dates import write, write_age
 from .duplicates import set_main
-from .shell import Library, ask_person, button, face_url, html, label, tell, tell_change
+from .shell import (
+    Library,
+    ask_person,
+    button,
+    face_url,
+    html,
+    label,
+    live_button,
+    tell,
+    tell_change,
+)
 from .video import write_time
 
 
@@ -116,6 +126,7 @@ class Viewer:
         if index != self._index:
             return  # the user has already moved on
         self._photo = photo
+        self._send()
         faces = db.faces_in(lib.con, photo)
         # Faces found by the old program and not processed yet may have odd boxes
         boxes = "".join(
@@ -144,6 +155,7 @@ class Viewer:
                     html(text, "p")
                 if len(copies) > 1:
                     self._choose_copy(photo, copies)
+                live_button(self._lib, self._begin, "over")
                 if self._index:
                     self._arrow("chevron_left", "left:12px", "Foto anterior", -1)
                 if self._index < len(self._photos) - 1:
@@ -175,6 +187,10 @@ class Viewer:
                         "Abrir con el reproductor", lambda: open_file(files[0]), "", "play"
                     ).style("margin-bottom:8px")
                 button("Mostrar en la carpeta", lambda: show_file(files[0]), "", "folder")
+                if self._lib.live:
+                    button("Poner en la cola de la tele", self._queue, "", "queue").style(
+                        "margin-top:8px"
+                    )
                 if self._lib.saver:
                     text = off_television.text(self._lib, [photo])
                     button(text, self._take_off, "", "eye-off").style("margin-top:8px").props(
@@ -188,6 +204,27 @@ class Viewer:
                     button("Usar de portada", self._use_as_cover).style("margin-top:8px")
             for item in self._photos[self._index + 1 : self._index + 2]:  # ready for the next step
                 html(f'<link rel="prefetch" as="image" href="/media/preview/{item}">')
+
+    def _send(self) -> None:
+        """Show it on the television too, if the user is live."""
+        if self._lib.live and self._lib.live.on:
+            background_tasks.create(self._begin())
+
+    async def _begin(self) -> None:
+        problem = await run.io_bound(self._lib.live.open, self._photo)
+        if problem and self._dialog.value:
+            with self._dialog:
+                tell(problem)
+
+    async def _queue(self) -> None:
+        with self._dialog:
+            if not self._lib.has_television():
+                tell("Falta preparar la tele: está en Salvapantallas.")
+                return
+            problem, missing = await run.io_bound(self._lib.live.queue, [self._photo])
+            if missing and not problem:
+                problem = "El ordenador que lleva la tele no tiene esta foto."
+            tell(problem or "En la cola: saldrá en la tele cuando le toque.")
 
     async def _take_off(self) -> None:
         """Do not show it on the television, or show it again."""

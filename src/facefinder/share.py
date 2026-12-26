@@ -281,6 +281,8 @@ class Sharing:
         self.hand: Callable[[str], dict] = lambda address: {}  # sends the television there
         self.saw: Callable[[], None] = lambda: None  # something was seen in another television
         self._seen: dict[str, tuple[list, list, float]] = {}  # what each one knew the last time
+        self.hear_live: Callable[[str, str, dict], None] = lambda *_: None  # see live.py
+        self.hear_queue: Callable[[list[str]], int] = lambda _: 0
         self.page: Callable[[], str] = lambda: ""  # what a television opens here
         self._folders: dict[str, list] = {}  # what each one shares: their ids and names
         self._pages: dict[str, str] = {}  # the same of each one, for the disk of the television
@@ -633,6 +635,26 @@ class Sharing:
                 raise HTTPException(400)
             return self.hand(there)
 
+        @router.post("/live")
+        def live(
+            message: Annotated[dict, Body(embed=True)], computer: str = Depends(check)
+        ) -> dict:
+            name = self.pairs().get(computer, {}).get("name", "Otro ordenador")
+            try:
+                self.hear_live(computer, name, message)
+            except (KeyError, TypeError) as error:
+                raise HTTPException(400) from error
+            except ValueError as error:
+                raise HTTPException(409, str(error)) from None
+            return {}
+
+        @router.post("/queue")
+        def queue(message: Annotated[dict, Body(embed=True)], _: str = Depends(check)) -> dict:
+            try:
+                return {"had": self.hear_queue([str(one) for one in message["photos"][:MOST_SENT]])}
+            except (KeyError, TypeError, ValueError):
+                raise HTTPException(400) from None
+
         @router.post("/photos")
         def photos(
             files: Annotated[list, Body(embed=True, max_length=AT_ONCE)], _: str = Depends(check)
@@ -792,6 +814,18 @@ class Sharing:
         pair = self.pairs().get(some[0])
         return (some[0], pair["name"]) if pair else None
 
+    def tell(self, computer: str, path: str, message: dict) -> dict:
+        """Tell something to the computer that has the television."""
+        pair = self.pairs().get(computer)
+        if not pair:
+            raise ConnectionError
+        if not pair.get("ip"):  # it is the other one that calls
+            place = self._places.get(computer)
+            if not place:
+                raise ConnectionError
+            pair |= dict(zip(("ip", "port"), place, strict=True))
+        return self._ask(pair, path, {"message": message})
+
     def take(self, address: str) -> dict:
         """Have the television show the photos of this computer, and not those of the others.
 
@@ -827,7 +861,7 @@ class Sharing:
                 return json.load(answer)
         except urllib.error.HTTPError as error:
             if error.code == 404:
-                raise ShareError("Ese ordenador ya no comparte con este") from None
+                raise ShareError(OLD) from None
             try:
                 said = json.load(error)["detail"]
             except (ValueError, KeyError, TypeError):
@@ -1118,4 +1152,6 @@ def _seen_from_here(page: str, ip: str) -> str:
     return f"http://{ip}{found[1]}" if found else ""
 
 
+MOST_SENT = 500  # photos put in the queue of another computer at once
+OLD = "Ese ordenador ya no comparte con este"  # or its version does not know it yet
 _DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))

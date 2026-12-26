@@ -71,6 +71,8 @@ ordenador: sigue donde lo dejó.
 | Que siga o no al cerrar la ventana | «Ajustes», «Al cerrar la ventana» |
 | Volver a abrirlo o cerrarlo del todo | El icono junto al reloj, con el botón derecho |
 | Cambiar el nombre de la casa, o salir de ella | «Biblioteca», junto a los otros ordenadores |
+| Que salgan en la tele unas fotos concretas | Elígelas, o abre una, y pulsa «Poner en la cola». Salen cuando les toca |
+| Enseñar fotos en la tele mientras las miras | «En directo», arriba a la derecha. La foto que abres sale en la tele al momento, y no pasa sola. «Salir del directo» lo deja como estaba. Solo puede estar una persona a la vez |
 | Poner en la tele las fotos de este ordenador | «Salvapantallas», «Ponerlas desde este» |
 | Que la tele funcione sin el ordenador | «Biblioteca», «Disco para la tele» |
 | Elegir la calidad del disco de la tele | «Biblioteca», «Disco para la tele». Pone lo que ocuparía cada una |
