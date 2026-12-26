@@ -233,11 +233,18 @@ public final class Disk {
                     Log.i(TAG, "The disk will be brought up to date later: " + error);
                 } finally {
                     busy.set(false);
+                    if (!closed && copied < total) {
+                        main.post(() -> next(RETRY)); // the computer went off in the middle
+                    }
                 }
             }).start();
         }
+        next(REFRESH);
+    }
+
+    private void next(int wait) {
         main.removeCallbacks(again);
-        main.postDelayed(again, REFRESH);
+        main.postDelayed(again, wait);
     }
 
     private void bring(String address, File folder) throws Exception {
@@ -278,6 +285,11 @@ public final class Disk {
                 if (first && here.length() % LISTED == 0) {
                     list(folder, all, here); // it can already be used without the computer
                 }
+            } catch (java.net.SocketException | java.net.SocketTimeoutException error) {
+                if (first) {
+                    list(folder, all, here);
+                }
+                throw error; // the computer has gone: the rest would fail too
             } catch (IOException error) {
                 if (!folder.isDirectory()) {
                     throw error;
@@ -334,9 +346,13 @@ public final class Disk {
     private static void write(File target, InputStream from) throws IOException {
         File partial = new File(target.getPath() + ".part");
         target.getParentFile().mkdirs();
+        // Without waiting for the disk after each one, which takes longer than the copy itself. If it
+        // is taken out in the middle, the page passes over a photo that cannot be read
         try (InputStream in = from; FileOutputStream out = new FileOutputStream(partial)) {
             copy(in, out);
-            out.getFD().sync();
+            if (target.getName().equals(LIST)) {
+                out.getFD().sync();
+            }
         }
         if (!partial.renameTo(target)) {
             throw new IOException("It cannot be written");

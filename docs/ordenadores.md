@@ -3,10 +3,10 @@
 Se emparejan una vez y comparten todo lo que saben de las fotos. Lo que uno ha procesado no se
 procesa otra vez en el otro, y lo que corriges en uno llega al otro.
 
-1. En los dos tiene que estar abierto Facefinder, en la misma red. En uno, con el salvapantallas
-   encendido.
-2. En el otro, abre Biblioteca y pulsa «Emparejar» junto a su nombre. Elige qué carpetas compartes.
-3. En el primero sale un aviso en una esquina. Comprueba que el número es el mismo y elige las suyas.
+1. En los dos tiene que estar abierto Facefinder, en la misma red. Si Windows pregunta si lo dejas
+   usar la red, di que sí.
+2. En uno, abre Biblioteca y pulsa «Emparejar» junto a su nombre. Elige qué carpetas compartes.
+3. En el otro sale un aviso en una esquina. Comprueba que el número es el mismo y elige las suyas.
 
 A partir de ahí va solo mientras los dos estén abiertos. Si uno está apagado, se pone al día al
 volver.

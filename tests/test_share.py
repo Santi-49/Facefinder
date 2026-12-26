@@ -205,3 +205,25 @@ def test_what_the_one_that_calls_processed_also_goes_to_the_other(house, photos)
     house.two.sharing.round()
     house.two.sharing.round()
     assert "new.png" not in [path for _, path, _ in share.list_pending(house.one.con)]
+
+
+def test_the_computers_see_each_other_with_the_screensaver_off(saver, tmp_path):
+    from facefinder.nearby import Doors
+    from facefinder.saver_web import House
+
+    saver.turn_on(False)
+    saver.settings.key = "television"
+    doors, sharing = Doors(saver.database), share.Sharing(saver.database, None)
+    web = TestClient(House(saver, doors, sharing)._app())
+    said = web.get("/hello").json()
+    assert not said["on"] and not said["watching"]
+    assert web.get("/television/tv/state").status_code == 404  # nothing for a television here
+    ticket = {"ticket": "x" * 20, "name": "Portatil", "computer": "two", "code": "1234"}
+    assert web.post("/join", json=ticket).json()["allowed"] is None
+    (waiting, asking) = doors.waiting()
+    assert asking.code == "1234"
+    doors.answer(waiting, True)
+    key = web.post("/join", json=ticket).json()["share"]
+    assert key and web.post("/join", json=ticket).json()["share"] == key  # the same if it repeats
+    assert web.get(f"/compartir/{key}/mark").status_code == 200
+    assert web.get("/compartir/another/mark").status_code == 404

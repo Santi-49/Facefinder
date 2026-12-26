@@ -214,17 +214,19 @@ def library_page(lib: Library) -> None:
                     button("No, cambiar el nombre", lambda ask=ask: rename(ask))
             computers = [one for one in computers if one.id not in pairs]
             if not computers and not pairs:
-                html("Aquí salen los que tengan Facefinder abierto con el salvapantallas encendido,"
-                     " en el mismo wifi.", "p").classes("mute")  # fmt: skip
+                html("Aquí salen los que tengan Facefinder abierto en la misma red.", "p").classes(
+                    "mute"
+                )
             for other in computers:
                 with ui.element("div").classes("place"):
-                    detail = "Está poniendo fotos en la tele" if other.watching else "Encendido"
+                    detail = "Está poniendo fotos en la tele" if other.watching else "Abierto"
                     if asked == other.id:
                         detail = "Acéptalo en ese ordenador. Sale un aviso en una esquina"
                         detail += f", con el número {code}" if code else ""
                     html(f"<b>{escape(other.name)}</b><small>{detail}</small>")
                     if asked != other.id:
-                        button("Ver aquí", lambda other=other: enter(other), "plain")
+                        if other.on:
+                            button("Ver aquí", lambda other=other: enter(other), "plain")
                         button("Emparejar", lambda other=other: pair_with(other), "main")
             button("Buscar otra vez", search).style("margin-top:14px")
 
@@ -232,6 +234,7 @@ def library_page(lib: Library) -> None:
             nonlocal looking
             if not lib.nearby or looking:
                 return
+            lib.answer_others()  # and the others will find this one
             looking = True
             others.refresh()
             await run.io_bound(lib.nearby.look, local_address())
@@ -252,7 +255,9 @@ def library_page(lib: Library) -> None:
                 key = None
             asked = code = ""
             if key:
-                await run.io_bound(lib.sharing.keep, other.id, other.name, other.ip, key)
+                await run.io_bound(
+                    lib.sharing.keep, other.id, other.name, other.ip, key, other.port
+                )
                 lib.answer_others()
                 if work.running:  # it goes on with only what nobody has processed
                     work.restart()

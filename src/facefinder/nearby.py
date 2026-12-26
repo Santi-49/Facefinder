@@ -25,7 +25,8 @@ from .television import find_televisions
 
 log = logging.getLogger(__name__)
 
-PORT = 8123
+PORT = 8123  # of the screensaver
+HOUSE_PORT = 8124  # of the computers among them, always
 PATIENCE = 180  # seconds that a request waits for an answer
 MOST = 3  # requests at once
 PIECE = 1 << 16
@@ -116,13 +117,14 @@ def door(
     screen_key: Callable[[], str],
     watching: Callable[[], bool],
     let: Callable[[str, str], str] | None = None,
+    is_on: Callable[[], bool] = lambda: True,
 ) -> APIRouter:
     """Return what the other computers use to find this one."""
     router = APIRouter()
 
     @router.get("/hello")
     def hello() -> dict:
-        return doors.hello() | {"watching": watching()}
+        return doors.hello() | {"watching": watching(), "on": is_on()}
 
     @router.post("/join")
     def join(
@@ -148,32 +150,42 @@ class Computer:
     name: str
     ip: str
     watching: bool = False  # whether a television is showing its photos
+    on: bool = True  # whether its screensaver is on, to see it here
+    port: int = PORT  # where it answers: only that of the screensaver before version 1.13
 
 
 class Nearby:
     """The other computers of the house, and the keys of those that let this one in."""
 
-    def __init__(self, database: Path, port: int = PORT) -> None:
-        self._database, self._port = database, port
+    def __init__(self, database: Path, port: int = PORT, house: int | None = None) -> None:
+        self._database, self._port, self._house = database, port, house or port
         self.computers: dict[str, Computer] = {}
 
     def look(self, address: str) -> list[Computer]:
         """Look for them in the network. It takes a few seconds."""
-        found = find_televisions(address, self._port)
+        found = [
+            (ip, port)
+            for port in dict.fromkeys((self._house, self._port))
+            for ip in find_televisions(address, port)
+        ]
         with ThreadPoolExecutor(8) as pool:
-            computers = [one for one in pool.map(self._greet, found) if one]
+            all_ = [one for one in pool.map(lambda where: self._greet(*where), found) if one]
+        # The same one answers in both
+        computers = [one for i, one in enumerate(all_) if (one.id, one.ip) not in
+                     {(other.id, other.ip) for other in all_[:i]}]  # fmt: skip
         # Two that say to be the same one: somebody may want to take its place
         ids = Counter(one.id for one in computers)
         self.computers = {one.id: one for one in computers if ids[one.id] == 1}
         return list(self.computers.values())
 
-    def _greet(self, ip: str) -> Computer | None:
+    def _greet(self, ip: str, port: int) -> Computer | None:
         try:
-            with urllib.request.urlopen(f"http://{ip}:{self._port}/hello", timeout=4) as answer:
+            with urllib.request.urlopen(f"http://{ip}:{port}/hello", timeout=4) as answer:
                 said = json.loads(answer.read(2000))
             return Computer(
-                str(said["facefinder"])[:20], str(said["name"])[:40], ip, bool(said["watching"])
-            )
+                str(said["facefinder"])[:20], str(said["name"])[:40], ip, bool(said["watching"]),
+                bool(said.get("on", True)), port,
+            )  # fmt: skip
         except (OSError, ValueError, KeyError, TypeError):  # something else, or an older version
             return None
 
@@ -210,7 +222,7 @@ class Nearby:
             said |= {"computer": db.library(con) or "first", "code": code}
         con.close()
         body = json.dumps(said).encode()
-        url = f"http://{computer.ip}:{self._port}/join"
+        url = f"http://{computer.ip}:{computer.port}/join"
         headers = {"Content-Type": "application/json"}
         end = time.monotonic() + PATIENCE
         while time.monotonic() < end:

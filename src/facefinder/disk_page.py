@@ -143,6 +143,8 @@ def disk_section(lib: Library) -> None:
         elif now and now["problem"]:
             text = "Está lleno. Las que hay sirven" if now["problem"] == "full" else (
                 "La tele no puede escribir en él. Prueba con otro")  # fmt: skip
+        elif now and now["total"] > now["copied"]:
+            text = f"{number(now['copied'])} de {number(now['total'])} fotos. Sigue en un minuto"
         elif now and now["total"]:
             text = f"Listo: {count(now['copied'], 'foto', 'fotos')}. Las nuevas llegan solas"
         elif now:

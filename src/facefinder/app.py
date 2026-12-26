@@ -26,10 +26,10 @@ from .fetch import Fetcher
 from .folders import find_absent, find_moved, list_folders
 from .lookup import lookup_page
 from .media import Media
-from .nearby import Doors, Nearby
+from .nearby import HOUSE_PORT, Doors, Nearby
 from .processing import Processor
 from .saver import Saver
-from .saver_web import PORT, Network, controls, local_address, television_address
+from .saver_web import PORT, House, Network, controls, local_address, television_address
 from .settings import library_page, other_page, settings_page
 from .share import Sharing
 from .shell import STATIC, Library, html, page
@@ -419,20 +419,21 @@ def _launch(native: bool) -> None:
     saver = Saver(config.DB_PATH, media, lib.trips)
     lib.saver = saver
     work.give_way = lambda: saver.hungry
-    lib.doors, lib.nearby = Doors(config.DB_PATH), Nearby(config.DB_PATH)
+    lib.doors, lib.nearby = Doors(config.DB_PATH), Nearby(config.DB_PATH, house=HOUSE_PORT)
     app.include_router(lib.nearby.window())
     lib.sharing = Sharing(
         config.DB_PATH,
         media,
-        lambda: {one.id: one.ip for one in lib.nearby.look(local_address())},
+        lambda: {one.id: (one.ip, one.port) for one in lib.nearby.look(local_address())},
     )
     lib.sharing.busy = lambda: work.running
     lib.sharing.share, lib.sharing.recognise = work.share, work.recognise
     work.bring = lib.sharing.bring
     network = Network(saver, media, lib.text, doors=lib.doors, sharing=lib.sharing)
-    lib.answer_others = network.open
-    if lib.sharing.pairs():
-        network.open()
+    house = House(saver, lib.doors, lib.sharing)
+    lib.answer_others = house.open
+    if list_folders(con):  # Windows may ask about the network: not before there is anything
+        house.open()
     app.on_startup(lib.sharing.start)
     build_saver(lib, saver, network)
     if saver.settings.on:

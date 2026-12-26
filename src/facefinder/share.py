@@ -165,7 +165,7 @@ class Sharing:
     """The computers that this one is paired with, and what goes from one to another."""
 
     def __init__(
-        self, database: Path, media: Media, look: Callable[[], dict[str, str]] = dict
+        self, database: Path, media: Media, look: Callable[[], dict[str, tuple[str, int]]] = dict
     ) -> None:
         self._database, self._media = database, media
         self._look = look  # finds the computers of the network: where each one is
@@ -215,9 +215,9 @@ class Sharing:
         self.said[computer] = "Emparejado"
         return key
 
-    def keep(self, computer: str, name: str, ip: str, key: str) -> None:
+    def keep(self, computer: str, name: str, ip: str, key: str, port: int = 8123) -> None:
         """Remember a computer that has accepted, which this one will call."""
-        pair = {"name": name, "key": key, "ip": ip, "calls": True}
+        pair = {"name": name, "key": key, "ip": ip, "port": port, "calls": True}
         self._change(lambda pairs: pairs.update({computer: pair}))
         self._last.pop(computer, None)
         self._tried.pop(computer, None)
@@ -345,7 +345,7 @@ class Sharing:
 
     def _ask(self, pair: dict, path: str, body: dict | None = None) -> dict:
         data = None if body is None else json.dumps(body).encode()
-        url = f"http://{pair['ip']}:8123/compartir/{pair['key']}/{path}"
+        url = f"http://{pair['ip']}:{pair.get('port', 8123)}/compartir/{pair['key']}/{path}"
         request = urllib.request.Request(url, data, {"Content-Type": "application/json"})
         try:
             with _DIRECT.open(request, timeout=PATIENCE if data else 10) as answer:
@@ -368,11 +368,12 @@ class Sharing:
                 if time.monotonic() - self._looked < SEARCH:
                     return False
                 self._looked = time.monotonic()
-                ip = self._look().get(computer)
-                if not ip or ip == pair.get("ip"):
+                found = self._look().get(computer)
+                if not found or found == (pair.get("ip"), pair.get("port")):
                     return False
-                pair["ip"] = ip
-                self._change(lambda pairs, ip=ip: pairs.get(computer, {}).update(ip=ip))
+                place = dict(zip(("ip", "port"), found, strict=True))
+                pair |= place
+                self._change(lambda pairs, p=place: pairs.get(computer, {}).update(p))
             try:
                 pair |= self._ask(pair, "mark")
                 return True

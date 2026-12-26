@@ -25,7 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from . import disk
 from .explore import Pins, explore
 from .media import Media
-from .nearby import PORT, Doors, door
+from .nearby import HOUSE_PORT, PORT, Doors, door
 from .saver import Saver
 from .search import TextSearch
 from .share import Sharing
@@ -396,21 +396,25 @@ class Network:
             self.open()
 
     def open(self) -> None:
-        """Answer the other devices. It is also needed to share with another computer."""
-        if not self._saver.settings.key:
-            self._saver.settings.key = secrets.token_urlsafe(6)
+        """Answer the other devices."""
         if not (self._watcher and self._watcher.is_alive()):
             self._watcher = threading.Thread(target=self._watch, daemon=True)
             self._watcher.start()
 
     def _watch(self) -> None:
         """Keep it answering: the port may be taken at first, or lost when the computer sleeps."""
-        while self._saver.settings.on or self._sharing and self._sharing.pairs():
+        while self._is_needed():
             if not self._answers():
                 self._stop()
                 self._start()
             time.sleep(CHECK)
         self._stop()
+
+    def _is_needed(self) -> bool:
+        return self._saver.settings.on
+
+    def _app(self) -> FastAPI:
+        return network_app(self._saver, self._media, self._text, self._doors, self._sharing)
 
     def _answers(self) -> bool:
         if not (self._thread and self._thread.is_alive()):
@@ -422,7 +426,7 @@ class Network:
             return False
 
     def _start(self) -> None:
-        app = network_app(self._saver, self._media, self._text, self._doors, self._sharing)
+        app = self._app()
         options = uvicorn.Config(
             app, "0.0.0.0", self._port,
             log_config=None, access_log=False, timeout_graceful_shutdown=2,
@@ -441,3 +445,24 @@ class Network:
             server.run()
         except SystemExit:  # how uvicorn says that the port is taken
             log.warning("Port %s is taken", self._port)
+
+
+class House(Network):
+    """The same for the other computers, but always, as they do not need the screensaver."""
+
+    def __init__(self, saver: Saver, doors: Doors, sharing: Sharing) -> None:
+        super().__init__(saver, None, None, HOUSE_PORT, doors, sharing)
+
+    def _is_needed(self) -> bool:
+        return True
+
+    def _app(self) -> FastAPI:
+        app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+        saver = self._saver
+        watching = partial(getattr, saver, "is_watched")
+        app.include_router(
+            door(self._doors, lambda: saver.settings.screen_key, watching, self._sharing.let,
+                 lambda: saver.settings.on)
+        )  # fmt: skip
+        app.include_router(self._sharing.door())
+        return app
