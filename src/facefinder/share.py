@@ -252,6 +252,7 @@ class Sharing:
         self.versions: dict[str, str] = {}  # of the program in each one
         self._pictured = 0  # the last photo whose small copy was looked for
         self.busy = lambda: False  # whether the photos are being processed here
+        self.waits = lambda: False  # whether it is only recognising, and may bring more after it
         self.share: Callable[[], None] = lambda: None  # brings what is processed there
         self.recognise: Callable[[], None] = lambda: None
         self.showing: Callable[[], bool] = lambda: False  # whether a television shows our photos
@@ -898,7 +899,7 @@ class Sharing:
         """Tell whether the other one may have processed something of what is pending here."""
         pending = len(list_pending(con))
         news = pending and self._tried.get(computer) != (pending, pair["done"])
-        return bool(news) and not self.busy()
+        return bool(news) and (not self.busy() or self.waits())
 
     def _give(self, con: sqlite3.Connection, pair: dict) -> None:
         """Tell the other one what it has not processed yet."""

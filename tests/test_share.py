@@ -555,3 +555,24 @@ def test_what_the_program_recognises_does_not_make_the_others_begin_again(house,
     people.move(house.one.con, [face(house.one, "a.png")], "Ben")
     house.two.sharing.round()
     assert ("2012/a.png", "Ben") in house.who(house.two) and begun
+
+
+def test_it_asks_the_others_although_it_was_recognising(tmp_path):
+    from facefinder.processing import Processor
+
+    db.connect(tmp_path / "a.db").close()
+    work = Processor(tmp_path / "a.db", tmp_path, None)
+    began, end, asked = threading.Event(), threading.Event(), threading.Event()
+
+    def recognise(con):
+        work.state = "recognising"
+        began.set()
+        end.wait(10)
+
+    work._share = lambda con: asked.set()
+    work._launch(recognise)
+    assert began.wait(10)
+    work.share()
+    end.set()
+    assert asked.wait(10)
+    work.wait()

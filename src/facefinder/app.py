@@ -567,6 +567,7 @@ def _launch(native: bool, hidden: bool) -> None:
         lambda: {one.id: (one.ip, one.port) for one in lib.nearby.look(local_address())},
     )
     lib.sharing.busy = lambda: work.running
+    lib.sharing.waits = lambda: work.state == "recognising"
     lib.sharing.share, lib.sharing.recognise = work.share, work.recognise
     work.bring = lib.sharing.bring
     network = Network(saver, media, lib.text, doors=lib.doors, sharing=lib.sharing)
