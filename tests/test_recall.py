@@ -5,7 +5,7 @@ import threading
 from conftest import FakeEngine, FakeLooker
 from test_share import House, face, house  # noqa: F401
 
-from facefinder import db, people, sync
+from facefinder import db, people, share, sync
 from facefinder.index import index_photos, progress
 from facefinder.recall import recall
 
@@ -82,3 +82,35 @@ def test_a_computer_that_is_alone_does_it_by_itself_only_once(house):  # noqa: F
     house.two.sharing.round()
     house.two.sharing.round()
     assert asked == [1]
+
+
+def test_a_known_photo_with_other_labels_there_is_not_opened(house, monkeypatch):  # noqa: F811
+    leave_alone(house)
+    con = house.two.con
+    recall(con, house.two.media, threading.Event())
+    mine = con.execute("SELECT hash FROM photos WHERE hash NOTNULL").fetchone()
+    with house.one.con as there:  # the same photo, with something else written inside
+        there.execute("UPDATE files SET size = size + 3 WHERE path LIKE '%.png'")
+        for (photo,) in there.execute("SELECT id FROM photos WHERE hash NOTNULL").fetchall():
+            there.execute("UPDATE photos SET hash = ? WHERE id = ?", (bytes([photo] * 32), photo))
+    opened, shape = [], share._shape
+    monkeypatch.setattr(share, "_shape", lambda path: opened.append(path.name) or shape(path))
+    house.off = False
+    assert house.bring() == 2
+    assert opened.count("b.png") == 1 and "a.png" not in opened  # it only had a small copy of one
+    assert states(con)["2012/a.png"] == states(con)["2012/b.png"] == db.DONE
+    assert mine in con.execute("SELECT hash FROM photos").fetchall()  # it is still known as here
+
+
+def test_a_computer_that_processes_is_not_asked_again_and_again(house, monkeypatch):  # noqa: F811
+    house.bring()
+    sharing, con = house.two.sharing, house.two.con
+    pair = sharing.pairs()["one"]
+    assert not sharing._has_news(con, "one", pair | {"done": 2})
+    assert not sharing._has_news(con, "one", pair | {"done": 3})
+    monkeypatch.setattr(share, "AGAIN", -1)
+    assert sharing._has_news(con, "one", pair | {"done": 3})
+    monkeypatch.setattr(share, "AGAIN", 600)
+    with con:
+        con.execute("UPDATE files SET state = ? WHERE path = '2012/a.png'", (db.PENDING,))
+    assert sharing._has_news(con, "one", pair | {"done": 2})  # there are more here

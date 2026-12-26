@@ -52,7 +52,7 @@ class Processor:
         self.later = 0  # photos next to damaged parts of the disk
         self.bring = None  # brings what another computer has already processed: see share.py
         self.is_alone = lambda: False  # whether none of those computers answered
-        self.recalled = Progress("", False)  # while it uses what they had told: see recall.py
+        self.recalled = Progress("", whole=True)  # while it uses what they had told: see recall.py
         self.give_way = lambda: False  # whether someone else needs the disk more
         self._corrected = False
         self._recognised = -math.inf  # when, for the last time
@@ -261,7 +261,7 @@ class Processor:
         brought = self.bring(con, self._stop, self._refresh)
         if not self.is_alone() or self._stop.is_set() or not self._can_read(con):
             return brought
-        self.state, self.recalled = "recalling", Progress("", False)
+        self.state, self.recalled = "recalling", Progress("", whole=True)
 
         def going(done: int, total: int) -> None:
             self.recalled.step(done, total)

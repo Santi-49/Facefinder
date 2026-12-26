@@ -56,8 +56,9 @@ OVERLAP = 3600  # seconds that are told twice, of what has been seen
 CALM = 300  # the same, to tell only what the program has recognised, which nobody waits for
 SEARCH = 180  # seconds between two searches of a computer that does not answer
 PATIENCE = 120  # seconds that an answer may take
+AGAIN = 600  # seconds until the same computer is asked again for all that is pending
 STOCK_EVERY = 1800  # seconds between two looks at what another one has processed since then
-FRESH = 60  # seconds that the list of our files is good for
+FRESH = 600  # seconds that the list of our files is good for, as it takes several to make it
 # Between two copies of a photo, when some program has written its labels inside one of them
 LABELS = 70_000  # bytes
 SHARE = 0.05  # of its size, for the small ones
@@ -125,6 +126,12 @@ def unpack(con: sqlite3.Connection, file: int, told: dict) -> list[tuple[str, in
     if known:
         link_file(con, file, known[0])
         return []
+    if "shape" in told:  # its file has other labels, and it was already known what is inside
+        own = con.execute(
+            "SELECT p.hash FROM files f JOIN photos p ON p.id = f.photo_id"
+            " WHERE f.id = ? AND f.state = ? AND p.hash NOTNULL", (file, db.KNOWN),
+        ).fetchone()  # fmt: skip
+        digest = own[0] if own else digest
     position = (told["lat"], told["lon"]) if told["lat"] is not None else None
     faces = [Face(tuple(face[:4]), None, face[6]) for face in told["faces"]]
     portraits = [b64decode(face[8] or "") for face in told["faces"]]
@@ -242,22 +249,29 @@ def list_pending(con: sqlite3.Connection) -> list[tuple[int, str, int]]:
 class Progress:
     """How much is left to bring from another computer."""
 
-    def __init__(self, name: str, reads: bool) -> None:
+    def __init__(self, name: str, reads: bool = False, whole: bool = False) -> None:
         self.name = name
-        self._names = 0.3 if reads else 1.0  # what takes to ask by the names, and then to read
+        # What takes to ask by the names, then to open some of the photos and then to read others
+        self._names, self._opens = (1, 0) if whole else (0.4, 0.3) if reads else (0.7, 0.3)
         self._began = time.monotonic()
         self.share = 0.0
 
-    def step(self, done: int, total: int, reading: bool = False) -> None:
+    def step(self, done: int, total: int, reading: bool = False, opening: bool = False) -> None:
         part = done / total if total else 1.0
-        share = self._names + (1 - self._names) * part if reading else self._names * part
+        if reading:
+            before = self._names + self._opens
+            share = before + (1 - before) * part
+        elif opening:
+            share = self._names + self._opens * part
+        else:
+            share = self._names * part
         self.share = max(self.share, share)
 
     @property
     def seconds_left(self) -> float | None:
         """Estimate it from what it has taken until now, once there is enough to know."""
         gone = time.monotonic() - self._began
-        return gone * (1 - self.share) / self.share if self.share > 0.03 and gone > 3 else None
+        return gone * (1 - self.share) / self.share if self.share > 0.01 and gone > 10 else None
 
 
 class Sharing:
@@ -536,29 +550,39 @@ class Sharing:
         told = pack(con, photo) if shape else None
         return told and told | {"shape": shape}
 
-    def _check(self, con: sqlite3.Connection, files: list[tuple[int, dict | None]]) -> list:
-        """Leave out what is of a photo that here is turned, or is another one."""
+    def _check(
+        self, con: sqlite3.Connection, files: list[tuple[int, dict | None]], later: list | None
+    ) -> list:
+        """Leave out what is of a photo that here is turned, or is another one.
 
-        def check(one: tuple[int, dict | None, Path | None]) -> tuple[int, dict | None]:
-            file, told, path = one
+        To open a photo takes long in a hard disk, so those without a small copy are only noted if
+        there is a list for them. If not, they are opened one by one, which is the fastest there.
+        """
+        checked = []
+        for file, told in files:
             if told and "shape" in told:
-                here = _shape(path)
+                root, path, photo = con.execute(
+                    "SELECT d.path, f.path, f.photo_id FROM files f"
+                    " JOIN folders d ON d.id = f.folder_id WHERE f.id = ?", (file,),
+                ).fetchone()  # fmt: skip
+                here = _shape(self._media.path("thumb", photo))
+                if here is None and later is not None:
+                    later.append(file)
+                elif here is None:
+                    here = _shape(Path(root, path))
                 told = told if here and abs(here / told["shape"] - 1) < 0.02 else None
-            return file, told
+            checked.append((file, told))
+        return checked
 
-        paths = {
-            file: Path(*con.execute(
-                "SELECT d.path, f.path FROM files f JOIN folders d ON d.id = f.folder_id"
-                " WHERE f.id = ?", (file,),
-            ).fetchone())
-            for file, told in files if told and "shape" in told
-        }  # fmt: skip
-        return list(self._writers.map(check, [(*one, paths.get(one[0])) for one in files]))
-
-    def _take(self, con: sqlite3.Connection, files: list[tuple[int, dict | None]]) -> int:
+    def _take(
+        self,
+        con: sqlite3.Connection,
+        files: list[tuple[int, dict | None]],
+        later: list | None = None,
+    ) -> int:
         """Keep what another computer knows of some files. Return of how many."""
         taken, pictures = 0, []
-        files = self._check(con, files)
+        files = self._check(con, files, later)
         with con:  # all at once: each time that it is written to the disk takes long
             for file, told in files:
                 row = con.execute("SELECT state FROM files WHERE id = ?", (file,)).fetchone()
@@ -1007,8 +1031,9 @@ class Sharing:
         brought = done = 0
         calls = pair["calls"]
         self.going = Progress(pair["name"], bool(pair.get("contents")))
-        size, path = (AT_ONCE, "known") if pair.get("light") else (WHOLE, "photos")
-        batches = [pending[i : i + size] for i in range(0, len(pending), size)]
+        path = "known" if pair.get("light") else "photos"
+        batches = [pending[i : i + WHOLE] for i in range(0, len(pending), WHOLE)]
+        later: list[int] = []  # what has to be opened, which is left for the end
 
         def ask(some: list) -> list:
             body = {"files": [file[1:] for file in some], "alike": True}
@@ -1023,17 +1048,29 @@ class Sharing:
                 self.going.step(done, len(pending))
                 told = answer.result()
                 asked.extend((some, pool.submit(ask, some)) for some in islice(left, 1))
-                brought += self._take(con, [(f[0], one) for f, one in zip(some, told, strict=True)])
+                brought += self._take(
+                    con, [(f[0], one) for f, one in zip(some, told, strict=True)], later
+                )
                 done += len(some)
                 step(con)
             for _, answer in asked:
                 answer.cancel()
+        opened = set(later)
+        left = [file for file in pending if file[0] in opened]
+        for first in range(0, len(left), WHOLE):
+            if stop.is_set():
+                break
+            some = left[first : first + WHOLE]
+            told = ask(some)
+            brought += self._take(con, [(f[0], one) for f, one in zip(some, told, strict=True)])
+            self.going.step(first + len(some), len(left), opening=True)
+            step(con)
         if pair.get("contents"):
             brought += self._bring_contents(con, pair, stop, step)
         if calls:
             self._exchange(con, computer, pair)
         if not stop.is_set():  # else what is left was never asked for
-            self._tried[computer] = len(list_pending(con)), pair["done"]
+            self._tried[computer] = len(list_pending(con)), pair["done"], time.monotonic()
             self._looked_for[computer] = progress(con)[db.PENDING]
         return brought
 
@@ -1094,8 +1131,10 @@ class Sharing:
     def _has_news(self, con: sqlite3.Connection, computer: str, pair: dict) -> bool:
         """Tell whether the other one may have processed something of what is pending here."""
         pending = len(list_pending(con))
-        news = pending and self._tried.get(computer) != (pending, pair["done"])
-        return bool(news) and (not self.busy() or self.waits())
+        before, done, at = self._tried.get(computer, (0, -1, 0.0))
+        # While the other one processes there is always something new, and all is asked again
+        news = pending > before or done != pair["done"] and time.monotonic() - at > AGAIN
+        return bool(pending and news) and (not self.busy() or self.waits())
 
     def _tell_seen(self, con: sqlite3.Connection, computer: str, pair: dict) -> None:
         """Have the same photos as seen in both."""
