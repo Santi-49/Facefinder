@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.12.0](https://github.com/Santi-49/Facefinder/compare/v1.11.0...v1.12.0) (2026-12-26)
+
+
+### Features
+
+* pair two computers once and share everything that was processed ([1545240](https://github.com/Santi-49/Facefinder/commit/1545240fdeb4e2a0e3aa0836c01bd38a460f8be5))
+* prepare the disk of the television from the library ([8616faf](https://github.com/Santi-49/Facefinder/commit/8616fafcefc7f1378f2f41c0351ecc9e5d380b33))
+
 ## [1.11.0](https://github.com/Santi-49/Facefinder/compare/v1.10.0...v1.11.0) (2026-12-26)
 
 
