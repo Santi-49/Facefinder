@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.30.2](https://github.com/Santi-49/Facefinder/compare/v1.30.1...v1.30.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* bring what another computer processed without opening each photo, nor beginning again ([691c792](https://github.com/Santi-49/Facefinder/commit/691c7927129b351cc156eb18920838e3b13c6849))
+
 ## [1.30.1](https://github.com/Santi-49/Facefinder/compare/v1.30.0...v1.30.1) (2026-12-26)
 
 
