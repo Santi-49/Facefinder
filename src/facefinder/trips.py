@@ -13,7 +13,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import date
 from functools import cache
-from itertools import groupby
+from itertools import groupby, pairwise
 
 import numpy as np
 
@@ -26,6 +26,7 @@ CELL = 0.2  # degrees, some 20 km: places so close are the same one
 FAR = 30  # kilometres from the house
 HOME_MONTHS = 3  # with photos in a place, at least, for someone to live there
 USUAL = 0.25  # of all the months: another house, or the one of the grandparents
+HERE = "España"  # where most of the trips are
 QUIET = 3  # days without photos that do not end a trip
 LEAST = 4  # photos of a day out
 LEAST_NAMED = 5  # photos in a folder with the name of a place
@@ -212,12 +213,24 @@ def _join_folders(trips: list[list[_Shot]], left: list[_Shot]) -> list[list[_Sho
 
 
 def _words(trip: list[_Shot]) -> set[str]:
-    """Return the places that are in the names of its folders or where it was."""
-    texts = {shot.name for shot in trip} | {part for s in trip for part in s.place.split(", ")}
-    known = _known_places()
-    return {fold(text) for text in texts if fold(text) in known} | {
-        word for text in texts for word in fold(text).split() if word in known
-    }
+    """Return the towns and the countries it is about. Not ours, where all the others are too."""
+    known = _known_places() - {fold(HERE)}
+    words = set()
+    for name in {shot.name for shot in trip}:
+        some = fold(name).split()
+        words |= {word for word in some if word in known}
+        words |= {two for two in map(" ".join, pairwise(some)) if two in known}
+    for place in {shot.place for shot in trip if shot.place}:
+        town, *_, land = place.split(", ")
+        words |= {fold(town)} | ({fold(land)} if land != HERE else set())
+    return words
+
+
+def _span(trip: list[_Shot]) -> tuple[str, str]:
+    """Return its first and last day or, if they are hardly known, month."""
+    days = [shot.taken for shot in trip if len(shot.taken) == 10]
+    some = days if len(days) * 2 >= len(trip) else [shot.taken[:7] for shot in trip]
+    return min(some), max(some)
 
 
 def _join_halves(trips: list[list[_Shot]]) -> list[list[_Shot]]:
@@ -226,16 +239,16 @@ def _join_halves(trips: list[list[_Shot]]) -> list[list[_Shot]]:
     The last day may have no photo that says where it was, or a folder have its name in two ways.
     """
     joined: list[list[_Shot]] = []
-    for trip in sorted(trips, key=lambda some: min(shot.taken for shot in some)):
-        first, words = min(shot.taken for shot in trip), _words(trip)
-        for other in reversed(joined[-5:]):
-            last = max(shot.taken for shot in other)
-            if len(first) == len(last) == 10:
-                near = date.fromisoformat(first) - date.fromisoformat(last)
+    for trip in sorted(trips, key=_span):
+        first, last = _span(trip)
+        for other in reversed(joined[-8:]):
+            begins, ends = _span(other)
+            if len(first) == len(ends) == 10:
+                near = date.fromisoformat(first) - date.fromisoformat(ends)
                 near = near.days <= QUIET + 1
             else:  # some of them only have the month
-                near = first[:7] <= last[:7]
-            if near and words & _words(other):
+                near = first[:7] <= ends[:7] and begins[:7] <= last[:7]
+            if near and _words(trip) & _words(other):
                 other += trip
                 break
         else:
@@ -302,7 +315,7 @@ def _describe(shots: list[_Shot]) -> Trip:
     lands = [land for land, times in lands if times >= 0.15 * len(places)]
     where = town or region or " y ".join(lands[:2])
     title = _common([shot.name for shot in shots], 0.5) or where or "Lugar sin nombre"
-    abroad = len(lands) == 1 and lands != ["España"]
+    abroad = len(lands) == 1 and lands != [HERE]
     place = "" if not lands else lands[0] if abroad else region or where
     known = fold(title)
     place = "" if fold(place) in known else place
