@@ -32,6 +32,7 @@ STATIC = Path(__file__).parent / "static"
 FOLDER_DIALOG = 20  # the value of webview.FileDialog.FOLDER, which only Windows has installed
 FAMILIES_EVERY = 300  # seconds between two looks at who appears with whom
 WAIT = 60  # seconds with photos to process before offering it
+PATIENCE = 300  # the same, while another computer may already have them
 RECOGNISE_AFTER = 20  # seconds without corrections before learning from them
 
 
@@ -119,6 +120,8 @@ class Library:
         waited = time.monotonic() - self.idle_since > WAIT
         updating = self.updater and self.updater.ready and not self.updater.hidden
         asked = self.doors and self.doors.waiting()  # they are in the same corner
+        if self.sharing and not self.sharing.has_looked(pending):  # another one may have them
+            waited = waited and time.monotonic() - self.idle_since > PATIENCE
         return waited and pending > self.put_off and not updating and not asked
 
     def was_corrected(self) -> None:
@@ -397,7 +400,9 @@ def page(lib: Library, here: str) -> ui.element:
         done, pending = work.counts[db.DONE], work.counts[db.PENDING]
         total = done + pending
         share = done / total * 100 if total else 100
-        if work.running and work.state in ("sharing", "starting", "indexing"):
+        if work.running and work.state == "sharing":
+            text = "Buscando en los otros ordenadores"
+        elif work.running and work.state in ("starting", "indexing"):
             text = f"Procesando, {percent(done, total)}"
         elif work.running and work.state == "recognising":
             text = "Reconociendo caras"
@@ -512,6 +517,9 @@ def page(lib: Library, here: str) -> ui.element:
         with ui.element("aside").classes("update").props("role=status"):
             html(f"<b>Hay {' y '.join(some)} sin procesar</b>")
             html("Al procesar se sabe quién sale, y ya puede salir en la tele.", "p")
+            if off := lib.sharing and lib.sharing.list_off():
+                html(f"{escape(' y '.join(off))} no contesta. Si ya las tiene miradas, enciéndelo y"
+                     " se traen solas, mucho más rápido.", "p")  # fmt: skip
             with ui.element("div").classes("row"):
                 button("Procesar", start, "main")
                 button("Ahora no", later, "plain")

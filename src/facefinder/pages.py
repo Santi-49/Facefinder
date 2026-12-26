@@ -1673,7 +1673,7 @@ def processing_page(lib: Library) -> None:
             if work.state == "scanning":
                 return "Buscando fotos nuevas…"
             if work.state == "sharing":
-                return "Trayendo lo que ya procesó el otro ordenador…"
+                return "Buscando si otro ordenador de casa ya las tiene…"
             if work.state == "recognising":
                 return "Reconociendo las caras…"
             if work.state == "starting":

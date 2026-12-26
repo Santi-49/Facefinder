@@ -37,7 +37,7 @@ from .saver_web import PORT, House, Network, controls, local_address, television
 from .settings import library_page, other_page, settings_page
 from .share import ShareError, Sharing
 from .shell import STATIC, Library, html, page
-from .television import Television, TelevisionError, find_adb, find_televisions, set_up
+from .television import VERSION, Television, TelevisionError, find_adb, find_televisions, set_up
 from .trips_page import Filter, trip_page, trips_page
 from .update import Updater
 from .upgrade import upgrade
@@ -377,6 +377,29 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
         if lib.sharing.pairs():
             with contextlib.suppress(ValueError):
                 saver.take()
+
+    tried = False
+
+    async def update_app() -> None:
+        """Bring the app of the television up to date, once, while it only shows photos."""
+        nonlocal tried
+        now, known = saver.app_version, saver.state()
+        if tried or now is None or now >= VERSION or not known["tv_ip"] or known["tv_new"]:
+            return
+        tried = True
+
+        def update() -> None:
+            television = connect(known["tv_ip"])
+            television.update()
+            television.start()
+
+        try:
+            await run.io_bound(update)
+            log.info("The app of the television goes from %d to %d", now, VERSION)
+        except Exception as error:  # it goes on with the one that it has
+            log.info("The app of the television was not updated: %s", error)
+
+    app.timer(60, update_app)
 
     def play(photos: list[int]) -> str:
         """Show some photos on the television now. Return what went wrong, if anything."""

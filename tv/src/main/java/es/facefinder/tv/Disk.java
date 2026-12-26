@@ -1,6 +1,10 @@
 package es.facefinder.tv;
 
+import android.Manifest;
 import android.content.Context;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
@@ -18,6 +22,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONArray;
@@ -37,6 +42,7 @@ public final class Disk {
     private static final String MARK = "facefinder.json";
     private static final int LISTED = 100; // copies between one list and the next
     private static final String NAME = "(photos/[0-9a-f]{2}|faces)/[0-9a-f]{24}\\.(jpg|mp4)";
+    private static final String ORIGINAL = "original/";
     private static final long FREE = 500_000_000;
     private static final int RETRY = 60_000;
     private static final int SOON = 4_000;
@@ -146,10 +152,41 @@ public final class Disk {
                     .put("total", total)
                     .put("free", place == null ? 0 : place.getUsableSpace())
                     .put("problem", problem)
+                    .put("version", version(context))
+                    .put("originals", mayRead(context))
                     .toString();
         } catch (JSONException error) {
             return "{}";
         }
+    }
+
+    private static int version(Context context) {
+        try {
+            return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionCode;
+        } catch (PackageManager.NameNotFoundException error) {
+            return 0;
+        }
+    }
+
+    /** Whether it can show the photos of the user that are in the disk. The computer lets it. */
+    private static boolean mayRead(Context context) {
+        String permission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ? Manifest.permission.READ_MEDIA_IMAGES : Manifest.permission.READ_EXTERNAL_STORAGE;
+        return context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** A photo of the user in the same disk as our folder, or null if it cannot be read. */
+    private static File original(File folder, String name) throws IOException {
+        File disk = folder;
+        for (int i = 0; i < 5 && disk != null; i++) { // Android/data/es.facefinder.tv/files/Facefinder
+            disk = disk.getParentFile();
+        }
+        if (disk == null || !name.toLowerCase(Locale.ROOT).matches("(?s).+\\.jpe?g")) {
+            return null;
+        }
+        File found = new File(disk, name).getCanonicalFile();
+        boolean inside = found.getPath().startsWith(disk.getCanonicalPath() + File.separator);
+        return inside && found.isFile() && found.canRead() ? found : null;
     }
 
     /**
@@ -226,6 +263,12 @@ public final class Disk {
                 return new WebResourceResponse("application/json", "utf-8", text(told));
             }
             File folder = folder(context);
+            if (folder != null && name.startsWith(ORIGINAL)) {
+                File found = original(folder, Uri.decode(name.substring(ORIGINAL.length())));
+                if (found != null) {
+                    return new WebResourceResponse("image/jpeg", null, new FileInputStream(found));
+                }
+            }
             if (folder != null && (name.equals(LIST) || name.matches(NAME))) {
                 String type = name.endsWith("jpg") ? "image/jpeg" : name.endsWith("mp4") ? "video/mp4" : "application/json";
                 return new WebResourceResponse(type, null, new FileInputStream(new File(folder, name)));
@@ -330,6 +373,15 @@ public final class Disk {
             if (!name.matches(NAME)) {
                 continue;
             }
+            String own = photos.getJSONObject(i).optString("original");
+            if (!own.isEmpty()) {
+                if (original(folder, own) != null) { // it needs no copy
+                    here.put(photos.getJSONObject(i));
+                    copied++;
+                    continue;
+                }
+                photos.getJSONObject(i).remove("original");
+            }
             wanted.add(name);
             File target = new File(folder, name);
             if (target.length() > 0) {
@@ -366,7 +418,7 @@ public final class Disk {
                 Log.i(TAG, "Not brought: " + name);
             }
         }
-        if (wanted.isEmpty()) {
+        if (wanted.isEmpty() && here.length() == 0) {
             return null; // something is wrong in the computer: better what there is than nothing
         }
         list(folder, all, here);

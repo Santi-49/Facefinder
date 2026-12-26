@@ -10,7 +10,6 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections import Counter
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -76,6 +75,14 @@ class Asking:
     key: str = ""  # what it needs once it is let
 
 
+def list_addresses() -> list[str]:
+    """Return where this computer is: with cable and wifi, it is in two places."""
+    try:
+        return sorted(set(socket.gethostbyname_ex(socket.gethostname())[2]))
+    except OSError:
+        return []
+
+
 class Doors:
     """Who asks to see the photos of this computer. Someone here has to let them."""
 
@@ -92,6 +99,7 @@ class Doors:
                 "facefinder": db.library(con) or "first",
                 "name": computer_name(con),
                 "house": house_name(con) if db.read_setting(con, "pairs", {}) else "",
+                "addresses": list_addresses(),
             }
         finally:
             con.close()
@@ -172,6 +180,7 @@ class Computer:
     watching: bool = False  # whether a television is showing its photos
     on: bool = True  # whether its screensaver is on, to see it here
     house: str = ""  # the name of its house, if it is in one
+    addresses: frozenset[str] = frozenset()  # all where it says that it is
     port: int = PORT  # where it answers: only that of the screensaver before version 1.13
 
 
@@ -192,12 +201,30 @@ class Nearby:
         with ThreadPoolExecutor(8) as pool:
             all_ = [one for one in pool.map(lambda where: self._greet(*where), found) if one]
         # The same one answers in both
+        me = self.me()  # with cable and wifi, it finds itself in its other address
+        all_ = [one for one in all_ if one.id != me]
         computers = [one for i, one in enumerate(all_) if (one.id, one.ip) not in
                      {(other.id, other.ip) for other in all_[:i]}]  # fmt: skip
         # Two that say to be the same one: somebody may want to take its place
-        ids = Counter(one.id for one in computers)
-        self.computers = {one.id: one for one in computers if ids[one.id] == 1}
+        # unless each of them says that it is also in the address of the other
+        places: dict[str, set[str]] = {}
+        for one in computers:
+            places.setdefault(one.id, set()).add(one.ip)
+        self.computers = {
+            one.id: one
+            for one in reversed(computers)
+            if len(places[one.id]) == 1
+            or all(places[one.id] <= other.addresses for other in computers if other.id == one.id)
+        }
         return list(self.computers.values())
+
+    def me(self) -> str:
+        """Return the id of this computer."""
+        con = db.connect(self._database)
+        try:
+            return db.library(con) or "first"
+        finally:
+            con.close()
 
     def _greet(self, ip: str, port: int) -> Computer | None:
         try:
@@ -205,7 +232,8 @@ class Nearby:
                 said = json.loads(answer.read(2000))
             return Computer(
                 str(said["facefinder"])[:20], str(said["name"])[:40], ip, bool(said["watching"]),
-                bool(said.get("on", True)), str(said.get("house", ""))[:40], port,
+                bool(said.get("on", True)), str(said.get("house", ""))[:40],
+                frozenset(str(ip)[:40] for ip in list(said.get("addresses", []))[:20]), port,
             )  # fmt: skip
         except (OSError, ValueError, KeyError, TypeError):  # something else, or an older version
             return None
