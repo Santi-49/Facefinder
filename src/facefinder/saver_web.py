@@ -124,6 +124,7 @@ def controls(saver: Saver) -> APIRouter:
             "keep": lambda: saver.keep([int(photo) for photo in value]),
             "empty": lambda: saver.empty(),
             "stop": lambda: saver.stop_playing(),
+            "visitors": lambda: saver.receive(list(value["names"]), float(value["until"])),
             "again": lambda: saver.start_over(),
             "forget": lambda: saver.forget_since(float(value)),
             "expect": lambda: saver.expect_guests(**value),
@@ -347,6 +348,7 @@ def network_app(
             "page": page,
             "cast": saver.state()["cast_id"],
             "disk": saver.disk_wish,
+            "disk_mark": f"{saver.disk_most} {saver.disk_people}",
             "allowed": saver.settings.screens_control,
         }
 

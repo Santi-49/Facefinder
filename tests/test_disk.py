@@ -2,6 +2,7 @@
 
 import json
 import shutil
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -190,7 +191,11 @@ def test_the_television_is_asked_to_use_its_disk_and_tells_how_it_goes(ready):
     assert web.get(f"{place}/tv/state").json()["disk"] == ""
     assert web.get(f"{place}/tv/disk").status_code == 404
     web.post(f"{place}/saver/use-disk", json={"value": 0})
-    assert web.get(f"{place}/tv/state").json()["disk"] == "on"
+    state = web.get(f"{place}/tv/state").json()
+    assert state["disk"] == "on"
+    saver.limit_disk(1)  # and then the television looks again
+    assert web.get(f"{place}/tv/state").json()["disk_mark"] != state["disk_mark"]
+    saver.limit_disk(0)
     assert len(web.get(f"{place}/tv/disk").json()["photos"]) == 2
     web.post(f"{place}/saver/use-disk", json={"value": 1})
     assert len(web.get(f"{place}/tv/disk").json()["photos"]) == 1
@@ -255,3 +260,17 @@ def test_the_disk_knows_who_can_be_a_guest_only_if_they_are_chosen(
     assert len(some) == 4 and any(one["who"] for one in some) and any(one["usual"] for one in some)
     saver.choose_disk_people([])
     assert fill()["people"] == [] and not any((drive / disk.OURS / "faces").iterdir())
+
+
+def test_the_guests_chosen_in_the_television_reach_the_computer(con, saver):
+    saver.settings.key, saver.settings.phone_key = "television", "phone"
+    web = TestClient(network_app(saver, saver._media, None))
+    ana = con.execute("SELECT id FROM people WHERE name = 'Ana'").fetchone()[0]
+    saver.choose_disk_people([ana])
+    until = time.time() + 3600
+    told = {"names": ["Ana", "Somebody else"], "until": until}
+    state = web.post("/television/saver/visitors", json={"value": told}).json()
+    assert state["visitors"] and state["guests"] == [ana] and abs(state["until"] - until) < 1
+    assert web.get("/television/tv/state").json()["visitors"] == ["Ana"]
+    web.post("/television/saver/visitors", json={"value": {"names": [], "until": until}})
+    assert web.get("/television/tv/state").json()["visitors"] == []

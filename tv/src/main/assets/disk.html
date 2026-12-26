@@ -53,11 +53,9 @@ function suits(photo) {
 async function start() {
   try { list = await fetch('list.json').then((answer) => answer.json()); } catch (error) { list = { photos: [] }; }
   list.people = list.people || [];
-  const told = await fetch('guests.json').then((answer) => answer.json()).catch(() => null);
-  const ours = kept('guests');
-  // What was chosen here is worth until the computer says something else
-  guests = ours && ours.told === JSON.stringify(told) ? ours.guests : told;
-  if (guests && guests.until < Date.now()) guests = null;
+  // The last one who said it: the computer, or somebody here with the remote
+  guests = await fetch('guests.json').then((answer) => answer.json()).catch(() => null);
+  if (guests && (guests.until < Date.now() || !guests.names.length)) guests = null;
   choose();
 }
 
@@ -86,10 +84,10 @@ function choose() {
 const remember = () => { if (!guests) keep('disk', { order, at }); };
 
 // Who is there, to choose the guests with the remote
-async function setGuests(names) {
-  guests = names.length ? { names, until: Date.now() + HOURS * 3600000 } : null;
-  const told = await fetch('guests.json').then((answer) => answer.json()).catch(() => null);
-  keep('guests', { guests, told: JSON.stringify(told) });
+function setGuests(names) {
+  const told = { names, until: Date.now() + HOURS * 3600000, here: true };  // the computer will know
+  guests = names.length ? told : null;
+  if (window.Disk && window.Disk.guests) window.Disk.guests(JSON.stringify(told));
 }
 
 function openWho() {
@@ -107,9 +105,9 @@ function openWho() {
   add(box, 'p', 'Elige con OK. Con invitados solo salen fotos suyas, durante ' + HOURS + ' horas.');
   const actions = add(box, 'div', '', 'row');
   const done = add(actions, 'button', 'Ver las fotos', 'action');
-  done.onclick = () => { closeWho(); setGuests([...chosen]).then(choose); };
+  done.onclick = () => { closeWho(); setGuests([...chosen]); choose(); };
   const none = add(actions, 'button', 'Se han ido todos', 'action');
-  none.onclick = () => { closeWho(); setGuests([]).then(choose); };
+  none.onclick = () => { closeWho(); setGuests([]); choose(); };
   Object.keys(groups).sort((a, b) => !a - !b).forEach((name) => {
     add(box, 'h2', name || 'Los demás');
     const row = add(box, 'div', '', 'row');

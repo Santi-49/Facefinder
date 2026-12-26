@@ -358,7 +358,7 @@ async function ask() {
     const now = !mirror && playing();
     const state = await get('tv/state' + (now ? '?video=' + slideNow().photos[0].id + '&second=' + now.currentTime.toFixed(1) : ''));
     heard = Date.now();
-    minded(state.disk);
+    minded(state.disk, state.disk_mark);
     if (Boolean(state.allowed) !== allowed) { allowed = !allowed; tell(); }
     if (window.Television && state.cast !== undefined && state.cast !== cast) { cast = state.cast; window.Television.register(cast); setTimeout(tell, 1000); }
     pace = state.pace || pace;
@@ -396,13 +396,23 @@ async function ask() {
 
 // The disk of the television, which only the app can use. The computer tells the user about it
 let minding = 0, visitors = [], until = 0;
-function minded(wish) {
+function minded(wish, mark) {
   if (mirror || !window.Disk || !window.Disk.status || Date.now() - minding < 5000) return;
   minding = Date.now();
   const now = JSON.parse(window.Disk.status());
-  if (wish === 'on' && !now.used) window.Disk.use();
+  const other = minded.mark !== undefined && minded.mark !== mark;  // it has to have other photos
+  if (wish === 'on' && (!now.used || other && !now.busy)) window.Disk.use();
+  if (!now.busy) minded.mark = mark;
   if (wish === 'off' && now.used) window.Disk.leave();
   act('disk', now).catch(() => {});
+  // Who was chosen with the remote while the computer was off: now it has to know
+  const here = window.Disk.told && JSON.parse(window.Disk.told());
+  if (here && here.here && here.until > Date.now()) {
+    act('visitors', { names: here.names, until: here.until / 1000 }).then((state) => {
+      if (state.people) window.Disk.guests(JSON.stringify({ names: here.names, until: here.until }));
+    }).catch(() => {});
+    return;
+  }
   // Who is there, for when the computer does not answer or the television is turned on again
   const told = JSON.stringify(guests ? { names: visitors, until: until * 1000 } : null);
   if (window.Disk.guests && told !== minded.told) window.Disk.guests(minded.told = told);

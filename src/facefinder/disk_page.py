@@ -115,6 +115,8 @@ def disk_section(lib: Library) -> None:
         there = told()
         if saver.disk_wish == "on":
             in_television(there)
+            if opened:
+                change()
             return
         if filler.text:
             html(escape(filler.text), "p").props("role=status").style("margin-bottom:14px")
@@ -151,18 +153,33 @@ def disk_section(lib: Library) -> None:
             text = "Preparando las fotos…"
         with ui.element("div").classes("place"):
             html(f"<b>El disco de la tele</b><small role=status>{text}</small>")
+            if not opened:
+                button("Cambiar", edit)
             button("Dejar de usarlo", leave, "plain")
+
+    def edit() -> None:
+        nonlocal opened, most
+        opened, most = True, saver.disk_most
+        section.refresh()
+
+    def change() -> None:
+        """Choose again how many photos and who, with the disk where it is."""
+        amount()
+        guests()
+        button("Guardar", use, "main")
+
+    def amount() -> None:
+        with ui.element("div").classes("row").style("margin:14px 0"):
+            html("Cuántas fotos", "span")
+            switch(SOME, most, set_most)
+            size = f"{most * 0.6 / 1000:.1f}".replace(".", ",")
+            size = f"Unos {size} GB" if most else "Las que quepan"
+            html(size, "span").classes("mute")
 
     def choose(there: dict | None) -> None:
         html("Sirve uno que ya tenga cosas: no se tocan. Quien lo tenga puede ver esas fotos.",
              "p").classes("mute")  # fmt: skip
-        with ui.element("div").classes("row").style("margin:14px 0"):
-            html("Cuántas fotos", "span")
-            switch(SOME, most, set_most)
-            size = (
-                f"Unos {most * 0.6 / 1000:.1f} GB".replace(".", ",") if most else "Las que quepan"
-            )
-            html(size, "span").classes("mute")
+        amount()
         guests()
         if there and there["there"]:
             with ui.element("div").classes("place"):
@@ -230,12 +247,15 @@ def disk_section(lib: Library) -> None:
         section.refresh()
 
     def leave() -> None:
+        nonlocal opened
+
         def undo() -> None:
             saver.use_disk(True, most_before)
             section.refresh()
 
         most_before = saver.disk_most
         saver.use_disk(False)
+        opened = False
         section.refresh()
         tell("La tele borra solo las copias que hizo Facefinder.", "Deshacer", undo)
 

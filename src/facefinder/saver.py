@@ -1498,6 +1498,15 @@ class Saver:
         show = self.settings
         return bool(show.guests) and show.since <= time.time() < show.until
 
+    def receive(self, names: list[str], until: float) -> None:
+        """Take the guests that were chosen in the television while this computer was off."""
+        with self._lock:
+            known = dict(self._con.execute("SELECT name, id FROM people"))
+        people = [known[name] for name in names if name in known]
+        self.show_people(people)
+        if people:
+            self.stay_until(until)
+
     def _visitors(self) -> list[str]:
         """Return the names of the guests that a television without the computer also knows."""
         if not self._guests():

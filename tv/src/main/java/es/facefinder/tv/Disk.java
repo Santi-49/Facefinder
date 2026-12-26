@@ -118,7 +118,13 @@ public final class Disk {
         }).start();
     }
 
-    /** Who the guests are, or null, for when the computer does not answer. */
+    /** Who the guests are, as the last one who said it: the computer, or somebody with the remote. */
+    @JavascriptInterface
+    public String told() {
+        return Photos.preferences(context).getString(GUESTS, "null");
+    }
+
+    /** Remember who the guests are, or null, for when the computer does not answer. */
     @JavascriptInterface
     public void guests(String told) {
         Photos.preferences(context).edit().putString(GUESTS, told).apply();
