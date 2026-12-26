@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.11.0](https://github.com/Santi-49/Facefinder/compare/v1.10.0...v1.11.0) (2026-12-26)
+
+
+### Features
+
+* choose how many photos the disk of the television has ([25f2701](https://github.com/Santi-49/Facefinder/commit/25f2701147b317ea181012261114c2a6faba31a2))
+* keep the photos in the disk of the television from the program ([56d0599](https://github.com/Santi-49/Facefinder/commit/56d0599171fbe359162b6ec5037c61eda6c936c7))
+
 ## [1.10.0](https://github.com/Santi-49/Facefinder/compare/v1.9.0...v1.10.0) (2026-12-26)
 
 
