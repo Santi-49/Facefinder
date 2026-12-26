@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.25.0](https://github.com/Santi-49/Facefinder/compare/v1.24.0...v1.25.0) (2026-12-26)
+
+
+### Features
+
+* find the television by itself, and pair with those that ask for a code ([d10dfd5](https://github.com/Santi-49/Facefinder/commit/d10dfd56318dfb18b3afd4a94037419abe9c3300))
+
 ## [1.24.0](https://github.com/Santi-49/Facefinder/compare/v1.23.0...v1.24.0) (2026-12-26)
 
 
