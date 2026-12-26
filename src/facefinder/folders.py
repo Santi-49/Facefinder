@@ -86,19 +86,25 @@ def _check_sense(path: Path) -> None:
         )
 
 
-def add_folder(con: sqlite3.Connection, path: Path) -> None:
-    """Start using a folder. One used before comes back with everything known about it."""
+def check_new(path: Path, others: list[Path]) -> Path:
+    """Return the whole path of a folder, or complain if it cannot be used with the others."""
     path = path.resolve()
     if not path.is_dir():
         raise ValueError("Esa carpeta no existe.")
     _check_sense(path)
-    for other in list_folders(con):
-        if path.is_relative_to(other.path):
-            raise ValueError(f"Esas fotos ya están: la carpeta forma parte de {other.path}.")
-        if other.path.is_relative_to(path):
+    for other in others:
+        if path.is_relative_to(other):
+            raise ValueError(f"Esas fotos ya están: la carpeta forma parte de {other}.")
+        if other.is_relative_to(path):
             raise ValueError(
-                f"Dentro está {other.path}, que ya está añadida. Para usar la grande, quita esa."
+                f"Dentro está {other}, que ya está añadida. Para usar la grande, quita esa."
             )
+    return path
+
+
+def add_folder(con: sqlite3.Connection, path: Path) -> None:
+    """Start using a folder. One used before comes back with everything known about it."""
+    path = check_new(path, [other.path for other in list_folders(con)])
     with con:
         con.execute(
             "INSERT INTO folders(path) VALUES (?) ON CONFLICT(path) DO UPDATE SET active = 1",

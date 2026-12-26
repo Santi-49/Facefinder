@@ -12,9 +12,9 @@ from pathlib import Path
 from typing import Self
 from urllib.parse import quote
 
-from nicegui import app, run, ui
+from nicegui import run, ui
 
-from . import config, dates, db, families, folders, move, people
+from . import dates, db, families, folders, people
 from .absorb import Candidate, candidates
 from .family_menu import FamilyMenu
 from .folds import FEW, Folds
@@ -45,7 +45,6 @@ from .shell import (
     tiles,
 )
 from .suggest import next_pair
-from .update import restart
 from .viewer import Viewer, show_file
 
 GROUPS_SHOWN = 24
@@ -1449,59 +1448,72 @@ async def choose_folder(lib: Library, path: Path | None = None) -> None:
 
 def welcome_page(lib: Library, here: str) -> None:
     """Show how to begin, in any page, while there is no folder with photos."""
-    pictures = Path.home() / "Pictures"
-    with page(lib, here), ui.element("div").classes("welcome"):
-        with ui.element("div"):
+    chosen: list[Path] = []  # nothing begins until the user has said all of them
+
+    @ui.refreshable
+    def places() -> None:
+        if not chosen:
             html("Encuentra a cualquiera en tus fotos", "h1")
             html("Y ponlas de salvapantallas en la tele. Todo se queda en este ordenador: nada se"
                  " sube a internet.", "p").classes("mute")  # fmt: skip
-            found = config.FROZEN and move.is_new(lib.con) and bring_before()
             with ui.element("div").classes("row"):
-                kind = "" if found else "main"
-                button("Elegir la carpeta de mis fotos", lambda: choose_folder(lib), kind)
-                if pictures.is_dir():
-                    button("Usar Imágenes", lambda: choose_folder(lib, pictures))
+                button("Elegir carpetas con fotos", add, "main")
+            return
+        html("¿Tienes fotos en algún otro sitio?", "h1")
+        html("Otra carpeta, un disco duro, un USB o una carpeta de la red. Añádelos todos ahora,"
+             " o más adelante en Biblioteca.", "p").classes("mute")  # fmt: skip
+        with ui.element("div").classes("chosen"):
+            for path in chosen:
+                with ui.element("div").classes("place"):
+                    # A whole disk has no name, only its letter
+                    html(
+                        f"<b>{escape(path.name or str(path))}</b><small>{escape(str(path))}</small>"
+                    )
+                    button("Quitar", lambda path=path: remove(path), "plain")
+        with ui.element("div").classes("row"):
+            button("Añadir otra", add)
+            button("No hay más, empezar", begin, "main")
+
+    async def add() -> None:
+        path = await ask_folder()
+        if not path:
+            return
+        try:
+            chosen.append(folders.check_new(path, chosen))
+        except ValueError as error:
+            tell(str(error))
+            return
+        places.refresh()
+
+    def remove(path: Path) -> None:
+        chosen.remove(path)
+        places.refresh()
+
+    def begin() -> None:
+        for path in chosen:
+            try:
+                folders.add_folder(lib.con, path)
+            except ValueError as error:  # its disk may have been unplugged meanwhile
+                tell(str(error))
+                return
+        lib.work.use_new_folder()
+        ui.navigate.to("/procesar")
+
+    with page(lib, here), ui.element("div").classes("welcome"):
+        with ui.element("div"):
+            places()
             if lib.fetcher and lib.fetcher.text:
                 coming = html(lib.fetcher.text, "p").classes("mute gap")
                 ui.timer(2, lambda: coming.set_content(lib.fetcher.text))
         html((STATIC / "welcome.svg").read_text("utf-8")).classes("drawing")
         html(
-            "<li><b>Di dónde están</b>Una carpeta del ordenador o de un disco. Tus fotos no se"
+            "<li><b>Di dónde están</b>Carpetas del ordenador, discos o USB. Tus fotos no se"
             " cambian ni se mueven.</li>"
             "<li><b>Deja que las mire</b>Solo una vez. Con muchas tarda horas, pero no hace falta"
             " que esperes.</li>"
             "<li><b>Pon nombre a las caras</b>Junta las de cada persona y tú dices quién es.</li>",
             "ol",
         )
-
-
-def bring_before() -> bool:
-    """Offer to go on with what was done before in a folder. Return whether it was found."""
-    found = move.find_folder()
-
-    async def bring(folder: Path | None) -> None:
-        folder = folder or await ask_folder()
-        if not folder:
-            return
-        box.set_visibility(False)
-        tell("Trayendo tus datos. Al acabar, Facefinder se cierra y se vuelve a abrir.")
-        try:
-            await run.io_bound(move.bring, folder)
-        except (ValueError, OSError) as error:
-            tell(str(error))
-            box.set_visibility(True)
-            return
-        restart(app.shutdown)
-
-    with ui.element("div").classes("before") as box:
-        html("¿Ya usabas Facefinder desde una carpeta? Trae los nombres, las caras y los ajustes."
-             " En esa carpeta no se cambia nada.",
-             "p").classes("mute")  # fmt: skip
-        with ui.element("div").classes("row"):
-            if found:
-                button(f"Traer lo de {found}", lambda: bring(found), "main")
-            button("Elegir otra" if found else "Elegir esa carpeta", lambda: bring(None))
-    return bool(found)
 
 
 def processing_page(lib: Library) -> None:

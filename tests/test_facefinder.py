@@ -61,6 +61,7 @@ from facefinder.export import export
 from facefinder.fetch import Fetcher
 from facefinder.folders import (
     add_folder,
+    check_new,
     find_moved,
     list_folders,
     list_ignored,
@@ -2951,3 +2952,15 @@ def test_with_few_photos_none_comes_twice_in_a_row(saver):
             saver._plan()
             shown = [[photo.id for photo in slide.photos] for slide in saver._queue]
             assert all(one != other for one, other in zip(shown, shown[1:], strict=False))
+
+
+def test_new_folders_are_checked_with_the_others(tmp_path):
+    photos, inside = tmp_path / "photos", tmp_path / "photos" / "2010"
+    inside.mkdir(parents=True)
+    assert check_new(photos, [tmp_path / "other"]) == photos.resolve()
+    with pytest.raises(ValueError, match="ya están"):
+        check_new(inside, [photos.resolve()])
+    with pytest.raises(ValueError, match="Dentro está"):
+        check_new(photos, [inside.resolve()])
+    with pytest.raises(ValueError, match="no existe"):
+        check_new(tmp_path / "gone", [])

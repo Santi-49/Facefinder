@@ -9,12 +9,13 @@ from pathlib import Path
 
 from nicegui import app, run, ui
 
-from . import config, folders, startup
+from . import config, folders, move, startup
 from .export import export
 from .nearby import Computer, computer_name, set_computer_name
 from .pages import choose_folder
 from .saver_web import local_address
 from .shell import Library, ask_folder, button, count, html, page, switch, tell, text_field
+from .update import restart
 from .viewer import show_file
 
 GUIDE = "https://github.com/Santi-49/Facefinder/blob/main/docs/ayuda.md"
@@ -245,6 +246,30 @@ def other_page(lib: Library, computer: str) -> None:
         )
 
 
+def bring_before() -> None:
+    """Offer to go on with what was done before in a folder, if there is one."""
+    found = move.find_folder()
+    if not found:
+        return
+
+    async def bring() -> None:
+        box.set_visibility(False)
+        tell("Trayendo tus datos. Al acabar, Facefinder se cierra y se vuelve a abrir.")
+        try:
+            await run.io_bound(move.bring, found)
+        except (ValueError, OSError) as error:
+            tell(str(error))
+            box.set_visibility(True)
+            return
+        restart(app.shutdown)
+
+    with ui.element("div") as box:
+        html("Lo de antes", "h2").classes("gap")
+        html(f"Ya usabas Facefinder en {escape(str(found))}. Puedes traer los nombres, las caras y"
+             " los ajustes. Allí no se cambia nada.", "p").classes("mute")  # fmt: skip
+        button("Traerlo", bring).style("margin-top:14px")
+
+
 def settings_page(lib: Library) -> None:
     """Show the settings that are not about the photos or the television."""
     with page(lib, "Ajustes"), ui.element("div").classes("work"):
@@ -289,6 +314,8 @@ def settings_page(lib: Library) -> None:
         name.style("margin-top:12px; max-width:340px")
         if sys.platform == "win32":
             boot()
+        if config.FROZEN and move.is_new(lib.con):
+            bring_before()
         updates()
         if lib.updater:
             seen = lib.updater.text

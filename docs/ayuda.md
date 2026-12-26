@@ -11,7 +11,7 @@ salvapantallas en la tele. Las fotos no se suben a internet, y nunca se mueven, 
 ## Empezar
 
 1. Descarga `Facefinder-Setup` de la [última versión](https://github.com/Santi-49/Facefinder/releases/latest) y ábrelo. Si Windows avisa de que no lo conoce, pulsa «Más información» y «Ejecutar de todas formas».
-2. Pulsa «Elegir la carpeta de mis fotos». Se usa también todo lo que tenga dentro.
+2. Pulsa «Elegir carpetas con fotos». Se usa también todo lo que tengan dentro. Añade todas las que quieras, también de discos o de la red, y pulsa «No hay más, empezar».
 3. La primera vez descarga alrededor de 1 GB para reconocer las caras. Después no necesita internet, salvo para el mapa y las versiones nuevas.
 4. En «Personas», pon nombre a las caras. Con la familia y los amigos más cercanos basta.
 
