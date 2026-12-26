@@ -9,7 +9,7 @@ from pathlib import Path
 from nicegui import background_tasks, run, ui
 from nicegui.events import KeyEventArguments
 
-from . import db, people
+from . import db, off_television, people
 from .dates import write, write_age
 from .duplicates import set_main
 from .shell import Library, ask_person, button, face_url, html, label, tell, tell_change
@@ -76,6 +76,8 @@ class Viewer:
                 await self._step(-1)
             elif event.key.arrow_right:
                 await self._step(1)
+            elif event.key == "t" and self._lib.saver:
+                await self._take_off()
 
     async def _step(self, by: int) -> None:
         if 0 <= self._index + by < len(self._photos):
@@ -160,8 +162,19 @@ class Viewer:
                         "Abrir con el reproductor", lambda: open_file(files[0]), "", "play"
                     ).style("margin-bottom:8px")
                 button("Mostrar en la carpeta", lambda: show_file(files[0]), "", "folder")
+                if self._lib.saver:
+                    text = off_television.text(self._lib, [photo])
+                    button(text, self._take_off, "", "eye-off").style("margin-top:8px").props(
+                        'title="Tecla T"'
+                    )
             for item in self._photos[self._index + 1 : self._index + 2]:  # ready for the next step
                 html(f'<link rel="prefetch" as="image" href="/media/preview/{item}">')
+
+    async def _take_off(self) -> None:
+        """Do not show it on the television, or show it again."""
+        with self._dialog:  # the button disappears when the photo is shown again
+            await off_television.turn(self._lib, [self._photo])
+            await self._show(self._photo)
 
     def _play(self, video: int) -> None:
         """Show a video, at the moment that was searched."""

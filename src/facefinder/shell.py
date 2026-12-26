@@ -245,27 +245,36 @@ def html(content: str, tag: str = "div") -> ui.html:
 
 
 def tiles(
-    items: Iterable[tuple[object, list[str]]], kind: str, handler: Callable, always: bool
+    items: Iterable[tuple[object, list[str]]],
+    kind: str,
+    handler: Callable,
+    always: bool,
+    on_television: Callable[[list[int]], object] | None = None,
 ) -> None:
-    """Show tiles in sections, usually one per year. app.js draws those near the view."""
+    """Show tiles in sections, usually one per year. app.js draws those near the view.
+
+    on_television is for the photos chosen when the key T is pressed.
+    """
     sections = "".join(
         f'<section id="y{name}" style="--count:{len(cells)}"><h2>{name or "Sin fecha"}</h2>'
         f'<div class="grid" data-cells="{escape(" ".join(cells))}"></div></section>'
         for name, cells in items
     )
     select = "always" if always else "check"
-    html(sections).classes(f"tiles {kind}").props(f"data-select={select}").on(
-        "click", handler, js_handler="(event) => tileClick(event, emit)"
-    )
+    shown = html(sections).classes(f"tiles {kind}").props(f"data-select={select}")
+    shown.on("click", handler, js_handler="(event) => tileClick(event, emit)")
+    if on_television:
+        shown.on("television", lambda e: on_television(e.args), js_handler="(e) => emit(e.detail)")
 
 
-def photo_tile(photo: db.Photo, copies: int = 1) -> str:
+def photo_tile(photo: db.Photo, copies: int = 1, off: bool = False) -> str:
     """Return what app.js needs to make a tile: all the photos are too many to send them whole.
 
-    '12x3' are three photos almost equal, and '14v2:05' is a video.
+    '12x3' are three photos almost equal, and '14v2:05' is a video. '-12' is not for the television.
     """
     pile = f"x{copies}" if copies > 1 else ""
-    return f"{photo.id}{pile}" + (f"v{write_time(photo.duration)}" if photo.duration else "")
+    mark = "-" if off else ""
+    return f"{mark}{photo.id}{pile}" + (f"v{write_time(photo.duration)}" if photo.duration else "")
 
 
 def tile(item: int, source: str, title: str, extra: str = "", copies: int = 1) -> str:

@@ -2,6 +2,7 @@
   <!-- 24 by 24. The stroke, the same for all, is in style.css: see .icon -->
   <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></symbol>
   <symbol id="more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.4"/></symbol>
+  <symbol id="eye-off" viewBox="0 0 24 24"><path d="M4 4l16 16M9.6 6.2A9.6 9.6 0 0 1 12 5.9c4.6 0 7.7 3.4 9 6.1a13 13 0 0 1-2.6 3.5M6.2 7.8A12.7 12.7 0 0 0 3 12c1.3 2.7 4.4 6.1 9 6.1 1.5 0 2.9-.4 4.1-1M10 10.2a2.8 2.8 0 0 0 3.9 3.9"/></symbol>
   <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
   <symbol id="right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
