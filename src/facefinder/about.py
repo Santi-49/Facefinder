@@ -91,8 +91,9 @@ PARTS = (
         "Quien se lleve el disco puede ver esas fotos.",
     )),
     ("Varios ordenadores en casa", (
-        "En «Biblioteca», «Otros ordenadores de casa», pulsa «Emparejar» y acéptalo en el otro. Desde"
-        " entonces son una casa, con el nombre que quieras. A los siguientes los acepta cualquiera.",
+        "En «Biblioteca», «Otros ordenadores de casa», pulsa «Emparejar» y acéptalo en el otro."
+        " Desde entonces son una casa, con el nombre que quieras. Al siguiente lo acepta"
+        " cualquiera.",
         "Comparten las personas, los grupos y todo lo que ya se ha mirado, para no repetirlo. Las"
         " fotos no se copian: cada ordenador enseña las que tiene a mano.",
         "Las carpetas que marques como «Solo aquí» no se comparten.",
