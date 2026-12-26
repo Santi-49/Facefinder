@@ -38,7 +38,7 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 /* From the sofa, where one is has to be clear: it is the only thing with a light background */
 .face.here { background: #edf2ef; border-radius: 1vw; color: #18211d; } .face.here.on { color: #08734f; } .face.here .many { color: #fff; } .face.here img { border-color: #edf2ef; } .face.here.on img, .face.here.on .many { border-color: #08734f; }
 #rows { width: 52vw; }
-.option { display: flex; justify-content: space-between; padding: .26vw 1.2vw; margin: 0 -1.2vw; border-radius: .8vw; }
+.option { display: flex; justify-content: space-between; padding: .55vw 1.2vw; margin: 0 -1.2vw; border-radius: .8vw; }
 .option span { color: #a3b0a9; } .option.here { background: #edf2ef; color: #18211d; } .option.here span { color: #08734f; }
 .option.turns.here span::before { content: '\2039\00a0\00a0'; } .option.turns.here span::after { content: '\00a0\00a0\203a'; }
 #codes { position: absolute; right: 5vw; bottom: 3.4vw; width: 15vw; text-align: center; font-size: .82em; line-height: 1.25; }
@@ -675,14 +675,11 @@ function note(text, seconds) {
 
 // The settings, to be used with the arrows and OK
 const SECONDS = [[0, 'Automático'], [15, '15 segundos'], [30, '30 segundos'], [60, '1 minuto'], [120, '2 minutos'], [300, '5 minutos']];
-// With 'No' and how often, or how loud, in the same line
-const EVERY = [[-1, 'No'], [10, 'Cada 10 minutos'], [30, 'Cada 30 minutos'], [60, 'Cada hora'], [120, 'Cada 2 horas']];
+// With 'No' and how loud, in the same line
 const VOLUMES = [[-1, 'No'], [0, 'Sin sonido'], [20, 'Volumen bajo'], [50, 'Volumen medio'], [100, 'Volumen alto']];
-const ROWS = [
-  ['code', 'Código para los invitados'],
-  ['years', 'Años'], ['seconds', 'Cada foto', SECONDS], ['until', 'Los invitados se van'],
-  ['calm', 'Poco a poco en el tiempo'], ['pairs', 'Antes y ahora', EVERY, 'pairs_every'],
-  ['birthdays', 'Cumpleaños', EVERY, 'birthdays_every'], ['videos', 'Vídeos', VOLUMES, 'volume'],
+const ROWS = [  // what is changed most: the rest is on the phone
+  ['until', 'Los invitados se van'], ['code', 'Código para los invitados'],
+  ['years', 'Años'], ['seconds', 'Cada foto', SECONDS], ['videos', 'Vídeos', VOLUMES, 'volume'],
   ['words', 'Texto en la foto'], ['lesson', 'Cómo se usa el mando'],
 ];
 const BUTTONS = ['code', 'lesson'];  // the others change with the arrows

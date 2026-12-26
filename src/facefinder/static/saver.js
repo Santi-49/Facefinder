@@ -105,6 +105,8 @@
       return `<p>A ${at(state.since)} empiezan las fotos de ${fewNames(state.guests)}, hasta ${at(state.until)}.</p>
         <button class="btn" data-do="arrived">Ya están aquí</button><button class="btn" data-do="plan">Cambiar</button><button class="btn" data-do="back">Cancelar</button>`;
     }
+    const some = state.trips.length;
+    if (!state.visitors && some) return `<p>Solo salen fotos de ${some > 1 ? `${some} viajes` : safe(state.trips[0].split('|')[2])}.</p><button class="btn" data-do="trip" data-value="">Que salgan todas</button><button class="btn plain" data-do="plan">Preparar invitados</button>`;
     if (!state.visitors) return `<p>Toca a los invitados si ya están aquí, o prepáralo para cuando lleguen.</p><button class="btn" data-do="plan">Preparar invitados</button><button class="btn plain quiet" data-do="guide" data-value="visits">Cómo funciona</button>`;
     return `<label>Con invitados hasta las <input class="field" type="time" data-until value="${hour(state.until)}"></label><p>Quedan ${left()}.</p>
       <button class="btn" data-do="back">Volver ya</button>`;
@@ -390,20 +392,21 @@
         <p>El lugar solo sale si la foto guarda la ubicación.</p>`),
       '<h2>La tele y los móviles</h2>',
       state.tv_ip ? '' : television,
-      line('screens', 'Móviles y otras pantallas', state.kept.length ? `${state.kept.length} ${state.kept.length > 1 ? 'guardadas' : 'guardada'}` : named(SCREENS, state.screens_control), () => `<p>Ven lo que sale en la tele, vuelven a fotos anteriores y descargan las que quieran.</p>
+      line('screens', 'Móviles y otras pantallas', named(SCREENS, state.screens_control), () => `<p>Ven lo que sale en la tele, vuelven a fotos anteriores y descargan las que quieran.</p>
         <button class="btn" data-do="code">${coded ? 'Ya está en la tele' : 'Mostrar el código en la tele'}</button>
-        <p>Sale diez segundos, para que los invitados lo escaneen con el wifi de casa. También con el mando, pulsando OK dos veces. El código deja de servir a las 6:00.</p>
+        <p>Sale diez segundos en la tele. Se escanea con el wifi de casa y sirve hasta las 6:00. También sale pulsando OK dos veces en el mando.</p>
         <div class="choice">Qué pueden buscar${choices('all_photos', TAKE, state.all_photos)}</div>
         <p>${state.all_photos ? 'Todas en las que salga algún invitado, y de nadie más.' : 'Solo las que guardes con OK en el mando o con el botón Guardar.'} Con el PIN, cualquiera.</p>
         <div class="choice">Qué hacen en la tele${choices('screens_control', SCREENS, state.screens_control)}</div>
         ${state.screens_control ? '' : '<p>Los móviles que hayan escrito el PIN de los ajustes pueden cambiarla siempre.</p>'}
-        ${state.kept.length ? `<div class="saver-next">${state.kept.map((id) => `<div class="shot"><img src="${media}/thumb/${id}" alt="">
-          <button class="away" data-do="unkeep" data-value="${id}" title="Quitar" aria-label="Quitar">${CROSS}</button></div>`).join('')}</div>
-        <button class="btn" data-do="empty">Vaciar las guardadas</button>` : ''}
-        ${home ? `<p>Para una tableta u otro ordenador de casa, este enlace no caduca:</p>
+        ${home ? `<details class="tip"><summary>Usar una tableta u otro ordenador</summary><p>Este enlace no caduca:</p>
         <div class="saver-screens"><img src="${api}/screens.svg" alt="Código para abrirlo en otra pantalla"><div>
         <p><a href="${safe(screens)}" target="_blank" rel="noopener">${safe(screens)}</a></p>
-        <div class="row">${navigator.clipboard ? `<button class="btn" data-do="copy">${copied ? 'Copiado' : 'Copiar el enlace'}</button>` : ''}</div></div></div>` : ''}`),
+        <div class="row">${navigator.clipboard ? `<button class="btn" data-do="copy">${copied ? 'Copiado' : 'Copiar el enlace'}</button>` : ''}</div></div></div></details>` : ''}`),
+      state.kept.length ? line('kept', 'Fotos guardadas', String(state.kept.length), () => `<p>Las que guardas con OK en el mando, para los invitados.</p>
+        <div class="saver-next">${state.kept.map((id) => `<div class="shot"><img src="${media}/thumb/${id}" alt="">
+          <button class="away" data-do="unkeep" data-value="${id}" title="Quitar" aria-label="Quitar">${CROSS}</button></div>`).join('')}</div>
+        <button class="btn" data-do="empty">Vaciar las guardadas</button>`) : '',
       state.pin ? '' : pin,
     ];
     const rest = [
@@ -454,8 +457,9 @@
   }
 
   function chooseTrip(key) {
-    journeys.forEach((one) => { one.on = Boolean(key) && one.on !== (one.key === key); });
-    state.trips = journeys.filter((one) => one.on).map((one) => one.key);
+    const all = journeys || [];  // they may not have been asked for yet
+    all.forEach((one) => { one.on = Boolean(key) && one.on !== (one.key === key); });
+    state.trips = all.filter((one) => one.on).map((one) => one.key);
     draw();
     call('change', { trips: state.trips });
   }
@@ -554,7 +558,7 @@
   }
 
   function tell(photo) {
-    put('note', `<div class="bar note" role="status"><span>No volverá a salir.</span><button class="btn" data-do="accept" data-value="${photo}">Deshacer</button></div>`);
+    put('note', `<div class="bar note" role="status"><span>Esta foto no volverá a salir. No se ha borrado.</span><button class="btn" data-do="accept" data-value="${photo}">Deshacer</button></div>`);
     clearTimeout(undo);
     undo = setTimeout(() => put('note', ''), 8000);
   }

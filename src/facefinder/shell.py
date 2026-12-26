@@ -50,6 +50,7 @@ class Library:
     fetcher: Fetcher | None = field(default=None)  # downloads the models
     saver: Saver | None = field(default=None)
     television: Callable[[list[int]], str] | None = None  # shows photos there, or says why not
+    has_television: Callable[[], bool] = lambda: True  # noqa: RUF009
     trips: Trips = field(default_factory=Trips)
     opened: dict[str, str] = field(default_factory=dict)  # the group left open in each page
     _people: list[db.Person] = field(default_factory=list)

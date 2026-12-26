@@ -27,7 +27,10 @@ ordenador: sigue donde lo dejó.
 | Filtrar por año, mes, edad o solo vídeos | «Fotos», botón de filtros |
 | Poner nombre, juntar o separar personas | «Personas» |
 | Decir que dos personas son la misma | «Personas», abre a una, botón de los tres puntos |
-| Agrupar a la gente | «Personas», botón de los tres puntos. Para cambiar a alguien de grupo, botón derecho en su cara |
+| Agrupar a la gente | «Personas», botón de los tres puntos |
+| Cambiar a alguien de grupo | «Personas», ábrelo, botón de los tres puntos. O botón derecho en su cara |
+| Quitar caras que no son de alguien | «Personas», ábrelo y toca esas caras |
+| Recuperar a alguien oculto | «Personas», abajo, «Ver los ocultos» |
 | Copiar fotos a una carpeta, o verlas en el mapa | «Fotos», busca, botón de los tres puntos de los resultados |
 | Ver un viaje o una salida | «Viajes». Se encuentran solos, por la fecha y el lugar de las fotos |
 | Quitar algo que no es un viaje | «Viajes», ábrelo, botón de los tres puntos, «No es un viaje» |
