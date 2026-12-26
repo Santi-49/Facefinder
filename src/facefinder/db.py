@@ -107,6 +107,10 @@ CREATE TABLE IF NOT EXISTS suggestions (  -- pairs that may be the same person
     target INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
     score REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS trip_photos (  -- in which trip the user has put a photo
+    photo_id INTEGER PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE,
+    trip TEXT NOT NULL              -- its key, or nothing if it is in none
+);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value);
 CREATE INDEX IF NOT EXISTS files_photo ON files(photo_id, state);
 CREATE INDEX IF NOT EXISTS faces_photo ON faces(photo_id);

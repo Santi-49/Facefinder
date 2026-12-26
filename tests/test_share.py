@@ -1,5 +1,6 @@
 """Two computers paired once: what one processed is not processed again in the other."""
 
+import json
 import shutil
 import threading
 import time
@@ -211,6 +212,58 @@ def test_what_the_one_that_calls_processed_also_goes_to_the_other(house, photos)
     assert "new.png" not in [path for _, path, _ in share.list_pending(house.one.con)]
 
 
+def test_the_labels_of_the_trips_are_the_same_in_both(house):
+    key = "2018-08-10|2018-08-13|Roma"
+
+    def keep(computer, labels):
+        with computer.con as con:
+            con.execute(
+                "INSERT OR REPLACE INTO settings VALUES ('trip_labels', ?)", (json.dumps(labels),)
+            )
+
+    house.bring()
+    keep(house.one, {key: ["Con los primos"]})
+    time.sleep(0.01)
+    house.two.sharing.round()
+    assert db.read_setting(house.two.con, "trip_labels", {}) == {key: ["Con los primos"]}
+    keep(house.two, {key: []})  # none, which is not the same as those that were found
+    time.sleep(0.01)
+    house.two.sharing.round()
+    assert db.read_setting(house.one.con, "trip_labels", {}) == {key: []}
+    keep(house.one, {})
+    time.sleep(0.01)
+    house.two.sharing.round()
+    assert db.read_setting(house.two.con, "trip_labels", {}) == {}
+
+
+def test_the_photos_put_in_a_trip_are_shared(house):
+    from facefinder.trips import make_trip, put_back, put_photos
+
+    house.bring()
+
+    def photo(computer):
+        row = computer.con.execute("SELECT photo_id FROM files WHERE path LIKE '%b.png'")
+        return row.fetchone()[0]
+
+    def there(computer):
+        rows = computer.con.execute("SELECT photo_id, trip FROM trip_photos").fetchall()
+        return rows, db.read_setting(computer.con, "trips_made", {})
+
+    key = make_trip(house.one.con, "En casa")
+    before = put_photos(house.one.con, [photo(house.one)], key)
+    time.sleep(0.01)
+    house.two.sharing.round()
+    assert there(house.two) == ([(photo(house.two), key)], {key: "En casa"})
+    put_photos(house.two.con, [photo(house.two)], "")
+    time.sleep(0.01)
+    house.two.sharing.round()
+    assert there(house.one)[0] == [(photo(house.one), "")]
+    put_back(house.one.con, before)
+    time.sleep(0.01)
+    house.two.sharing.round()
+    assert there(house.two) == ([], {})
+
+
 def test_the_computers_see_each_other_with_the_screensaver_off(saver, tmp_path):
     from facefinder.nearby import Doors
     from facefinder.saver_web import House
@@ -280,6 +333,7 @@ def test_the_saver_remembers_where_the_television_went(saver):
 
 
 def test_a_copy_with_other_labels_inside_is_the_same_photo(house, monkeypatch):
+    monkeypatch.setattr(share.Known, "may_have", lambda *_: False)  # only by their names
     with house.two.con as con:  # as if Windows had written something in it
         con.execute("UPDATE files SET size = size + 20 WHERE path LIKE '%a.png'")
     assert house.bring() == 1  # b.png: too small for a difference of 20
@@ -400,3 +454,78 @@ def test_who_is_let_in_by_one_is_with_all_the_house(tmp_path, monkeypatch):
     sharing["b"].leave_house()
     rounds()
     assert seen() == {"a": {"c"}, "b": set(), "c": {"a"}}
+
+
+def _label(data: bytes, turn: int = 1) -> bytes:
+    """Write a label inside a JPEG, as Windows does."""
+    import io
+
+    from PIL import Image
+
+    exif = Image.Exif()
+    exif[270], exif[274] = "a label", turn
+    body = exif.tobytes()
+    with Image.open(io.BytesIO(data)) as image:
+        assert image.format == "JPEG"
+    return data[:2] + b"\xff\xe1" + (len(body) + 2).to_bytes(2) + body + data[2:]
+
+
+def test_a_picture_is_the_same_whatever_its_labels_are():
+    import cv2
+    import numpy as np
+
+    from facefinder.content import hash_picture
+
+    noise = np.random.default_rng(1).integers(0, 255, (60, 80, 3), np.uint8)
+    one = cv2.imencode(".jpg", noise)[1].tobytes()
+    other = cv2.imencode(".jpg", 255 - noise)[1].tobytes()
+    assert hash_picture(one) == hash_picture(_label(one)) == hash_picture(one + b"more") != ""
+    assert hash_picture(one) != hash_picture(other)
+    assert hash_picture(one) != hash_picture(_label(one, turn=6))  # the faces are in another place
+    assert hash_picture(b"\x89PNG") == hash_picture(one[:30]) == ""
+
+
+def test_what_has_another_name_or_folder_is_not_processed_again(house):
+    import cv2
+    import numpy as np
+
+    noise = np.random.default_rng(1).integers(0, 255, (60, 80, 3), np.uint8)
+    photo = cv2.imencode(".jpg", noise)[1].tobytes()
+    (house.one.folder / "2012" / "trip.jpg").write_bytes(photo)
+    scan_folders(house.one.con)
+    list(index_photos(house.one.con, FakeEngine(), FakeLooker(), house.one.media))
+    # The same three, with another name, or labelled in another folder
+    folder = house.two.folder
+    (folder / "2012" / "a.png").rename(folder / "other name.png")
+    (folder / "moved").mkdir()
+    (folder / "moved" / "trip.jpg").write_bytes(_label(photo))
+    (folder / "moved" / "new.png").write_bytes((folder / "2012" / "b.png").read_bytes() + b"x")
+    scan_folders(house.two.con)
+    assert not house.two.sharing.has_looked(5)
+    assert house.bring() == 3
+    left = [path for _, path, _ in share.list_pending(house.two.con)]
+    assert sorted(left) == ["2012/broken.jpg", "moved/new.png"]
+    assert house.two.sharing.has_looked(2) and not house.two.sharing.has_looked(3)
+    house.off = True
+    house.two.sharing._looked_for.clear()
+    house.two.sharing.round()
+    assert house.two.sharing.has_looked(2) and house.two.sharing.list_off() == ["Salon"]
+
+
+def test_a_computer_with_cable_and_wifi_is_one_and_an_impostor_is_none(monkeypatch, tmp_path):
+    from facefinder import nearby
+
+    said = {}
+    monkeypatch.setattr(nearby, "find_televisions", lambda address, port: list(said))
+    monkeypatch.setattr(nearby.Nearby, "_greet", lambda self, ip, port: said[ip])
+    db.connect(tmp_path / "a.db").close()
+    here = nearby.Nearby(tmp_path / "a.db", 1)
+
+    def add(ip, *addresses):
+        said[ip] = nearby.Computer("big", "Grande", ip, addresses=frozenset(addresses))
+
+    add("1.1.1.1", "1.1.1.1", "1.1.1.2")
+    add("1.1.1.2", "1.1.1.1", "1.1.1.2")
+    assert [one.name for one in here.look("")] == ["Grande"]
+    add("1.1.1.3", "1.1.1.1", "1.1.1.2", "1.1.1.3")
+    assert here.look("") == []

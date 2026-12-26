@@ -2587,6 +2587,12 @@ def test_another_computer_sees_the_photos_only_if_it_is_let(saver, monkeypatch, 
     threading.Thread(target=server.run, daemon=True).start()
     monkeypatch.setattr(nearby, "find_televisions", lambda address, port: ["127.0.0.1"])
     others = Nearby(ours, port)
+    time.sleep(0.5)
+    assert others.look("") == []  # with the same id, it is itself in its other address
+    con = db.connect(ours)
+    with con:
+        con.execute("INSERT INTO settings VALUES ('library', 'another')")
+    con.close()
     end = time.monotonic() + 10
     while not (found := others.look("")) and time.monotonic() < end:
         time.sleep(0.05)

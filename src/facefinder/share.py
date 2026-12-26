@@ -6,8 +6,9 @@ reaches the other. The photos themselves never travel: each computer shows those
 What is only in a folder that the user keeps for this computer is never told to the others.
 
 One of them calls and the other answers, so that only one has to be found in the network. A file is
-known by its name and size, as reading all of them through the network would take hours. See sync.py
-for how the names and the corrections are merged.
+known by its name and size, as reading all of them would take hours. Only those left that somebody
+may have with another name or in another folder are read, to compare what is inside: see content.py.
+See sync.py for how the names and the corrections are merged.
 """
 
 import contextlib
@@ -34,8 +35,9 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from PIL import Image
 
 from . import db, sync
+from .content import hash_file
 from .engine import Face
-from .index import Loaded, Seen, link_file, store_photo
+from .index import Loaded, Seen, link_file, progress, store_photo
 from .media import Media
 from .nearby import house_name
 from .video import is_video
@@ -47,6 +49,7 @@ MET = "introduced"  # the same: the keys given to each two that met through this
 PARTED = "parted"  # who was taken out of the house, and when
 AT_ONCE = 1000  # files in each request
 WHOLE = 100  # the same, with their pictures
+READ = 40  # the same, when they have to be read
 AHEAD = 3  # requests that are answered while others are being kept
 EVERY = 15  # seconds between two rounds
 SEARCH = 180  # seconds between two searches of a computer that does not answer
@@ -153,8 +156,12 @@ class Known:
         private, _ = sync.find_private(con)
         self._files: dict[tuple[str, int], list[tuple[list[str], int]]] = {}
         self._named: dict[tuple[str, ...], list[tuple[int, int]]] = {}  # with their folder
-        for path, size, photo, digest in con.execute(
-            "SELECT f.path, f.size, p.id, p.hash FROM files f JOIN photos p ON p.id = f.photo_id"
+        self._called: dict[str, list[tuple[int, int, int]]] = {}  # in any folder
+        self._sizes: set[int] = set()
+        self.private = private
+        for file, path, size, photo, digest in con.execute(
+            "SELECT f.id, f.path, f.size, p.id, p.hash"
+            " FROM files f JOIN photos p ON p.id = f.photo_id"
             " WHERE f.state IN (?, ?) AND p.hash NOTNULL AND f.size > 0",
             (db.DONE, db.MISSING),
         ):
@@ -162,6 +169,8 @@ class Known:
                 parts = path.casefold().split("/")
                 self._files.setdefault((parts[-1], size), []).append((parts, photo))
                 self._named.setdefault(tuple(parts[-2:]), []).append((size, photo))
+                self._called.setdefault(parts[-1], []).append((size, photo, file))
+                self._sizes.add(size)
 
     def find(self, path: str, size: int) -> int | None:
         """Return the photo of a file of another computer, unless there is any doubt."""
@@ -188,6 +197,17 @@ class Known:
         named = self._named.get(tuple(parts[-2:]), [])
         found = {photo for other, photo in named if abs(other - size) <= most}
         return found.pop() if len(found) == 1 else None
+
+    def list_called(self, path: str, size: int) -> list[tuple[int, int]]:
+        """Return the files, with their photos, that may be that one with other labels inside."""
+        most = max(LABELS, SHARE * size)
+        named = self._called.get(path.casefold().rsplit("/", 1)[-1], [])
+        near = sorted((abs(other - size), file, photo) for other, photo, file in named)
+        return [(file, photo) for apart, file, photo in near if apart <= most][:5]
+
+    def may_have(self, path: str, size: int) -> bool:
+        """Tell whether it is worth reading a file of another computer to know if it is here."""
+        return size in self._sizes or bool(self.list_called(path, size))
 
     @staticmethod
     def _alike(one: list[str], other: list[str]) -> int:
@@ -224,6 +244,9 @@ class Sharing:
         self._tried: dict[str, tuple] = {}
         self._meets: set[str] = set()  # those whose version knows what a house is
         self._told: dict[str, set[int]] = {}  # files of each one that were told by their names
+        self._read: dict[int, tuple[int, str, str]] = {}  # files whose content is already known
+        self._looked_for: dict[str, int] = {}  # how many were left after asking each one
+        self._off: set[str] = set()  # those that do not answer
         self.versions: dict[str, str] = {}  # of the program in each one
         self._pictured = 0  # the last photo whose small copy was looked for
         self.busy = lambda: False  # whether the photos are being processed here
@@ -431,6 +454,36 @@ class Sharing:
             told.append(pack(con, photo, media) if photo else self._pack_alike(con, other))
         return told
 
+    def _find_content(
+        self, con: sqlite3.Connection, path: str, size: int, digest: str, picture: str
+    ) -> int | None:
+        """Return the photo that has the same inside, whatever its name or its labels are."""
+        ours = self._ours(con)
+        row = con.execute("SELECT id FROM photos WHERE hash = ?", (bytes.fromhex(digest),))
+        if (found := row.fetchone()) and digest not in ours.private:
+            return found[0]
+        for file, photo in ours.list_called(path, size) if picture else ():
+            root, inside = con.execute(
+                "SELECT d.path, f.path FROM files f JOIN folders d ON d.id = f.folder_id"
+                " WHERE f.id = ?", (file,),
+            ).fetchone()  # fmt: skip
+            known = self._read_content(file, Path(root, inside))
+            if known and known[2] == picture:
+                return photo
+        return None
+
+    def _read_content(self, file: int, path: Path) -> tuple[int, str, str] | None:
+        """Return the size of a file and what identifies it and its picture. Read it only once."""
+        try:
+            size = path.stat().st_size
+            if (known := self._read.get(file)) and known[0] == size:
+                return known
+            digest, picture = hash_file(path)
+        except OSError:
+            return None
+        self._read[file] = size, digest.hex(), picture
+        return self._read[file]
+
     def _pack_alike(self, con: sqlite3.Connection, photo: int | None) -> dict | None:
         """Return what is known of a photo with the shape that it has to have."""
         shape = photo and _shape(self._media.path("thumb", photo))
@@ -513,6 +566,7 @@ class Sharing:
                     "done": done,
                     "light": True,
                     "alike": True,
+                    "contents": True,
                     "meets": True,
                     "version": version("facefinder"),
                     "watching": self.showing(),
@@ -563,6 +617,31 @@ class Sharing:
             con = self._open()
             try:
                 return {"photos": self._pack(con, files, alike=alike)}
+            finally:
+                con.close()
+
+        @router.post("/may")
+        def may(
+            files: Annotated[list, Body(embed=True, max_length=AT_ONCE)], _: str = Depends(check)
+        ) -> dict:
+            con = self._open()
+            try:
+                ours = self._ours(con)
+                return {"may": [ours.may_have(str(path), int(size)) for path, size in files]}
+            finally:
+                con.close()
+
+        @router.post("/contents")
+        def contents(
+            files: Annotated[list, Body(embed=True, max_length=READ)], _: str = Depends(check)
+        ) -> dict:
+            con = self._open()
+            try:
+                found = [
+                    self._find_content(con, str(path), int(size), str(digest), str(picture))
+                    for path, size, digest, picture in files
+                ]
+                return {"photos": [photo and pack(con, photo) for photo in found]}
             finally:
                 con.close()
 
@@ -715,10 +794,8 @@ class Sharing:
         brought = 0
         try:
             for computer, pair in self.pairs().items():
-                if not pair["calls"]:
-                    continue
                 try:
-                    if self._reach(computer, pair):
+                    if self._reach(computer, pair) if pair["calls"] else self._call(computer, pair):
                         brought += self._bring(con, computer, pair, stop, step)
                 except (ShareError, ConnectionError) as error:
                     self.said[computer] = str(error) or "Se ha cortado. Lo vuelve a intentar solo"
@@ -729,6 +806,7 @@ class Sharing:
     def _bring(self, con, computer: str, pair: dict, stop: threading.Event, step: Callable) -> int:
         pending = list_pending(con)
         brought = done = 0
+        calls = pair["calls"]
         size, path = (AT_ONCE, "known") if pair.get("light") else (WHOLE, "photos")
         batches = [pending[i : i + size] for i in range(0, len(pending), size)]
 
@@ -750,10 +828,74 @@ class Sharing:
                 step(con)
             for _, answer in asked:
                 answer.cancel()
-        self._exchange(con, computer, pair)
+        if pair.get("contents"):
+            brought += self._bring_contents(con, pair, stop, step)
+        if calls:
+            self._exchange(con, computer, pair)
         if not stop.is_set():  # else what is left was never asked for
             self._tried[computer] = len(list_pending(con)), pair["done"]
+            self._looked_for[computer] = progress(con)[db.PENDING]
         return brought
+
+    def _bring_contents(
+        self, con: sqlite3.Connection, pair: dict, stop: threading.Event, step: Callable
+    ) -> int:
+        """Bring also what the other one has with another name, in another folder or labelled."""
+        left = []
+        pending = list_pending(con)
+        for first in range(0, len(pending), AT_ONCE):
+            some = pending[first : first + AT_ONCE]
+            may = self._ask(pair, "may", {"files": [file[1:] for file in some]})["may"]
+            left += [file for file, one in zip(some, may, strict=True) if one]
+        roots = {
+            file: Path(root)
+            for file, root in con.execute(
+                "SELECT f.id, d.path FROM files f JOIN folders d ON d.id = f.folder_id"
+                " WHERE f.state = ?", (db.PENDING,),
+            )
+        }  # fmt: skip
+        brought = 0
+        with ThreadPoolExecutor(2) as pool:  # more only make a hard disk slower
+            for first in range(0, len(left), READ):
+                if stop.is_set():
+                    break
+                self.going = first, len(left)
+                some = [file for file in left[first : first + READ] if file[0] in roots]
+                read = list(pool.map(lambda f: self._read_content(f[0], roots[f[0]] / f[1]), some))
+                there = [(file, one) for file, one in zip(some, read, strict=True) if one]
+                files = [[file[1], *one] for file, one in there]
+                told = self._ask(pair, "contents", {"files": files})["photos"]
+                brought += self._take(
+                    con, [(file[0], one) for (file, _), one in zip(there, told, strict=True)]
+                )
+                step(con)
+        return brought
+
+    def _call(self, computer: str, pair: dict) -> bool:
+        """Tell whether a computer that usually is the one that calls answers now."""
+        if place := self._places.get(computer):
+            pair |= dict(zip(("ip", "port"), place, strict=True))
+            with contextlib.suppress(ConnectionError, ShareError):
+                pair |= self._ask(pair, "mark")
+                return True
+        return False
+
+    def has_looked(self, pending: int) -> bool:
+        """Tell whether all those that answer were already asked for what is not processed."""
+        return all(
+            computer in self._off or self._looked_for.get(computer) == pending
+            for computer in self.pairs()
+        )
+
+    def list_off(self) -> list[str]:
+        """Return the names of the computers of the house that do not answer now."""
+        return [pair["name"] for computer, pair in self.pairs().items() if computer in self._off]
+
+    def _has_news(self, con: sqlite3.Connection, computer: str, pair: dict) -> bool:
+        """Tell whether the other one may have processed something of what is pending here."""
+        pending = len(list_pending(con))
+        news = pending and self._tried.get(computer) != (pending, pair["done"])
+        return bool(news) and not self.busy()
 
     def _give(self, con: sqlite3.Connection, pair: dict) -> None:
         """Tell the other one what it has not processed yet."""
@@ -822,24 +964,29 @@ class Sharing:
     def round(self) -> None:
         """Bring everybody up to date once."""
         for computer, pair in self.pairs().items():
-            if not pair["calls"]:
-                continue
             con = self._open()
             try:
+                if not pair["calls"]:  # it only looks for what the other one may have
+                    if not list_pending(con):
+                        continue
+                    if not self._call(computer, pair):
+                        self._off.add(computer)
+                        continue
+                    self._off.discard(computer)
+                    if self._has_news(con, computer, pair):
+                        self.share()
+                    continue
                 if not self._reach(computer, pair):
+                    self._off.add(computer)
                     self.said[computer] = "Apagado o en otra red"
                     continue
+                self._off.discard(computer)
                 if pair.get("meets"):
                     self._meets.add(computer)
                     told = self._ask(pair, "house", self._tell_house(computer))
                     self._hear_house(told["members"], told["parted"])
                     self._hear_page(computer, str(told.get("page", "")), pair["ip"])
-                pending = len(list_pending(con))
-                if (
-                    pending
-                    and not self.busy()
-                    and self._tried.get(computer) != (pending, pair["done"])
-                ):
+                if self._has_news(con, computer, pair):
                     self.share()  # it is long, so it goes with the rest of the work
                     continue
                 if self._exchange(con, computer, pair):
