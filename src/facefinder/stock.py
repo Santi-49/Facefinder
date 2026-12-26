@@ -58,7 +58,7 @@ class Stock:
 
     def open(self) -> sqlite3.Connection:
         con = db.join(self._path)
-        con.execute("PRAGMA journal_mode = WAL")
+        db.use_wal(con)
         con.execute("PRAGMA synchronous = NORMAL")
         con.executescript(SCHEMA)
         return con

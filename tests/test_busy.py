@@ -7,6 +7,7 @@ import pytest
 
 from facefinder import db
 from facefinder.processing import Processor
+from facefinder.stock import Stock
 
 
 def test_one_that_reads_and_then_writes_waits_for_the_others(tmp_path):
@@ -89,3 +90,22 @@ def test_the_work_goes_on_when_the_database_was_busy(tmp_path, monkeypatch, busy
     done = con.execute("SELECT 1 FROM settings WHERE key = 'own'").fetchone()
     assert (len(tries), bool(done), bool(work.error)) == ((3, True, False) if busy == 2 else
                                                          (5, False, True))  # fmt: skip
+
+
+def test_a_new_database_is_opened_by_several_at_once(tmp_path):
+    failed = []
+
+    def go(stock, name):
+        try:
+            for n in range(5):
+                stock.note_read(tmp_path / f"{name} {n}", 1, "hash", "picture")
+        except sqlite3.OperationalError as error:
+            failed.append(error)
+
+    for turn in range(15):
+        (tmp_path / str(turn)).mkdir()
+        stock = Stock(tmp_path / str(turn) / "faces.db")
+        threads = [threading.Thread(target=go, args=(stock, name)) for name in range(4)]
+        [one.start() for one in threads]
+        [one.join() for one in threads]
+    assert not failed

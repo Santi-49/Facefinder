@@ -165,12 +165,29 @@ def join(path: Path, any_thread: bool = False) -> sqlite3.Connection:
     return sqlite3.connect(path, timeout=TURN, factory=Connection, check_same_thread=not any_thread)
 
 
+def use_wal(con: sqlite3.Connection) -> None:
+    """Let the others read while one writes. It is written in the file, so only the first one does.
+
+    To change it needs the file for itself, and SQLite does not wait for its turn there.
+    """
+    end = time.monotonic() + TURN
+    while True:
+        try:
+            if con.execute("PRAGMA journal_mode").fetchone()[0] != "wal":
+                con.execute("PRAGMA journal_mode = WAL")
+            return
+        except sqlite3.OperationalError as error:
+            if not is_busy(error) or time.monotonic() > end:
+                raise
+            time.sleep(0.02)
+
+
 def connect(path: Path) -> sqlite3.Connection:
     """Open the database, creating it if needed."""
     path.parent.mkdir(parents=True, exist_ok=True)
     con = join(path)
     con.execute("PRAGMA foreign_keys = ON")
-    con.execute("PRAGMA journal_mode = WAL")  # searches keep working while photos are indexed
+    use_wal(con)  # searches keep working while photos are indexed
     if con.execute("PRAGMA user_version").fetchone()[0] == 2:
         with con:
             con.execute("DROP VIEW album")  # it is created again with the new columns
@@ -359,6 +376,17 @@ def stack_sizes(con: sqlite3.Connection) -> dict[int, int]:
             " GROUP BY stack HAVING COUNT(*) > 1"
         )
     )
+
+
+def is_there(path: Path) -> bool:
+    """Tell whether a file can be reached.
+
+    In a damaged part of a disk, Windows fails also when it is only asked whether it exists.
+    """
+    try:
+        return path.exists()
+    except OSError:
+        return False
 
 
 def files_of(con: sqlite3.Connection, photo: int) -> list[Path]:
