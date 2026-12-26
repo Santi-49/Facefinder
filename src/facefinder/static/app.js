@@ -123,10 +123,17 @@ document.addEventListener("load", ({ target }) => target.classList?.remove("wait
 
 // A photo or a video, from the little that is sent of each one: see photo_tile
 function tile(text) {
-  const [, id, copies, length] = text.match(/^(\d+)(?:x(\d+))?(?:v(.+))?$/);
-  return `<button class="tile${copies ? ' pile' : ''}" data-id="${id}" aria-label="${length ? 'Vídeo' : 'Foto'}">
+  const [, off, id, copies, length] = text.match(/^(-?)(\d+)(?:x(\d+))?(?:v(.+))?$/);
+  return `<button class="tile${copies ? ' pile' : ''}${off ? ' off' : ''}" data-id="${id}" aria-label="${length ? 'Vídeo' : 'Foto'}">
     <img src="/media/thumb/${id}" loading="lazy" alt="">${length ? `<span class="length">${length}</span>` : ''}
     ${copies ? `<span class="copies" title="${copies} casi iguales">${copies}</span>` : ''}<span class="check" data-check></span></button>`;
+}
+
+// The photos that are not shown on the television have a small mark
+function markOff(ids, off) {
+  document.querySelectorAll('.photos [data-cells]').forEach(draw);
+  ids.forEach((id) => document.querySelectorAll(`.photos [data-id="${id}"]`)
+    .forEach((tile) => tile.classList.toggle('off', off)));
 }
 
 // Someone can be in thousands of photos: each year is drawn when it is about to be seen
@@ -204,14 +211,23 @@ function scrollBackTo(height) {
 }
 
 addEventListener('pagehide', () => keep('left', { url: address(), height: scrollY }));
-document.addEventListener('click', ({ target }) => {
-  if (target.closest?.('.top a:not(.status)')) keep('how', 'tab');
+document.addEventListener('click', (event) => {
+  const { target } = event;
+  const tab = target.closest?.('.top a:not(.status)');
+  if (tab) keep('how', 'tab');
+  if (tab && !event.ctrlKey && !event.shiftKey && !event.metaKey) {  // it answers at once, whatever the page takes
+    document.querySelectorAll('.top .here').forEach((one) => one.classList.remove('here'));
+    tab.classList.add('here');
+    document.querySelector('.page')?.classList.add('going');
+    scrollTo(0, 0);
+  }
   if (target.closest?.('.top .back')) {
     keep('how', 'back');
     location.href = kept('trail').at(-1).url;
   }
 });
 arrive();
+addEventListener('pageshow', () => document.querySelector('.page')?.classList.remove('going'));
 
 // So that it only updates by itself while nobody is using it
 let toldAt = 0;

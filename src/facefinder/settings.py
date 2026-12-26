@@ -11,6 +11,7 @@ from pathlib import Path
 from nicegui import run, ui
 
 from . import config, db, folders, move, startup, sync
+from .backup_page import backup_section
 from .disk_page import disk_section
 from .nearby import Computer, computer_name, set_computer_name
 from .pages import choose_folder
@@ -342,6 +343,7 @@ def library_page(lib: Library) -> None:
         opened: set[tuple[int, str]] = set()  # the folders whose inside is seen
         places()
         others()
+        backup_section(lib)
         disk_section(lib)
         ui.timer(0.1, search, once=True)
 

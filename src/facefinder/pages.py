@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 from nicegui import run, ui
 
-from . import dates, db, families, folders, people, startup, trip_move
+from . import dates, db, families, folders, off_television, people, startup, trip_move
 from .absorb import Candidate, candidates
 from .family_menu import FamilyMenu
 from .folds import FEW, Folds
@@ -277,6 +277,12 @@ async def copy_out(lib: Library, title: str, photos: list[db.Photo]) -> None:
     tell(text, "Abrir carpeta", lambda: show_file(folder))
 
 
+def back_up(lib: Library, title: str, photos: list[db.Photo]) -> None:
+    """Go to copy only some photos to another disk."""
+    lib.to_copy = title, [photo.id for photo in photos]
+    ui.navigate.to("/copia?solo=1")
+
+
 def photos_page(lib: Library, search: Search) -> None:
     """Find photos by choosing the people in them."""
     parts = lib.families()
@@ -409,6 +415,7 @@ def photos_page(lib: Library, search: Search) -> None:
                         button("Ver en la tele", lambda: watch(shown), "main", "tv")
                     with menu("Más opciones"):
                         button("Copiar a una carpeta", lambda: copy_to(names, shown), "plain")
+                        button("Copia de seguridad", lambda: back_up(lib, names, shown), "plain")
                         if any(p.lat is not None for p in shown) and not search.text:
                             there = search.address("/mapa")
                             button("Ver en el mapa", lambda: ui.navigate.to(there), "plain")
@@ -651,13 +658,14 @@ def photos_page(lib: Library, search: Search) -> None:
                     sections += [(name, list(some)) for name, some in groupby(photos, key=key)]
             shown = [p.id for _, photos in sections for p in photos]
             moments = {i: second for group in groups for i, second in group.moments.items()}
+            off = off_television.find(lib.con)
             tiles(
-                [(title, [photo_tile(p, sizes.get(p.stack, 1)) for p in photos])
+                [(title, [photo_tile(p, sizes.get(p.stack, 1), p.id in off) for p in photos])
                  for title, photos in sections],
                 "photos",
                 lambda e: clicked(e.args, shown, moments),
                 always=False,
-                keys={"v": to_trip},
+                keys={"t": take_off, "v": to_trip},
             )  # fmt: skip
 
         async def clicked(args: dict, shown: list[int], moments: dict[int, float]) -> None:
@@ -681,6 +689,8 @@ def photos_page(lib: Library, search: Search) -> None:
                     if lib.television:
                         button("Ver en la tele", lambda: watch(chosen), "main", "tv")
                     button("Copiar a una carpeta", lambda: copy_to(names, chosen))
+                    if lib.saver:
+                        button(off_television.text(lib, picked), lambda: take_off(list(picked)))
                     button("Pasar a un viaje", lambda: to_trip(list(picked)))
                     button("Cancelar", unselect, "plain")
 
@@ -688,6 +698,10 @@ def photos_page(lib: Library, search: Search) -> None:
             picked.clear()
             ui.run_javascript("clearTiles()")
             selection.refresh()
+
+        async def take_off(photos: list[int]) -> None:
+            await off_television.turn(lib, photos)
+            unselect()
 
         async def to_trip(photos: list[int]) -> None:
             await trip_move.move(lib, photos, lambda key: unselect())
@@ -775,6 +789,8 @@ def people_page(lib: Library, limit: int) -> None:
                         button("Elegir a los de casa", lambda: change_family(home), "plain")
                     new = families.Family("", [])
                     button("Nuevo grupo", lambda: change_family(new), "plain")
+                    if len([1 for family, _ in parts if family and not family.home]) > 1:
+                        button("Ordenar los grupos", order_families, "plain")
                     html("Para cambiar a alguien de grupo, pulsa su cara con el botón derecho.",
                          "p").classes("mute")  # fmt: skip
             with ui.element("div"):
@@ -792,6 +808,34 @@ def people_page(lib: Library, limit: int) -> None:
                         if family:
                             button("Cambiar el grupo", lambda family=family: change_family(family))
                         cards(some, family.away if family else [], family_menu)
+
+        def order_families() -> None:
+            """Choose which groups are shown before. Those of the house are always the first."""
+
+            @ui.refreshable
+            def rows() -> None:
+                names = [f.name for f in families.list_families(lib.con) if not f.home]
+                for i, name in enumerate(names):
+                    with ui.element("div").classes("row ordering"):
+                        html(escape(name), "b")
+                        for text, arrow, by in (("Subir", "up", -1), ("Bajar", "down", 1)):
+                            if 0 <= i + by < len(names):
+                                button(f"{text} {name}", lambda a=name, b=names[i + by]: go(a, b),
+                                       "only", arrow)  # fmt: skip
+                            else:
+                                ui.element("span").classes("gap")
+
+            def go(name: str, other: str) -> None:
+                families.swap(lib.con, name, other)
+                rows.refresh()
+
+            with ui.dialog(value=True) as dialog, ui.element("div").classes("ask"):
+                html("Ordenar los grupos", "h2")
+                html("Así salen en Fotos, en Personas y en el salvapantallas. Los de casa van"
+                     " siempre los primeros.", "p").classes("mute")  # fmt: skip
+                rows()
+                button("Listo", dialog.close, "main")
+            dialog.on("hide", lambda: (dialog.delete(), known.refresh()))
 
         def change_family(family: families.Family | None) -> None:
             nonlocal editing, old_name
@@ -1472,10 +1516,11 @@ def welcome_page(lib: Library, here: str) -> None:
     def places() -> None:
         if not chosen:
             html("Encuentra a cualquiera en tus fotos", "h1")
-            html("Y ponlas de salvapantallas en la tele. Todo se queda en este ordenador: nada se"
-                 " sube a internet.", "p").classes("mute")  # fmt: skip
+            html("Todo se queda en este ordenador. Ninguna foto se sube a internet, se cambia ni se"
+                 " mueve.", "p").classes("mute")  # fmt: skip
             with ui.element("div").classes("row"):
                 button("Elegir carpetas con fotos", add, "main")
+                button("Recuperar una copia", lambda: ui.navigate.to("/copia"), "plain")
             return
         html("¿Tienes fotos en algún otro sitio?", "h1")
         html("Otra carpeta, un disco duro, un USB o una carpeta de la red. Añádelos todos ahora,"
@@ -1595,14 +1640,19 @@ def welcome_page(lib: Library, here: str) -> None:
                 coming = html(lib.fetcher.text, "p").classes("mute gap")
                 ui.timer(2, lambda: coming.set_content(lib.fetcher.text))
         html((STATIC / "welcome.svg").read_text("utf-8")).classes("drawing")
-        html(
-            "<li><b>Di dónde están</b>Carpetas del ordenador, discos o USB. Tus fotos no se"
-            " cambian ni se mueven.</li>"
-            "<li><b>Deja que las mire</b>Solo una vez. Con muchas tarda horas, pero no hace falta"
-            " que esperes.</li>"
-            "<li><b>Pon nombre a las caras</b>Junta las de cada persona y tú dices quién es.</li>",
-            "ol",
-        )
+        gains = (
+            ("search", "A cada uno, desde pequeño", "Pones nombre a una cara y salen todas sus"
+             " fotos. También busca nieve, una tarta o un pueblo."),
+            ("trip", "Tus viajes, ya hechos", "Los encuentra solo, por la fecha y el lugar, y dice"
+             " quién fue."),
+            ("tv", "Tus fotos en la tele", "De salvapantallas, con quien tú elijas. Y si hay"
+             " visita, con las suyas."),
+        )  # fmt: skip
+        html("".join(f"<li>{icon(image)}<b>{title}</b>{text}</li>" for image, title, text in gains),
+             "ul")  # fmt: skip
+        html("<b>La primera vez cuesta.</b> Descarga 1 GB y mira cada foto una vez. Con muchas son"
+             " horas, y el ordenador va más cargado. Puedes pausarlo o apagarlo cuando quieras, y"
+             " usar mientras lo que ya esté.", "p").classes("mute cost")  # fmt: skip
 
 
 def processing_page(lib: Library) -> None:

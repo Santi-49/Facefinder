@@ -451,3 +451,27 @@ def test_a_trip_made_by_hand(lived) -> None:
     assert (old.title, old.when, old.year, old.is_day) == ("Antiguo", "Sin fecha", 0, False)
     # Another trip that is not there any more is never taken for one of these
     assert find_again("2018-04-02|2018-04-02|Roma", [old]) is None
+
+
+def test_after_seeing_a_whole_trip_everything_comes_back(travelled) -> None:
+    saver, *_ = travelled
+    saver.change(trips=[saver.list_trips()[0]["key"]])
+    _usable(saver)
+    saver._end_trips()
+    assert saver.settings.trips  # some have not been seen since it was chosen
+    for photo in saver._chooser.photos:
+        saver._chooser.shown[photo] = time.time() + 1
+    saver._end_trips()
+    assert not saver.settings.trips
+
+
+def test_nobody_waits_for_the_trips_to_be_found_again(lived) -> None:
+    trips = Trips()
+    trips.calm = True
+    assert trips.list(lived) == []  # the first time there is nothing else to show
+    shoot(lived, "2018-08-10", ROME, 6)
+    assert trips.list(lived) == []
+    end = time.monotonic() + 10
+    while not trips.list(lived) and time.monotonic() < end:
+        time.sleep(0.05)
+    assert [trip.title for trip in trips.list(lived)] == ["Roma"]

@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.22.0](https://github.com/Santi-49/Facefinder/compare/v1.21.0...v1.22.0) (2026-12-26)
+
+
+### Features
+
+* an AI agent can arrange the trips ([#34](https://github.com/Santi-49/Facefinder/issues/34)) ([b10b8ac](https://github.com/Santi-49/Facefinder/commit/b10b8ac12986a79fc3fb4a4d74e7ea82ee26d9a3))
+* labels for the trips, and find them by label, by words or by who went ([#26](https://github.com/Santi-49/Facefinder/issues/26)) ([b9a0f86](https://github.com/Santi-49/Facefinder/commit/b9a0f86d66a5414902cf0cc65bb2530ebe3492f4))
+* put photos in another trip, take them out, and make trips by hand ([#33](https://github.com/Santi-49/Facefinder/issues/33)) ([221f9c6](https://github.com/Santi-49/Facefinder/commit/221f9c677148ebab7eb43c1f8e87559d232eca1a))
+
 ## [1.21.0](https://github.com/Santi-49/Facefinder/compare/v1.20.0...v1.21.0) (2026-12-26)
 
 

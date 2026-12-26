@@ -25,6 +25,7 @@ from nicegui.native import find_open_port
 from . import config, db, move, pages, saver_web, startup, window
 from .about import about_page
 from .atlas import map_page
+from .backup_page import backup_page
 from .cast import CastError, clean_id, explain_notice, is_ready, open_app
 from .fetch import Fetcher
 from .folders import find_absent, find_moved, list_folders
@@ -38,6 +39,7 @@ from .settings import library_page, other_page, settings_page
 from .share import ShareError, Sharing
 from .shell import STATIC, Library, html, page
 from .television import VERSION, Television, TelevisionError, find_adb, find_televisions, set_up
+from .trips import Trips
 from .trips_page import Filter, trip_page, trips_page
 from .update import Updater
 from .upgrade import upgrade
@@ -153,6 +155,10 @@ def build(lib: Library) -> None:
             pages.welcome_page(lib, "Biblioteca")
             return
         library_page(lib)
+
+    @ui.page("/copia", title="Copia de seguridad")
+    def copies(solo: bool = False) -> None:
+        backup_page(lib, lib.to_copy if solo else None)
 
     @ui.page("/otro/{computer}", title="Otra pantalla")
     def other_screen(computer: str) -> None:
@@ -507,6 +513,15 @@ def _leave() -> None:
     end.start()
 
 
+def _find_trips(trips: Trips) -> None:
+    """Have the trips ready, so that nobody waits for them the first time."""
+    con = db.connect(config.DB_PATH)
+    try:
+        trips.list(con)
+    finally:
+        con.close()
+
+
 def _launch(native: bool, hidden: bool) -> None:
     _keep_log()
     upgrade(config.DB_PATH, config.ROOT / ".env")
@@ -538,14 +553,16 @@ def _launch(native: bool, hidden: bool) -> None:
             lib.updater.used_at = time.monotonic()
 
         def update_alone() -> None:
-            filling = lib.filler and lib.filler.running
-            if lib.updater.may_install(work.running or lib.saver.is_watched or bool(filling)):
+            copying = any(one and one.running for one in (lib.filler, lib.copier))
+            if lib.updater.may_install(work.running or lib.saver.is_watched or copying):
                 log.info("Nobody is using it: it updates by itself")
                 lib.updater.install(lib.leave, hidden=not lib.has_window())
 
         app.timer(30, update_alone)
+    lib.trips.calm = True
+    threading.Thread(target=_find_trips, args=(lib.trips,), daemon=True).start()
     saver = Saver(config.DB_PATH, media, lib.trips)
-    lib.saver = saver
+    lib.saver, saver.labels = saver, lib.labels
     work.give_way = lambda: saver.hungry
     lib.doors, lib.nearby = Doors(config.DB_PATH), Nearby(config.DB_PATH, house=HOUSE_PORT)
     app.include_router(lib.nearby.window())
@@ -555,6 +572,7 @@ def _launch(native: bool, hidden: bool) -> None:
         lambda: {one.id: (one.ip, one.port) for one in lib.nearby.look(local_address())},
     )
     lib.sharing.busy = lambda: work.running
+    lib.sharing.waits = lambda: work.state == "recognising"
     lib.sharing.share, lib.sharing.recognise = work.share, work.recognise
     work.bring = lib.sharing.bring
     network = Network(saver, media, lib.text, doors=lib.doors, sharing=lib.sharing)

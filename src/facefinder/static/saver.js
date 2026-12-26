@@ -23,7 +23,7 @@
   const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="${home ? '/static' : 'static'}/icons.svg#${name}"></use></svg>`;
   const round = (action, name, text, more = '', kind = '') => `<button class="btn only ${kind}" data-do="${action}" title="${text}" aria-label="${text}" ${more}>${icon(name)}</button>`;
   const CROSS = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
-  let state = null, chosen = null, sending, drawn = {}, undo, said = '', tv = null, pinned = '', unfolded = '', open = '', wanted = '', usual = '', plan = null, screens = '', copied = false, coded = false, advanced = false, casting = '', journeys = null;
+  let state = null, chosen = null, sending, drawn = {}, undo, said = '', tv = null, pinned = '', unfolded = '', open = '', wanted = '', usual = '', sought = '', tag = '', plan = null, screens = '', copied = false, coded = false, advanced = false, casting = '', journeys = null;
   const START = [[5, '5 min'], [10, '10 min'], [15, '15 min'], [30, '30 min']];
   const OFF = [[60, '1 h'], [120, '2 h'], [240, '4 h'], [480, '8 h'], [0, 'Nunca']];
 
@@ -477,9 +477,28 @@
   function journeyList() {
     if (!journeys) return '<p>Buscando los viajes…</p>';
     if (!journeys.length) return '<p>Todavía no hay ninguno. Se encuentran solos, por la fecha y el lugar de las fotos.</p>';
-    return `<p>${state.trips.length ? 'Solo salen fotos de lo elegido. Con invitados, solo las suyas.' : 'Elige uno o varios para que solo salgan sus fotos.'}</p>
+    return `<p>${state.trips.length ? 'Solo salen fotos de lo elegido. Con invitados, solo las suyas. Cuando se hayan visto todas, vuelven a salir las de siempre.' : 'Elige uno o varios para que solo salgan sus fotos.'}</p>
       ${state.trips.length ? '<button class="btn" data-do="trip" data-value="">Volver a todas las fotos</button>' : ''}
-      <div class="journey-list">${journeys.map((one) => `<button role="checkbox" aria-checked="${one.on}" data-do="trip" data-value="${safe(one.key)}"><i></i><span><b>${safe(one.title)}</b><small>${safe(one.when)}</small></span></button>`).join('')}</div>`;
+      ${journeys.length > 8 ? `<input class="field saver-find" type="search" data-find="trip" value="${safe(sought)}" placeholder="Busca un sitio, un año…" aria-label="Busca un viaje" autocomplete="off" spellcheck="false" enterkeyhint="search">` : ''}
+      <div class="row" data-tags>${journeyTags()}</div>
+      <div class="journey-list" data-journeys>${journeyCards()}</div>`;
+  }
+
+  // The labels that more trips have. One at a time, and again to take it out
+  function journeyTags() {
+    const times = {};
+    journeys.forEach((one) => one.labels.forEach((name) => { times[name] = (times[name] || 0) + 1; }));
+    return Object.keys(times).sort((a, b) => times[b] - times[a]).slice(0, 10).map((name) =>
+      `<button class="btn ${name === tag ? 'main' : ''}" data-do="tag" data-value="${safe(name)}" aria-pressed="${name === tag}">${safe(name)}</button>`).join('');
+  }
+
+  // As in the tab of the trips: by year, each one with its photo
+  function journeyCards() {
+    const words = plain(sought).split(/\s+/).filter(Boolean);
+    const some = journeys.filter((one) => (!tag || one.labels.includes(tag)) && words.every((word) => plain(`${one.title} ${one.when} ${one.year} ${one.labels.join(' ')}`).includes(word)));
+    const years = [...new Set(some.map((one) => one.year))];
+    return years.map((year) => `<section><h2>${year}</h2><div>${some.filter((one) => one.year === year).map((one) => `<button role="checkbox" aria-checked="${one.on}" data-do="trip" data-value="${safe(one.key)}">
+      <img src="${media}/thumb/${one.cover}" alt="" loading="lazy"><i></i><b>${safe(one.title)}</b><small>${safe(one.when)}</small></button>`).join('')}</div></section>`).join('') || '<p class="mute">No hay ningún viaje así.</p>';
   }
 
   async function askJourneys() {
@@ -660,6 +679,7 @@
       const id = Number(value);
       call('change', { hidden: state.hidden.includes(id) ? state.hidden.filter((other) => other !== id) : [...state.hidden, id] });
     } else if (action === 'open') { open = open === value ? '' : value; draw(); if (open === 'trips') askJourneys(); }
+    else if (action === 'tag') { tag = tag === value ? '' : value; draw(); }
     else if (action === 'trip') chooseTrip(value);
     else if (action === 'advanced') { advanced = !advanced; draw(); }
     else if (action === 'cast-check') askCast('', state.cast_id, 'Preguntando a la tele…');
@@ -687,6 +707,10 @@
 
   root.addEventListener('input', ({ target }) => {
     if (target.dataset.find === 'person') { wanted = target.value; draw(); }
+    if (target.dataset.find === 'trip') {
+      sought = target.value;
+      root.querySelector('[data-journeys]').innerHTML = journeyCards();
+    }
     if (target.dataset.find === 'usual') {
       usual = target.value;
       root.querySelector('[data-usual]').innerHTML = usualFaces();

@@ -15,7 +15,8 @@ salvapantallas en la tele. Las fotos no se suben a internet, y nunca se mueven, 
 3. La primera vez descarga alrededor de 1 GB para reconocer las caras. Después no necesita internet, salvo para el mapa y las versiones nuevas.
 4. En «Personas», pon nombre a las caras. Con la familia y los amigos más cercanos basta.
 
-Mirar las fotos se hace una sola vez. Con muchas puede tardar horas. Se puede pausar o apagar el
+Mirar las fotos se hace una sola vez. Con muchas puede tardar horas, y mientras el ordenador va más
+cargado. Se puede usar lo que ya esté. Se puede pausar o apagar el
 ordenador: sigue donde lo dejó.
 
 ## Dónde está cada cosa
@@ -31,6 +32,7 @@ ordenador: sigue donde lo dejó.
 | Poner nombre, juntar o separar personas | «Personas» |
 | Decir que dos personas son la misma | «Personas», abre a una, botón de los tres puntos |
 | Agrupar a la gente | «Personas», botón de los tres puntos |
+| Poner los grupos en otro orden | «Personas», botón de los tres puntos, «Ordenar los grupos» |
 | Cambiar a alguien de grupo | «Personas», ábrelo, botón de los tres puntos. O botón derecho en su cara |
 | Quitar caras que no son de alguien | «Personas», ábrelo y toca esas caras |
 | Poner el cumpleaños de alguien | «Personas», ábrelo, «Añadir fecha de nacimiento» |
@@ -48,11 +50,12 @@ ordenador: sigue donde lo dejó.
 | Quitar algo que no es un viaje | «Viajes», ábrelo, botón de los tres puntos, «No es un viaje» |
 | Cambiar el nombre de un viaje | «Viajes», ábrelo, «Cambiar el nombre» |
 | Recuperar un viaje que quitaste | «Viajes», abajo, «Los que quitaste» |
-| Que en la tele solo salga un viaje | Ábrelo en «Viajes», botón de los tres puntos. O «Salvapantallas», «Viajes» |
+| Que en la tele solo salga un viaje | Ábrelo en «Viajes», botón de los tres puntos. O «Salvapantallas», «Viajes». Cuando se hayan visto todas sus fotos, vuelven a salir las de siempre |
 | Encender el salvapantallas | «Salvapantallas», «Encender». Hasta entonces no sale nada más |
 | Elegir a los invitados | «Salvapantallas», «Quién sale» |
 | Elegir quién sale sin invitados | «Salvapantallas», «Ajustes avanzados», «Quién sale sin invitados» |
 | Que alguien no salga nunca | «Salvapantallas», «Quién sale»: botón derecho en su cara, o déjala pulsada en el móvil. Otra vez para que vuelva |
+| Que una foto no salga en la tele | «Fotos» o «Viajes»: apúntala con el ratón y pulsa la tecla T. O elige varias, «No sacar en la tele». Lleva un ojo tachado. Con T otra vez, vuelve a salir |
 | Recuperar una foto que quitaste de la tele | «Salvapantallas», «Ajustes avanzados», «Fotos que quitaste» |
 | Ver la tele o descargar fotos desde el móvil | «Salvapantallas», «Móviles y otras pantallas» |
 | Que salgan solo fotos con personas, también paisajes, o todas | «Salvapantallas», «Qué sale». Se elige aparte para cuando hay invitados, y también en «Preparar invitados» |
@@ -68,6 +71,9 @@ ordenador: sigue donde lo dejó.
 | Poner en la tele las fotos de este ordenador | «Salvapantallas», «Ponerlas desde este» |
 | Que la tele funcione sin el ordenador | «Biblioteca», «Disco para la tele» |
 | Elegir la calidad del disco de la tele | «Biblioteca», «Disco para la tele». Pone lo que ocuparía cada una |
+| Hacer una copia de seguridad de las fotos | «Biblioteca», «Copia de seguridad», «Hacer una copia» |
+| Copiar solo a alguien, unos años o un viaje | Búscalo en «Fotos» o ábrelo en «Viajes», botón de los tres puntos, «Copia de seguridad» |
+| Recuperar las fotos de una copia | En la primera pantalla, «Recuperar una copia». O en «Biblioteca», «Copia de seguridad», abajo |
 | Compartirlo todo con otro ordenador | «Biblioteca», «Otros ordenadores de casa», «Emparejar» |
 | Leer cómo funciona todo | «Ajustes», «Cómo funciona» |
 | Buscar una versión nueva | «Ajustes», «Versión» |
@@ -93,6 +99,23 @@ Se prepara en «Salvapantallas»: pulsa «Encender» y luego «Preparar la tele�
 Al cerrar, abrir o actualizar el programa sigue la misma foto, también si estaba en pausa. Mientras no
 haya una tele puesta, las fotos esperan. Empiezan al conectarse la tele o al pulsar el botón de
 seguir en «Salvapantallas».
+
+## Copia de seguridad
+
+Guarda en otro disco las fotos y los vídeos originales, con los nombres y las caras.
+
+- Vale un disco que ya tenga cosas: no se tocan. Todo va en una carpeta, «Copia de Facefinder», con las mismas carpetas que en el ordenador. Las fotos se pueden abrir sin Facefinder.
+- Solo copia lo que falta. Si una foto ya está en otra carpeta de ese disco, no la repite: si la borras de ahí, se pierde. Con «Copia completa» se copia todo.
+- Nunca borra nada. Si borras una foto del ordenador, sigue en la copia. Si la cambias, se guardan las dos.
+- No se hace sola: conecta el disco de vez en cuando y vuelve a copiar.
+- Los nombres y las caras van sin contraseña. Quien tenga el disco puede verlos.
+- Si se corta o se desconecta el disco, vuelve a empezar: sigue por donde iba.
+
+Para recuperarla en un ordenador nuevo, instala Facefinder, conecta el disco, pulsa «Recuperar una
+copia» y elige dónde dejar las fotos. Vuelven con sus nombres. Si Facefinder ya tenía fotos, vuelven
+solo las fotos, en una carpeta aparte, y los nombres de ahora no cambian.
+
+El disco para la tele no sirve como copia de seguridad.
 
 ## Problemas
 
@@ -121,6 +144,9 @@ avisa de que ya está abierto: búscalo en la barra de tareas o junto al reloj.
 **No llega la versión nueva.** Hace falta internet. En «Ajustes», «Versión» siempre pone qué pasa: si
 está buscando, cuándo lo comprobó por última vez o cuánto lleva descargado. Hasta la 1.2.0 no podía comprobarlo en algunos
 ordenadores: descarga la última a mano, una sola vez. Los datos se conservan.
+
+**No salían las fotos del iPhone.** Las que acaban en HEIC ya se leen, como las JPG y las PNG. Aparecen
+solas la próxima vez que se miren las carpetas.
 
 **No sale un viaje, o falta alguno.** Hace falta que las fotos guarden dónde se hicieron, como las del
 móvil, o que la carpeta tenga el nombre del sitio. Un viaje es lo que está a más de 30 km de donde hay

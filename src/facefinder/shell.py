@@ -30,6 +30,7 @@ from .video import write_time
 
 STATIC = Path(__file__).parent / "static"
 FOLDER_DIALOG = 20  # the value of webview.FileDialog.FOLDER, which only Windows has installed
+PEOPLE_EVERY = 20  # seconds between two looks at what was changed from elsewhere
 FAMILIES_EVERY = 300  # seconds between two looks at who appears with whom
 WAIT = 60  # seconds with photos to process before offering it
 PATIENCE = 300  # the same, while another computer may already have them
@@ -63,6 +64,8 @@ class Library:
     idle_since: float | None = None  # since when there are photos that nobody processes
     own_bar: bool = False  # whether the page has to do what the bar of the window did
     filler: object = None  # copies the photos to a disk for the television: see disk_page
+    copier: object = None  # makes the backup: see backup_page
+    to_copy: tuple[str, list[int]] | None = None  # the only photos that the user wants in it
     television: Callable[[list[int]], str] | None = None  # shows photos there, or says why not
     has_television: Callable[[], bool] = lambda: True  # noqa: RUF009
     trips: Trips = field(default_factory=Trips)
@@ -70,6 +73,8 @@ class Library:
     opened: dict[str, str] = field(default_factory=dict)  # the group left open in each page
     _people: list[db.Person] = field(default_factory=list)
     _seen: tuple[int, int] | None = None
+    _others: int = 0  # how many times the rest of the program had changed the database
+    _read_at: float = 0
     _split: list[tuple[Family | None, list[int]]] = field(default_factory=list)
     _split_of: tuple[list[int], list[Family]] = ([], [])
     _split_at: float = 0
@@ -77,10 +82,14 @@ class Library:
 
     def people(self) -> list[db.Person]:
         """Return everyone, counting their photos again only if something has changed."""
-        other_changes = self.con.execute("PRAGMA data_version").fetchone()[0]
-        now = (other_changes, self.con.total_changes)
-        if now != self._seen:
-            self._people, self._seen = db.list_people(self.con), now
+        now = self.work.recognitions, self.con.total_changes
+        late = time.monotonic() - self._read_at > PEOPLE_EVERY
+        if now != self._seen or late:
+            # The other computers and the television write something all the time
+            others = self.con.execute("PRAGMA data_version").fetchone()[0]
+            if (*now, others) != (*(self._seen or ()), self._others):
+                self._people = db.list_people(self.con)
+            self._seen, self._others, self._read_at = now, others, time.monotonic()
         return self._people
 
     def families(self) -> list[tuple[Family | None, list[db.Person]]]:
@@ -273,13 +282,14 @@ def tiles(
                  js_handler="(event) => emit(event.detail)")  # fmt: skip
 
 
-def photo_tile(photo: db.Photo, copies: int = 1) -> str:
+def photo_tile(photo: db.Photo, copies: int = 1, off: bool = False) -> str:
     """Return what app.js needs to make a tile: all the photos are too many to send them whole.
 
-    '12x3' are three photos almost equal, and '14v2:05' is a video.
+    '12x3' are three photos almost equal, and '14v2:05' is a video. '-12' is not for the television.
     """
     pile = f"x{copies}" if copies > 1 else ""
-    return f"{photo.id}{pile}" + (f"v{write_time(photo.duration)}" if photo.duration else "")
+    mark = "-" if off else ""
+    return f"{mark}{photo.id}{pile}" + (f"v{write_time(photo.duration)}" if photo.duration else "")
 
 
 def tile(item: int, source: str, title: str, extra: str = "", copies: int = 1) -> str:

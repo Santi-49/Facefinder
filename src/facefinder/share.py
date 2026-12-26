@@ -52,6 +52,7 @@ WHOLE = 100  # the same, with their pictures
 READ = 40  # the same, when they have to be read
 AHEAD = 3  # requests that are answered while others are being kept
 EVERY = 15  # seconds between two rounds
+CALM = 300  # the same, to tell only what the program has recognised, which nobody waits for
 SEARCH = 180  # seconds between two searches of a computer that does not answer
 PATIENCE = 120  # seconds that an answer may take
 FRESH = 60  # seconds that the list of our files is good for
@@ -241,6 +242,7 @@ class Sharing:
         self._writers = ThreadPoolExecutor(8)  # thousands of small files
         self._names = threading.Lock()  # only one exchange at a time
         self._last: dict[str, tuple[str, str]] = {}
+        self._decided: dict[str, tuple[float, tuple[str, str]]] = {}  # the same, only of people
         self._tried: dict[str, tuple] = {}
         self._meets: set[str] = set()  # those whose version knows what a house is
         self._told: dict[str, set[int]] = {}  # files of each one that were told by their names
@@ -250,6 +252,7 @@ class Sharing:
         self.versions: dict[str, str] = {}  # of the program in each one
         self._pictured = 0  # the last photo whose small copy was looked for
         self.busy = lambda: False  # whether the photos are being processed here
+        self.waits = lambda: False  # whether it is only recognising, and may bring more after it
         self.share: Callable[[], None] = lambda: None  # brings what is processed there
         self.recognise: Callable[[], None] = lambda: None
         self.showing: Callable[[], bool] = lambda: False  # whether a television shows our photos
@@ -563,6 +566,7 @@ class Sharing:
                 done = con.execute("SELECT COUNT(*) FROM photos WHERE hash NOTNULL").fetchone()[0]
                 return {
                     "mark": sync.mark(con),
+                    "decided": sync.mark(con, decided=True),
                     "done": done,
                     "light": True,
                     "alike": True,
@@ -686,7 +690,7 @@ class Sharing:
                 raise HTTPException(400, str(error)) from None
             finally:
                 con.close()
-            if changes:
+            if changes.decided:  # else it already says who each one is
                 self.recognise()
             return {"message": answer}
 
@@ -895,7 +899,7 @@ class Sharing:
         """Tell whether the other one may have processed something of what is pending here."""
         pending = len(list_pending(con))
         news = pending and self._tried.get(computer) != (pending, pair["done"])
-        return bool(news) and not self.busy()
+        return bool(news) and (not self.busy() or self.waits())
 
     def _give(self, con: sqlite3.Connection, pair: dict) -> None:
         """Tell the other one what it has not processed yet."""
@@ -955,11 +959,18 @@ class Sharing:
             marks = sync.mark(con), pair["mark"]
             if self._last.get(computer) == marks:
                 return False
+            decided = sync.mark(con, decided=True), pair.get("decided", pair["mark"])
+            at, before = self._decided.get(computer, (-CALM, None))
+            if before == decided and time.monotonic() - at < CALM:
+                return False
             answer = self._ask(pair, "names", {"message": sync.write_message(con)})
             changes = sync.read_message(con, answer["message"])
-            pair["mark"] = self._ask(pair, "mark")["mark"]
+            now = self._ask(pair, "mark")
+            pair["mark"] = now["mark"]
             self._last[computer] = sync.mark(con), pair["mark"]
-        return bool(changes)
+            decided = sync.mark(con, decided=True), now.get("decided", now["mark"])
+            self._decided[computer] = time.monotonic(), decided
+        return changes.decided
 
     def round(self) -> None:
         """Bring everybody up to date once."""

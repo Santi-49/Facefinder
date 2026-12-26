@@ -52,6 +52,7 @@ class Processor:
         self._corrected = False
         self._recognised = -math.inf  # when, for the last time
         self.queued = False  # whether to process as soon as what it is doing ends
+        self._to_share = False  # whether to ask the other computers when it ends
         self._returned = False  # whether a disk came back while it was working
         self.recognitions = 0  # so that the pages know that there is something new
         self.finished_runs = 0  # lets pages know that there is something new to show
@@ -152,6 +153,8 @@ class Processor:
     def _launch(self, work) -> None:
         if self.running:
             self.queued |= work == self._index and self.state in ("scanning", "recognising")
+            # Else it would never begin if there is always something to recognise
+            self._to_share |= work == self._share and self.state == "recognising"
             return
         self._stop.clear()
         self.error = ""
@@ -172,6 +175,9 @@ class Processor:
         if self.queued and not self._stop.is_set():
             self.queued = False
             self._run(self._index)
+        elif self._to_share and not self._stop.is_set():
+            self._to_share = False
+            self._run(self._share)
         elif self._returned and not self._stop.is_set():
             self._returned = False
             self._run(self._scan)

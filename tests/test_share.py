@@ -529,3 +529,50 @@ def test_a_computer_with_cable_and_wifi_is_one_and_an_impostor_is_none(monkeypat
     assert [one.name for one in here.look("")] == ["Grande"]
     add("1.1.1.3", "1.1.1.1", "1.1.1.2", "1.1.1.3")
     assert here.look("") == []
+
+
+def test_what_the_program_recognises_does_not_make_the_others_begin_again(house, monkeypatch):
+    house.bring()
+    house.two.sharing.round()
+    begun = []
+    house.one.sharing.recognise = house.two.sharing.recognise = lambda: begun.append(1)
+    people.move(house.one.con, [face(house.one, "b.png")], "Ana")
+    ana = db.person_id(house.one.con, "Ana")
+    house.two.sharing.round()
+    assert begun
+    begun.clear()
+    with house.one.con as con:
+        con.execute(
+            "UPDATE faces SET person_id = ?, source = 'auto' WHERE id = ?",
+            (ana, face(house.one, "a.png")),
+        )
+    house.two.sharing.round()
+    known = {("2012/b.png", "Ana")}
+    assert house.who(house.two) == known  # there is no hurry
+    monkeypatch.setattr(share, "CALM", 0)
+    house.two.sharing.round()
+    assert house.who(house.two) == known | {("2012/a.png", "Ana")} and not begun
+    people.move(house.one.con, [face(house.one, "a.png")], "Ben")
+    house.two.sharing.round()
+    assert ("2012/a.png", "Ben") in house.who(house.two) and begun
+
+
+def test_it_asks_the_others_although_it_was_recognising(tmp_path):
+    from facefinder.processing import Processor
+
+    db.connect(tmp_path / "a.db").close()
+    work = Processor(tmp_path / "a.db", tmp_path, None)
+    began, end, asked = threading.Event(), threading.Event(), threading.Event()
+
+    def recognise(con):
+        work.state = "recognising"
+        began.set()
+        end.wait(10)
+
+    work._share = lambda con: asked.set()
+    work._launch(recognise)
+    assert began.wait(10)
+    work.share()
+    end.set()
+    assert asked.wait(10)
+    work.wait()

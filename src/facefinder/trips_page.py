@@ -11,10 +11,10 @@ from urllib.parse import quote
 
 from nicegui import run, ui
 
-from . import db, people, trip_move
+from . import db, off_television, people, trip_move
 from .dates import MONTHS
 from .labels import LABELS, count_labels, set_labels
-from .pages import copy_out, watch_photos
+from .pages import back_up, copy_out, watch_photos
 from .places import fold
 from .shell import (
     Library,
@@ -35,7 +35,7 @@ from .shell import (
     text_field,
     tiles,
 )
-from .trips import Trip, find_again, rename, set_wrong, who_went
+from .trips import Trip, choose_covers, find_again, rename, set_wrong, who_went
 from .viewer import Viewer
 
 SHOWN = 10  # labels in view, and people of a trip
@@ -102,21 +102,9 @@ def _read_all(lib: Library) -> _All:
     try:
         trips, removed = lib.trips.list(con), lib.trips.list(con, wrong=True)
         labels, went = lib.labels.of(con, trips), who_went(con, trips)
-        known = dict(
-            con.execute(
-                """SELECT f.photo_id, COUNT(DISTINCT f.person_id) FROM faces f
-                   JOIN people n ON n.id = f.person_id
-                   WHERE n.name NOT GLOB 'Grupo [0-9]*' AND NOT n.hidden GROUP BY f.photo_id"""
-            )
-        )
-        videos = {i for (i,) in con.execute("SELECT id FROM photos WHERE duration IS NOT NULL")}
+        covers = choose_covers(con, trips)
     finally:
         con.close()
-    covers = {}
-    for trip in trips:
-        photos = [photo for photo in trip.photos if photo not in videos] or trip.photos
-        # Whoever went, but not a crowd: it is seen small
-        covers[trip.key] = max(photos, key=lambda photo: min(known.get(photo, 0), 4))
     return _All(trips, covers, removed, labels, went)
 
 
@@ -290,6 +278,11 @@ async def trip_page(lib: Library, key: str) -> None:
         shown = db.group_copies([photos[i] for i in trip.photos if i in photos])
         picked: list[int] = []
 
+        def everything() -> list[db.Photo]:
+            """Return its photos, also those almost equal to the ones shown."""
+            stacks = {photo.stack or photo.id for photo in shown}
+            return [p for i in trip.photos if (p := photos.get(i)) and (p.stack or i) in stacks]
+
         def left(some: list[int]) -> None:
             """Take out of the page the photos that are not of this trip any more."""
             shown[:] = [photo for photo in shown if photo.id not in set(some)]
@@ -341,6 +334,10 @@ async def trip_page(lib: Library, key: str) -> None:
 
         async def copy(some: list[db.Photo]) -> None:
             await copy_out(lib, f"{trip.title} {trip.when}", some)
+            unselect()
+
+        async def take_off(photos: list[int]) -> None:
+            await off_television.turn(lib, photos)
             unselect()
 
         async def watch(some: list[db.Photo]) -> None:
@@ -398,6 +395,11 @@ async def trip_page(lib: Library, key: str) -> None:
                         text = "Quitarlo del" if is_chosen() else "Dejar solo este viaje en el"
                         button(f"{text} salvapantallas", use, "plain")
                     button("Copiar a una carpeta", lambda: copy(shown), "plain")
+                    button(
+                        "Copia de seguridad",
+                        lambda: back_up(lib, trip.title, everything()),
+                        "plain",
+                    )
                     button("No es un viaje", forget, "plain")
 
             actions()
@@ -405,11 +407,12 @@ async def trip_page(lib: Library, key: str) -> None:
         _who_went(lib, trip)
         sizes = db.stack_sizes(lib.con)
         by_day = groupby(shown, key=lambda photo: (photo.taken or "")[:10])
+        off = off_television.find(lib.con)
         tiles(
-            [(_day(day, trip), [photo_tile(p, sizes.get(p.stack, 1)) for p in some])
+            [(_day(day, trip), [photo_tile(p, sizes.get(p.stack, 1), p.id in off) for p in some])
              for day, some in by_day],
             "photos", lambda e: clicked(e.args), always=False,
-            keys={"v": move, "delete": take_out},
+            keys={"t": take_off, "v": move, "delete": take_out},
         )  # fmt: skip
 
         async def clicked(args: dict) -> None:
@@ -433,6 +436,8 @@ async def trip_page(lib: Library, key: str) -> None:
                     if lib.television:
                         button("Ver en la tele", lambda: watch(some), "main", "tv")
                     button("Copiar a una carpeta", lambda: copy(some))
+                    if lib.saver:
+                        button(off_television.text(lib, picked), lambda: take_off(list(picked)))
                     button("Pasar a otro viaje", lambda: move(list(picked)))
                     button("Quitar del viaje", lambda: take_out(list(picked)))
                     button("Cancelar", unselect, "plain")

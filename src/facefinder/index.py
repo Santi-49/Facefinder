@@ -31,7 +31,8 @@ from .places import name_place
 
 log = logging.getLogger(__name__)
 
-EXTENSIONS = {".jpg", ".jpeg", ".png"} | video.EXTENSIONS
+PHOTOS = {".jpg", ".jpeg", ".png", ".heic", ".heif"}
+EXTENSIONS = PHOTOS | video.EXTENSIONS
 SKIPPED = {"$RECYCLE.BIN", "System Volume Information", "node_modules", "_cache"}
 SKIPPED.add("es.facefinder.tv")  # the copies for the television: see disk.py
 OURS = {ROOT, CACHE_DIR, EXPORT_DIR}  # the program and its copies, if they are among the photos

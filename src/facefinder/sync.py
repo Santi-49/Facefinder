@@ -265,19 +265,31 @@ def _leave_out(records: list[list], photos: set[str], people: set[str]) -> list[
     return left
 
 
-def mark(con: sqlite3.Connection) -> str:
-    """Return something that changes whenever there is something new to tell."""
+class Changes(int):
+    """How many decisions of another computer changed something here."""
+
+    decided: bool = False  # whether some were of a person, and not only of the program
+
+
+def mark(con: sqlite3.Connection, decided: bool = False) -> str:
+    """Return something that changes whenever there is something new to tell.
+
+    It can be only what people decided: what the program recognises changes all the time while there
+    are photos being processed, and there is no hurry to tell it.
+    """
     if not is_on(con):
         return ""
-    known = con.execute("SELECT COUNT(*), TOTAL(stamp) FROM sync_records").fetchone()
-    dirty = con.execute("SELECT COUNT(*) FROM sync_dirty").fetchone()
+    only = " WHERE manual" if decided else ""
+    known = con.execute(f"SELECT COUNT(*), TOTAL(stamp) FROM sync_records{only}").fetchone()
+    dirty = con.execute(f"SELECT COUNT(*) FROM sync_dirty{only}").fetchone()
     private = read_setting(con, PRIVATE, [])
     more = _read_more(con)
-    text = json.dumps([*known, *dirty, _get(con, "sync_seen", 0), private, sorted(more.items())])
+    seen = 0 if decided else _get(con, "sync_seen", 0)
+    text = json.dumps([*known, *dirty, seen, private, sorted(more.items())])
     return hashlib.sha1(text.encode()).hexdigest()
 
 
-def read_message(con: sqlite3.Connection, message: dict, now: float | None = None) -> int:
+def read_message(con: sqlite3.Connection, message: dict, now: float | None = None) -> Changes:
     """Take the decisions of another computer. Return how many changed something here.
 
     It is done whole or not at all, and doing it twice changes nothing.
@@ -304,7 +316,10 @@ def read_message(con: sqlite3.Connection, message: dict, now: float | None = Non
         con.execute("DELETE FROM sync_undo WHERE batch <= ?", (batch - KEPT,))
         newest = max([_get(con, "sync_seen", 0), *(record.stamp for record in news)])
         _set(con, "sync_seen", newest)
-    return sum(record.kind != "saver" for record in won)  # what changes who is who
+    who = [record for record in won if record.kind != "saver"]  # what changes who is who
+    changes = Changes(len(who))
+    changes.decided = any(record.manual or record.kind == "person" for record in who)
+    return changes
 
 
 def meet(con: sqlite3.Connection, folder: Path) -> tuple[int, list[str]]:

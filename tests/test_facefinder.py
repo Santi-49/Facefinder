@@ -1866,6 +1866,19 @@ def test_puts_together_those_who_appear_together(con) -> None:
     assert [f.name for f in families.list_families(con)] == ["Los primos"]
 
 
+def test_the_families_go_in_the_order_that_the_user_wants(con) -> None:
+    who = [people.rename(con, people.new_group(con), name).person for name in ("Ana", "Ben", "Eva")]
+    for name, person in zip(("Primos", "Vecinos", "De casa"), who, strict=True):
+        family = families.Family(name, [person], home=name == "De casa")
+        families.save_family(con, "", family)
+    assert [f.name for f in families.list_families(con)] == ["De casa", "Primos", "Vecinos"]
+    families.swap(con, "Vecinos", "Primos")
+    assert [f.name for f in families.list_families(con)] == ["De casa", "Vecinos", "Primos"]
+    assert families.in_order(con, who) == [who[2], who[1], who[0]]
+    families.save_family(con, "Vecinos", families.Family("Del pueblo", [who[1]]))  # it stays there
+    assert [f.name for f in families.list_families(con)] == ["De casa", "Del pueblo", "Primos"]
+
+
 def test_those_of_the_house_go_first_and_in_no_other_family(con) -> None:
     who = "Ana", "Ben", "Eva"
     ana, ben, eva = (people.rename(con, people.new_group(con), name).person for name in who)
