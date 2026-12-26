@@ -43,8 +43,12 @@ def best_date(folder: str | None, camera: str | None) -> str | None:
 
 
 def parse(text: str) -> str | None:
-    """Read a date as people write it: 20/02/2005, 2/2005 or 2005. None if it is not one, or has
+    """Read a date as people write it: 20/02/2005, 20 de febrero de 2005,
+    2/2005 or 2005. None if it is not one, or has
     not come yet."""
+    text = text.lower().replace(" de ", " ").replace(" del ", " ")
+    for number, name in enumerate(MONTHS, 1):
+        text = text.replace(name, str(number))
     match = re.fullmatch(r"(?:(?:(\d\d?)[/.\- ])?(\d\d?)[/.\- ])?((?:19|20)\d\d)", text.strip())
     if not match:
         return None

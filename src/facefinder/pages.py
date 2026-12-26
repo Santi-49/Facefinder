@@ -364,9 +364,10 @@ def photos_page(lib: Library, search: Search) -> None:
             shown = [p for p in photos if in_years(p)]
             if not searching_now():
                 with ui.element("div").classes("row").style("margin-bottom:28px"):
-                    html(
-                        "¿A quién buscas?" if everyone else "Todavía no hay nadie con nombre", "h1"
-                    )
+                    title = "Todavía no hay nadie con nombre"
+                    if lib.is_starting():
+                        title = "Todavía se están mirando tus fotos"
+                    html("¿A quién buscas?" if everyone else title, "h1")
                     ui.element("span").classes("push")
                     order_menu()
                     filters_button()
@@ -375,7 +376,10 @@ def photos_page(lib: Library, search: Search) -> None:
             choose_people(photos)
             if not searching_now():
                 if not everyone:
-                    html("Pon nombre a las caras en Personas.", "p").classes("mute")
+                    text = "Pon nombre a las caras en Personas."
+                    if lib.is_starting():
+                        text = "Las caras irán saliendo en Personas, para ponerles nombre."
+                    html(text, "p").classes("mute")
                 choose_years(Counter(p.year for p in photos if p.year))
                 show(groups)
                 selection(search.title(lib), shown)
@@ -795,11 +799,20 @@ def people_page(lib: Library, limit: int) -> None:
                     tell(problem)
                     return
                 families.save_family(lib.con, old_name, editing)
+                name = editing.name
                 change_family(None)
+                tell(f"{name}: guardado.")
 
             def remove() -> None:
+                before = next(f for f in families.list_families(lib.con) if f.name == old_name)
                 families.save_family(lib.con, old_name, families.Family(old_name, []))
                 change_family(None)
+
+                def undo() -> None:
+                    families.save_family(lib.con, "", before)
+                    update()
+
+                tell(f"Ya no hay un grupo {before.name}. Las personas siguen.", "Deshacer", undo)
 
             def choose(person: db.Person, item: ui.element) -> None:
                 """In the family, in it but not chosen with the others, and out of it."""
@@ -934,13 +947,25 @@ def people_page(lib: Library, limit: int) -> None:
             html("".join(f'<option value="{escape(n)}">' for n in names), "datalist").props(
                 "id=names"
             )
+            if not unnamed and lib.is_starting():
+                html("Todavía se están mirando tus fotos", "h2")
+                html("Las caras irán saliendo aquí.", "p").classes("mute")
+                return
             if not unnamed:
                 html("No queda nadie importante por nombrar" if few else
                      "No queda nadie por nombrar", "h2")  # fmt: skip
                 if few:
                     offer(few)
                 return
-            html(f"{count(len(unnamed), 'persona', 'personas')} por nombrar", "h2")
+            left = {person.id for person in unnamed}
+
+            @ui.refreshable
+            def title() -> None:
+                here = [p for p in lib.people() if p.id in left and not p.hidden]
+                here = [p for p in here if not people.is_named(p.name)]
+                html(f"{count(len(here), 'persona', 'personas')} por nombrar", "h2")
+
+            title()
             share = db.share_named(lib.con)
             text = (
                 "Basta con los primeros, que son los que más salen con vuestra gente. Si escribes"
@@ -951,7 +976,7 @@ def people_page(lib: Library, limit: int) -> None:
             html(text, "p").classes("mute")
             with ui.element("div").classes("groups"):
                 for person in unnamed[:limit]:
-                    group(person)
+                    group(person, title.refresh)
             if len(unnamed) > limit:
                 button("Ver más", more)
             elif few and not show_few:
@@ -969,21 +994,21 @@ def people_page(lib: Library, limit: int) -> None:
             show_few = True
             groups.refresh()
 
-        def group(person: db.Person) -> None:
+        def group(person: db.Person, done: Callable[[], None]) -> None:
             with ui.element("div").classes("group") as box:
                 pictures = ui.element("button").classes("samples").props('title="Ver sus caras"')
                 pictures.on("click", lambda: ui.navigate.to(f"/persona/{person.id}"))
                 with pictures:
                     html(samples(person)).style("display:contents")
                 text_field(
-                    lambda text: name(person, text, box),
+                    lambda text: name(person, text, box, done),
                     'placeholder="¿Quién es?" aria-label="¿Quién es?" list=names maxlength=60',
                 )
                 with ui.element("div").classes("foot"):
                     html(count(person.photos, "foto", "fotos"), "span").classes("mute")
-                    button("No me interesa", lambda: put_away(person, box), "plain quiet")
+                    button("No me interesa", lambda: put_away(person, box, done), "plain quiet")
 
-        def name(person: db.Person, text: str, box: ui.element) -> None:
+        def name(person: db.Person, text: str, box: ui.element, done: Callable[[], None]) -> None:
             text = text.strip()
             if text and not people.is_named(text):
                 tell(NOT_A_NAME)
@@ -993,14 +1018,16 @@ def people_page(lib: Library, limit: int) -> None:
                 known.refresh()
                 tell_change(lib, f"Unido a {text}." if joined else f"Guardado como {text}.", change)
                 box.delete()
+                done()
 
-        def put_away(person: db.Person, box: ui.element) -> None:
+        def put_away(person: db.Person, box: ui.element, done: Callable[[], None]) -> None:
             tell_change(
                 lib, "No se volverá a preguntar por esta persona.", people.hide(lib.con, person.id)
             )
             hidden.refresh()
             classmates.refresh()
             box.delete()
+            done()
 
         @ui.refreshable
         def classmates() -> None:
@@ -1105,6 +1132,9 @@ def person_page(lib: Library, person: int) -> None:
             return
         viewer = Viewer(lib, ui.navigate.reload)
         named = people.is_named(who.name)
+        if lib.joined:  # from the page of the other one, that does not exist any more
+            tell_change(lib, *lib.joined)
+            lib.joined = None
 
         def rename(text: str) -> None:
             text = text.strip()
@@ -1114,6 +1144,7 @@ def person_page(lib: Library, person: int) -> None:
                 change = people.rename(lib.con, person, text)
                 lib.was_corrected()
                 if change.person != person:
+                    lib.joined = f"Unido a {everyone[change.person].name}.", change
                     ui.navigate.to(f"/persona/{change.person}")
                 elif not named:
                     ui.navigate.reload()
@@ -1125,8 +1156,8 @@ def person_page(lib: Library, person: int) -> None:
             name = await ask_person(lib, f"¿Con quién unir a {label(who.name)}?", person)
             target = next((p for p in everyone.values() if p.name == name), None)
             if target:
-                people.merge(lib.con, person, target.id)
-                lib.was_corrected()
+                change = people.merge(lib.con, person, target.id)
+                lib.joined = f"Unido a {label(target.name)}.", change
                 ui.navigate.to(f"/persona/{target.id}")
             elif name:
                 rename(name)
@@ -1171,6 +1202,11 @@ def person_page(lib: Library, person: int) -> None:
                 ui.navigate.reload()
 
         @ui.refreshable
+        def amount() -> None:
+            photos = {face[1] for face in db.faces_of(lib.con, person)}
+            html(count(len(photos), "foto", "fotos"), "span").classes("mute")
+
+        @ui.refreshable
         def birthday() -> None:
             text = f"Nació {dates.write(who.born)}" if who.born else "Añadir fecha de nacimiento"
             button(text, ask_birthday, "plain quiet")
@@ -1185,19 +1221,23 @@ def person_page(lib: Library, person: int) -> None:
                 html("Si no sabes el día, escribe solo el año.", "p").classes("mute").style(
                     "margin:8px 0 16px"
                 )
+                problem = html("", "p").props("role=alert")
+
+                def save(event) -> None:
+                    text = event.args.strip()
+                    if text and not dates.parse(text):
+                        problem.set_content("Escribe una fecha como 20/02/2005, o solo el año.")
+                    else:
+                        dialog.submit(text)
+
                 read = "() => emit(document.querySelector('.ask input').value)"
-                entry.on("keydown.enter", lambda e: dialog.submit(e.args), js_handler=read)
-                button("Guardar", lambda: None, "main").on(
-                    "click", lambda e: dialog.submit(e.args), js_handler=read
-                )
+                entry.on("keydown.enter", save, js_handler=read)
+                button("Guardar", lambda: None, "main").on("click", save, js_handler=read)
             text = await dialog
             dialog.delete()
             if text is None:
                 return
             born = dates.parse(text)
-            if text.strip() and not born:
-                tell("Escribe una fecha como 20/02/2005, o solo el año.")
-                return
             people.set_born(lib.con, person, born)
             who.born = born
             birthday.refresh()
@@ -1215,7 +1255,7 @@ def person_page(lib: Library, person: int) -> None:
                     who.name if named else "",
                 ).classes("title-field", remove="field")
                 with ui.element("div").classes("row").style("gap:4px"):
-                    html(count(who.photos, "foto", "fotos"), "span").classes("mute")
+                    amount()
                     if named:
                         birthday()
             with ui.element("div").classes("row"):
@@ -1239,6 +1279,8 @@ def person_page(lib: Library, person: int) -> None:
         def set_doubtful(value: bool) -> None:
             nonlocal doubtful
             doubtful = value
+            picked.clear()  # they are drawn again without their marks
+            selection.refresh()
             grid.refresh()
 
         @ui.refreshable
@@ -1283,6 +1325,7 @@ def person_page(lib: Library, person: int) -> None:
         def after(text: str, change: people.Change) -> None:
             picked.clear()
             tell_change(lib, text, change)
+            amount.refresh()
             grid.refresh()
             selection.refresh()
 

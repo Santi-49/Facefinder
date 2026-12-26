@@ -45,7 +45,7 @@ class Fetcher:
             return ""
         if self.failed:
             return "Falta descargar el reconocimiento. Sigue solo cuando haya internet."
-        return f"Descargando el reconocimiento, {self.share:.0%}. Solo pasa una vez."
+        return f"Descargando el reconocimiento, {self.share * 100:.0f} %. Solo pasa una vez."
 
     def start(self) -> None:
         """Start, without stopping the program."""

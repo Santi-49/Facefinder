@@ -95,7 +95,7 @@ const VISITS = [
   {
     title: 'Cuando se van', key: '',
     screen: scene('garden', '<div class="g-text"><b>En casa</b>Mayo de 2019</div>'),
-    text: 'A la hora que pusiste vuelven a salir los de siempre. Si se van antes, pulsa Volver ya. En sus móviles solo quedan las guardadas, hasta la mañana siguiente.',
+    text: 'A la hora que pusiste vuelven a salir los de casa. Si se van antes, pulsa Volver ya. En sus móviles solo quedan las guardadas, hasta la mañana siguiente.',
   },
 ];
 

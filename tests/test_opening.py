@@ -129,7 +129,7 @@ def test_always_says_what_happens_while_looking_for_a_new_version(updater) -> No
     updater.look()
     until(updater, r"No se ha podido.* La última vez, hoy a las \d\d:\d\d\.")
     updater.coming = ("99.0.0", 0.42)
-    assert updater.text == "Descargando la 99.0.0, 42%."
+    assert updater.text == "Descargando la 99.0.0, 42 %."
     updater.coming = None
 
 

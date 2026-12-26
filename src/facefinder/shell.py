@@ -58,6 +58,7 @@ class Library:
     _split: list[tuple[Family | None, list[int]]] = field(default_factory=list)
     _split_of: tuple[list[int], list[Family]] = ([], [])
     _split_at: float = 0
+    joined: tuple[str, people.Change] | None = None  # to say it in the page that opens now
 
     def people(self) -> list[db.Person]:
         """Return everyone, counting their photos again only if something has changed."""
@@ -89,6 +90,10 @@ class Library:
     def engine(self) -> Engine:
         """The models, for the photos the user brings."""
         return Engine(self.models)
+
+    def is_starting(self) -> bool:
+        """Tell whether there are still photos to look at, so that what is missing may come."""
+        return bool(self.work.counts[db.PENDING]) and not self.absent
 
     def was_corrected(self) -> None:
         """Take note of a correction, to recognise the faces again later on."""
@@ -323,7 +328,8 @@ def page(lib: Library, here: str) -> ui.element:
              f"{GEAR}</a>")  # fmt: skip
     ui.run_javascript(  # in a narrow window not all of them fit
         "const here = document.querySelector('nav .here');"
-        "if (here) here.parentElement.scrollLeft = here.offsetLeft - 60"
+        "if (here) here.parentElement.scrollLeft ="
+        " here.offsetLeft - here.parentElement.offsetLeft - 60"
     )
     runs = lib.work.finished_runs
     recognised = lib.work.recognitions
@@ -415,7 +421,8 @@ def page(lib: Library, here: str) -> ui.element:
                     button("Ahora no", hide, "plain")
                 return
             name, done = updater.coming
-            html(f"<b>Descargando Facefinder {name}</b><span>{done:.0%}</span>").classes("row")
+            text = f"<b>Descargando Facefinder {name}</b><span>{done * 100:.0f} %</span>"
+            html(text).classes("row")
             html(f'<i style="width:{done:.1%}"></i>').classes("meter")
             button("Ocultar", hide, "plain")
 

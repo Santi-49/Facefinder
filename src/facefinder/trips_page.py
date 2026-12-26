@@ -39,11 +39,11 @@ def _read(lib: Library) -> list[Trip]:
         con.close()
 
 
-def _read_covers(lib: Library) -> tuple[list[Trip], dict[str, int]]:
-    """Return the trips and the cover of each one."""
+def _read_covers(lib: Library) -> tuple[list[Trip], dict[str, int], list[Trip]]:
+    """Return the trips and the cover of each one, and those that the user took out."""
     con = db.connect(lib.database)  # one of its own, as it works in another thread
     try:
-        trips = lib.trips.list(con)
+        trips, removed = lib.trips.list(con), lib.trips.list(con, wrong=True)
         known = dict(
             con.execute(
                 """SELECT f.photo_id, COUNT(DISTINCT f.person_id) FROM faces f
@@ -59,7 +59,7 @@ def _read_covers(lib: Library) -> tuple[list[Trip], dict[str, int]]:
         photos = [photo for photo in trip.photos if photo not in videos] or trip.photos
         # Whoever went, but not a crowd: it is seen small
         covers[trip.key] = max(photos, key=lambda photo: min(known.get(photo, 0), 4))
-    return trips, covers
+    return trips, covers, removed
 
 
 def _link(trip: Trip) -> str:
@@ -68,7 +68,7 @@ def _link(trip: Trip) -> str:
 
 async def trips_page(lib: Library) -> None:
     """Show every trip and every day out, by year."""
-    trips, covers = await run.io_bound(_read_covers, lib)
+    trips, covers, removed = await run.io_bound(_read_covers, lib)
     days: bool | None = None
 
     def choose(value: bool | None) -> None:
@@ -99,8 +99,24 @@ async def trips_page(lib: Library) -> None:
                 years += "</section>"
             html(years).classes("journeys")
 
+        def recover(trip: Trip) -> None:
+            lib.trips.recover(lib.con, trip)
+            ui.navigate.to(_link(trip))
+
+        def taken_out() -> None:
+            """Let the user bring back what is a trip after all."""
+            with ui.element("details").classes("tip gap"):
+                html(f"Los que quitaste ({len(removed)})", "summary")
+                for trip in removed:
+                    with ui.element("div").classes("place"):
+                        html(f"<b>{escape(trip.title)}</b><small>{escape(trip.when)}</small>")
+                        button("Volver a ponerlo", lambda trip=trip: recover(trip))
+
         if trips:
             listing()
+        if removed:
+            taken_out()
+        if trips or removed:
             return
         html("Todavía no hay viajes", "h1")
         html(
