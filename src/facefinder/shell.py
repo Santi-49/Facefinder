@@ -186,14 +186,18 @@ def switch(options: dict[str, object], current: object, on_choose: Callable) -> 
                 html(escape(text), "span")
 
 
-def text_field(on_change: Callable, props: str) -> ui.element:
+def text_field(on_change: Callable, props: str, value: str = "") -> ui.element:
     """Create a text field that reports its text once the user leaves it or presses Enter."""
-    return (
-        ui.element("input")
-        .classes("field")
-        .props(props)
-        .on("change", lambda e: on_change(e.args), js_handler="(event) => emit(event.target.value)")
-    )
+
+    def change(event):
+        field.props["value"] = event.args  # or it would go back to what it had
+        field.update()
+        return on_change(event.args)  # it may have to be awaited
+
+    field = ui.element("input").classes("field").props(props)
+    if value:
+        field.props["value"] = value
+    return field.on("change", change, js_handler="(event) => emit(event.target.value)")
 
 
 def html(content: str, tag: str = "div") -> ui.html:

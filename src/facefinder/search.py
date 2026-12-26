@@ -1,7 +1,9 @@
 """Find photos with words: by the place, by the name of the file, and by what is seen."""
 
+import logging
 import sqlite3
 import threading
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -11,6 +13,10 @@ import numpy as np
 from .db import Photo, from_blobs
 from .look import Words
 from .places import fold, matches, words_of
+
+log = logging.getLogger(__name__)
+
+RETRY = 60  # seconds until trying again to download the model
 
 MOST = 300
 JOINING = ("y", "e", "con", "en", "la", "el", "de")
@@ -32,6 +38,7 @@ class TextSearch:
         self._models = models
         self._words: Words | None = None
         self._version: tuple = ()
+        self._again = 0.0  # when to try to prepare it, if it was not possible
         self._loading = threading.Lock()  # the other screens also search
 
     @property
@@ -75,7 +82,15 @@ class TextSearch:
         rows = np.flatnonzero(np.isin(ids, list(photos)))
         if not len(rows):
             return Found("Por lo que se ve", [])
-        self.prepare()
+        if not self.ready:
+            if time.monotonic() < self._again:
+                return Found("Por lo que se ve", [])
+            try:
+                self.prepare()
+            except OSError as error:  # without internet, at least the places and the names
+                log.warning("The search with words could not be prepared: %s", error)
+                self._again = time.monotonic() + RETRY
+                return Found("Por lo que se ve", [])
         likeness = vectors @ self._words.describe(text)
         # What fits is closer to the best photo than to an ordinary one of the collection
         least = (likeness.max() + np.median(likeness)) / 2

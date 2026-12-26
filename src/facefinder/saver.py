@@ -20,7 +20,7 @@ import numpy as np
 
 from . import db
 from .dates import MONTHS
-from .families import in_order, list_families
+from .families import CHOSEN, in_order, list_families
 from .folders import list_folders
 from .kept import Kept, is_from_before
 from .media import Media
@@ -805,12 +805,15 @@ class Saver:
         # Used by several threads, always with the lock
         self._con = sqlite3.connect(database, timeout=30, check_same_thread=False)
         self._con.executescript(SCHEMA)
-        row = self._con.execute("SELECT value FROM settings WHERE key = 'saver'").fetchone()
-        known = json.loads(row[0]) if row else {}
+        known = db.read_setting(self._con, "saver", {})
         if "birthdays_every" not in known:
             known.pop("birthdays", None)  # it used to be on without asking
-        fields = Settings.__dataclass_fields__
-        self.settings = Settings(**{k: v for k, v in known.items() if k in fields})
+        self.settings = usual = Settings()
+        for name, value in known.items():
+            kind = type(getattr(usual, name, None))
+            if isinstance(value, (int, float) if kind in (int, float) else kind):  # or damaged
+                setattr(self.settings, name, value)
+        self._written = self._saved("saver")
         self.absent = False  # whether the disk of the photos is not plugged in: see app.py
         self.settings.phone_key = self.settings.phone_key or secrets.token_urlsafe(6)
         # Someone may have to write it, so without letters that look like others
@@ -836,7 +839,7 @@ class Saver:
         self._loaded = 0.0
         self._place = self._read_place()  # what was on the screen when the program was closed
         self._was_paused = bool(self._place.get("paused"))  # before the television left
-        self._closed_at = float(self._place.get("at", 0))
+        self._closed_at = float(self._place.get("at") or 0)
         self._first: Slide | None = None  # the same, until there is a copy of it
         self._resumed = False  # whether that has already been looked at
         self._place_at = 0.0
@@ -1265,8 +1268,10 @@ class Saver:
 
     def _go_on(self) -> None:
         """Move on if it is time. Nothing does until a television comes or someone presses play."""
-        self._notice()
         now = time.time()
+        # The clock may have been put back: nothing has to wait for it
+        self._watched, self._since = min(self._watched, now), min(self._since, now)
+        self._notice()
         if self._begins and self._queue and self._is_ready(self._queue[0]):
             self._begins, self._first = False, None
             self._advance()
@@ -1346,6 +1351,7 @@ class Saver:
         with self._lock:
             if not self.is_watched:
                 self._go_on()  # someone may have pressed play with no television
+            self._follow()
             settings = asdict(self.settings)
             for name in SECRET[1:]:
                 settings.pop(name)
@@ -1522,6 +1528,7 @@ class Saver:
 
     def _wanted(self) -> tuple:
         """Return everything that decides which photos are chosen."""
+        self._follow()
         show = self.settings
         return (
             tuple(self._chosen()), tuple(self._visiting()), self._guests() and show.until,
@@ -1533,11 +1540,21 @@ class Saver:
         )  # fmt: skip
 
     def _save(self) -> None:
-        with self._con:
-            self._con.execute(
-                "INSERT OR REPLACE INTO settings VALUES ('saver', ?)",
-                (json.dumps(asdict(self.settings)),),
-            )
+        with self._lock:
+            self._follow()
+            self._written = json.dumps(asdict(self.settings))
+            with self._con:
+                self._con.execute(
+                    "INSERT OR REPLACE INTO settings VALUES ('saver', ?)", (self._written,)
+                )
+
+    def _follow(self) -> None:
+        """Take who is chosen from the database, where two people may have been joined."""
+        text = self._saved("saver")
+        if text and text != self._written:
+            known, self._written = db.read_setting(self._con, "saver", {}), text
+            for name in CHOSEN:
+                setattr(self.settings, name, known.get(name) or [])
 
     def _advance(self) -> None:
         following = next((slide for slide in self._queue if self._is_ready(slide)), None)
@@ -1628,7 +1645,7 @@ class Saver:
         slide = Slide(shown, asked=asked, picked=bool(place.get("picked")))
         if self._suits(slide) if not asked else same:
             self._first = slide
-            self._gone = float(place.get("second", 0))
+            self._gone = float(place.get("second") or 0)
             self._chooser.now = shown[0].day  # the next ones are of around those days
 
     def _known(self, photo: int, whole: bool = False) -> Photo:

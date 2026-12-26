@@ -161,7 +161,10 @@ def build(lib: Library) -> None:
     async def look_for_disks() -> None:
         """Notice that a disk is not plugged in. One of the network can take long to say so."""
         paths = lib.con.execute("SELECT path FROM folders WHERE active").fetchall()
+        before = lib.absent
         lib.absent = await run.io_bound(find_absent, [Path(path) for (path,) in paths])
+        if set(before) - set(lib.absent):
+            lib.work.check_folder()  # it may have new photos, or some that were being processed
         if lib.saver:
             lib.saver.miss(bool(lib.absent))
 

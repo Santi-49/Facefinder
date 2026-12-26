@@ -1,13 +1,20 @@
 """The families, or any other group of people, and who appears with whom."""
 
 import json
+import logging
 import sqlite3
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 
 import numpy as np
 
+from .db import read_setting
+
+log = logging.getLogger(__name__)
+
 HOME = "De casa"
+CHOSEN = ("family", "guests", "avoid")  # the people in the settings of the screensaver
+IN = "in "  # before the name of a family
 
 
 @dataclass
@@ -20,17 +27,23 @@ class Family:
     away: list[int] = field(default_factory=list)  # of these people, who is not chosen with them
 
 
-def _read(con: sqlite3.Connection, key: str) -> list | dict | None:
-    row = con.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
-    return json.loads(row[0]) if row else None
+def _saved(con: sqlite3.Connection) -> list[Family]:
+    """Return the families as the user left them."""
+    families = []
+    for item in read_setting(con, "families", []):
+        try:
+            families.append(Family(**item))
+        except TypeError:
+            log.warning("A family was damaged: %s", item)
+    return families
 
 
 def list_families(con: sqlite3.Connection) -> list[Family]:
     """Return the families, first the one of the house, without those who no longer exist."""
-    families = [Family(**item) for item in _read(con, "families") or []]
+    families = _saved(con)
     if not any(family.home for family in families):
         # Until the user says who lives there, those of the screensaver
-        usual = (_read(con, "saver") or {}).get("family", [])
+        usual = read_setting(con, "saver", {}).get("family", [])
         families.append(Family(HOME, usual, home=True))
     alive = {person for (person,) in con.execute("SELECT id FROM people")}
     left = []
@@ -59,9 +72,8 @@ def save_family(con: sqlite3.Connection, old: str, new: Family) -> None:
 
 
 def _write(con: sqlite3.Connection, families: list[Family]) -> None:
-    text = json.dumps([asdict(family) for family in families if family.people])
     with con:
-        con.execute("INSERT OR REPLACE INTO settings VALUES ('families', ?)", (text,))
+        _keep(con, "families", [asdict(family) for family in families if family.people])
 
 
 def move(con: sqlite3.Connection, person: int, name: str | None) -> None:
@@ -72,6 +84,60 @@ def move(con: sqlite3.Connection, person: int, name: str | None) -> None:
         if family.name == name:
             family.people.append(person)
     _write(con, families)
+
+
+def replace(con: sqlite3.Connection, old: int, new: int | None) -> dict[str, bool]:
+    """Put a person in the place of another one who is going to be joined to them.
+
+    It is for the families and for those chosen in the screensaver, inside the caller's
+    transaction. Return where it was done, and whether the new one was already there.
+    """
+    done: dict[str, bool] = {}
+    saver = read_setting(con, "saver", {})
+    for name in CHOSEN:
+        some = saver.get(name) or []
+        if old in some:
+            done[name] = new in some
+            saver[name] = _swap(some, old, new)
+    if done:
+        _keep(con, "saver", saver)
+    families = _saved(con)
+    placed = any(new in family.people for family in families)
+    for family in families:
+        if old in family.people:
+            done[IN + family.name] = placed
+            family.people = _swap(family.people, old, None if placed else new)
+            family.away = _swap(family.away, old, None if placed else new)
+            _keep(con, "families", [asdict(family) for family in families if family.people])
+    return done
+
+
+def put_back(con: sqlite3.Connection, old: int, new: int, done: dict[str, bool]) -> None:
+    """Undo 'replace', once both exist again."""
+    saver, families = read_setting(con, "saver", {}), _saved(con)
+    for name, both in done.items():
+        if name in CHOSEN:
+            some = saver.get(name) or []
+            saver[name] = [*(some if both else _swap(some, new, None)), old]
+            _keep(con, "saver", saver)
+            continue
+        family = next((f for f in families if IN + f.name == name), None)
+        if not family:  # it was left without anybody
+            family = Family(name.removeprefix(IN), [], home=name == IN + HOME)
+            families.append(family)
+        family.people = [*(family.people if both else _swap(family.people, new, None)), old]
+        family.away = family.away if both else _swap(family.away, new, old)
+        _keep(con, "families", [asdict(family) for family in families if family.people])
+
+
+def _swap(people: list[int], old: int, new: int | None) -> list[int]:
+    """Return some people with one in the place of another, and nobody twice."""
+    some = [new if person == old else person for person in people]
+    return list(dict.fromkeys(person for person in some if person is not None))
+
+
+def _keep(con: sqlite3.Connection, key: str, value: list | dict) -> None:
+    con.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (key, json.dumps(value)))
 
 
 def set_away(con: sqlite3.Connection, person: int, away: bool) -> None:

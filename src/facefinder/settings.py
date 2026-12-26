@@ -277,9 +277,9 @@ def settings_page(lib: Library) -> None:
         html("Nombre de este ordenador", "h2").classes("gap")
         html("Así lo ven los otros ordenadores de casa.", "p").classes("mute")
         name = text_field(
-            lambda event: set_computer_name(lib.con, str(event.args or "")),
-            f'maxlength=40 aria-label="Nombre de este ordenador"'
-            f' value="{escape(computer_name(lib.con))}"',
+            lambda text: set_computer_name(lib.con, text),
+            'maxlength=40 aria-label="Nombre de este ordenador"',
+            computer_name(lib.con),
         )
         name.style("margin-top:12px; max-width:340px")
         if sys.platform == "win32":

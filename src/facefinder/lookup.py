@@ -1,5 +1,6 @@
 """Search with a photo the user brings, even for people without a name."""
 
+import logging
 from base64 import b64encode
 from dataclasses import dataclass
 from html import escape
@@ -14,6 +15,8 @@ from .identify import recognise, similar_photos
 from .media import face_crop, shrink, to_jpeg
 from .shell import Library, button, count, html, page, tell, tile, tiles
 from .viewer import Viewer
+
+log = logging.getLogger(__name__)
 
 SURE = 0.45  # the same person, almost certainly
 MAYBE = 0.3
@@ -37,6 +40,8 @@ def picture(data: bytes) -> str:
 
 def read(lib: Library, data: bytes) -> Query | None:
     """Find and recognise the faces of a photo."""
+    if not data:
+        return None
     image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
     if image is None:
         return None
@@ -69,14 +74,24 @@ def lookup_page(lib: Library) -> None:
         nonlocal query, chosen, busy
         busy = True
         content.refresh()
+        client, problem = ui.context.client, ""
         try:
             query = await run.io_bound(read, lib, await event.file.read())
-        finally:
-            busy = False
-        chosen = None
-        content.refresh()
-        if query is None:
-            tell("Ese archivo no se puede leer. Prueba con una foto JPG o PNG.")
+            if query is None:
+                problem = "Ese archivo no se puede leer. Prueba con una foto JPG o PNG."
+        except OSError:
+            log.exception("The recognition is not ready")
+            problem = "Falta descargar el reconocimiento. Conecta el ordenador a internet."
+        except Exception:
+            log.exception("The faces of a photo could not be found")
+            problem = "No se han podido buscar las caras. Prueba con otra foto."
+        busy, chosen = False, None
+        if problem:
+            query = None
+        with client:  # what sent the photo is not there any more
+            content.refresh()
+            if problem:
+                tell(problem)
 
     async def look_for(face: int) -> None:
         nonlocal chosen, found

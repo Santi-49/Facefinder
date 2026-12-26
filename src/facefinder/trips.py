@@ -18,6 +18,7 @@ from itertools import groupby
 import numpy as np
 
 from .dates import MONTHS, without_impossible_day
+from .db import read_setting
 from .names import event_name, is_screenshot
 from .places import fold, town_names
 
@@ -331,8 +332,7 @@ class Trips:
 
 
 def _wrong(con: sqlite3.Connection) -> list[str]:
-    row = con.execute("SELECT value FROM settings WHERE key = 'not_trips'").fetchone()
-    return json.loads(row[0]) if row else []
+    return [key for key in read_setting(con, "not_trips", []) if isinstance(key, str)]
 
 
 def set_wrong(con: sqlite3.Connection, key: str, wrong: bool = True) -> None:

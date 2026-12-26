@@ -7,9 +7,10 @@ import json
 import re
 import sqlite3
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import families
 from .places import fold
 
 GROUP = re.compile(r"Grupo \d.*", re.IGNORECASE)  # as in the queries, with GLOB
@@ -26,6 +27,8 @@ class Change:
     rejections: list[tuple]
     different: list[tuple]
     created: int | None = None
+    replaced: tuple[int, int] | None = None  # who took the place of whom, and where
+    places: dict[str, bool] = field(default_factory=dict)
 
 
 def is_named(name: str) -> bool:
@@ -155,6 +158,8 @@ def merge(con: sqlite3.Connection, source: int, target: int) -> Change:
             " WHERE id = ?",
             (source, target),
         )
+        change.replaced = source, target
+        change.places = families.replace(con, source, target)
         con.execute("DELETE FROM people WHERE id = ?", (source,))
     return change
 
@@ -240,6 +245,8 @@ def undo(con: sqlite3.Connection, change: Change) -> None:
             " OR b IN (SELECT value FROM json_each(?1))", (people,),
         )  # fmt: skip
         con.executemany("INSERT OR IGNORE INTO different VALUES (?, ?)", change.different)
+        if change.places:
+            families.put_back(con, *change.replaced, change.places)
 
 
 def apply_corrections(con: sqlite3.Connection, path: Path) -> bool:

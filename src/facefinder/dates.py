@@ -43,13 +43,15 @@ def best_date(folder: str | None, camera: str | None) -> str | None:
 
 
 def parse(text: str) -> str | None:
-    """Read a date as people write it: 20/02/2005, 2/2005 or 2005. None if it is not one."""
+    """Read a date as people write it: 20/02/2005, 2/2005 or 2005. None if it is not one, or has
+    not come yet."""
     match = re.fullmatch(r"(?:(?:(\d\d?)[/.\- ])?(\d\d?)[/.\- ])?((?:19|20)\d\d)", text.strip())
     if not match:
         return None
     day, month, year = match.groups()
     try:
-        date(int(year), int(month or 1), int(day or 1))
+        if date(int(year), int(month or 1), int(day or 1)) > date.today():
+            return None
     except ValueError:
         return None
     return "-".join([year, *(f"{int(part):02}" for part in (month, day) if part)])

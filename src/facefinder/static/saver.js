@@ -30,10 +30,18 @@
   const $ = (name) => root.querySelector(`[data-part="${name}"]`);
 
   async function call(action, value) {
-    const answer = await fetch(`${api}/${action}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }),
-    });
-    if (answer.ok) { state = await answer.json(); draw(); }
+    try {
+      const answer = await fetch(`${api}/${action}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }),
+      });
+      if (answer.ok) { state = await answer.json(); draw(); } else if (answer.status === 403) location.reload();
+    } catch { silent(); }
+  }
+
+  let failed = 0;  // times in a row that the computer has not answered
+  function silent() {
+    failed = 3;
+    put('note', '<div class="bar note" role="status"><span>El ordenador no contesta. ¿Está encendido, con Facefinder abierto?</span></div>');
   }
 
   // Only what has changed is drawn again, so that nothing blinks under the finger
@@ -716,7 +724,14 @@
   async function refresh() {
     try {
       if (!document.hidden && !chosen) {
-        state = await (await fetch(`${api}/state`)).json();
+        const answer = await fetch(`${api}/state`).catch(() => null);
+        if (answer && answer.status === 403) { location.reload(); return; }  // now there is a PIN to write
+        if (!answer) failed += 1;
+        if (failed === 3) silent();
+        if (!answer || !answer.ok) throw new Error('no answer');
+        if (failed >= 3) put('note', '');
+        failed = 0;
+        state = await answer.json();
         draw();
         if (home && state.tv_ip && !tv && !asked) { asked = true; television({}); }
       }
