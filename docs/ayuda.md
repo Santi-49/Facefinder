@@ -31,6 +31,7 @@ ordenador: sigue donde lo dejó.
 | Poner nombre, juntar o separar personas | «Personas» |
 | Decir que dos personas son la misma | «Personas», abre a una, botón de los tres puntos |
 | Agrupar a la gente | «Personas», botón de los tres puntos |
+| Poner los grupos en otro orden | «Personas», botón de los tres puntos, «Ordenar los grupos» |
 | Cambiar a alguien de grupo | «Personas», ábrelo, botón de los tres puntos. O botón derecho en su cara |
 | Quitar caras que no son de alguien | «Personas», ábrelo y toca esas caras |
 | Poner el cumpleaños de alguien | «Personas», ábrelo, «Añadir fecha de nacimiento» |

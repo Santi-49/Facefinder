@@ -76,6 +76,15 @@ def _write(con: sqlite3.Connection, families: list[Family]) -> None:
         _keep(con, "families", [asdict(family) for family in families if family.people])
 
 
+def swap(con: sqlite3.Connection, one: str, other: str) -> None:
+    """Put a family in the place of another one. It is the order in which all are shown."""
+    families = list_families(con)
+    names = [family.name for family in families]
+    i, j = names.index(one), names.index(other)
+    families[i], families[j] = families[j], families[i]
+    _write(con, families)
+
+
 def move(con: sqlite3.Connection, person: int, name: str | None) -> None:
     """Put someone in the family with this name, or in none."""
     families = list_families(con)
