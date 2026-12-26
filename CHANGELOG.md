@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.30.0](https://github.com/Santi-49/Facefinder/compare/v1.29.0...v1.30.0) (2026-12-26)
+
+
+### Features
+
+* a list with all the televisions, their names and their wifi, and those found that are not set up ([d9d0b25](https://github.com/Santi-49/Facefinder/commit/d9d0b25fbc812d288523f2cc72db818006226358))
+
 ## [1.29.0](https://github.com/Santi-49/Facefinder/compare/v1.28.0...v1.29.0) (2026-12-26)
 
 
