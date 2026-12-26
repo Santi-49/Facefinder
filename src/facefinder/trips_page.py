@@ -12,6 +12,7 @@ from .dates import MONTHS
 from .pages import copy_out, watch_photos
 from .shell import (
     Library,
+    ask_text,
     button,
     count,
     face_url,
@@ -25,7 +26,7 @@ from .shell import (
     tell,
     tiles,
 )
-from .trips import Trip, find_again, set_wrong
+from .trips import Trip, find_again, rename, set_wrong
 from .viewer import Viewer
 
 LEAST = 0.02  # of the photos of a trip, for someone to be said to have gone
@@ -203,6 +204,14 @@ async def trip_page(lib: Library, key: str) -> None:
                 about = [trip.place, trip.when, count(len(shown), "foto", "fotos")]
                 html(" · ".join(part for part in about if part), "p").classes("mute")
             ui.element("span").classes("push")
+
+            async def call() -> None:
+                name = await ask_text("¿Cómo se llama este viaje?", trip.title)
+                if name and name != trip.title:
+                    rename(lib.con, trip, name, trips)
+                    ui.navigate.to(_link(trip))
+
+            button("Cambiar el nombre", call, "plain")
 
             @ui.refreshable
             def actions() -> None:

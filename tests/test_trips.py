@@ -222,3 +222,39 @@ def test_an_impossible_date_stops_nothing(lived) -> None:
     shoot(lived, "2018-02-30", HOME, 1)  # as it was kept by older versions
     (trip,) = find_trips(lived)
     assert set(trip.photos) == set(rome)
+
+
+def test_the_last_day_without_a_position_is_not_another_trip():
+    from facefinder.trips import _join_halves, _Shot
+
+    def shot(day, place="", name="", item=[0]):  # noqa: B006
+        item[0] += 1
+        return _Shot(item[0], day, 36.5 if place else None, 29.1 if place else None, place, name)
+
+    there = [shot("2023-08-06", "Ölüdeniz, Muğla, Turquía"), shot("2023-08-11", name="Turquia")]
+    last = [shot("2023-08-12", name="Turquia")]
+    other = [shot("2023-08-14", name="Cadaques")]
+    later = [shot("2023-08-20", name="Turquia")]
+    found = _join_halves([last, there, later, other])
+    assert [len(trip) for trip in found] == [3, 1, 1]
+
+
+def test_a_trip_keeps_the_name_that_it_is_given(monkeypatch, tmp_path):
+    from facefinder import db
+    from facefinder import trips as module
+
+    con = db.connect(tmp_path / "faces.db")
+    one = module.Trip("Turquía", "", "2023-08-01", "2023-08-12", (1, 2))
+    monkeypatch.setattr(module, "find_trips", lambda con: [one])
+    trips = module.Trips()
+    module.rename(con, one, "  Turquía en  familia ", trips.list(con))
+    [named] = trips.list(con)
+    assert named.title == "Turquía en familia" and named.key == one.key
+    grown = module.Trip("Turquía", "", "2023-08-01", "2023-08-13", (1, 2, 3))
+    monkeypatch.setattr(module, "find_trips", lambda con: [grown])
+    [now] = module.Trips().list(con)
+    assert now.title == "Turquía en familia"
+    module.rename(con, now, "Otro", [now])
+    assert [t.title for t in module.Trips().list(con)] == ["Otro"]
+    module.rename(con, now, "", [now])
+    assert [t.title for t in module.Trips().list(con)] == ["Turquía"]

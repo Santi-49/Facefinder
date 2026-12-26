@@ -10,7 +10,7 @@ import sqlite3
 import threading
 from collections import Counter, defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from functools import cache
 from itertools import groupby
@@ -56,11 +56,12 @@ class Trip:
     first: str  # '2018-12-26' or, if the day is not known, '2018-12'
     last: str
     photos: tuple[int, ...]  # in order
+    found: str = ""  # its title before the user changed it, if so
 
     @property
     def key(self) -> str:
         """Identify it, also when there are more photos of it: see find_again."""
-        return f"{self.first}|{self.last}|{self.title}"
+        return f"{self.first}|{self.last}|{self.found or self.title}"
 
     @property
     def is_day(self) -> bool:
@@ -125,6 +126,7 @@ def find_trips(con: sqlite3.Connection) -> list[Trip]:
     found = _join_folders(found, left)
     taken = {shot.id for some in found for shot in some}
     found += _by_folder([shot for shot in left if shot.id not in taken], people)
+    found = _join_halves(found)
     trips = [_describe(some) for some in found]
     return sorted(trips, key=lambda trip: (trip.first, trip.last), reverse=True)
 
@@ -206,6 +208,38 @@ def _join_folders(trips: list[list[_Shot]], left: list[_Shot]) -> list[list[_Sho
         months = sorted({shot.taken[:7] for shot in trip})
         more = [shot for month in months for shot in by_name.pop((name, month), [])]
         joined.append(trip + more)
+    return joined
+
+
+def _words(trip: list[_Shot]) -> set[str]:
+    """Return the places that are in the names of its folders or where it was."""
+    texts = {shot.name for shot in trip} | {part for s in trip for part in s.place.split(", ")}
+    known = _known_places()
+    return {fold(text) for text in texts if fold(text) in known} | {
+        word for text in texts for word in fold(text).split() if word in known
+    }
+
+
+def _join_halves(trips: list[list[_Shot]]) -> list[list[_Shot]]:
+    """Join what is the same trip: the same place, with hardly any days between them.
+
+    The last day may have no photo that says where it was, or a folder have its name in two ways.
+    """
+    joined: list[list[_Shot]] = []
+    for trip in sorted(trips, key=lambda some: min(shot.taken for shot in some)):
+        first, words = min(shot.taken for shot in trip), _words(trip)
+        for other in reversed(joined[-5:]):
+            last = max(shot.taken for shot in other)
+            if len(first) == len(last) == 10:
+                near = date.fromisoformat(first) - date.fromisoformat(last)
+                near = near.days <= QUIET + 1
+            else:  # some of them only have the month
+                near = first[:7] <= last[:7]
+            if near and words & _words(other):
+                other += trip
+                break
+        else:
+            joined.append(list(trip))
     return joined
 
 
@@ -291,7 +325,7 @@ def find_again(key: str, trips: Iterable[Trip]) -> Trip | None:
         # The dates may lack the day: '2018-12~' goes after every day of December
         if trip.first <= last + "~" and first <= trip.last + "~":
             same = sum(a == b for a, b in ((trip.first, first), (trip.last, last)))
-            worth = 1 + same + 2 * (trip.title == title)
+            worth = 1 + same + 2 * ((trip.found or trip.title) == title)
             if worth > most:
                 best, most = trip, worth
     return best
@@ -315,6 +349,16 @@ class Trips:
             if version != self._version:
                 self._found, self._version = find_trips(con), version
             found = self._found
+        if names := _names(con):
+            called = {}
+            for key, name in names.items():
+                if trip := find_again(key, found):
+                    called[trip.key] = name
+            found = [
+                replace(trip, title=called[trip.key], found=trip.title)
+                if trip.key in called else trip
+                for trip in found
+            ]  # fmt: skip
         not_trips = {trip.key for key in _wrong(con) if (trip := find_again(key, found))}
         return [trip for trip in found if (trip.key in not_trips) == wrong]
 
@@ -336,6 +380,21 @@ class Trips:
             (photos,),
         )
         return {photo for (photo,) in rows}
+
+
+def _names(con: sqlite3.Connection) -> dict[str, str]:
+    return read_setting(con, "trip_names", {})
+
+
+def rename(con: sqlite3.Connection, trip: Trip, name: str, trips: Iterable[Trip]) -> None:
+    """Call a trip as the user says or, without a name, as it was found."""
+    names = {key: old for key, old in _names(con).items() if find_again(key, trips) != trip}
+    if name := " ".join(name.split()):
+        names[trip.key] = name
+    with con:
+        con.execute(
+            "INSERT OR REPLACE INTO settings VALUES ('trip_names', ?)", (json.dumps(names),)
+        )
 
 
 def _wrong(con: sqlite3.Connection) -> list[str]:

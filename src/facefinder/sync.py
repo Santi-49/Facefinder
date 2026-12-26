@@ -39,7 +39,13 @@ VERSION = 1
 NAME = "facefinder-"  # of the files in the shared folder
 MOST_LATE = 3600_000  # milliseconds between two clocks. Beyond that, 'last' means nothing
 ALIKE = 0.5  # two people with the same name and faces at least this alike are the same
-MORE = ("families", "trips", "unwanted", "saver")  # what is not about one person or face
+MORE = (
+    "families",
+    "trips",
+    "unwanted",
+    "saver",
+    "trip_name",
+)  # what is not about one person or face
 # What was chosen for the television, the same from any computer. Not the folders, nor the keys
 CHOICES = (
     "years", "trips", "everything", "seconds", "memory", "calm", "pairs", "pairs_every",
@@ -472,6 +478,8 @@ def _read_more(con: sqlite3.Connection) -> dict[tuple[str, str], object]:
         ]
     if wrong := read_setting(con, "not_trips", []):
         found["trips", "wrong"] = sorted(wrong)
+    names = read_setting(con, "trip_names", {})
+    found |= {("trip_name", key): {"name": name} for key, name in names.items()}
     if con.execute("SELECT 1 FROM sqlite_master WHERE name = 'unwanted'").fetchone():
         rows = con.execute(
             "SELECT p.hash FROM unwanted u JOIN photos p ON p.id = u.photo_id WHERE p.hash NOTNULL"
@@ -583,6 +591,12 @@ def _show_more(con: sqlite3.Connection, here: dict[str, int]) -> None:
                 for family in value or []
             ]  # fmt: skip
             _set(con, "families", json.dumps([f for f in families if f["people"]]))
+        elif record.kind == "trip_name":
+            names = read_setting(con, "trip_names", {})
+            names.pop(record.key, None)
+            if value:
+                names[record.key] = str(value["name"])
+            _set(con, "trip_names", json.dumps(names))
         elif record.kind == "trips":
             _set(con, "not_trips", json.dumps(value or []))
         elif con.execute("SELECT 1 FROM sqlite_master WHERE name = 'unwanted'").fetchone():
