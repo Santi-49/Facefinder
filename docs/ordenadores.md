@@ -15,6 +15,7 @@ volver.
 | Se comparte | No se comparte |
 | --- | --- |
 | Caras, personas, grupos y cumpleaños | Las fotos: cada uno ve las que puede abrir |
+| El nombre, las etiquetas y la portada de los viajes | |
 | Lugares, fechas, viajes quitados y lo necesario para buscar | Las carpetas que salen en la tele |
 | Fotos que quitaste de la tele y las que ya se han visto | Los «Grupo 1» sin nombre |
 | La tele, los ajustes del salvapantallas, los invitados y el PIN | Los enlaces de los móviles |

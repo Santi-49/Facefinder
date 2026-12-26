@@ -527,8 +527,26 @@ def _count_days(trip: Trip) -> int:
     return (date.fromisoformat(trip.last) - date.fromisoformat(trip.first)).days + 1
 
 
+def weigh(trip: Trip) -> int:
+    """Say how much a trip matters: the more days and photos, the more.
+
+    Months with a photo now and then are not a long trip.
+    """
+    days, photos = _count_days(trip), len(trip.photos)
+    return photos * max(1, min(SHORT if days == 99 else days, photos // LEAST))
+
+
 def choose_covers(con: sqlite3.Connection, trips: Iterable[Trip]) -> dict[str, int]:
-    """Return a photo for each trip, by its key."""
+    """Return a photo for each trip, by its key: the one that the user chose, if it is there."""
+    trips = list(trips)
+    chosen = {
+        (trip.key, photo)
+        for key, digest in read_setting(con, "trip_covers", {}).items()
+        if (trip := find_again(key, trips))
+        for (photo,) in con.execute(
+            "SELECT id FROM photos WHERE hash = ?", (bytes.fromhex(digest),)
+        )
+    }
     known = dict(
         con.execute(
             """SELECT f.photo_id, COUNT(DISTINCT f.person_id) FROM faces f
@@ -539,7 +557,8 @@ def choose_covers(con: sqlite3.Connection, trips: Iterable[Trip]) -> dict[str, i
     videos = {i for (i,) in con.execute("SELECT id FROM photos WHERE duration IS NOT NULL")}
     covers = {}
     for trip in trips:
-        photos = [photo for photo in trip.photos if photo not in videos] or trip.photos
+        mine = [photo for photo in trip.photos if (trip.key, photo) in chosen]
+        photos = mine or [photo for photo in trip.photos if photo not in videos] or trip.photos
         # Whoever went, but not a crowd: it is seen small
         covers[trip.key] = max(photos, key=lambda photo: min(known.get(photo, 0), 4))
     return covers
@@ -649,6 +668,23 @@ def rename(con: sqlite3.Connection, trip: Trip, name: str, trips: Iterable[Trip]
     with con:
         con.execute(
             "INSERT OR REPLACE INTO settings VALUES ('trip_names', ?)", (json.dumps(names),)
+        )
+
+
+def set_cover(con: sqlite3.Connection, trip: Trip, photo: int, trips: Iterable[Trip]) -> dict:
+    """Show a trip with one of its photos. Return what there was, for keep_covers."""
+    before = read_setting(con, "trip_covers", {})
+    covers = {key: old for key, old in before.items() if find_again(key, trips) != trip}
+    (digest,) = con.execute("SELECT LOWER(HEX(hash)) FROM photos WHERE id = ?", (photo,)).fetchone()
+    keep_covers(con, covers | {trip.key: digest})
+    return before
+
+
+def keep_covers(con: sqlite3.Connection, covers: dict[str, str]) -> None:
+    """Remember the photo of each trip. Its hash is the same in all the computers."""
+    with con:
+        con.execute(
+            "INSERT OR REPLACE INTO settings VALUES ('trip_covers', ?)", (json.dumps(covers),)
         )
 
 

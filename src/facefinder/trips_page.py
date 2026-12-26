@@ -35,7 +35,17 @@ from .shell import (
     text_field,
     tiles,
 )
-from .trips import Trip, choose_covers, find_again, rename, set_wrong, who_went
+from .trips import (
+    Trip,
+    choose_covers,
+    find_again,
+    keep_covers,
+    rename,
+    set_cover,
+    set_wrong,
+    weigh,
+    who_went,
+)
 from .viewer import Viewer
 
 SHOWN = 10  # labels in view, and people of a trip
@@ -49,6 +59,7 @@ class Filter:
     label: str = ""
     person: int = 0
     days: bool | None = None  # only the days out, or only the rest
+    best: bool = False  # the most important first, and not by year
 
     @classmethod
     def read(cls, lib: Library, query: Mapping[str, str]) -> Self:
@@ -59,6 +70,7 @@ class Filter:
             query.get("e", ""),
             person if any(one.id == person for one in lib.people()) else 0,
             {"si": True, "no": False}.get(query.get("dias", "")),
+            query.get("orden") == "importancia",
         )
 
     def address(self) -> str:
@@ -68,6 +80,7 @@ class Filter:
             "e": quote(self.label),
             "p": str(self.person or ""),
             "dias": {True: "si", False: "no"}.get(self.days, ""),
+            "orden": "importancia" if self.best else "",
         }
         return "/viajes?" + "&".join(f"{key}={value}" for key, value in parts.items() if value)
 
@@ -125,7 +138,8 @@ def _choose(lib: Library, known: _All, chosen: Filter) -> list[Trip]:
         about = fold(" ".join(about))
         return all(word in about for word in fold(chosen.text).split())
 
-    return [trip for trip in known.trips if fits(trip)]
+    found = [trip for trip in known.trips if fits(trip)]
+    return sorted(found, key=weigh, reverse=True) if chosen.best else found
 
 
 async def trips_page(lib: Library, chosen: Filter) -> None:
@@ -189,6 +203,7 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
                     "Salen solos, por la fecha y el lugar que guardan las fotos del móvil. Si no lo"
                     " guardan, por el nombre de la carpeta. Si algo no es un viaje, ábrelo y"
                     " quítalo: se puede recuperar. Las etiquetas salen de lo que se ve."
+                    " Los más importantes son los de más días y más fotos."
                 ), "h1")  # fmt: skip
                 if len({trip.is_day for trip in trips}) > 1:
                     switch(
@@ -196,6 +211,11 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
                         chosen.days,
                         lambda value: update(days=value),
                     )
+                switch(
+                    {"Por años": False, "Los más importantes": True},
+                    chosen.best,
+                    lambda value: update(best=value),
+                )
                 ui.element("span").classes("push")
                 button("Crear un viaje", create)
             filters()
@@ -206,15 +226,18 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
                     "margin-top:14px"
                 )
             years = ""
-            for year, group in groupby(shown, key=lambda trip: trip.year):
+            for year, group in groupby(
+                shown, key=lambda trip: "" if chosen.best else trip.year or "Sin fecha"
+            ):
                 some = list(group)
                 cards = "".join(
                     f'<a href="{_link(trip)}"><img src="/media/thumb/{covers[trip.key]}" alt=""'
-                    f' loading="lazy"><b>{escape(trip.name)}</b><small>{_short(trip)}</small>'
+                    f' loading="lazy"><b>{escape(trip.name)}</b>'
+                    f"<small>{_short(trip, chosen.best)}</small>"
                     f"<small>{escape(' · '.join(known.labels[trip.key]))}</small></a>"
                     for trip in some
                 )
-                years += f'<section style="--count:{len(some)}"><h2>{year or "Sin fecha"}</h2>'
+                years += f'<section style="--count:{len(some)}">{year and f"<h2>{year}</h2>"}'
                 years += f"<div>{cards}</div></section>"
             html(years).classes("journeys")
 
@@ -261,9 +284,9 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
             html("Van saliendo mientras se procesan las fotos.", "p").classes("mute lead")
 
 
-def _short(trip: Trip) -> str:
-    """Write the dates without the year, which is already above, and how many photos."""
-    when = trip.when.removesuffix(f" de {trip.year}")
+def _short(trip: Trip, whole: bool = False) -> str:
+    """Write the dates, without the year if it is already above, and how many photos."""
+    when = trip.when if whole else trip.when.removesuffix(f" de {trip.year}")
     return f"{when} · {count(len(trip.photos), 'foto', 'fotos')}"
 
 
@@ -304,7 +327,15 @@ async def trip_page(lib: Library, key: str) -> None:
         def take_out(some: list[int]) -> None:
             trip_move.put(lib, some, trip_move.OUT, "", lambda key: left(some))
 
-        viewer = Viewer(lib, None, trip.key, left)
+        def use_as_cover(photo: int) -> None:
+            before = set_cover(lib.con, trip, photo, trips)
+            tell(
+                f"Esta foto es la portada de {trip.name}.",
+                "Deshacer",
+                lambda: keep_covers(lib.con, before),
+            )
+
+        viewer = Viewer(lib, None, trip.key, left, use_as_cover)
 
         def forget() -> None:
             set_wrong(lib.con, trip.key)
@@ -445,7 +476,13 @@ async def trip_page(lib: Library, key: str) -> None:
                         button(off_television.text(lib, picked), lambda: take_off(list(picked)))
                     button("Pasar a otro viaje", lambda: move(list(picked)))
                     button("Quitar del viaje", lambda: take_out(list(picked)))
+                    if len(picked) == 1:
+                        button("Usar de portada", cover)
                     button("Cancelar", unselect, "plain")
+
+        def cover() -> None:
+            use_as_cover(picked[0])
+            unselect()
 
         selection()
 

@@ -47,6 +47,7 @@ MORE = (
     "saver",
     "trip_name",
     "trip_label",
+    "trip_cover",
     "trip_made",
     "trip_photo",
 )  # what is not about one person or face
@@ -265,6 +266,8 @@ def _leave_out(records: list[list], photos: set[str], people: set[str]) -> list[
         if key.partition(":")[0] in photos or kind in ("person", "same") and key in people:
             continue
         if kind == "face" and value and value["person"] in people:
+            continue
+        if kind == "trip_cover" and value and value["photo"] in photos:
             continue
         if kind == "families":
             value = [
@@ -517,6 +520,8 @@ def _read_more(con: sqlite3.Connection) -> dict[tuple[str, str], object]:
     found |= {("trip_name", key): {"name": name} for key, name in names.items()}
     labels = read_setting(con, "trip_labels", {})
     found |= {("trip_label", key): {"is": some} for key, some in labels.items()}
+    covers = read_setting(con, "trip_covers", {})
+    found |= {("trip_cover", key): {"photo": digest} for key, digest in covers.items()}
     made = read_setting(con, "trips_made", {})
     found |= {("trip_made", key): {"name": name} for key, name in made.items()}
     rows = con.execute(
@@ -658,6 +663,12 @@ def _show_more(con: sqlite3.Connection, here: dict[str, int]) -> None:
             if value:
                 labels[record.key] = value["is"]
             _set(con, "trip_labels", json.dumps(labels))
+        elif record.kind == "trip_cover":
+            covers = read_setting(con, "trip_covers", {})
+            covers.pop(record.key, None)
+            if value:
+                covers[record.key] = str(value["photo"])
+            _set(con, "trip_covers", json.dumps(covers))
         elif record.kind == "trip_made":
             made = read_setting(con, "trips_made", {})
             made.pop(record.key, None)

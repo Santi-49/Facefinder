@@ -48,6 +48,8 @@ ordenador: sigue donde lo dejó.
 | Crear un viaje | «Viajes», «Crear un viaje»: un nombre y los días. O elige las fotos en «Fotos», «Pasar a un viaje», y escribe el nombre |
 | Cambiar las etiquetas de un viaje, o poner una tuya | «Viajes», ábrelo, «Cambiar etiquetas» |
 | Quitar algo que no es un viaje | «Viajes», ábrelo, botón de los tres puntos, «No es un viaje» |
+| Ver primero los viajes más importantes | «Viajes», «Los más importantes»: los de más días y más fotos |
+| Cambiar la foto de portada de un viaje | «Viajes», ábrelo, elige o abre una foto, «Usar de portada» |
 | Cambiar el nombre de un viaje | «Viajes», ábrelo, «Cambiar el nombre» |
 | Cambiar cómo se llama una etiqueta | «Viajes», pulsa la etiqueta, «Cambiar el nombre de la etiqueta» |
 | Recuperar un viaje que quitaste | «Viajes», abajo, «Los que quitaste» |
