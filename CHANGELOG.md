@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.30.3](https://github.com/Santi-49/Facefinder/compare/v1.30.2...v1.30.3) (2026-12-26)
+
+
+### Bug Fixes
+
+* a computer takes the television with one button, and which one is chosen in the list ([38a6b74](https://github.com/Santi-49/Facefinder/commit/38a6b74f1a497681a3b843bf8fa76e676bd8cfbb))
+* the window opens in all the screen, or as it was left ([98e144e](https://github.com/Santi-49/Facefinder/commit/98e144e252e7115a0f0b9ce637f281779997eedc))
+* wait for the turn to write in the database, and show how much is left to synchronise without going back ([7cfb222](https://github.com/Santi-49/Facefinder/commit/7cfb222e19b629947d421d5bd8ff9283c857a117))
+
 ## [1.30.2](https://github.com/Santi-49/Facefinder/compare/v1.30.1...v1.30.2) (2026-12-26)
 
 
