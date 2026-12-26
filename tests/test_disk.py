@@ -343,7 +343,7 @@ def test_several_computers_fill_the_same_disk(ready):
     assert web.post(f"/{saver.settings.key}/tv/disk", json={"photos": [1]}).status_code == 400
     # With a limit, what is there stays
     saver.limit_disk(1)
-    full = {"photos": [theirs]}
+    full = listed | {"photos": [theirs]}
     assert disk.merge(full, told, saver)["photos"] == [theirs | {"who": []}]
 
 
