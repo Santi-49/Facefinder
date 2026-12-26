@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.28.0](https://github.com/Santi-49/Facefinder/compare/v1.27.1...v1.28.0) (2026-12-26)
+
+
+### Features
+
+* photos that others of the house processed are only read, although nobody answers ([4be8191](https://github.com/Santi-49/Facefinder/commit/4be81910d37c402e045dd44020785ada1c72282d))
+
 ## [1.27.1](https://github.com/Santi-49/Facefinder/compare/v1.27.0...v1.27.1) (2026-12-26)
 
 
