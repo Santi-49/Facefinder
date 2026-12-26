@@ -29,6 +29,7 @@ class Change:
     created: int | None = None
     replaced: tuple[int, int] | None = None  # who took the place of whom, and where
     places: dict[str, bool] = field(default_factory=dict)
+    examples: list[int] = field(default_factory=list)  # those that change person
 
 
 def is_named(name: str) -> bool:
@@ -158,6 +159,9 @@ def merge(con: sqlite3.Connection, source: int, target: int) -> Change:
             " WHERE id = ?",
             (source, target),
         )
+        rows = con.execute("SELECT rowid FROM examples WHERE person_id = ?", (source,))
+        change.examples = [row for (row,) in rows]
+        con.execute("UPDATE examples SET person_id = ? WHERE person_id = ?", (target, source))
         change.replaced = source, target
         change.places = families.replace(con, source, target)
         if _is_shared(con):
@@ -253,6 +257,11 @@ def undo(con: sqlite3.Connection, change: Change) -> None:
             " OR b IN (SELECT value FROM json_each(?1))", (people,),
         )  # fmt: skip
         con.executemany("INSERT OR IGNORE INTO different VALUES (?, ?)", change.different)
+        if change.replaced:
+            con.executemany(
+                "UPDATE examples SET person_id = ? WHERE rowid = ?",
+                [(change.replaced[0], row) for row in change.examples],
+            )
         if change.replaced and _is_shared(con):
             _part(con, *change.replaced)
         if change.places:

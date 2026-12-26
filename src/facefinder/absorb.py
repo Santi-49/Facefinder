@@ -13,7 +13,7 @@ import numpy as np
 
 from .db import from_blobs
 from .group import CLEAR, MIN_WIDTH
-from .identify import LEARN, NEIGHBOURS, THRESHOLD, choose_examples, score_people
+from .identify import LEARN, NEIGHBOURS, THRESHOLD, choose_examples, read_told, score_people
 from .people import is_named
 
 log = logging.getLogger(__name__)
@@ -43,18 +43,23 @@ def absorb(con: sqlite3.Connection) -> int:
     by_hand = {row[1] for row in rows if row[5] == "manual"}  # the user has set them apart
     groups = [p for p in faces if not is_named(names[p]) and p not in by_hand]
     known = [
-        i for i, row in enumerate(rows) if is_named(names[row[1]]) and (row[5] != "auto" or row[6])
+        (row[1], row[3], row[4], row[5] != "auto")
+        for row in rows
+        if is_named(names[row[1]]) and (row[5] != "auto" or row[6])
     ]
+    hidden = {person for (person,) in con.execute("SELECT id FROM people WHERE hidden")}
+    known += [(*one, True) for one in read_told(con) if one[0] not in hidden]
     if not groups or not known:
         return 0
-    trusted = np.array([rows[i][5] != "auto" for i in known])
-    owners = np.array([rows[i][1] for i in known])
-    chosen = choose_examples(owners, np.array([rows[i][4] for i in known]), trusted)
+    owners = np.array([one[0] for one in known])
+    chosen = choose_examples(
+        owners, np.array([one[2] for one in known]), np.array([one[3] for one in known])
+    )
     owners = owners[chosen]
     people = [int(p) for p in np.unique(owners) if (owners == p).sum() >= NEIGHBOURS]
     if not people:
         return 0
-    examples = from_blobs([rows[known[i]][3] for i in chosen])
+    examples = from_blobs([known[i][1] for i in chosen])
     members = [np.flatnonzero(owners == person) for person in people]
     different = set(con.execute("SELECT a, b FROM different"))
     rejected = set(con.execute("SELECT face_id, person_id FROM rejections"))
@@ -118,6 +123,7 @@ def candidates(con: sqlite3.Connection, person: int, many: int = 60) -> list[Can
            ORDER BY f.source = 'auto', f.quality DESC LIMIT 400""",
         (person, LEARN),
     ).fetchall()
+    examples += [(blob,) for one, blob, _ in read_told(con) if one == person]
     rows = con.execute(
         """SELECT f.id, f.person_id, f.embedding FROM faces f
            LEFT JOIN people n ON n.id = f.person_id
