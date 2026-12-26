@@ -2,6 +2,7 @@
 
 import random
 import time
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -10,6 +11,7 @@ from conftest import add_photo, unit
 from facefinder import db, labels
 from facefinder.dates import folder_date
 from facefinder.metadata import written_date
+from facefinder.pages import Search, choose_best
 from facefinder.saver import KINDS, Chooser, Photo, Saver
 from facefinder.trips import (
     Trips,
@@ -506,3 +508,38 @@ def test_a_label_can_be_called_in_another_way(lived) -> None:
     labels.rename_label(con, "Excursión", "Salida")
     now = made.of(con, trips)
     assert [now[trip.key] for trip in trips] == [["Salida"], ["Viaje", "Amigos", "Sol", "Vino"]]
+
+
+def test_the_first_page_shows_people_and_some_landscapes(con) -> None:
+    lib = SimpleNamespace(con=con, labels=labels.Labels(), people=lambda: [])
+    days = [shoot(con, f"2018-05-{day:02}")[0] for day in range(1, 29)]
+    photos = db.all_photos(con, waiting=True)
+    con.execute("UPDATE photos SET hash = randomblob(32)")
+    assert choose_best(lib, photos) == photos  # nobody is known yet
+    ana, unseen = (db.person_id(con, name, create=True) for name in ("Ana", "Grupo 01"))
+    con.execute("UPDATE people SET hidden = 1 WHERE id = ?", (unseen,))
+
+    def put(photo, person, size=20):
+        con.execute(
+            "INSERT INTO faces (photo_id, x, y, w, h, person_id) VALUES (?, 0, 0, 90, ?, ?)",
+            (photo, size, person),
+        )
+
+    hers, seas, others = days[:14], days[14:24], days[24:]
+    for photo in hers:
+        put(photo, ana)
+    see(con, seas, "Mar")
+    see(con, others)
+    put(others[0], unseen)
+    put(seas[0], None)  # a stranger, far away on the beach
+    mixed = [*seas[:2], *hers[:7], *seas[2:4], *others, *hers[7:], *seas[4:]]
+    known = {photo.id: photo for photo in photos}
+    best = [p.id for p in choose_best(lib, [known[i] for i in mixed])]
+    assert best == [*hers[:7], seas[2], *hers[7:], seas[4]]
+    con.execute("UPDATE photos SET hash = NULL WHERE id = ?", (others[1],))  # not looked at yet
+    assert others[1] in [p.id for p in choose_best(lib, photos)]
+    put(others[2], None, 300)  # a portrait of somebody without a name
+    assert others[2] in [p.id for p in choose_best(lib, photos)]
+    everything = Search.read(lib, {"ver": "todas"})
+    assert everything.every and everything.is_empty and "ver=todas" in everything.address()
+    assert not Search.read(lib, {}).every

@@ -22,6 +22,7 @@ from .folds import FEW, Folds
 from .gallery import copy_photos
 from .nearby import Computer, local_address
 from .pairing import pair_with
+from .saver import FAR
 from .search import Found, split_people
 from .shell import (
     STATIC,
@@ -60,6 +61,7 @@ KINDS = {"fotos": "Fotos", "videos": "Vídeos", "largos": "Vídeos largos"}
 ORDERS = {"": "Más recientes", "antiguas": "Más antiguas", "nuevas": "Añadidas hace poco"}
 LONGEST = {"duracion": "Más largos"}  # only for videos
 NAMES_SHOWN = 4  # in the title of a search
+BETWEEN = 6  # photos with people between two landscapes, at least
 
 
 def join_names(names: list[str], last: str) -> str:
@@ -83,6 +85,7 @@ class Search:
     kind: str = ""  # one of KINDS
     month: int = 0
     order: str = ""  # one of ORDERS or LONGEST
+    every: bool = False  # without looking for anything, also the photos with nobody
 
     @classmethod
     def read(cls, lib: Library, query: Mapping[str, str]) -> Self:
@@ -101,6 +104,7 @@ class Search:
             query["tipo"] if query.get("tipo") in KINDS else "",
             int(query["mes"]) if query.get("mes") in map(str, range(1, 13)) else 0,
             query["orden"] if query.get("orden") in ORDERS | LONGEST else "",
+            query.get("ver") == "todas",
         )
 
     def address(self, page: str = "/") -> str:
@@ -116,6 +120,7 @@ class Search:
             "tipo": self.kind,
             "mes": str(self.month or ""),
             "orden": self.order,
+            "ver": "todas" if self.every else "",
         }
         return f"{page}?" + "&".join(f"{key}={value}" for key, value in parts.items() if value)
 
@@ -240,6 +245,37 @@ def find_with(lib: Library, search: Search) -> list[db.Photo]:
         born = {p.id: p.born for p in lib.people()}
         photos = [p for p in photos if search.right_age(p, born)]
     return [p for p in photos if search.allows(p)]
+
+
+def choose_best(lib: Library, photos: list[db.Photo]) -> list[db.Photo]:
+    """Return those with people, with a landscape now and then. All of them if there are no faces.
+
+    Somebody without a name counts if they are not just passing by.
+    """
+    con = lib.con
+    known = {
+        i
+        for (i,) in con.execute(
+            "SELECT DISTINCT f.photo_id FROM faces f LEFT JOIN people n ON n.id = f.person_id"
+            " WHERE COALESCE(NOT n.hidden, f.h >= ?) AND f.photo_id NOTNULL",
+            (FAR,),
+        )
+    }
+    if not known:
+        return photos
+    known |= {i for (i,) in con.execute("SELECT id FROM photos WHERE hash IS NULL")}  # not yet
+    crowded = {i for (i,) in con.execute("SELECT DISTINCT photo_id FROM faces")}
+    landscapes = lib.labels.landscapes(con) - crowded
+    best, since = [], 0
+    for photo in photos:
+        if photo.id in known:
+            since += 1
+        elif since >= BETWEEN and photo.id in landscapes and photo.duration is None:
+            since = 0
+        else:
+            continue
+        best.append(photo)
+    return best
 
 
 async def watch_photos(lib: Library, photos: list[db.Photo]) -> bool:
@@ -389,7 +425,15 @@ def photos_page(lib: Library, search: Search) -> None:
                         text = "Las caras irán saliendo en Personas. Mientras, ya puedes verlas."
                     html(text, "p").classes("mute")
                 choose_years(Counter(p.year for p in photos if p.year))
-                show(groups)
+                best = choose_best(lib, photos)
+                if len(best) < len(photos):
+                    with ui.element("div").classes("row").style("margin:20px 0"):
+                        switch(
+                            {"Con personas": False, "Todas": True},
+                            search.every,
+                            lambda value: update(every=value),
+                        )
+                show(groups if search.every else [Found("", best)])
                 selection(search.title(lib), shown)
                 return
             who = search.names(lib) if search.people else ""
