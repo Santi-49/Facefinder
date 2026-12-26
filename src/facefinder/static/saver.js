@@ -471,7 +471,7 @@
     const answer = await fetch(`${api}/cast${path}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }),
     }).then((one) => one.json()).catch(() => ({ problem: 'No se ha podido. Vuelve a intentarlo.' }));
-    casting = answer.problem || (path ? 'La tele la ha abierto. Mira si sale el aviso en el móvil.' : !value ? ''
+    casting = answer.problem || (path ? answer.text : !value ? ''
       : answer.ready ? 'La tele ya la reconoce.' : 'La tele todavía no la reconoce. Tarda unos 15 minutos y después hay que reiniciarla.');
     if (!path && !value) state.cast_id = '';
     draw();

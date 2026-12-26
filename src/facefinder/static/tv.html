@@ -413,7 +413,10 @@ let paused = false;
 function tell() {
   if (!window.Television || !seen.length) return;
   const [photo] = seen[seen.length - 1].photos;
-  window.Television.show(photo.place || 'Facefinder', photo.date || '', Boolean(paused), allowed);
+  const told = [photo.place || 'Facefinder', photo.date || '', Boolean(paused), allowed];
+  if (!window.Television.play) { window.Television.show(...told); return; }  // the first ones did not have it
+  const long = Math.max(1, Math.round(pace)) * 1000;
+  window.Television.play(...told, long, Math.max(0, Math.min(long, Math.round(Date.now() - begun) || 0)));
 }
 
 function hold(on) {

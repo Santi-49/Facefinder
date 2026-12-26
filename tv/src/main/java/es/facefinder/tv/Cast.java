@@ -23,6 +23,7 @@ public final class Cast {
     private static final String APP = "cast";
     private static final long ACTIONS = PlaybackStateCompat.ACTION_PLAY
             | PlaybackStateCompat.ACTION_PAUSE
+            | PlaybackStateCompat.ACTION_STOP
             | PlaybackStateCompat.ACTION_PLAY_PAUSE
             | PlaybackStateCompat.ACTION_SKIP_TO_NEXT
             | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS;
@@ -59,7 +60,7 @@ public final class Cast {
      * phone it is, so it is for all of them or for none.
      */
     @JavascriptInterface
-    public void show(String title, String subtitle, boolean paused, boolean allowed) {
+    public void play(String title, String subtitle, boolean paused, boolean allowed, int length, int position) {
         main.post(() -> {
             control = allowed;
             if (session == null) {
@@ -72,11 +73,13 @@ public final class Cast {
                     .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, title)
                     .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, subtitle)
                     .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, subtitle)
+                    // Cast needs it, also for a photo: it is how long it stays
+                    .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, length)
                     .build());
             session.setPlaybackState(new PlaybackStateCompat.Builder()
                     .setActions(allowed ? ACTIONS : 0)
                     .setState(paused ? PlaybackStateCompat.STATE_PAUSED : PlaybackStateCompat.STATE_PLAYING,
-                            PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN, 1f)
+                            position, paused ? 0f : 1f)
                     .build());
         });
     }
@@ -113,6 +116,11 @@ public final class Cast {
                 }
 
                 @Override
+                public void onStop() {
+                    press("pause");
+                }
+
+                @Override
                 public void onSkipToNext() {
                     press("next");
                 }
@@ -122,6 +130,8 @@ public final class Cast {
                     press("previous");
                 }
             });
+            session.setRepeatMode(PlaybackStateCompat.REPEAT_MODE_NONE);
+            session.setShuffleMode(PlaybackStateCompat.SHUFFLE_MODE_NONE);
             session.setActive(true);
             CastReceiverContext cast = CastReceiverContext.getInstance();
             cast.getMediaManager().setSessionCompatToken(session.getSessionToken());

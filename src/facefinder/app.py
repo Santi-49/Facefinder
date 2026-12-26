@@ -7,6 +7,7 @@ import logging
 import os
 import sys
 import threading
+import time
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from typing import Annotated, Literal
@@ -19,7 +20,7 @@ from nicegui.native import find_open_port
 
 from . import config, db, move, pages, window
 from .atlas import map_page
-from .cast import CastError, clean_id, is_ready, open_app
+from .cast import CastError, clean_id, explain_notice, is_ready, open_app
 from .fetch import Fetcher
 from .folders import find_moved, list_folders
 from .lookup import lookup_page
@@ -326,9 +327,10 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
         state = saver.state()
         try:
             open_app(state["tv_ip"], state["cast_id"])
+            time.sleep(4)  # the page has to load and tell what it shows
+            return {"text": explain_notice(state["tv_ip"], state["cast_id"])}
         except CastError as error:
             return {"problem": str(error)}
-        return {}
 
     @app.post("/saver/pin")
     def set_pin(value: Annotated[str, Body(embed=True)]) -> dict:
