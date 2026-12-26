@@ -63,7 +63,7 @@ def group_unnamed(con: sqlite3.Connection) -> int:
             """UPDATE faces SET person_id = NULL, source = NULL, score = NULL
                WHERE person_id IN (
                  SELECT n.id FROM people n JOIN faces f ON f.person_id = n.id
-                 WHERE n.name LIKE 'Grupo %' AND NOT n.hidden
+                 WHERE n.name GLOB 'Grupo [0-9]*' AND NOT n.hidden
                  GROUP BY n.id HAVING AVG(f.quality) < ? AND NOT SUM(f.source = 'manual'))""",
             (CLEAR,),
         )
@@ -76,7 +76,7 @@ def group_unnamed(con: sqlite3.Connection) -> int:
     groups = cluster(from_blobs([row[1] for row in rows])) if rows else []
     with con:
         con.execute(
-            "DELETE FROM people WHERE name LIKE 'Grupo %'"
+            "DELETE FROM people WHERE name GLOB 'Grupo [0-9]*'"
             " AND id NOT IN (SELECT person_id FROM faces WHERE person_id IS NOT NULL)"
         )
         for members in groups:

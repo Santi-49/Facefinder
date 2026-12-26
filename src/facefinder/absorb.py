@@ -88,7 +88,7 @@ def absorb(con: sqlite3.Connection) -> int:
                 """UPDATE faces SET person_id = ?1, source = 'auto', score = ?2
                    WHERE id = ?3 AND person_id = ?4 AND source IS NOT 'manual'
                      AND EXISTS (SELECT 1 FROM people WHERE id = ?1)
-                     AND (SELECT name FROM people WHERE id = person_id) LIKE 'Grupo %'""",
+                     AND (SELECT name FROM people WHERE id = person_id) GLOB 'Grupo [0-9]*'""",
                 moved,
             )
         photos[person] |= photos[group]
@@ -123,7 +123,7 @@ def candidates(con: sqlite3.Connection, person: int, many: int = 60) -> list[Can
            LEFT JOIN people n ON n.id = f.person_id
            WHERE f.embedding IS NOT NULL AND f.photo_id IS NOT NULL AND f.w >= ?
              AND COALESCE(f.quality, ?) >= ?
-             AND (n.id IS NULL OR (n.name LIKE 'Grupo %' AND NOT n.hidden AND n.id != ?4))
+             AND (n.id IS NULL OR (n.name GLOB 'Grupo [0-9]*' AND NOT n.hidden AND n.id != ?4))
              AND f.photo_id NOT IN (SELECT photo_id FROM faces WHERE person_id = ?4
                                     AND photo_id IS NOT NULL)
              AND f.id NOT IN (SELECT face_id FROM rejections WHERE person_id = ?4)

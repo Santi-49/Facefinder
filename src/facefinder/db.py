@@ -403,7 +403,8 @@ def together(con: sqlite3.Connection, photos: Sequence[int]) -> dict[int, int]:
 def in_company(con: sqlite3.Connection) -> dict[int, int]:
     """Count the people with a name who are in the photos of each group without one."""
     rows = con.execute(
-        """WITH seen AS (SELECT DISTINCT f.photo_id, f.person_id, n.name LIKE 'Grupo %' AS unnamed
+        """WITH seen AS (SELECT DISTINCT f.photo_id, f.person_id,
+                                n.name GLOB 'Grupo [0-9]*' AS unnamed
                          FROM faces f JOIN people n ON n.id = f.person_id
                          WHERE f.photo_id IS NOT NULL AND NOT n.hidden),
                 known AS (SELECT photo_id, COUNT(*) AS people FROM seen
@@ -422,7 +423,7 @@ def of_no_interest(con: sqlite3.Connection, least: float = 0.6) -> list[int]:
     """
     rows = con.execute(
         """WITH seen AS (SELECT DISTINCT f.photo_id, f.person_id, n.hidden,
-                                n.name NOT LIKE 'Grupo %' AS named
+                                n.name NOT GLOB 'Grupo [0-9]*' AS named
                          FROM faces f JOIN people n ON n.id = f.person_id
                          WHERE f.photo_id IS NOT NULL),
                 photo AS (SELECT photo_id, SUM(hidden) AS away FROM seen GROUP BY photo_id)
@@ -438,9 +439,9 @@ def share_named(con: sqlite3.Connection) -> float:
     """Return how many of the photos with somebody already have a person with a name."""
     named, total = con.execute(
         """SELECT SUM(known), COUNT(*) FROM (
-             SELECT MAX(n.name NOT LIKE 'Grupo %' AND NOT n.hidden) AS known
+             SELECT MAX(n.name NOT GLOB 'Grupo [0-9]*' AND NOT n.hidden) AS known
              FROM faces f JOIN people n ON n.id = f.person_id
-             WHERE f.photo_id IS NOT NULL AND NOT (n.hidden AND n.name LIKE 'Grupo %')
+             WHERE f.photo_id IS NOT NULL AND NOT (n.hidden AND n.name GLOB 'Grupo [0-9]*')
              GROUP BY f.photo_id)"""
     ).fetchone()
     return (named or 0) / total if total else 0.0
@@ -461,6 +462,6 @@ def faces_in(con: sqlite3.Connection, photo: int) -> list[tuple]:
     return con.execute(
         """SELECT f.id, f.x, f.y, f.w, f.h, f.seconds, n.born, n.name FROM faces f
            LEFT JOIN people n ON n.id = f.person_id WHERE f.photo_id = ?
-           ORDER BY n.id IS NULL OR n.name LIKE 'Grupo %', f.w * f.h DESC""",
+           ORDER BY n.id IS NULL OR n.name GLOB 'Grupo [0-9]*', f.w * f.h DESC""",
         (photo,),
     ).fetchall()

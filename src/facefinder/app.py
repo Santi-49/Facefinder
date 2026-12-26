@@ -163,19 +163,19 @@ def build(lib: Library) -> None:
         paths = lib.con.execute("SELECT path FROM folders WHERE active").fetchall()
         lib.absent = await run.io_bound(find_absent, [Path(path) for (path,) in paths])
         if lib.saver:
-            lib.saver.absent = bool(lib.absent)
+            lib.saver.miss(bool(lib.absent))
 
     app.timer(DISKS_EVERY, look_for_disks)
 
 
-def launch(native: bool = True, port: int | None = None) -> None:
+def launch(native: bool = True) -> None:
     """Open the interface in its own window, or in the browser."""
     app.state.opened = False
     if _is_open():
         return
     try:
         app.state.lock = move.only_one(PORT)  # until the process ends, not only its window
-        _launch(native, port)
+        _launch(native)
     except move.AlreadyOpenError:  # it has just been opened twice, or it does not answer
         if not _is_open():
             text = "Facefinder ya está abierto. Búscalo abajo, en la barra de tareas."
@@ -388,8 +388,7 @@ def _leave() -> None:
     end.start()
 
 
-def _launch(native: bool, port: int | None) -> None:
-    chosen = port is not None
+def _launch(native: bool) -> None:
     _keep_log()
     upgrade(config.DB_PATH, config.ROOT / ".env")
     con = db.connect(config.DB_PATH)
@@ -429,7 +428,7 @@ def _launch(native: bool, port: int | None) -> None:
     app.on_shutdown(saver.keep_place)
     build_door()
     native = native and sys.platform == "win32" and bool(importlib.util.find_spec("webview"))
-    port = port or (find_open_port() if native else 8090)
+    port = find_open_port() if native else 8090
     app.on_startup(lambda: move.tell_where(port))
     options = {"native": True, "window_size": (1440, 920)} if native else {}
     if native:
@@ -445,7 +444,7 @@ def _launch(native: bool, port: int | None) -> None:
         reload=False,
         reconnect_timeout=30,  # a busy computer is not a lost connection
         tailwind=False,
-        show=not native and not chosen,
+        show=not native,
         port=port,
         **options,
     )

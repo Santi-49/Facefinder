@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .places import fold
 
-GROUP = re.compile(r"Grupo \d+", re.IGNORECASE)
+GROUP = re.compile(r"Grupo \d.*", re.IGNORECASE)  # as in the queries, with GLOB
 
 
 @dataclass
@@ -36,7 +36,7 @@ def is_named(name: str) -> bool:
 def new_group(con: sqlite3.Connection) -> int:
     """Create an empty group with the next free number."""
     last = con.execute(
-        "SELECT MAX(CAST(SUBSTR(name, 7) AS INTEGER)) FROM people WHERE name LIKE 'Grupo %'"
+        "SELECT MAX(CAST(SUBSTR(name, 7) AS INTEGER)) FROM people WHERE name GLOB 'Grupo [0-9]*'"
     ).fetchone()[0]
     return con.execute(
         "INSERT INTO people(name) VALUES (?)", (f"Grupo {(last or 0) + 1:02}",)

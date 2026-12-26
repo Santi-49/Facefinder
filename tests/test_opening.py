@@ -42,7 +42,7 @@ def answering(installed):
 def test_opening_it_again_brings_the_open_one_to_the_front(answering, monkeypatch) -> None:
     opened, launched = [], []
     monkeypatch.setattr(app_module.webbrowser, "open", opened.append)
-    monkeypatch.setattr(app_module, "_launch", lambda native, port: launched.append(1))
+    monkeypatch.setattr(app_module, "_launch", lambda native: launched.append(1))
     answering(True)
     app_module.launch()
     assert not opened and not launched

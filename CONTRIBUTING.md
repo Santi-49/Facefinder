@@ -42,7 +42,8 @@ update.
 | What | How |
 |---|---|
 | The program, in `dist\Facefinder` | `tools\build_exe.bat` |
-| The app for the television | `sh tv/build.sh path/to/android/sdk` |
-| Leave the photos in a disk, for a television without the computer | See [docs/disco.md](docs/disco.md) |
-| Share the names among several computers | See [docs/ordenadores.md](docs/ordenadores.md) |
+| The app for the television | `python tv/libraries.py libs`, and `sh tv/build.sh path/to/android/sdk libs` |
 | Install that app without the interface | `uv run --no-sync faces tv 192.168.1.20`, and `--remove` to go back |
+
+Still to be tried with real devices: [a disk for the television](docs/disco.md), [the notice of Google
+Cast](docs/cast.md) and [several computers](docs/ordenadores.md).
