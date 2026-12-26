@@ -517,3 +517,7 @@ button.shot { padding: 0; border: 0; background: none; cursor: pointer; } button
 .filters + div, .filters + p { margin-top: 24px; }
 .more .field[type="datetime-local"] { width: auto; min-width: 235px; }
 .welcome .chosen { margin: 24px 0 8px; border-bottom: 1px solid var(--line); } .welcome .chosen small { overflow-wrap: anywhere; }
+.about details { border-top: 1px solid var(--line); } .about > p { margin: 6px 0 22px; } .about summary { display: flex; align-items: center; justify-content: space-between; min-height: 58px; font-size: 18px; font-weight: 600; cursor: pointer; list-style: none; } .about summary::-webkit-details-marker { display: none; }
+.about summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 6px 0 16px; border: solid var(--mute); border-width: 0 2px 2px 0; transform: rotate(45deg); } .about [open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
+.about details p { margin: 0 0 12px; max-width: 62ch; line-height: 1.55; } .about details[open] { padding-bottom: 10px; }
+.about table { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 16px; } .about th { color: var(--mute); font-weight: 500; text-align: left; } .about th, .about td { padding: 11px 14px 11px 0; border-bottom: 1px solid var(--line); vertical-align: top; }

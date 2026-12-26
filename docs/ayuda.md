@@ -54,6 +54,9 @@ ordenador: sigue donde lo dejó.
 | Añadir, quitar o mover una carpeta | «Biblioteca» |
 | Ver las fotos de otro ordenador de casa | «Biblioteca», «Otros ordenadores de casa» |
 | Que se abra al encender el ordenador | «Ajustes», el botón de la rueda dentada |
+| Que la tele funcione sin el ordenador | «Biblioteca», «Disco para la tele» |
+| Compartirlo todo con otro ordenador | «Biblioteca», «Otros ordenadores de casa», «Emparejar» |
+| Leer cómo funciona todo | «Ajustes», «Cómo funciona» |
 | Buscar una versión nueva | «Ajustes», «Versión» |
 | Ver cuánto falta por mirar | Arriba a la derecha, en el estado |
 

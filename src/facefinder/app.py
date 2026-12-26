@@ -20,6 +20,7 @@ from nicegui import app, run, ui
 from nicegui.native import find_open_port
 
 from . import config, db, move, pages, window
+from .about import about_page
 from .atlas import map_page
 from .cast import CastError, clean_id, explain_notice, is_ready, open_app
 from .fetch import Fetcher
@@ -152,6 +153,10 @@ def build(lib: Library) -> None:
     @ui.page("/otro/{computer}", title="Otra pantalla")
     def other_screen(computer: str) -> None:
         other_page(lib, computer)
+
+    @ui.page("/como-funciona", title="Cómo funciona")
+    def about() -> None:
+        about_page(lib)
 
     @ui.page("/ajustes", title="Ajustes")
     def general() -> None:

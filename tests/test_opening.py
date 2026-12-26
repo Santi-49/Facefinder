@@ -6,6 +6,7 @@ import json
 import re
 import threading
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -164,3 +165,20 @@ def test_it_updates_alone_only_when_nobody_uses_it(tmp_path, monkeypatch):
     assert updater.may_install(False)
     updater.used_at = now[0]
     assert not updater.may_install(False)
+
+
+def test_the_page_that_explains_everything_names_things_that_exist():
+    """What goes in quotes has to be called that way on the screen."""
+    import re
+
+    from facefinder import about
+
+    source = "".join(
+        path.read_text("utf-8")
+        for path in Path(about.__file__).parent.rglob("*")
+        if path.suffix in (".py", ".js", ".html") and path.name != "about.py"
+    )
+    text = " ".join(line for _, lines in about.PARTS for line in lines)
+    invented = {"nieve", "perro", "Primos", "Amigos"}
+    for name in set(re.findall("«(.*?)»", text)) - invented:
+        assert name in source, name

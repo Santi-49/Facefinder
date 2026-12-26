@@ -440,6 +440,8 @@ def settings_page(lib: Library) -> None:
 
             ui.timer(1, tick)
         html("Ayuda", "h2").classes("gap")
+        with ui.element("div").classes("row").style("margin:10px 0 22px"):
+            button("Cómo funciona", lambda: ui.navigate.to("/como-funciona"), "main")
         html("Copia un texto con la guía de Facefinder, pégalo en ChatGPT, Claude u otro"
              " asistente y escribe tu duda al final. No lleva fotos, nombres ni carpetas.",
              "p").classes("mute").style("margin:4px 0 14px")  # fmt: skip
