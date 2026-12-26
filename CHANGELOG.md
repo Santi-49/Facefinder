@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.24.0](https://github.com/Santi-49/Facefinder/compare/v1.23.0...v1.24.0) (2026-12-26)
+
+
+### Features
+
+* choose the folders and each person of the disk of the television ([a5c2b88](https://github.com/Santi-49/Facefinder/commit/a5c2b8876f101908fdd7f33a7d44042c52b1d768))
+* choose the photos of the disk of the television with a search ([80d20d6](https://github.com/Santi-49/Facefinder/commit/80d20d611a7ac3bd0b864cc63af39b698ebe8f7a))
+
 ## [1.23.0](https://github.com/Santi-49/Facefinder/compare/v1.22.0...v1.23.0) (2026-12-26)
 
 
