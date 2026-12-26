@@ -20,7 +20,10 @@ from .look import Looker
 from .media import Media
 from .model import explain
 from .people import apply_corrections
+from .recall import recall
+from .share import Progress
 from .suggest import suggest
+from .sync import is_on, name_faces
 
 log = logging.getLogger(__name__)
 
@@ -38,7 +41,7 @@ class Processor:
         self._database, self._models, self._media = database, models, media
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
-        self.state = "idle"  # idle, scanning, sharing, starting, indexing, recognising
+        self.state = "idle"  # idle, scanning, sharing, recalling, starting, indexing, recognising
         self.error = ""
         self.counts = {db.PENDING: 0, db.DONE: 0, db.UNREADABLE: 0}
         self.work = (0, 0, 0)  # photos and videos pending, and the size of those videos
@@ -48,6 +51,8 @@ class Processor:
         self.gpu_problem = ""
         self.later = 0  # photos next to damaged parts of the disk
         self.bring = None  # brings what another computer has already processed: see share.py
+        self.is_alone = lambda: False  # whether none of those computers answered
+        self.recalled = Progress("", False)  # while it uses what they had told: see recall.py
         self.give_way = lambda: False  # whether someone else needs the disk more
         self._corrected = False
         self._recognised = -math.inf  # when, for the last time
@@ -225,6 +230,10 @@ class Processor:
         stack_photos(con)
         absorb(con)
         identify(con)
+        if self.is_alone() and is_on(
+            con
+        ):  # others of the house may have said who somebody is, before it was here
+            name_faces(con)
         group_unnamed(con)
         suggest(con)
         db.choose_covers(con)
@@ -242,10 +251,29 @@ class Processor:
             self.finished_runs += 1
 
     def _bring(self, con: sqlite3.Connection) -> int:
-        if not self.bring or not progress(con)[db.PENDING]:
+        """Bring what others of the house processed or, if nobody answers, use what they told."""
+        if not self.bring:
+            return 0
+        waits = "SELECT 1 FROM files WHERE state IN (?, ?) LIMIT 1"
+        if not con.execute(waits, (db.PENDING, db.KNOWN)).fetchone():
             return 0
         self.state = "sharing"
-        return self.bring(con, self._stop, self._refresh)
+        brought = self.bring(con, self._stop, self._refresh)
+        if not self.is_alone() or self._stop.is_set() or not self._can_read(con):
+            return brought
+        self.state, self.recalled = "recalling", Progress("", False)
+
+        def going(done: int, total: int) -> None:
+            self.recalled.step(done, total)
+            self._refresh(con)
+
+        found = recall(con, self._media, self._stop, going)
+        if found:
+            stack_photos(con)
+            db.choose_covers(con)
+            self.recognitions += 1
+        self._refresh(con)
+        return brought + found
 
     def _index(self, con: sqlite3.Connection) -> None:
         if self._bring(con) and not progress(con)[db.PENDING]:

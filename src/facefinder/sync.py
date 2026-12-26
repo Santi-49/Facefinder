@@ -923,6 +923,25 @@ def _show_people(
     return here
 
 
+def known_faces(con: sqlite3.Connection) -> dict[str, list[list[int]]]:
+    """Return where the faces of somebody are in each photo, by its hash. Not in the videos."""
+    found: dict[str, list[list[int]]] = {}
+    rows = con.execute("SELECT key FROM sync_records WHERE kind = 'face' AND value != 'null'")
+    for (key,) in rows:
+        box = _box(key)
+        if len(box) == 4:
+            found.setdefault(key.partition(":")[0], []).append(box)
+    return found
+
+
+def name_faces(con: sqlite3.Connection) -> None:
+    """Give each face to whom it is said to be, with nobody to ask."""
+    with con:
+        con.execute("BEGIN IMMEDIATE")  # the open program may be writing too
+        _collect(con)
+        _show(con)
+
+
 def _show_faces(con: sqlite3.Connection, root: dict[str, str], here: dict[str, int]) -> None:
     """Give each face to whom its record says. Those of photos that are not here wait."""
     there: dict[str, list[tuple]] = {}

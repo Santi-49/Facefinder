@@ -20,7 +20,7 @@ import numpy as np
 from . import video
 from .config import CACHE_DIR, EXPORT_DIR, ROOT
 from .dates import best_date, folder_date
-from .db import DONE, MISSING, PENDING, UNREADABLE, to_blob
+from .db import BACK, DONE, KNOWN, MISSING, PENDING, UNREADABLE, to_blob
 from .duplicates import fingerprint
 from .engine import Engine, Face, decode
 from .folders import list_ignored
@@ -92,12 +92,7 @@ def scan_folders(con: sqlite3.Connection) -> None:
                             (*found[path], PENDING, file),
                         )
                     elif state == MISSING:
-                        con.execute(
-                            """UPDATE files SET state = CASE WHEN (
-                                   SELECT hash FROM photos WHERE id = photo_id) IS NULL
-                                   THEN ? ELSE ? END WHERE id = ?""",
-                            (PENDING, DONE, file),
-                        )
+                        con.execute(f"UPDATE files SET state = {BACK} WHERE id = ?", (file,))
                 elif state == MISSING:
                     gone.append((file, path, stat))
                 elif found and complete:  # otherwise the drive is failing
@@ -123,10 +118,8 @@ def _add_files(con: sqlite3.Connection, new: list[tuple], gone: list[tuple]) -> 
             before = moved.get(key(path, stat), [])
             if len(before) == 1 and twins[key(path, stat)] == 1:
                 con.execute(
-                    """UPDATE files SET folder_id = ?, path = ?, state = CASE WHEN (
-                           SELECT hash FROM photos WHERE id = photo_id) IS NULL THEN ? ELSE ? END
-                       WHERE id = ?""",
-                    (folder, path, PENDING, DONE, before[0]),
+                    f"UPDATE files SET folder_id = ?, path = ?, state = {BACK} WHERE id = ?",
+                    (folder, path, before[0]),
                 )
                 continue
             photo = _new_photo(con, path)
@@ -155,7 +148,9 @@ def progress(con: sqlite3.Connection) -> dict[int, int]:
             " GROUP BY state"
         )
     )
-    return {state: counts.get(state, 0) for state in (PENDING, DONE, UNREADABLE)}
+    found = {state: counts.get(state, 0) for state in (PENDING, DONE, UNREADABLE)}
+    found[DONE] += counts.get(KNOWN, 0)  # there is nothing to do with them here
+    return found
 
 
 def pending_work(con: sqlite3.Connection) -> tuple[int, int, int]:
@@ -369,7 +364,16 @@ def store_photo(
     if old_hash and con.execute(others, (photo, file, DONE)).fetchone():
         photo = _new_photo(con, path)  # only one of its copies was edited
         con.execute("UPDATE files SET photo_id = ? WHERE id = ?", (photo, file))
-    con.execute("UPDATE files SET state = ? WHERE id = ?", (DONE, file))
+    twin = con.execute(
+        "SELECT id FROM photos WHERE hash = ? AND id != ?", (item.hash, photo)
+    ).fetchone()
+    if twin:  # another computer told who is in it, and now it is processed
+        link_file(con, file, twin[0])
+        photo = twin[0]
+    con.execute(
+        "UPDATE files SET state = ? WHERE id = ? OR photo_id = ? AND state = ?",
+        (DONE, file, photo, KNOWN),
+    )
 
     taken = best_date(folder_date(path), item.taken)
     # Two different videos may start with the same image
@@ -453,7 +457,12 @@ def index_photos(
            WHERE f.state = ? ORDER BY f.video, d.id, f.path LIMIT ?""",
         (PENDING, -1 if limit is None else limit),
     ).fetchall()
-    known = dict(con.execute("SELECT hash, id FROM photos WHERE hash IS NOT NULL"))
+    known = dict(
+        con.execute(
+            "SELECT hash, id FROM photos WHERE hash IS NOT NULL"
+            " AND id NOT IN (SELECT photo_id FROM files WHERE state = ?)", (KNOWN,)
+        )
+    )  # fmt: skip
     photos = [(row[0], Path(row[1], row[2])) for row in pending if not row[3]]
     videos = [([(row[0], Path(row[1], row[2]))], row[4] or 0) for row in pending if row[3]]
     waiting = deque([(photos[i : i + CHUNK], 0) for i in range(0, len(photos), CHUNK)] + videos)

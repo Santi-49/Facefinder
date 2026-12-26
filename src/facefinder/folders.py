@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .config import CACHE_DIR, EXPORT_DIR, ROOT
-from .db import DONE, MISSING, PENDING
+from .db import BACK, MISSING
 
 
 @dataclass
@@ -152,9 +152,7 @@ def set_ignored(con: sqlite3.Connection, folder: int, path: str, ignored: bool) 
         if not ignored:
             con.execute("DELETE FROM ignored WHERE folder_id = ? AND path = ?", (folder, path))
             con.execute(
-                f"""UPDATE files SET state = CASE WHEN (
-                        SELECT hash FROM photos WHERE id = photo_id) IS NULL
-                        THEN {PENDING} ELSE {DONE} END
+                f"""UPDATE files SET state = {BACK}
                     WHERE state = {MISSING} AND {inside}""",
                 values,
             )

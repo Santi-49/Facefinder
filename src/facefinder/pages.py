@@ -1712,7 +1712,7 @@ def processing_page(lib: Library) -> None:
             broken, total = work.counts[db.UNREADABLE], sum(work.counts.values())
             share = done / total * 100 if total else 0
             indexing = work.running and work.state in ("sharing", "starting", "indexing")
-            if work.running and work.state == "sharing":
+            if work.running and work.state in ("sharing", "recalling"):
                 synchronising()
                 return
             if not total:
@@ -1775,13 +1775,16 @@ def processing_page(lib: Library) -> None:
 
         def synchronising() -> None:
             """Show how it goes with another computer, which is not to process anything."""
-            going = lib.sharing and lib.sharing.going
+            recalls = work.state == "recalling"
+            going = work.recalled if recalls else lib.sharing and lib.sharing.going
             done = going.share * 100 if going else 0
             left = going and going.seconds_left
             with ui.element("div").classes("row wheel"):
                 html(f'<span class="ring" style="--done:{done:.1f}"></span><b>{done:.0f} %</b>')
                 with ui.element("div"):
                     title = f"Sincronizando con {going.name}" if going else "Sincronizando"
+                    if recalls:
+                        title = "Identificando tus fotos"
                     html(escape(title), "h1")
                     text = (
                         "Calculando cuánto queda…"
@@ -1793,9 +1796,15 @@ def processing_page(lib: Library) -> None:
                         )
                     )
                     html(text, "p").props("role=status")
-            html("Trae lo que ya se ha mirado allí: quién sale, qué se ve y dónde. Las fotos no se"
-                 " copian. Lo que nadie haya mirado se procesa después.", "p"
-                 ).classes("mute")  # fmt: skip
+            text = (
+                "Los otros ordenadores de la casa no contestan, pero ya le habían dicho a este"
+                " quién sale en muchas. Solo tiene que leerlas para saber cuáles son. Lo que falte"
+                " vendrá cuando contesten."
+                if recalls
+                else "Trae lo que ya se ha mirado allí: quién sale, qué se ve y dónde. Las fotos no"
+                " se copian. Lo que nadie haya mirado se procesa después."
+            )
+            html(text, "p").classes("mute")
             with ui.element("div").classes("row").style("margin-top:22px"):
                 button("Parando…" if work.stopping else "Pausar", work.stop)
 

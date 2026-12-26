@@ -621,6 +621,7 @@ def _launch(native: bool, hidden: bool) -> None:
     lib.sharing.waits = lambda: work.state == "recognising"
     lib.sharing.share, lib.sharing.recognise = work.share, work.recognise
     work.bring = lib.sharing.bring
+    work.is_alone = lambda: lib.sharing.is_alone
     network = Network(saver, media, lib.text, doors=lib.doors, sharing=lib.sharing)
     house = House(saver, lib.doors, lib.sharing)
     lib.answer_others = house.open

@@ -117,7 +117,10 @@ def unpack(con: sqlite3.Connection, file: int, told: dict) -> list[tuple[str, in
     It is inside the caller's transaction. Return the small pictures to save.
     """
     digest = bytes.fromhex(told["hash"])
-    known = con.execute("SELECT id FROM photos WHERE hash = ?", (digest,)).fetchone()
+    known = con.execute(
+        "SELECT id FROM photos WHERE hash = ? AND id NOT IN ("
+        " SELECT photo_id FROM files WHERE state = ?)", (digest, db.KNOWN)
+    ).fetchone()  # fmt: skip
     if known:
         link_file(con, file, known[0])
         return []
@@ -225,8 +228,8 @@ def list_pending(con: sqlite3.Connection) -> list[tuple[int, str, int]]:
     """Return the files that nobody has processed here."""
     return con.execute(
         "SELECT f.id, f.path, f.size FROM files f JOIN folders d ON d.id = f.folder_id AND d.active"
-        " WHERE f.state = ? AND f.size > 0 ORDER BY f.video, d.id, f.path",
-        (db.PENDING,),
+        " WHERE f.state IN (?, ?) AND f.size > 0 ORDER BY f.video, d.id, f.path",
+        (db.PENDING, db.KNOWN),
     ).fetchall()
 
 
@@ -291,6 +294,8 @@ class Sharing:
         self._shown: dict[str, float] = {}  # when each one last had the television
         self.said: dict[str, str] = {}  # how it goes with each one
         self.going: Progress | None = None  # while it brings what is processed
+        self._waited = 0  # how many were pending the last time that nobody answered
+        self.is_alone = False  # whether nobody answered the last time that it asked for that
 
     # Who
 
@@ -549,7 +554,7 @@ class Sharing:
         with con:  # all at once: each time that it is written to the disk takes long
             for file, told in files:
                 row = con.execute("SELECT state FROM files WHERE id = ?", (file,)).fetchone()
-                if not told or not row or row[0] != db.PENDING:
+                if not told or not row or row[0] not in (db.PENDING, db.KNOWN):
                     continue
                 con.execute("SAVEPOINT one")
                 try:
@@ -896,10 +901,12 @@ class Sharing:
     def bring(self, con: sqlite3.Connection, stop: threading.Event, step: Callable) -> int:
         """Bring what the others already processed of our pending files. Return how many."""
         brought = 0
+        self.is_alone = bool(self.pairs())
         try:
             for computer, pair in self.pairs().items():
                 try:
                     if self._reach(computer, pair) if pair["calls"] else self._call(computer, pair):
+                        self.is_alone = False
                         brought += self._bring(con, computer, pair, stop, step)
                 except (ShareError, ConnectionError) as error:
                     self.said[computer] = str(error) or "Se ha cortado. Lo vuelve a intentar solo"
@@ -956,7 +963,7 @@ class Sharing:
             file: Path(root)
             for file, root in con.execute(
                 "SELECT f.id, d.path FROM files f JOIN folders d ON d.id = f.folder_id"
-                " WHERE f.state = ?", (db.PENDING,),
+                " WHERE f.state IN (?, ?)", (db.PENDING, db.KNOWN),
             )
         }  # fmt: skip
         brought = 0
@@ -1134,6 +1141,21 @@ class Sharing:
                 self.said[computer] = "No se ha podido. Lo vuelve a intentar solo"
             finally:
                 con.close()
+        self._go_alone()
+
+    def _go_alone(self) -> None:
+        """If nobody answers, use what they had told of the photos that have come: see recall.py."""
+        pairs = self.pairs()
+        if not pairs or not set(pairs) <= self._off:
+            return
+        con = self._open()
+        try:
+            pending = progress(con)[db.PENDING]
+        finally:
+            con.close()
+        if pending > self._waited:  # only once for the same ones, as the user may have paused it
+            self.share()
+        self._waited = pending
 
     def start(self) -> None:
         """Go on by itself while the program is open."""

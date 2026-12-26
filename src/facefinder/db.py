@@ -17,7 +17,12 @@ from .video import is_video
 log = logging.getLogger(__name__)
 
 # files.state
-PENDING, DONE, UNREADABLE, MISSING = range(4)
+# KNOWN: another computer of the house told who is in it, but nobody processed it here. See recall
+PENDING, DONE, UNREADABLE, MISSING, KNOWN = range(5)
+# How a file that was missing is, once it comes back. Only what was processed has embeddings
+BACK = f"""CASE WHEN (SELECT hash FROM photos WHERE id = photo_id) IS NULL THEN {PENDING}
+    WHEN EXISTS (SELECT 1 FROM faces WHERE faces.photo_id = files.photo_id AND w > 0
+                 AND embedding IS NULL) THEN {KNOWN} ELSE {DONE} END"""
 # A face this much smaller than the people searched is just someone passing by
 BACKGROUND = 0.4
 VERSION = 3
