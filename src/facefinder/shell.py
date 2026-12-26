@@ -52,6 +52,7 @@ class Library:
     answer_others: Callable[[], None] = lambda: None  # noqa: RUF009
     fetcher: Fetcher | None = field(default=None)  # downloads the models
     saver: Saver | None = field(default=None)
+    own_bar: bool = False  # whether the page has to do what the bar of the window did
     filler: object = None  # copies the photos to a disk for the television: see disk_page
     television: Callable[[list[int]], str] | None = None  # shows photos there, or says why not
     has_television: Callable[[], bool] = lambda: True  # noqa: RUF009
@@ -284,6 +285,16 @@ def tell_change(lib: Library, text: str, change: people.Change) -> None:
     tell(text, "Deshacer", undo)
 
 
+# What the bar of Windows had, with the same names
+WINDOW = "".join(
+    f'<button data-window="{action}" title="{name}" aria-label="{name}">'
+    f'<svg viewBox="0 0 12 12" aria-hidden="true"><path d="{line}"/></svg></button>'
+    for action, name, line in (
+        ("minimize", "Minimizar", "M1.5 6h9"),
+        ("maximize", "Agrandar", "M1.8 1.8h8.4v8.4H1.8z"),
+        ("close", "Cerrar", "M2 2l8 8M10 2l-8 8"),
+    )
+)
 GEAR = (  # eight teeth around a wheel, as the lines with dots are the filters
     '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor"'
     ' stroke-width="1.8" stroke-linecap="round" aria-hidden="true">'
@@ -315,11 +326,14 @@ def page(lib: Library, here: str) -> ui.element:
     )
     ui.add_head_html(f'<link rel="stylesheet" href="{style}"><script src="{script}"></script>')
     ui.colors(primary="#08734f")
-    with ui.element("header").classes("top"):
+    with ui.element("header").classes("top own" if lib.own_bar else "top"):
+        if lib.own_bar:
+            html("<b>Facefinder</b>").classes("name")
         html(f'<button class="back" title="Volver" aria-label="Volver">{BACK}</button>')
         new = not list_folders(lib.con)
         if new:  # everything would be empty: only the way to begin
-            html("<b>Facefinder</b>")
+            if not lib.own_bar:
+                html("<b>Facefinder</b>")
         else:
             html("".join(
                 f'<a href="{target}"{" class=here aria-current=page" if name == here else ""}>'
@@ -330,6 +344,8 @@ def page(lib: Library, here: str) -> ui.element:
         mark = " here" if here == "Ajustes" else ""
         html(f'<a href="/ajustes" class="gear{mark}" title="Ajustes" aria-label="Ajustes">'
              f"{GEAR}</a>")  # fmt: skip
+        if lib.own_bar:
+            html(WINDOW).classes("window")
     ui.run_javascript(  # in a narrow window not all of them fit
         "const here = document.querySelector('nav .here');"
         "if (here) here.parentElement.scrollLeft ="

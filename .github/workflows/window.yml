@@ -1,0 +1,24 @@
+name: Window
+
+# Pictures of the window on a real Windows, for when its bar changes
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths: [src/facefinder/window.py, tools/try_window.py, .github/workflows/window.yml]
+
+jobs:
+  look:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run python tools/try_window.py pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: window
+          path: pictures
+          retention-days: 3

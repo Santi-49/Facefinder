@@ -1,12 +1,16 @@
-"""Give the bar of the window the colours of the page, so that both look like one piece.
+"""Put the bar of the window inside the page, so that both are one piece.
 
-It keeps the frame of Windows, with which everybody knows how to move, resize and snap it.
+It keeps the frame of Windows, with which everybody knows how to move, resize and snap it: only its
+bar is taken away, and the page does the same (see .top.own in style.css). Where that cannot be done,
+the bar of Windows stays, with the colours of the page.
 """
 
 import ctypes
 import logging
 import multiprocessing
 import sys
+import time
+import urllib.request
 
 log = logging.getLogger(__name__)
 
@@ -85,3 +89,72 @@ class Bar:
                     paint(window, now[1])
         except Exception:
             log.warning("The bar of the window could not be coloured", exc_info=True)
+
+
+NC_CALC_SIZE = 0x0083  # Windows asks how much of the window is for the page
+FRAME, PADDING = 33, 92  # what GetSystemMetricsForDpi calls the edge of a window
+AS_IT_WAS = 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020  # the same place, but a new frame
+_kept = []  # Windows calls it for as long as the window lives
+
+
+class _Rect(ctypes.Structure):
+    _fields_ = [(name, ctypes.c_long) for name in ("left", "top", "right", "bottom")]
+
+
+def take_bar(address: str) -> None:
+    """Leave the window without its bar, and tell the program. It runs in the process of the window.
+
+    See start_args in app.py. If something fails, the bar of Windows stays.
+    """
+    try:
+        import webview
+        from System import Action
+
+        form = webview.windows[0].native
+        for _ in range(200):  # the browser inside takes a moment to be there
+            if form.webview.CoreWebView2 or time.sleep(0.05):
+                break
+        done = []
+
+        def change() -> None:
+            # From now on, what the page marks moves the window, as the bar did
+            form.webview.CoreWebView2.Settings.IsNonClientRegionSupportEnabled = True
+            done.append(_without_bar(form.Handle.ToInt64()))
+
+        form.Invoke(Action(change))
+        if done and done[0]:
+            request = urllib.request.Request(f"{address}/window/ready", b"")
+            browser = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            browser.open(request, timeout=10).close()
+            form.Invoke(Action(form.webview.Reload))  # both things count from the next page
+    except Exception:
+        log.warning("The window keeps the bar of Windows", exc_info=True)
+
+
+def _without_bar(window: int) -> bool:
+    """Give the page the place of the bar. It has to be called by the thread of the window."""
+    user, common = ctypes.windll.user32, ctypes.windll.comctl32
+    handle, number, size = ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t
+    kind = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, handle, number, size, ctypes.c_ssize_t, size, size)
+    common.DefSubclassProc.argtypes = [handle, number, size, ctypes.c_ssize_t]
+    common.DefSubclassProc.restype = ctypes.c_ssize_t
+    common.SetWindowSubclass.argtypes = [handle, kind, size, size]
+
+    @kind
+    def answer(here, message, wide, long, _, __) -> int:
+        if message != NC_CALC_SIZE or not wide:
+            return common.DefSubclassProc(here, message, wide, long)
+        place = ctypes.cast(ctypes.c_void_p(long), ctypes.POINTER(_Rect)).contents
+        top = place.top
+        common.DefSubclassProc(here, message, wide, long)  # the other three edges
+        place.top = top
+        if user.IsZoomed(handle(here)):  # then a part of the window is out of the screen
+            dots = user.GetDpiForWindow(handle(here))
+            place.top += sum(user.GetSystemMetricsForDpi(i, dots) for i in (FRAME, PADDING))
+        return 0
+
+    _kept.append(answer)
+    if not common.SetWindowSubclass(window, answer, 1, 0):
+        return False
+    user.SetWindowPos(handle(window), None, 0, 0, 0, 0, AS_IT_WAS)
+    return True

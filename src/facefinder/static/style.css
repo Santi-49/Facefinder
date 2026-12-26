@@ -521,3 +521,8 @@ button.shot { padding: 0; border: 0; background: none; cursor: pointer; } button
 .about summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 6px 0 16px; border: solid var(--mute); border-width: 0 2px 2px 0; transform: rotate(45deg); } .about [open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
 .about details p { margin: 0 0 12px; max-width: 62ch; line-height: 1.55; } .about details[open] { padding-bottom: 10px; }
 .about table { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 16px; } .about th { color: var(--mute); font-weight: 500; text-align: left; } .about th, .about td { padding: 11px 14px 11px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+
+/* The bar of the window, when the page does its work: it is moved from any place that is not a button */
+.top.own { app-region: drag; padding-right: 0; } .top.own :is(a, button, nav, input) { app-region: no-drag; } .top .name { flex: none; margin-right: 34px; cursor: default; user-select: none; }
+.window { display: flex; align-self: stretch; margin-left: 14px; } .window > * { display: flex; } .window button { display: grid; place-items: center; width: 50px; height: 100%; border: 0; background: none; color: var(--mute); cursor: default; } .window svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.1; }
+.window button:hover { background: var(--soft); color: var(--ink); } .window button[data-window="close"]:hover { background: #c42b1c; color: #fff; } .window button:focus-visible { outline-offset: -3px; } @media (max-width: 860px) { .top.own .name { display: none; } }

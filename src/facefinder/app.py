@@ -220,13 +220,25 @@ def _is_open() -> bool:
     return True
 
 
-def build_door() -> None:
-    """Come to the front when the program is opened again."""
+def build_door(lib: Library) -> None:
+    """Come to the front when the program is opened again, and do what its own bar asks for."""
     was_large = False
 
     def remember(large: bool) -> None:
         nonlocal was_large
         was_large = large
+
+    @app.post("/window/{action}")
+    def move(action: Literal["ready", "minimize", "maximize", "close"]) -> None:
+        ours = app.native.main_window
+        if action == "ready":
+            lib.own_bar = True
+        elif ours and action == "minimize":
+            ours.minimize()
+        elif ours and action == "maximize":
+            ours.restore() if was_large else ours.maximize()
+        elif ours:
+            ours.destroy()
 
     app.native.on("maximized", lambda: remember(True))
     app.native.on("restored", lambda: remember(False))
@@ -459,7 +471,7 @@ def _launch(native: bool) -> None:
     app.on_startup(work.check_folder)
     app.on_shutdown(_leave)
     app.on_shutdown(saver.keep_place)
-    build_door()
+    build_door(lib)
     native = native and sys.platform == "win32" and bool(importlib.util.find_spec("webview"))
     port = find_open_port() if native else 8090
     app.on_startup(lambda: move.tell_where(port))
@@ -468,6 +480,8 @@ def _launch(native: bool) -> None:
         colours = window.DARK if window.is_dark() else window.LIGHT
         app.native.window_args.update(background_color=colours[0], min_size=(480, 500))
         app.timer(1, window.Bar().refresh)
+        # In the process of the window, which is another one
+        app.native.start_args.update(func=window.take_bar, args=(f"http://127.0.0.1:{port}",))
     ui.run(
         title="Facefinder",
         favicon=STATIC / "facefinder.ico",

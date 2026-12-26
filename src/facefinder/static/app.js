@@ -187,3 +187,9 @@ let toldAt = 0;
   toldAt = Date.now();
   fetch('/used', { method: 'POST' }).catch(() => {});
 }, { passive: true }));
+
+// The buttons of the bar of the window
+document.addEventListener('click', (event) => {
+  const button = event.target.closest?.('[data-window]');
+  if (button) fetch('/window/' + button.dataset.window, { method: 'POST' });
+});
