@@ -71,11 +71,15 @@ def list_wanted(saver: Saver) -> dict[str, Photo]:
         hashes = dict(con.execute("SELECT id, hash FROM photos WHERE hash IS NOT NULL"))
     finally:
         con.close()
-    return {
+    named = {
         name_copy(photo, hashes[photo.id]): photo
         for photo in saver.usual_photos()
         if photo.id in hashes
     }
+    # The names have no order, so the first ones are of all the years, and always the same
+    most = saver.disk_most
+    kept = set(sorted(named)[:most]) if most else named
+    return {name: photo for name, photo in named.items() if name in kept}
 
 
 def look(disk: Path, saver: Saver) -> Plan:

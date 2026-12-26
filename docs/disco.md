@@ -1,26 +1,17 @@
 # La tele sin ordenador: cómo probarlo
 
-Todavía no está en la interfaz. Hace falta la aplicación de la tele 1.8 y Facefinder desde el código.
-
-1. Conecta el disco al ordenador. Puede ser el mismo de las fotos: solo se escribe en
+1. Conecta un disco o un USB a la tele. Sirve uno que ya tenga cosas: Facefinder solo escribe en
    `Android\data\es.facefinder.tv\files\Facefinder`.
-2. Mira cuánto ocuparía. Esto no escribe nada:
+2. Con las fotos puestas en la tele, abre en el ordenador Salvapantallas, «Sin el ordenador».
+3. Elige cuántas fotos y pulsa «Guardar las fotos en el disco». La tele las trae por la red. Si se
+   corta, sigue por donde iba.
+4. Cuando ponga «Listo», ya puedes apagar el ordenador. En un minuto de volver a encenderlo, la tele
+   vuelve a él.
 
-   ```bash
-   uv run --no-sync faces disk E:\
-   ```
+«Dejar de usarlo» borra solo esas copias. Hace falta la aplicación de la tele 1.10.
 
-3. Cópialo. Se puede cortar con Ctrl+C o quitando el disco: al repetirlo sigue por donde iba.
-
-   ```bash
-   uv run --no-sync faces disk E:\ --apply
-   ```
-
-4. Conecta el disco a la tele y abre Facefinder allí una vez.
-5. Apaga el ordenador. Cuando se acaban las fotos guardadas, la tele sigue con las del disco.
-6. Enciende el ordenador. En un minuto la tele vuelve a él.
-7. Añade una foto nueva con el ordenador encendido. La tele la trae por la red al minuto de abrir
-   Facefinder, y después cada seis horas.
+También se puede llenar el disco conectado al ordenador, con `faces disk E:\` para ver cuánto
+ocuparía y `faces disk E:\ --apply` para copiarlo.
 
 Salen las mismas fotos que cuando no hay invitados. En el disco no hay nombres, caras ni invitados:
 solo las copias, con su lugar y su fecha si se enseñan en la tele. Quien tenga el disco puede verlas.

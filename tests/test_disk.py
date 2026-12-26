@@ -188,12 +188,14 @@ def test_the_television_is_asked_to_use_its_disk_and_tells_how_it_goes(ready):
     place = f"/{saver.settings.key}"
     assert web.get(f"{place}/tv/state").json()["disk"] == ""
     assert web.get(f"{place}/tv/disk").status_code == 404
-    web.post(f"{place}/saver/use-disk", json={"value": True})
+    web.post(f"{place}/saver/use-disk", json={"value": 0})
     assert web.get(f"{place}/tv/state").json()["disk"] == "on"
     assert len(web.get(f"{place}/tv/disk").json()["photos"]) == 2
+    web.post(f"{place}/saver/use-disk", json={"value": 1})
+    assert len(web.get(f"{place}/tv/disk").json()["photos"]) == 1
     told = {"there": True, "used": True, "busy": True, "copied": 1, "total": 2}
     state = web.post(f"{place}/saver/disk", json={"value": told}).json()
     assert state["disk"] == told and state["disk_on"]
-    web.post(f"{place}/saver/use-disk", json={"value": False})
+    web.post(f"{place}/saver/use-disk", json={"value": None})
     assert web.get(f"{place}/tv/state").json()["disk"] == "off"
     assert web.get(f"{place}/tv/disk").status_code == 404

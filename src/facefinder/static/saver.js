@@ -360,6 +360,8 @@
   }
 
   // The television goes on without this computer, with the photos of a disk connected to it
+  const SOME = [[500, '500'], [2000, '2.000'], [0, 'Todas']];
+  let some = 2000;
   function disk() {
     const now = state.disk, big = (bytes) => `${Math.round(bytes / 1e9)} GB`;
     const on = state.disk_on;
@@ -367,11 +369,13 @@
     if (!now) return `<p>${on ? 'La tele tiene copias en su disco. Pon las fotos en la tele para ver cómo va.' : 'Conecta un disco o un USB a la tele, pon las fotos y vuelve aquí.'}</p>`;
     if (!now.there) return '<p>Conecta un disco o un USB a la tele. Sirve uno que ya tenga cosas: no se tocan.</p>';
     if (!on) return `<p>La tele guarda en el disco que tiene conectado una copia más pequeña de cada foto, y sigue cuando apagas el ordenador. Quedan ${big(now.free)} libres y no se toca nada de lo que tenga.</p>
-      <p>Quien tenga el disco puede ver esas fotos.</p><button class="btn main" data-do="disk" data-value="on">Guardar las fotos en el disco</button>`;
+      <p>Quien tenga el disco puede ver esas fotos.</p><div class="choice">Cuántas fotos${choices('some', SOME, some)}</div>
+      <p>${some ? `Unos ${(some * 0.6 / 1000).toLocaleString('es-ES')} GB, de todos los años.` : 'Las que quepan. Con muchas puede tardar más de una hora, y siempre deja 500 MB libres.'}</p>
+      <button class="btn main" data-do="disk" data-value="on">Guardar las fotos en el disco</button>`;
     if (now.problem) return `<p role="status">${now.problem === 'full' ? `El disco está lleno. Hay ${amount(now.copied)} de ${amount(now.total)} fotos, y esas sirven.` : 'La tele no puede escribir en ese disco. Prueba con otro.'}</p>${off}`;
     if (!now.total) return `<p role="status">Preparando las fotos…</p>${off}`;
     if (now.copied < now.total && now.busy) return `<p role="status">${amount(now.copied)} de ${amount(now.total)} fotos. Deja el ordenador encendido y las fotos en la tele. Si se corta, sigue por donde iba.</p>
-      <div class="meter"><i style="width:${(100 * now.copied / now.total).toFixed(1)}%"></i></div>${off}`;
+      <div class="meter" style="width: 100%"><i style="width:${(100 * now.copied / now.total).toFixed(1)}%"></i></div>${off}`;
     return `<p>Listo: ${amount(now.copied)} fotos. Ya puedes apagar el ordenador. Las nuevas llegan solas cuando lo enciendas.</p>${off}`;
   }
   const amount = (number) => number.toLocaleString('es-ES');
@@ -673,7 +677,8 @@
     else if (action === 'forget') forget(Number(value));
     else if (action === 'again-ask') { sure = !sure; draw(); }
     else if (action === 'again') { sure = false; forgotten = 'Hecho. Pueden volver a salir todas.'; call('again'); }
-    else if (action === 'disk') call('use-disk', value === 'on');
+    else if (action === 'disk') call('use-disk', value === 'on' ? some : null);
+    else if (action === 'some') { some = Number(value); draw(); }
     else if (action === 'avoid') avoid(Number(value));
     else if (action === 'unask') call('unask', Number(value));
     else if (action === 'accept') { call('accept', Number(value)); put('note', ''); }

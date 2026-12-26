@@ -130,7 +130,7 @@ def controls(saver: Saver) -> APIRouter:
             "family": lambda: saver.set_usual(value),
             "change": lambda: saver.change(**value),
             "disk": lambda: saver.hear_disk(dict(value)),
-            "use-disk": lambda: saver.use_disk(bool(value)),
+            "use-disk": lambda: saver.use_disk(value is not None, int(value or 0)),
         }
         if action not in actions:
             raise HTTPException(404)
