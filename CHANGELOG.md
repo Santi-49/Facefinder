@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.19.0](https://github.com/Santi-49/Facefinder/compare/v1.18.0...v1.19.0) (2026-12-26)
+
+
+### Features
+
+* change the name of a trip, and do not split it in two ([c8c035a](https://github.com/Santi-49/Facefinder/commit/c8c035aade3fc8df49073c0705a2adb4f4157d64))
+* choose the quality of the disk of the television, knowing what it takes up ([8dbb4c7](https://github.com/Santi-49/Facefinder/commit/8dbb4c71361dbcda9cf6b961326efc71544c53ed))
+* name the trips by who went, and leave out what is not one ([9264878](https://github.com/Santi-49/Facefinder/commit/9264878d3fd6767cab1f6659e1150aa27be1e2e7))
+
+
+### Bug Fixes
+
+* join only the trips to the same town or country ([dd8204b](https://github.com/Santi-49/Facefinder/commit/dd8204b59411a4321b7ae0f33e5e9051a9abc745))
+
+
+### Documentation
+
+* how to rename a trip and choose the quality of the disk ([4ed95cd](https://github.com/Santi-49/Facefinder/commit/4ed95cd829bc399e6037401db13a3adf81bff120))
+
 ## [1.18.0](https://github.com/Santi-49/Facefinder/compare/v1.17.0...v1.18.0) (2026-12-26)
 
 
