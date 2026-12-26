@@ -400,27 +400,56 @@ def find_again(key: str, trips: Iterable[Trip]) -> Trip | None:
     return best
 
 
+def _who_is_seen(con: sqlite3.Connection) -> dict[int, set[int]]:
+    """Return the people with a name in each photo."""
+    seen: dict[int, set[int]] = defaultdict(set)
+    for photo, person in con.execute(
+        "SELECT DISTINCT f.photo_id, f.person_id FROM faces f JOIN people n ON n.id = f.person_id"
+        " WHERE n.name NOT GLOB 'Grupo [0-9]*'"
+    ):
+        seen[photo].add(person)
+    return seen
+
+
+def _times(trip: Trip, seen: dict[int, set[int]]) -> tuple[Counter, int]:
+    """Return in how many photos each one is, and in how many there is somebody."""
+    photos = [seen[photo] for photo in trip.photos if photo in seen]
+    return Counter(person for some in photos for person in some), len(photos)
+
+
+def _present(times: Counter, photos: int) -> list[int]:
+    """Return who went, first those in more photos, and not who is just in some of them."""
+    least = max(3 if photos >= ENOUGH else 2, PRESENT * photos)
+    return [person for person, many in times.most_common() if many >= least]
+
+
+def who_went(
+    con: sqlite3.Connection, trips: Iterable[Trip]
+) -> dict[str, tuple[list[int], set[int]]]:
+    """Return for each trip who went, and everybody that is in any of its photos."""
+    seen = _who_is_seen(con)
+    found = {}
+    for trip in trips:
+        times, photos = _times(trip, seen)
+        found[trip.key] = _present(times, photos), set(times)
+    return found
+
+
 def with_whom(con: sqlite3.Connection, trips: list[Trip]) -> list[Trip]:
     """Add who went to the trips that are only called as a place: 'Madeira con Elena'.
 
     Only what says something: a couple of people, or a group that is most of those who went.
     """
     names = dict(con.execute("SELECT id, name FROM people WHERE name NOT GLOB 'Grupo [0-9]*'"))
-    seen: dict[int, set[int]] = defaultdict(set)
-    for photo, person in con.execute(
-        "SELECT DISTINCT photo_id, person_id FROM faces WHERE person_id NOTNULL"
-    ):
-        if person in names:
-            seen[photo].add(person)
+    seen = _who_is_seen(con)
     families = list_families(con)
     home = {person for family in families if family.home for person in family.people}
     places = _known_places()
 
     def company(trip: Trip) -> str:
-        photos = [seen[photo] for photo in trip.photos if photo in seen]
-        times = Counter(person for some in photos for person in some if person not in home)
-        there = {p for p, many in times.items() if many >= max(3, PRESENT * len(photos))}
-        if len(photos) < ENOUGH or not there:
+        times, many = _times(trip, seen)
+        there = {p for p in _present(times, many) if p not in home}
+        if many < ENOUGH or not there:
             return ""
         if len(there) <= 2:
             some = sorted(there, key=lambda person: -times[person])
