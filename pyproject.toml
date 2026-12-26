@@ -1,6 +1,6 @@
 [project]
 name = "facefinder"
-version = "1.17.0"
+version = "1.18.0"
 description = "Index a photo collection and find the people in it"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
