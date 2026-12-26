@@ -65,7 +65,7 @@ const TELEVISION = [
 const PAIR = {
   title: 'Escribe el código de la tele', key: 'ok', pair: true,
   screen: `${HOME}<div class="g-ask"><b>Vincular con el dispositivo</b><span class="g-number">123456</span><span>192.168.1.20:37123</span></div>`,
-  text: 'Solo se hace una vez. En la tele, entra en Opciones para desarrolladores, Depuración inalámbrica, y elige Vincular dispositivo con código. Deja abierto el código en la tele y escríbelo aquí.',
+  text: 'El código no sale solo: ábrelo en la tele. Ajustes, Sistema, Opciones para desarrolladores. Pulsa OK sobre el nombre de Depuración inalámbrica para entrar, y elige Vincular dispositivo con código. Deja esa pantalla abierta y escribe aquí las seis cifras. Solo se hace una vez.',
 };
 
 const VISITS = [
@@ -289,7 +289,7 @@ export function openGuide(name, { api = '', ip = '', cast = '', pair = false, on
     const button = event.target.closest('button');
     if (!button) return;
     if (button.dataset.copy) { navigator.clipboard.writeText(button.dataset.copy).then(() => { copied = button.dataset.copy; draw(); }).catch(() => {}); return; }
-    if (button.dataset.tv) { address = button.dataset.tv; draw(); return; }
+    if (button.dataset.tv) { address = button.dataset.tv; draw(); box.querySelector('h1').focus(); return; }
     const { go: action } = button.dataset;
     if (action === 'close') box.close();
     else if (action === 'next') go(at + 1);

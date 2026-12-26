@@ -2283,6 +2283,13 @@ class Saver:
         usable, scenery = self._load_usable(
             self._con, people, show, self._away(), alone, self._lost, self._visiting()
         )
+        everyone = not self._chosen()
+        if alone and not everyone and not usable and not scenery:
+            # A computer with few photos may have none of those of the house: better any than none
+            people, everyone = [p["id"] for p in self._people()], True
+            usable, scenery = self._load_usable(
+                self._con, people, replace(show, everything=True), self._away(), True, self._lost
+            )
         looks = load_looks(self._con, usable.keys() | shown.keys())
         self._chooser = Chooser(
             usable,
@@ -2296,7 +2303,7 @@ class Saver:
             show.until if self._guests() else 0,
             show.seconds,
             show.since,
-            not self._chosen(),
+            everyone,
             scenery,
         )
         for slide in self._queue:

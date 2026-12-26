@@ -1106,6 +1106,22 @@ def test_reads_and_changes_the_times_of_the_television(monkeypatch) -> None:
     ]  # fmt: skip
 
 
+def test_a_computer_without_photos_of_the_house_shows_those_that_it_has(con, saver) -> None:
+    from conftest import wait_for_photos
+
+    lost = db.person_id(con, "Clara", create=True)  # known from another computer
+    con.commit()
+    saver.set_usual([lost])
+    wait_for_photos(saver)
+    assert len(saver._chooser.photos) == 12
+    ana = db.person_id(con, "Ana")
+    saver.set_usual([ana])
+    wait_for_photos(saver)
+    assert len(saver._chooser.photos) == 6
+    saver.set_usual([lost])
+    assert not saver.usual_photos(now=True)  # but nothing else goes to the disk of the house
+
+
 def test_the_usual_people_can_change_while_there_are_guests(saver) -> None:
     ana, ben = saver.people()
     saver.show_people([ana])
