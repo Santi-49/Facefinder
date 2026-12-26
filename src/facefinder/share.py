@@ -19,7 +19,10 @@ import time
 import urllib.error
 import urllib.request
 from base64 import b64decode, b64encode
+from collections import deque
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from itertools import islice
 from pathlib import Path
 from typing import Annotated
 
@@ -35,6 +38,7 @@ log = logging.getLogger(__name__)
 
 PAIRS = "pairs"  # in the settings
 AT_ONCE = 100  # files in each request
+AHEAD = 3  # requests that are answered while others are being kept
 EVERY = 15  # seconds between two rounds
 SEARCH = 180  # seconds between two searches of a computer that does not answer
 PATIENCE = 120  # seconds that an answer may take
@@ -84,14 +88,16 @@ def pack(con: sqlite3.Connection, media: Media, photo: int) -> dict | None:
     }  # fmt: skip
 
 
-def unpack(con: sqlite3.Connection, media: Media, file: int, told: dict) -> None:
-    """Keep what another computer knows of a file, as if it had been processed here."""
+def unpack(con: sqlite3.Connection, file: int, told: dict) -> list[tuple[str, int, bytes]]:
+    """Keep what another computer knows of a file, as if it had been processed here.
+
+    It is inside the caller's transaction. Return the small pictures to save.
+    """
     digest = bytes.fromhex(told["hash"])
     known = con.execute("SELECT id FROM photos WHERE hash = ?", (digest,)).fetchone()
     if known:
-        with con:
-            link_file(con, file, known[0])
-        return
+        link_file(con, file, known[0])
+        return []
     position = (told["lat"], told["lon"]) if told["lat"] is not None else None
     faces = [Face(tuple(face[:4]), None, face[6]) for face in told["faces"]]
     portraits = [b64decode(face[8] or "") for face in told["faces"]]
@@ -102,17 +108,14 @@ def unpack(con: sqlite3.Connection, media: Media, file: int, told: dict) -> None
         faces, portraits, vectors, np.array([face[5] or 0 for face in told["faces"]]),
         [json.loads(face[7] or "[]") for face in told["faces"]], looks,
     )  # fmt: skip
-    with con:
-        photo, ids = store_photo(con, file, item, seen)
-        con.execute(  # it may have been corrected there
-            "UPDATE photos SET year = ?, taken = ?, place = ?, fingerprint = ? WHERE id = ?",
-            (told["year"], told["taken"], told["place"],
-             told["fingerprint"] and b64decode(told["fingerprint"]), photo),
-        )  # fmt: skip
-    media.save("thumb", photo, item.thumb)
-    for face, portrait in zip(ids, portraits, strict=True):
-        if portrait:
-            media.save("face", face, portrait)
+    photo, ids = store_photo(con, file, item, seen)
+    con.execute(  # it may have been corrected there
+        "UPDATE photos SET year = ?, taken = ?, place = ?, fingerprint = ? WHERE id = ?",
+        (told["year"], told["taken"], told["place"],
+         told["fingerprint"] and b64decode(told["fingerprint"]), photo),
+    )  # fmt: skip
+    pictures = [("face", face, one) for face, one in zip(ids, portraits, strict=True) if one]
+    return [("thumb", photo, item.thumb), *pictures]
 
 
 class Known:
@@ -171,6 +174,7 @@ class Sharing:
         self._look = look  # finds the computers of the network: where each one is
         self._looked = -SEARCH
         self._known: tuple[float, Known] | None = None
+        self._writers = ThreadPoolExecutor(8)  # thousands of small files
         self._names = threading.Lock()  # only one exchange at a time
         self._last: dict[str, tuple[str, str]] = {}
         self._tried: dict[str, tuple] = {}
@@ -183,7 +187,9 @@ class Sharing:
     # Who
 
     def _open(self) -> sqlite3.Connection:
-        return db.connect(self._database)
+        con = db.connect(self._database)
+        con.execute("PRAGMA synchronous = NORMAL")
+        return con
 
     def pairs(self) -> dict[str, dict]:
         """Return the computers this one is paired with: name, key, where, and who calls."""
@@ -262,16 +268,21 @@ class Sharing:
 
     def _take(self, con: sqlite3.Connection, files: list[tuple[int, dict | None]]) -> int:
         """Keep what another computer knows of some files. Return of how many."""
-        taken = 0
-        for file, told in files:
-            row = con.execute("SELECT state FROM files WHERE id = ?", (file,)).fetchone()
-            if not told or not row or row[0] != db.PENDING:
-                continue
-            try:
-                unpack(con, self._media, file, told)
-                taken += 1
-            except (KeyError, TypeError, ValueError, IndexError) as error:
-                log.warning("What was told of a photo cannot be used: %s", error)
+        taken, pictures = 0, []
+        with con:  # all at once: each time that it is written to the disk takes long
+            for file, told in files:
+                row = con.execute("SELECT state FROM files WHERE id = ?", (file,)).fetchone()
+                if not told or not row or row[0] != db.PENDING:
+                    continue
+                con.execute("SAVEPOINT one")
+                try:
+                    pictures += unpack(con, file, told)
+                    taken += 1
+                except (KeyError, TypeError, ValueError, IndexError) as error:
+                    con.execute("ROLLBACK TO one")
+                    log.warning("What was told of a photo cannot be used: %s", error)
+                con.execute("RELEASE one")
+        list(self._writers.map(lambda one: self._media.save(*one), pictures))
         self._known = None if taken else self._known
         return taken
 
@@ -399,15 +410,26 @@ class Sharing:
 
     def _bring(self, con, computer: str, pair: dict, stop: threading.Event, step: Callable) -> int:
         pending = list_pending(con)
-        brought = 0
-        for first in range(0, len(pending), AT_ONCE):
-            if stop.is_set():
-                break
-            self.going = first, len(pending)
-            some = pending[first : first + AT_ONCE]
-            told = self._ask(pair, "photos", {"files": [file[1:] for file in some]})["photos"]
-            brought += self._take(con, [(f[0], one) for f, one in zip(some, told, strict=True)])
-            step(con)
+        brought = done = 0
+        batches = [pending[i : i + AT_ONCE] for i in range(0, len(pending), AT_ONCE)]
+
+        def ask(some: list) -> list:
+            return self._ask(pair, "photos", {"files": [file[1:] for file in some]})["photos"]
+
+        with ThreadPoolExecutor(AHEAD) as pool:
+            asked = deque()
+            left = iter(batches)
+            asked.extend((some, pool.submit(ask, some)) for some in islice(left, AHEAD))
+            while asked and not stop.is_set():
+                some, answer = asked.popleft()
+                self.going = done, len(pending)
+                told = answer.result()
+                asked.extend((some, pool.submit(ask, some)) for some in islice(left, 1))
+                brought += self._take(con, [(f[0], one) for f, one in zip(some, told, strict=True)])
+                done += len(some)
+                step(con)
+            for _, answer in asked:
+                answer.cancel()
         self._exchange(con, computer, pair)
         self._tried[computer] = len(list_pending(con)), pair["done"]
         return brought
