@@ -153,7 +153,7 @@ def test_everything_comes_back_to_a_new_computer(con, index, photos, drive, tmp_
     con.execute("UPDATE faces SET person_id = 77, source = 'manual'")
     con.execute("INSERT INTO settings VALUES ('pairs', '{\"secret\": 1}')")
     con.commit()
-    shutil.copyfile(photos / "2012" / "a.png", drive / "already here.png")
+    shutil.copy2(photos / "2012" / "a.png", drive / "already here.png")
     backup.fill(backup.look(con, drive), con)
     name = next((drive / FOLDER / backup.NAMES).glob("*.db"))
     assert b"secret" not in name.read_bytes()
