@@ -1705,6 +1705,22 @@ class Saver:
     def hear_disk(self, told: dict) -> None:
         """Remember what the television says about its disk."""
         self._disk, self._disk_at = told, time.time()
+        if bool(told.get("originals")) != self.reads_originals:
+            with self._lock, self._con:
+                row = ("tv_originals", int(bool(told.get("originals"))))
+                self._con.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", row)
+
+    @property
+    def reads_originals(self) -> bool:
+        """Whether the television can show photos of the user that are in its disk."""
+        with self._lock:
+            return str(self._saved("tv_originals")) == "1"
+
+    @property
+    def app_version(self) -> int | None:
+        """The version of the app of the television, which is zero if it does not say it."""
+        told = self._tell_disk()
+        return None if told is None else int(told.get("version") or 0)
 
     def _tell_disk(self) -> dict | None:
         """Return what is known now about the disk of the television, if it can have one."""

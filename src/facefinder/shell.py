@@ -16,6 +16,7 @@ from .engine import Engine
 from .families import Family, list_families, split
 from .fetch import Fetcher
 from .folders import list_folders
+from .labels import Labels
 from .media import Media
 from .nearby import Doors, Nearby
 from .places import fold
@@ -31,6 +32,7 @@ STATIC = Path(__file__).parent / "static"
 FOLDER_DIALOG = 20  # the value of webview.FileDialog.FOLDER, which only Windows has installed
 FAMILIES_EVERY = 300  # seconds between two looks at who appears with whom
 WAIT = 60  # seconds with photos to process before offering it
+PATIENCE = 300  # the same, while another computer may already have them
 RECOGNISE_AFTER = 20  # seconds without corrections before learning from them
 
 
@@ -64,6 +66,7 @@ class Library:
     television: Callable[[list[int]], str] | None = None  # shows photos there, or says why not
     has_television: Callable[[], bool] = lambda: True  # noqa: RUF009
     trips: Trips = field(default_factory=Trips)
+    labels: Labels = field(default_factory=Labels)
     opened: dict[str, str] = field(default_factory=dict)  # the group left open in each page
     _people: list[db.Person] = field(default_factory=list)
     _seen: tuple[int, int] | None = None
@@ -117,6 +120,8 @@ class Library:
         waited = time.monotonic() - self.idle_since > WAIT
         updating = self.updater and self.updater.ready and not self.updater.hidden
         asked = self.doors and self.doors.waiting()  # they are in the same corner
+        if self.sharing and not self.sharing.has_looked(pending):  # another one may have them
+            waited = waited and time.monotonic() - self.idle_since > PATIENCE
         return waited and pending > self.put_off and not updating and not asked
 
     def was_corrected(self) -> None:
@@ -249,11 +254,11 @@ def tiles(
     kind: str,
     handler: Callable,
     always: bool,
-    on_television: Callable[[list[int]], object] | None = None,
+    keys: dict[str, Callable[[list[int]], object]] | None = None,
 ) -> None:
     """Show tiles in sections, usually one per year. app.js draws those near the view.
 
-    on_television is for the photos chosen when the key T is pressed.
+    The keys do something with the photos chosen or, if there are none, the one pointed at.
     """
     sections = "".join(
         f'<section id="y{name}" style="--count:{len(cells)}"><h2>{name or "Sin fecha"}</h2>'
@@ -263,8 +268,9 @@ def tiles(
     select = "always" if always else "check"
     shown = html(sections).classes(f"tiles {kind}").props(f"data-select={select}")
     shown.on("click", handler, js_handler="(event) => tileClick(event, emit)")
-    if on_television:
-        shown.on("television", lambda e: on_television(e.args), js_handler="(e) => emit(e.detail)")
+    for key, action in (keys or {}).items():
+        shown.on(f"key-{key}", lambda e, action=action: action(e.args),
+                 js_handler="(event) => emit(event.detail)")  # fmt: skip
 
 
 def photo_tile(photo: db.Photo, copies: int = 1, off: bool = False) -> str:
@@ -404,7 +410,9 @@ def page(lib: Library, here: str) -> ui.element:
         done, pending = work.counts[db.DONE], work.counts[db.PENDING]
         total = done + pending
         share = done / total * 100 if total else 100
-        if work.running and work.state in ("sharing", "starting", "indexing"):
+        if work.running and work.state == "sharing":
+            text = "Buscando en los otros ordenadores"
+        elif work.running and work.state in ("starting", "indexing"):
             text = f"Procesando, {percent(done, total)}"
         elif work.running and work.state == "recognising":
             text = "Reconociendo caras"
@@ -519,6 +527,9 @@ def page(lib: Library, here: str) -> ui.element:
         with ui.element("aside").classes("update").props("role=status"):
             html(f"<b>Hay {' y '.join(some)} sin procesar</b>")
             html("Al procesar se sabe quién sale, y ya puede salir en la tele.", "p")
+            if off := lib.sharing and lib.sharing.list_off():
+                html(f"{escape(' y '.join(off))} no contesta. Si ya las tiene miradas, enciéndelo y"
+                     " se traen solas, mucho más rápido.", "p")  # fmt: skip
             with ui.element("div").classes("row"):
                 button("Procesar", start, "main")
                 button("Ahora no", later, "plain")

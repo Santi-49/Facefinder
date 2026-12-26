@@ -37,6 +37,7 @@ LIST = "list.json"
 MARK = "facefinder.json"  # says that the folder is ours
 COPY = re.compile(r"[0-9a-f]{24}\.(jpg|mp4)")
 FILE = re.compile(r"photos/[0-9a-f]{2}/[0-9a-f]{24}\.(jpg|mp4)")  # as the list says it
+HEAVY = 30_000_000  # bytes of a photo that would take long to open in a television
 FREE = 500_000_000  # bytes that are always left in the disk
 USUAL = {"jpg": 600_000, "mp4": 6_000_000}  # bytes of a copy, until some of them are made
 USED = "disk"  # in the settings, once there is a disk
@@ -57,6 +58,7 @@ class Plan:
     needed: int = 0  # bytes, more or less
     free: int = 0
     left_out: int = 0  # how many had no room
+    own: dict[str, str] = field(default_factory=dict)  # photos of the user already in the disk
 
     @property
     def fits(self) -> bool:
@@ -157,13 +159,14 @@ def look(disk: Path, saver: Saver) -> Plan:
         for path in folder.glob("photos/*/*")
         if COPY.fullmatch(path.name) and path.stat().st_size
     }
-    missing = [name for name in wanted if name not in there]
+    own = _find_own(disk, wanted, saver) if saver.reads_originals else {}
+    missing = [name for name in wanted if name not in there and name not in own]
     listed = _read_list(folder)
     kept = {
         Path(one["file"]).name for one in merge(listed, describe(wanted, saver), saver)["photos"]
     }
-    old = [there[name] for name in there if name not in wanted and name not in kept]
-    plan = Plan(folder, wanted, missing, old)
+    old = [there[name] for name in there if name in own or name not in wanted.keys() | kept]
+    plan = Plan(folder, wanted, missing, old, own=own)
     kinds = dict(USUAL)
     if saver.disk_original and wanted:
         many, _, whole = weigh(saver)
@@ -237,10 +240,44 @@ def fill(
 
 def write_list(plan: Plan, saver: Saver) -> None:
     """Write what the television needs to choose and show the copies that are there."""
-    there = {n: photo for n, photo in plan.wanted.items() if _place(plan.folder, n).exists()}
+    there = {
+        name: photo
+        for name, photo in plan.wanted.items()
+        if name in plan.own or _place(plan.folder, name).exists()
+    }
     told = merge(_read_list(plan.folder), describe(there, saver), saver)
-    told["photos"] = [one for one in told["photos"] if (plan.folder / one["file"]).exists()]
+    disk = plan.folder.parents[len(OURS.parts) - 1]
+    photos = []
+    for one in told["photos"]:
+        name = Path(one["file"]).name
+        original = plan.own.get(name) if name in plan.wanted else one.get("original")
+        one = {key: value for key, value in one.items() if key != "original"}
+        if original and (disk / original).exists():
+            photos.append(one | {"original": original})
+        elif (plan.folder / one["file"]).exists():
+            photos.append(one)
+    told["photos"] = photos
     _write(plan.folder / LIST, json.dumps(told, ensure_ascii=False).encode())
+
+
+def _find_own(disk: Path, wanted: dict[str, Photo], saver: Saver) -> dict[str, str]:
+    """Return where the disk already has some photos, which then need no copy of ours."""
+    found = {}
+    con = sqlite3.connect(saver.database, timeout=30)
+    try:
+        for name, photo in wanted.items():
+            for file in files_of(con, photo.id) if not photo.duration else ():
+                if (
+                    file.suffix.lower() in (".jpg", ".jpeg")  # what any television shows
+                    and file.is_relative_to(disk)
+                    and file.exists()
+                    and file.stat().st_size <= HEAVY
+                ):
+                    found[name] = file.relative_to(disk).as_posix()
+                    break
+    finally:
+        con.close()
+    return found
 
 
 def _read_list(folder: Path) -> dict:
@@ -260,6 +297,9 @@ def merge(there: dict, told: dict, saver: Saver) -> dict:
         return told
     mine = {one["id"]: one for one in told["photos"]}
     gone = _find_gone(saver)
+    for one in before:
+        if one.get("original") and one.get("id") in mine:  # only the disk knows that it has it
+            mine[one["id"]] = mine[one["id"]] | {"original": one["original"]}
     # Who can be a guest, also those that this computer does not know
     people = list(told["people"])
     place = {one["name"]: i for i, one in enumerate(people)}

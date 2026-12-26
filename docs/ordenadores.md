@@ -21,9 +21,11 @@ volver.
 
 - **Carpetas solo de un ordenador:** en Biblioteca, «Solo aquí». No sale nada de ellas, ni las
   personas que solo aparecen ahí. Lo que el otro ya supiera se queda allí.
-- **Cómo sabe que una foto es la misma:** por su nombre y su tamaño. Si otro programa ha escrito
-  etiquetas dentro y pesa un poco distinto, por su carpeta, su nombre y su forma. Si hay dudas, la
-  procesa.
+- **Cómo sabe que una foto es la misma:** primero, por su nombre y su tamaño. Lo que queda lo compara
+  por dentro, aunque tenga otro nombre, esté en otra carpeta u otro programa le haya escrito
+  etiquetas. Solo lee las que otro ordenador puede tener, así que es mucho más rápido que procesar.
+- **Antes de procesar:** siempre pregunta a los demás, también si pulsas «Procesar». Si alguno está
+  apagado, el aviso de fotos sin procesar lo dice, por si las tiene él.
 - **Si no coinciden:** lo que dice una persona gana a lo que reconoce el programa. Entre dos
   personas, gana la última.
 - **Dos personas con el mismo nombre:** si no se parecen, lo pregunta en Biblioteca.

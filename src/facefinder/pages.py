@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 from nicegui import run, ui
 
-from . import dates, db, families, folders, off_television, people, startup
+from . import dates, db, families, folders, off_television, people, startup, trip_move
 from .absorb import Candidate, candidates
 from .family_menu import FamilyMenu
 from .folds import FEW, Folds
@@ -658,7 +658,7 @@ def photos_page(lib: Library, search: Search) -> None:
                 "photos",
                 lambda e: clicked(e.args, shown, moments),
                 always=False,
-                on_television=take_off,
+                keys={"t": take_off, "v": to_trip},
             )  # fmt: skip
 
         async def clicked(args: dict, shown: list[int], moments: dict[int, float]) -> None:
@@ -684,6 +684,7 @@ def photos_page(lib: Library, search: Search) -> None:
                     button("Copiar a una carpeta", lambda: copy_to(names, chosen))
                     if lib.saver:
                         button(off_television.text(lib, picked), lambda: take_off(list(picked)))
+                    button("Pasar a un viaje", lambda: to_trip(list(picked)))
                     button("Cancelar", unselect, "plain")
 
         def unselect() -> None:
@@ -694,6 +695,9 @@ def photos_page(lib: Library, search: Search) -> None:
         async def take_off(photos: list[int]) -> None:
             await off_television.turn(lib, photos)
             unselect()
+
+        async def to_trip(photos: list[int]) -> None:
+            await trip_move.move(lib, photos, lambda key: unselect())
 
         async def watch(photos: list[db.Photo]) -> None:
             if await watch_photos(lib, photos):
@@ -1681,7 +1685,7 @@ def processing_page(lib: Library) -> None:
             if work.state == "scanning":
                 return "Buscando fotos nuevas…"
             if work.state == "sharing":
-                return "Trayendo lo que ya procesó el otro ordenador…"
+                return "Buscando si otro ordenador de casa ya las tiene…"
             if work.state == "recognising":
                 return "Reconociendo las caras…"
             if work.state == "starting":
