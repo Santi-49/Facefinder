@@ -4,10 +4,13 @@ import threading
 import zipfile
 from collections.abc import Iterable
 from dataclasses import dataclass
+from io import BytesIO
 from pathlib import Path
 
 import cv2
 import numpy as np
+from PIL import Image
+from pillow_heif import register_heif_opener
 
 from .model import Model, download
 
@@ -20,6 +23,7 @@ DETECTOR_URL = (
 RECOGNISER_URL = "https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_l.zip"
 ARCHIVE = "buffalo_l.zip"
 MAX_SIDE = 1600
+register_heif_opener()  # so that Pillow opens the photos of an iPhone, here and everywhere else
 MIN_FACE = 28
 # Where ArcFace expects the eyes, nose and mouth corners in a 112x112 image
 TEMPLATE = np.array(
@@ -40,9 +44,13 @@ class Face:
 def decode(data: bytes) -> np.ndarray:
     """Turn the contents of a file into an image, the right way up."""
     image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
-    if image is None:
-        raise ValueError("not a readable image")
-    return image
+    if image is not None:
+        return image
+    try:
+        with Image.open(BytesIO(data), formats=["HEIF"]) as photo:
+            return np.array(photo.convert("RGB"))[:, :, ::-1].copy()
+    except (OSError, SyntaxError) as error:
+        raise ValueError("not a readable image") from error
 
 
 _unpacking = threading.Lock()

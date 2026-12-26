@@ -8,6 +8,7 @@ import numpy as np
 
 from .db import PHOTO, Photo, from_blobs, person_id, to_blob
 from .engine import Engine, decode
+from .index import PHOTOS
 from .people import is_named
 
 log = logging.getLogger(__name__)
@@ -179,7 +180,7 @@ def add_examples(con: sqlite3.Connection, engine: Engine, name: str, folder: Pat
     paths = [folder] if folder.is_file() else sorted(folder.iterdir())
     vectors = []
     for path in paths:
-        if path.suffix.lower() in {".jpg", ".jpeg", ".png"}:
+        if path.suffix.lower() in PHOTOS:
             vector = largest_face(engine, path)
             if vector is None:
                 log.warning("No face found in %s", path.name)
