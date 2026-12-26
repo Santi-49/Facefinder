@@ -9,8 +9,16 @@
 Cuando lo enciendes, la tele vuelve a él en un minuto y se trae las fotos nuevas. «Dejar de usarlo»
 borra solo esas copias. Hace falta la aplicación de la tele 1.10.
 
-Salen las mismas fotos que cuando no hay invitados. En el disco no hay nombres, caras ni invitados:
-solo las copias, con su lugar y su fecha si se enseñan en la tele. Quien tenga el disco puede verlas.
+El disco es de toda la casa. Lleva las fotos que salían sin invitados cuando lo preparaste, y
+cualquier ordenador emparejado le añade las suyas si cumplen lo mismo. Cada uno quita solo lo que
+trajo él, y lo que alguien marca para que no salga se quita siempre. Para esto hace falta la
+aplicación de la tele 1.16.
+
+Si en ese disco ya están tus fotos en JPG, no se copian otra vez: la tele enseña las tuyas, que no se
+tocan. Para esto hace falta la 1.17. La aplicación de la tele se actualiza sola con el programa.
+
+En el disco están las copias, con su lugar y su fecha si se enseñan en la tele, y el nombre y la cara
+de quienes elijas como posibles invitados. Quien tenga el disco puede verlo.
 
 Si hay invitados y se apaga el ordenador, la tele se queda en negro en vez de enseñar las del disco.
 Pero si la tele se apaga y se enciende sin el ordenador, no sabe que los hay y las enseña.

@@ -17,10 +17,15 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import org.json.JSONArray;
 
 /** The page with the photos, which the computer of the house serves. */
 final class Photos {
     private static final String ADDRESS = "address";
+    private static final String OTHERS = "others";
     private static final String NOW_AT = "now_at";
     private static final int RETRY = 10_000;
     private static final String VOLUME = "android.media.VOLUME_CHANGED_ACTION";
@@ -52,6 +57,33 @@ final class Photos {
         String home = address(context);
         String now = preferences(context).getString(NOW_AT, home);
         return now.equals(home) ? new String[] {home} : new String[] {now, home};
+    }
+
+    /** All the computers of the house that may have photos for the disk, the first one first. */
+    static List<String> computers(Context context) {
+        List<String> all = new ArrayList<>(Arrays.asList(address(context)));
+        for (String address : addresses(context)) {
+            if (!all.contains(address)) {
+                all.add(address);
+            }
+        }
+        for (String address : preferences(context).getString(OTHERS, "").split(" ")) {
+            if (address.startsWith("http://") && !all.contains(address)) {
+                all.add(address);
+            }
+        }
+        return all;
+    }
+
+    /** Remember where the other computers of the house are, if one says it. */
+    static void setOthers(Context context, JSONArray told) {
+        if (told != null && told.length() > 0) {
+            StringBuilder all = new StringBuilder();
+            for (int i = 0; i < told.length(); i++) {
+                all.append(told.optString(i)).append(' ');
+            }
+            preferences(context).edit().putString(OTHERS, all.toString()).apply();
+        }
     }
 
     static WebView create(Context context) {

@@ -45,6 +45,8 @@ DARK = 25  # out of 255
 POOR = 17.5  # quality of a face too dark or blurred, measured when processing the photo
 APART = 6  # years between the two photos of 'then and now'
 COMING = 30  # seconds that the television may take to change of computer
+# What chooses the photos of the disk, as it was when it was prepared. What is never shown is of now
+DISK_SHOW = ("years", "trips", "everything", "scenery", "videos")
 DISK_FRESH = 30  # seconds that count what the television said about its disk
 EVERY_VIDEO = 7  # one slide in so many
 LEAST, STEP = 45, 240  # days between an event and the next one, when going little by little
@@ -76,7 +78,15 @@ SECRET = (
     "screen_key",
     "pin",
 )  # only the computer changes them
-AGAIN = {"years", "trips", "scenery", "hidden", "avoid", "memory"}  # other photos come
+AGAIN = {
+    "years",
+    "trips",
+    "scenery",
+    "guest_scenery",
+    "hidden",
+    "avoid",
+    "memory",
+}  # other photos come
 OF_THE_GUESTS = ("guests", "since", "until", "later")  # they change together
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS shown (photo_id INTEGER PRIMARY KEY, at REAL NOT NULL);
@@ -116,6 +126,7 @@ class Settings:
     date: bool = True
     clock: bool = False
     scenery: bool = True  # between the photos of a trip, some of the places
+    guest_scenery: bool = False  # the same with guests, of the trips where they were
     videos: bool = False
     volume: int = 0  # percentage
     all_photos: bool = False  # whether the guests can look for all theirs, not only those kept
@@ -977,10 +988,17 @@ class Saver:
                           until=now + max(60.0, until - since), seconds=0, since=now)  # fmt: skip
         return chooser.count(chooser.shown) | {"seconds": chooser.seconds}
 
-    def usual_photos(self) -> list[Photo]:
-        """Return the photos of when there are no guests, for a television without the computer."""
+    def usual_photos(self, now: bool = False) -> list[Photo]:
+        """Return the photos of when there are no guests, for a television without the computer.
+
+        They are chosen as when its disk was prepared, unless it is asked with what there is now.
+        """
         with self._lock:
             show = replace(self.settings)
+            if not now and (kept := read_setting(self._con, "disk_show", {})):
+                known = {name: kept[name] for name in DISK_SHOW if name in kept}
+                family = read_setting(self._con, "disk_family", [])
+                show = replace(show, **known, family=family)
             away = [person for person in self._all_away() if person not in show.family]
             people = [p["id"] for p in self._people()]
         family = [] if show.everything else show.family
@@ -1653,12 +1671,28 @@ class Saver:
     def disk_original(self) -> bool:
         """Whether the photos go to the disk as they are, and not at the size of a television."""
         with self._lock:
-            return bool(self._saved("disk_original"))
+            return str(self._saved("disk_original")) == "1"
+
+    @property
+    def disk_mark(self) -> str:
+        """What the photos of the disk are chosen with, to know if it changes."""
+        with self._lock:
+            show = f"{self._saved('disk_show')} {self._saved('disk_family')}"
+        return f"{self.disk_most} {self.disk_original} {self.disk_people} {show}"
 
     def limit_disk(self, most: int, original: bool = False) -> None:
-        """Say how many photos the disk has, and with which quality."""
-        rows = [("disk_most", max(0, most)), ("disk_original", int(original))]
+        """Say how many photos the disk has, and with which quality.
+
+        Which ones are those of now, although other ones are chosen later for the television.
+        """
         with self._lock, self._con:
+            show = {name: getattr(self.settings, name) for name in DISK_SHOW}
+            rows = [
+                ("disk_most", max(0, most)),
+                ("disk_original", int(original)),
+                ("disk_show", json.dumps(show)),
+                ("disk_family", json.dumps(self.settings.family)),
+            ]
             self._con.executemany("INSERT OR REPLACE INTO settings VALUES (?, ?)", rows)
 
     def use_disk(self, on: bool, most: int = 0, original: bool = False) -> None:
@@ -1671,6 +1705,22 @@ class Saver:
     def hear_disk(self, told: dict) -> None:
         """Remember what the television says about its disk."""
         self._disk, self._disk_at = told, time.time()
+        if bool(told.get("originals")) != self.reads_originals:
+            with self._lock, self._con:
+                row = ("tv_originals", int(bool(told.get("originals"))))
+                self._con.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", row)
+
+    @property
+    def reads_originals(self) -> bool:
+        """Whether the television can show photos of the user that are in its disk."""
+        with self._lock:
+            return str(self._saved("tv_originals")) == "1"
+
+    @property
+    def app_version(self) -> int | None:
+        """The version of the app of the television, which is zero if it does not say it."""
+        told = self._tell_disk()
+        return None if told is None else int(told.get("version") or 0)
 
     def _tell_disk(self) -> dict | None:
         """Return what is known now about the disk of the television, if it can have one."""
@@ -1694,7 +1744,7 @@ class Saver:
         return (
             tuple(self._chosen()), tuple(self._visiting()), self._guests() and show.until,
             show.everything,
-            tuple(show.years), tuple(show.trips), show.scenery,
+            tuple(show.years), tuple(show.trips), show.scenery, show.guest_scenery,
             tuple(show.hidden), tuple(show.avoid), tuple(self._away()),
             show.videos, show.calm, show.seconds,
             show.pairs and show.pairs_every, show.birthdays and show.birthdays_every,
@@ -2023,7 +2073,7 @@ class Saver:
         done += [(s.birthday, s.photos[0].year) for s in self._queue if s.birthday]
         alone = not self._guests()
         usable, scenery = self._load_usable(
-            self._con, people, show, self._away(), alone, self._lost
+            self._con, people, show, self._away(), alone, self._lost, self._visiting()
         )
         looks = load_looks(self._con, usable.keys() | shown.keys())
         self._chooser = Chooser(
@@ -2058,27 +2108,36 @@ class Saver:
         away: list[int],
         alone: bool,
         lost: Iterable[int] = (),
+        guests: Iterable[int] = (),
     ) -> tuple[dict[int, Photo], list[list[Photo]]]:
         """Return the photos that can be shown, and those of the landscapes of each trip."""
-        nobody = alone and (show.everything or show.scenery or bool(show.trips))
-        photos = load_photos(con, people, show.videos, show.hidden, show.avoid + away, nobody)
+        visit = not alone and show.guest_scenery and set(guests)
+        nobody = visit or alone and (show.everything or show.scenery or bool(show.trips))
+        photos = load_photos(con, people, show.videos, show.hidden, show.avoid + away, bool(nobody))
         photos = {i: photo for i, photo in photos.items() if i not in lost}
-        photos = self._chosen_ones(con, photos, show)
+        photos = self._chosen_ones(con, photos, show, bool(visit))
         # With only some trips, everything good in them is shown
         travelling = show.trips and photos.keys() <= self._trips.photos(con, show.trips)
+        if visit:  # nothing of a trip of the house alone
+            scenery = [t for t in self._scenery(con, photos) if any(p.who & visit for p in t)]
+            return {i: photo for i, photo in photos.items() if not photo.nobody}, scenery
         if not alone or show.everything or travelling:
             return photos, []
         scenery = self._scenery(con, photos) if show.scenery else []
         return {i: photo for i, photo in photos.items() if not photo.nobody}, scenery
 
-    def _chosen_ones(self, con, photos: dict[int, Photo], show: Settings) -> dict[int, Photo]:
+    def _chosen_ones(
+        self, con, photos: dict[int, Photo], show: Settings, visit: bool = False
+    ) -> dict[int, Photo]:
         """Leave only the photos of the years and the trips that the user wants."""
         if show.years:
             photos = {i: photo for i, photo in photos.items() if photo.year in show.years}
         if show.trips:
             inside = self._trips.photos(con, show.trips)
             # The guests may not have been there: then, any of theirs
-            photos = {i: photo for i, photo in photos.items() if i in inside} or photos
+            some = {i: photo for i, photo in photos.items() if i in inside}
+            theirs = some if not visit else [p for p in some.values() if not p.nobody]
+            photos = some if theirs else photos
         return photos
 
     def _scenery(self, con: sqlite3.Connection, photos: dict[int, Photo]) -> list[list[Photo]]:

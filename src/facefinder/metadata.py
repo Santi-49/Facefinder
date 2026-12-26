@@ -44,6 +44,16 @@ def read_photo(data: bytes) -> tuple[str | None, Position]:
     return taken, position
 
 
+def read_turn(data: bytes) -> int:
+    """Return how a photo says that it has to be turned: from 1, that is as it is, to 8."""
+    try:
+        with Image.open(BytesIO(data)) as image:
+            turn = image.getexif().get(274, 1)
+    except (OSError, ValueError, SyntaxError):
+        return 1
+    return turn if isinstance(turn, int) and 1 <= turn <= 8 else 1
+
+
 def read_video(tags: dict[str, str]) -> tuple[str | None, Position]:
     """Return the date and the position in the tags of a video."""
     tags = {key.lower(): value for key, value in tags.items()}

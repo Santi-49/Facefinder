@@ -1,6 +1,10 @@
 package es.facefinder.tv;
 
+import android.Manifest;
 import android.content.Context;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
@@ -13,10 +17,12 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONArray;
@@ -36,6 +42,7 @@ public final class Disk {
     private static final String MARK = "facefinder.json";
     private static final int LISTED = 100; // copies between one list and the next
     private static final String NAME = "(photos/[0-9a-f]{2}|faces)/[0-9a-f]{24}\\.(jpg|mp4)";
+    private static final String ORIGINAL = "original/";
     private static final long FREE = 500_000_000;
     private static final int RETRY = 60_000;
     private static final int SOON = 4_000;
@@ -145,10 +152,41 @@ public final class Disk {
                     .put("total", total)
                     .put("free", place == null ? 0 : place.getUsableSpace())
                     .put("problem", problem)
+                    .put("version", version(context))
+                    .put("originals", mayRead(context))
                     .toString();
         } catch (JSONException error) {
             return "{}";
         }
+    }
+
+    private static int version(Context context) {
+        try {
+            return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionCode;
+        } catch (PackageManager.NameNotFoundException error) {
+            return 0;
+        }
+    }
+
+    /** Whether it can show the photos of the user that are in the disk. The computer lets it. */
+    private static boolean mayRead(Context context) {
+        String permission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ? Manifest.permission.READ_MEDIA_IMAGES : Manifest.permission.READ_EXTERNAL_STORAGE;
+        return context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** A photo of the user in the same disk as our folder, or null if it cannot be read. */
+    private static File original(File folder, String name) throws IOException {
+        File disk = folder;
+        for (int i = 0; i < 5 && disk != null; i++) { // Android/data/es.facefinder.tv/files/Facefinder
+            disk = disk.getParentFile();
+        }
+        if (disk == null || !name.toLowerCase(Locale.ROOT).matches("(?s).+\\.jpe?g")) {
+            return null;
+        }
+        File found = new File(disk, name).getCanonicalFile();
+        boolean inside = found.getPath().startsWith(disk.getCanonicalPath() + File.separator);
+        return inside && found.isFile() && found.canRead() ? found : null;
     }
 
     /**
@@ -225,6 +263,12 @@ public final class Disk {
                 return new WebResourceResponse("application/json", "utf-8", text(told));
             }
             File folder = folder(context);
+            if (folder != null && name.startsWith(ORIGINAL)) {
+                File found = original(folder, Uri.decode(name.substring(ORIGINAL.length())));
+                if (found != null) {
+                    return new WebResourceResponse("image/jpeg", null, new FileInputStream(found));
+                }
+            }
             if (folder != null && (name.equals(LIST) || name.matches(NAME))) {
                 String type = name.endsWith("jpg") ? "image/jpeg" : name.endsWith("mp4") ? "video/mp4" : "application/json";
                 return new WebResourceResponse(type, null, new FileInputStream(new File(folder, name)));
@@ -273,14 +317,30 @@ public final class Disk {
 
     /** Bring the new photos from the computer, one at a time and one thread at most. */
     private void refresh() {
-        String address = Photos.address(context);
+        String home = Photos.address(context);
         File folder = ours(context);
-        if (folder != null && address != null && busy.compareAndSet(false, true)) {
+        if (folder != null && home != null && busy.compareAndSet(false, true)) {
             new Thread(() -> {
                 try {
-                    bring(address, folder);
-                } catch (Exception error) { // the computer or the disk may go at any moment
-                    Log.i(TAG, "The disk will be brought up to date later: " + error);
+                    // Each computer of the house has its photos, and tells where the others are
+                    Set<String> asked = new HashSet<>();
+                    for (String address : Photos.computers(context)) {
+                        try {
+                            asked.add(address);
+                            Photos.setOthers(context, bring(address, folder));
+                        } catch (Exception error) { // the computer or the disk may go at any moment
+                            Log.i(TAG, "The disk will be brought up to date later: " + error);
+                        }
+                    }
+                    for (String address : Photos.computers(context)) {
+                        if (asked.add(address)) { // it has just been known
+                            try {
+                                bring(address, folder);
+                            } catch (Exception error) {
+                                Log.i(TAG, "The disk will be brought up to date later: " + error);
+                            }
+                        }
+                    }
                 } finally {
                     busy.set(false);
                     if (!closed && copied < total) {
@@ -297,8 +357,9 @@ public final class Disk {
         main.postDelayed(again, wait);
     }
 
-    private void bring(String address, File folder) throws Exception {
-        byte[] text = read(connect(address + "/disk"));
+    /** Bring what a computer has. Return where the others of the house are. */
+    private JSONArray bring(String address, File folder) throws Exception {
+        byte[] text = ask(address + "/disk", new File(folder, LIST));
         JSONObject all = new JSONObject(new String(text, StandardCharsets.UTF_8));
         JSONArray photos = all.getJSONArray("photos");
         Set<String> wanted = new HashSet<>();
@@ -311,6 +372,15 @@ public final class Disk {
             String name = photos.getJSONObject(i).getString("file");
             if (!name.matches(NAME)) {
                 continue;
+            }
+            String own = photos.getJSONObject(i).optString("original");
+            if (!own.isEmpty()) {
+                if (original(folder, own) != null) { // it needs no copy
+                    here.put(photos.getJSONObject(i));
+                    copied++;
+                    continue;
+                }
+                photos.getJSONObject(i).remove("original");
             }
             wanted.add(name);
             File target = new File(folder, name);
@@ -327,7 +397,7 @@ public final class Disk {
                 if (first) {
                     list(folder, all, here);
                 }
-                return; // the next time it goes on from here
+                return all.optJSONArray("others"); // the next time it goes on from here
             }
             try {
                 write(target, connect(address + "/disk/" + name).getInputStream());
@@ -348,11 +418,31 @@ public final class Disk {
                 Log.i(TAG, "Not brought: " + name);
             }
         }
-        if (wanted.isEmpty()) {
-            return; // something is wrong in the computer: better what there is than nothing
+        if (wanted.isEmpty() && here.length() == 0) {
+            return null; // something is wrong in the computer: better what there is than nothing
         }
         list(folder, all, here);
         tidy(folder, wanted);
+        return all.optJSONArray("others");
+    }
+
+    /** Tell a computer what there is in the disk, so that it says how it has to be. */
+    private static byte[] ask(String address, File list) throws IOException {
+        if (list.length() > 0) {
+            HttpURLConnection line = connect(address);
+            line.setDoOutput(true);
+            line.setRequestProperty("Content-Type", "application/json");
+            try (OutputStream out = line.getOutputStream(); InputStream in = new FileInputStream(list)) {
+                copy(in, out);
+            }
+            if (line.getResponseCode() == 200) {
+                return read(line);
+            }
+            if (line.getResponseCode() != 405) { // an older version, which only gives its own
+                throw new IOException("It answers " + line.getResponseCode());
+            }
+        }
+        return read(connect(address));
     }
 
     /** Bring the pictures of who can be a guest. They are few, and go first. */
@@ -438,7 +528,7 @@ public final class Disk {
         }
     }
 
-    private static void copy(InputStream in, java.io.OutputStream out) throws IOException {
+    private static void copy(InputStream in, OutputStream out) throws IOException {
         byte[] some = new byte[1 << 16];
         for (int size = in.read(some); size >= 0; size = in.read(some)) {
             out.write(some, 0, size);

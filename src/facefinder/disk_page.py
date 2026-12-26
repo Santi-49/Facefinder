@@ -121,7 +121,8 @@ def disk_section(lib: Library) -> None:
     def section() -> None:
         html("Disco para la tele" + info(
             "Lleva copias pequeñas de tus fotos, con los nombres. Vale un disco o un USB que ya"
-            " tenga cosas: no se tocan. Si lo dejas en la tele, recibe las fotos nuevas solo, y no"
+            " tenga cosas: no se tocan, y las fotos que ya estén en él no se copian otra vez."
+            " Si lo dejas en la tele, recibe las fotos nuevas solo, y no"
             " hay que volver a desenchufarlo. No sirve como copia de seguridad."
         ), "h2").classes("gap")  # fmt: skip
         html("Con un disco o un USB preparado, la tele sigue poniendo fotos con el ordenador"
@@ -188,7 +189,11 @@ def disk_section(lib: Library) -> None:
 
     def amount() -> None:
         with ui.element("div").classes("row").style("margin:14px 0"):
-            html("Cuántas fotos", "span")
+            html("Cuántas fotos" + info(
+                "Lleva las que salen ahora en la tele sin invitados: esas personas y esos años. Si"
+                " luego cambias el salvapantallas, el disco sigue igual hasta que lo guardes aquí"
+                " otra vez. Cualquier ordenador de la casa le añade las suyas."
+            ), "span")  # fmt: skip
             switch(SOME, most, set_most)
         with ui.element("div").classes("row").style("margin:14px 0"):
             html("Calidad" + info(

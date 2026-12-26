@@ -45,15 +45,21 @@ MORE = (
     "unwanted",
     "saver",
     "trip_name",
+    "trip_label",
+    "trip_made",
+    "trip_photo",
 )  # what is not about one person or face
 # What was chosen for the television, the same from any computer. Not the folders, nor the keys
 CHOICES = (
     "years", "trips", "everything", "seconds", "memory", "calm", "pairs", "pairs_every",
     "birthdays", "birthdays_every", "place", "date", "clock", "scenery", "videos", "volume",
-    "all_photos", "screens_control", "usual_asked", "pin",
+    "guest_scenery", "all_photos", "screens_control", "usual_asked", "pin",
 )  # fmt: skip
 CHOSEN = ("family", "avoid")  # the same, with people
 TELEVISION = ("tv_ip", "cast_id", "house")  # in the settings of the program
+# The disk of the television, which is of all the house, and who is in it
+DISK = ("disk", "disk_most", "disk_original", "disk_show", "tv_originals")
+DISK_PEOPLE = ("disk_people", "disk_family")
 KEPT = 20  # exchanges that can be undone
 PRIVATE = "private_folders"  # in the settings, those that are not shared
 OVERLAP = 0.5  # of two boxes, to be the same face
@@ -480,6 +486,15 @@ def _read_more(con: sqlite3.Connection) -> dict[tuple[str, str], object]:
         found["trips", "wrong"] = sorted(wrong)
     names = read_setting(con, "trip_names", {})
     found |= {("trip_name", key): {"name": name} for key, name in names.items()}
+    labels = read_setting(con, "trip_labels", {})
+    found |= {("trip_label", key): {"is": some} for key, some in labels.items()}
+    made = read_setting(con, "trips_made", {})
+    found |= {("trip_made", key): {"name": name} for key, name in made.items()}
+    rows = con.execute(
+        "SELECT p.hash, t.trip FROM trip_photos t JOIN photos p ON p.id = t.photo_id"
+        " WHERE p.hash NOTNULL"
+    )
+    found |= {("trip_photo", digest.hex()): {"in": trip} for digest, trip in rows}
     if con.execute("SELECT 1 FROM sqlite_master WHERE name = 'unwanted'").fetchone():
         rows = con.execute(
             "SELECT p.hash FROM unwanted u JOIN photos p ON p.id = u.photo_id WHERE p.hash NOTNULL"
@@ -497,6 +512,12 @@ def _read_more(con: sqlite3.Connection) -> dict[tuple[str, str], object]:
             "until": saver.get("until", 0),
         }
     found |= {("saver", name): {"is": one} for name in TELEVISION if (one := _get(con, name, ""))}
+    disk = {name: _get(con, name, "") for name in DISK}
+    found |= {("saver", name): {"is": str(one)} for name, one in disk.items() if one != ""}
+    for name in DISK_PEOPLE:
+        if _get(con, name, ""):
+            some = read_setting(con, name, [])
+            found["saver", name] = {"people": sorted(uids[p] for p in some if p in uids)}
     return found
 
 
@@ -535,7 +556,7 @@ def _collect_more(con: sqlite3.Connection, me: str) -> bool:
         key
         for key, record in known.items()
         if record.value and key not in now and key[0] != "saver"
-        and (key[0] != "unwanted" or key[1] in there) and _as_here(con, record)
+        and (key[0] not in ("unwanted", "trip_photo") or key[1] in there) and _as_here(con, record)
     ]  # fmt: skip
     if first and known:  # those of the others are already here, and were not seen yet
         changed = [key for key in changed if key not in known]
@@ -570,6 +591,11 @@ def _show_more(con: sqlite3.Connection, here: dict[str, int]) -> None:
                 _set(con, record.key, str(value["is"]))
                 if record.key == "tv_ip":
                     _set(con, "tv_new", 1)  # it has to let this computer in
+            elif record.key in DISK:
+                _set(con, record.key, str(value["is"]))
+            elif record.key in DISK_PEOPLE:
+                some = [here[uid] for uid in value["people"] if uid in here]
+                _set(con, record.key, json.dumps(some))
             elif record.key == "visit":
                 people = [here[uid] for uid in value["people"] if uid in here]
                 saver |= {"guests": people, "since": value["since"], "until": value["until"]}
@@ -597,6 +623,27 @@ def _show_more(con: sqlite3.Connection, here: dict[str, int]) -> None:
             if value:
                 names[record.key] = str(value["name"])
             _set(con, "trip_names", json.dumps(names))
+        elif record.kind == "trip_label":
+            labels = read_setting(con, "trip_labels", {})
+            labels.pop(record.key, None)
+            if value:
+                labels[record.key] = value["is"]
+            _set(con, "trip_labels", json.dumps(labels))
+        elif record.kind == "trip_made":
+            made = read_setting(con, "trips_made", {})
+            made.pop(record.key, None)
+            if value:
+                made[record.key] = str(value["name"])
+            _set(con, "trips_made", json.dumps(made))
+        elif record.kind == "trip_photo":
+            where = "photo_id = (SELECT id FROM photos WHERE hash = ?)"
+            digest = bytes.fromhex(record.key)
+            con.execute(f"DELETE FROM trip_photos WHERE {where}", (digest,))
+            if value:
+                con.execute(
+                    "INSERT INTO trip_photos SELECT id, ? FROM photos WHERE hash = ?",
+                    (str(value["in"]), digest),
+                )
         elif record.kind == "trips":
             _set(con, "not_trips", json.dumps(value or []))
         elif con.execute("SELECT 1 FROM sqlite_master WHERE name = 'unwanted'").fetchone():

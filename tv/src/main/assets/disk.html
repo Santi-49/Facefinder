@@ -146,6 +146,9 @@ function walk(key) {
   if (box.top < innerHeight * .08) who.scrollTop -= innerHeight * .4 - box.top;
 }
 
+// Its copy or, if the photo of the user is already in the disk, that one
+const where = (photo) => (photo.original ? 'original/' + photo.original.split('/').map(encodeURIComponent).join('/') : photo.file);
+
 function show() {
   clearTimeout(timer);
   const photo = list.there[order[at]], slide = document.createElement('div');
@@ -169,10 +172,10 @@ function show() {
     media.onload = ready;
     const back = document.createElement('img');
     back.className = 'back';
-    back.src = photo.file;
+    back.src = where(photo);
     slide.appendChild(back);
   }
-  media.src = photo.file;
+  media.src = where(photo);
   slide.appendChild(media);
   const text = document.createElement('p'), date = document.createElement('small');
   text.textContent = photo.place;

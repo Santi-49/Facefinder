@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.21.0](https://github.com/Santi-49/Facefinder/compare/v1.20.0...v1.21.0) (2026-12-26)
+
+
+### Features
+
+* look for a photo in the other computers by what is inside before processing it ([3bf6c0c](https://github.com/Santi-49/Facefinder/commit/3bf6c0ca57a1bff38f6a1cb639d7a9914040b21d))
+* photos that are already in the disk of the television are not copied, and its app is updated by itself ([98c38e8](https://github.com/Santi-49/Facefinder/commit/98c38e83033e92a27afa5cc04309145439f44bf2))
+
+
+### Bug Fixes
+
+* a computer with cable and wifi does not see itself, and the others find it ([3bf6c0c](https://github.com/Santi-49/Facefinder/commit/3bf6c0ca57a1bff38f6a1cb639d7a9914040b21d))
+
+
+### Documentation
+
+* what happens with the photos that are already in the disk ([1832a50](https://github.com/Santi-49/Facefinder/commit/1832a50cedd669eeab3a5a2d7871fd7833646211))
+
+## [1.20.0](https://github.com/Santi-49/Facefinder/compare/v1.19.0...v1.20.0) (2026-12-26)
+
+
+### Features
+
+* choose only people or also places, with guests too ([f8ea15c](https://github.com/Santi-49/Facefinder/commit/f8ea15cce06921167e2fbdb5300b2545a7b3b23c))
+* the disk of the television is of all the house ([c6fecbc](https://github.com/Santi-49/Facefinder/commit/c6fecbc1fe6a7a3d67899ee9d8f4da0f49c1bc79))
+* the disk of the television is of all the house ([a899cc8](https://github.com/Santi-49/Facefinder/commit/a899cc89a98091e44e43688578a197e65a353db1))
+
 ## [1.19.0](https://github.com/Santi-49/Facefinder/compare/v1.18.0...v1.19.0) (2026-12-26)
 
 
