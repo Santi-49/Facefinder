@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.10.0](https://github.com/Santi-49/Facefinder/compare/v1.9.0...v1.10.0) (2026-12-26)
+
+
+### Features
+
+* begin by choosing all the folders with photos in one list ([3060115](https://github.com/Santi-49/Facefinder/commit/3060115908e53e071ad8b7c22734c07773c2d4f6))
+
+
+### Bug Fixes
+
+* let the app of the television work with computers not updated yet ([7a14484](https://github.com/Santi-49/Facefinder/commit/7a1448484f663d36fee83078e42192c2aac6cc17))
+
 ## [1.9.0](https://github.com/Santi-49/Facefinder/compare/v1.8.0...v1.9.0) (2026-12-26)
 
 
