@@ -334,16 +334,16 @@
     const current = state.current;
     put('now', current ? slide(current, 'preview') : '<div class="scene empty"><p>Las fotos aparecerán aquí al abrir el salvapantallas en la tele.</p></div>');
     const text = current ? current.photos.map(caption).filter(Boolean).map(safe).join(' y ') : '';
-    const where = state.coming ? 'Cambiando la tele a este ordenador…' : state.elsewhere ? `${safe(state.elsewhere)} está poniendo sus fotos en la tele` : !state.watching ? state.tv_ip || !home ? 'Ahora la tele no las está mostrando' : 'Falta preparar la tele, solo la primera vez' : state.live ? `En directo: ${safe(state.live)}` : state.paused ? 'En pausa' : state.playing ? `En la tele, ${state.playing.at} de ${state.playing.of}` : 'En la tele';
+    const where = state.coming ? 'Cambiando la tele a este ordenador…' : state.elsewhere ? `${safe(state.elsewhere)} está poniendo sus fotos en la tele` : !state.watching ? state.tv_ip || !home ? 'Ahora la tele no las está mostrando' : 'Falta preparar la tele, solo la primera vez' : state.live ? `En directo: ${safe(state.live)}` : state.paused ? 'En pausa' : state.playing ? `${onTele()}, ${state.playing.at} de ${state.playing.of}` : onTele();
     const saved = Boolean(current) && current.photos.every((p) => state.kept.includes(p.id));
     // The main button is what is missing: to put it on the television, or to go on
     const away = home && !state.watching && !state.coming;
     put('bar', `<div><b>${current ? text || 'Sin fecha' : ''}</b><small class="${state.watching ? 'live' : ''}">${where}</small></div>
-      ${state.elsewhere ? '<button class="btn main push" data-do="take">Ponerlas desde este</button>' : away && !current ? (state.tv_ip ? '<button class="btn main push" data-do="now">Poner en la tele</button>' : '<button class="btn main push" data-do="guide" data-value="television">Preparar la tele</button>')
+      ${state.elsewhere ? '<button class="btn main push" data-do="take">Ponerlas desde este</button>' : away && !current ? (state.tv_ip ? '<button class="btn main push" data-do="now">' + putOn() + '</button>' : '<button class="btn main push" data-do="guide" data-value="television">Preparar la tele</button>')
     : `<div class="player push">${round('keep', saved ? 'saved' : 'save', saved ? 'Quitar de las guardadas' : 'Guardar para llevar', `aria-pressed="${saved}" ${current ? '' : 'disabled'}`)}
       ${round('previous', 'previous', 'Anterior')}${round('pause', state.paused ? 'play' : 'pause', state.paused ? 'Seguir' : 'Pausar', `data-value="${!state.paused}"`, away && current ? 'large' : 'main large')}
       ${round('next', 'next', 'Siguiente')}</div>`}
-      ${away && current && !state.elsewhere ? `<button class="btn main saver-stop" ${state.tv_ip ? 'data-do="now">Poner en la tele' : 'data-do="guide" data-value="television">Preparar la tele'}</button>` : ''}
+      ${away && current && !state.elsewhere ? `<button class="btn main saver-stop" ${state.tv_ip ? `data-do="now">${putOn()}` : 'data-do="guide" data-value="television">Preparar la tele'}</button>` : ''}
       ${state.playing ? '<button class="btn saver-stop" data-do="stop">Quitar lo que enviaste</button>' : ''}`);
     put('next', state.next.map((item) => slide(item, 'thumb')).join('') || `<p class="mute">${state.absent ? 'No se encuentran las fotos. ¿Está conectado su disco?' : state.nothing ? (state.starting ? 'Todavía se están mirando tus fotos. Irán saliendo aquí.' : 'No hay fotos con estos ajustes.') : 'Preparando las fotos…'}</p>`);
     put('who', who());
@@ -401,7 +401,7 @@
         <div class="row"><input class="field" data-pin inputmode="numeric" autocomplete="off" maxlength="8" placeholder="${state.pin ? 'PIN nuevo' : 'De 4 a 8 números'}" aria-label="PIN">
         <button class="btn main" data-do="pin">Guardar</button>${state.pin ? '<button class="btn" data-do="pin" data-value="none">Quitar</button>' : ''}</div>
         <p role="status">${pinned}</p>`) : '';
-    const television = home ? line('tv', 'La tele', brief(), times) : '';
+    const television = home ? line('tv', 'Teles', brief(), screensList) : '';
     const main = [
       '<h2>Las fotos</h2>',
       line('what', 'Qué sale', named(...(state.visitors ? [WHAT_GUESTS, visit(state)] : [WHAT, what()])), () => `<div class="choice">Sin invitados${choices('what', WHAT, what())}</div>
@@ -540,23 +540,105 @@
     draw();
   }
 
+  // The televisions of the house. Each one is asked for its times only when it is opened
+  let teles = null, tele = '', starting = '', around = null, lookedAt = 0;
+  const nameOf = (one) => safe(one.name || `Tele ${one.ip}`);
+  const here = () => (teles || []).filter((one) => one.here);
+
+  // With more than one, it says which
+  const putOn = () => {
+    const now = here().find((one) => one.current) || here()[0];
+    return teles && teles.length > 1 && now ? `Poner en ${nameOf(now)}` : 'Poner en la tele';
+  };
+
+  const onTele = () => {
+    const on = (teles || []).filter((one) => one.showing);
+    return on.length > 1 ? `En ${on.length} teles` : teles && teles.length > 1 && on.length ? `En ${nameOf(on[0])}` : 'En la tele';
+  };
+
   function brief() {
-    if (!state.tv_ip) return 'Sin instalar';
-    if (state.tv_new) return 'Falta aceptarla';
-    if (!tv) return 'Preguntando…';
-    if (tv.problem) return 'No contesta';
-    return tv.ours ? `Empieza a los ${tv.start} min` : 'Tiene otro salvapantallas';
+    if (!state.tv_ip) return 'Ninguna';
+    if (!teles) return 'Preguntando…';
+    const on = teles.filter((one) => one.showing);
+    return on.length === 1 ? `Fotos en ${nameOf(on[0])}` : on.length ? `Fotos en ${on.length}` : teles.length === 1 ? nameOf(teles[0]) : `${teles.length} teles`;
   }
 
-  function times() {
+  const whereIs = (one) => (one.showing ? 'Mostrando las fotos' : one.here ? 'En este wifi' : one.network ? `No contesta. Está en el wifi ${safe(one.network)}` : 'No contesta: está apagada o en otro wifi');
+
+  function times(one) {
     const known = tv && !tv.problem;
-    return `${known ? `<div class="choice">Empieza sin tocarla${choices('start', START, tv.start)}</div>
-      <div class="choice">Se apaga desde que se tocó${choices('off', OFF, tv.off)}</div>` : ''}
-      ${tv && tv.problem ? `<p>${safe(tv.problem)}</p><button class="btn" data-do="ask">Volver a preguntar</button>` : ''}
-      <button class="btn ${state.tv_ip ? '' : 'main'}" data-do="guide" data-value="television">${state.tv_ip ? 'Ver los pasos para instalarlo' : 'Instalar paso a paso'}</button>
-      <div class="row"><input class="field" value="${safe(state.tv_ip)}" placeholder="192.168.1.20" inputmode="decimal" aria-label="Dirección IP de la tele">
-      <button class="btn" data-do="tv">${state.tv_ip ? 'Volver a instalar' : 'Instalar'}</button></div>
-      <p class="saver-said" role="status">${safe(said) || 'Si ya sabes la dirección de la tele, escríbela aquí.'}</p>`;
+    return `<div class="tele"><div class="row"><input class="field" data-tele-name value="${safe(one.name)}" maxlength="40" aria-label="Nombre de la tele" ${one.id ? '' : 'disabled'}>
+      ${one.id ? '<button class="btn" data-do="tele-name">Guardar el nombre</button>' : ''}</div>
+      ${known ? `<div class="choice">Empieza sin tocarla${choices('start', START, tv.start)}</div>
+      <div class="choice">Se apaga desde que se tocó${choices('off', OFF, tv.off)}</div>` : one.here ? `<p role="status">${tv ? safe(tv.problem) : 'Preguntando a la tele…'}</p>` : ''}
+      <button class="btn plain" data-do="tele-forget">Quitar de la lista</button></div>`;
+  }
+
+  function screensList() {
+    const ready = here();
+    const fresh = (around || []).filter((one) => !one.known && !(teles || []).some((other) => other.ip === one.ip));
+    return `${state.tv_ip ? '<h3>Configuradas</h3>' : ''}${(teles || []).map((one) => `<div class="place"><div><b>${nameOf(one)}</b><small class="${one.showing ? 'live' : ''}">${whereIs(one)}</small></div>
+      ${one.here && !one.showing ? `<button class="btn" data-do="tele-start" data-value="${safe(one.ip)}" ${starting ? 'disabled' : ''}>${starting === one.ip ? 'Encendiendo…' : 'Poner fotos'}</button>` : ''}
+      <button class="btn plain" data-do="tele" data-value="${safe(one.ip)}" aria-expanded="${tele === one.ip}">${tele === one.ip ? 'Cerrar' : 'Ajustes'}</button></div>
+      ${tele === one.ip ? times(one) : ''}`).join('')}
+      <h3>Encontradas en este wifi, sin configurar</h3>
+      ${fresh.map((one) => `<div class="place"><div><b>${nameOf(one)}</b><small>${safe(one.ip)}</small></div>
+        <button class="btn" data-do="tele-add" data-value="${safe(one.ip)}" ${starting ? 'disabled' : ''}>${starting === one.ip ? 'Conectando…' : 'Añadir'}</button></div>`).join('') || `<p>${around ? 'Ninguna más. Si falta alguna, enciéndela.' : 'Buscando…'}</p>`}
+      <div class="row" style="margin-top:14px">${ready.length > 1 && ready.some((one) => !one.showing) ? `<button class="btn" data-do="tele-all" ${starting ? 'disabled' : ''}>Poner en todas</button>` : ''}
+      <button class="btn ${state.tv_ip ? '' : 'main'}" data-do="guide" data-value="television">Ver cómo se añade una tele</button></div>
+      <p class="saver-said" role="status">${safe(said) || (ready.length > 1 ? 'En todas salen las mismas fotos a la vez.' : '')}</p>`;
+  }
+
+  async function askTeles() {
+    const answer = await fetch(`${api}/tv/list`).catch(() => null);
+    if (answer && answer.ok) { teles = await answer.json(); draw(); }
+    if (open !== 'tv' || Date.now() - lookedAt < 30000) return;
+    lookedAt = Date.now();
+    around = await fetch(`${api}/tv/find`, { method: 'POST' }).then((one) => one.json()).catch(() => around || []);
+    draw();
+  }
+
+  // If it already lets the computer in, there is nothing else to do. If not, the guide says what is missing
+  async function addTele(ip) {
+    starting = ip;
+    said = 'Conectando. Mira la tele, que puede preguntar.';
+    draw();
+    const told = await fetch(`${api}/tv`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: ip }),
+    }).then((answer) => answer.json()).catch(() => ({ problem: 'No se ha podido. Vuelve a intentarlo.' }));
+    starting = '';
+    said = told.problem ? '' : 'Añadida. Las fotos tienen que aparecer ahora en la tele.';
+    if (told.problem) guide('television', { ip, pair: Boolean(told.pair), from: 2 });
+    askTeles();
+    draw();
+  }
+
+  async function startTeles(ips) {
+    starting = ips.length > 1 ? 'all' : ips[0];
+    said = 'Conectando. Mira la tele, que puede preguntar.';
+    draw();
+    const told = await fetch(`${api}/tv/start`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: ips }),
+    }).then((answer) => answer.json()).catch(() => ({}));
+    starting = '';
+    const bad = Object.entries(told).filter(([, one]) => one.problem);
+    const called = (ip) => ((teles || []).find((one) => one.ip === ip) || {}).name || ip;
+    said = !Object.keys(told).length ? 'No se ha podido.' : bad.map(([ip, one]) => `${called(ip)}: ${one.problem}`).join(' ');
+    if (said) put('note', `<div class="bar note" role="status"><span>${safe(said)}</span></div>`);
+    const pair = bad.find(([, one]) => one.pair);
+    if (pair) guide('television', { ip: pair[0], pair: true });
+    draw();
+    setTimeout(askTeles, 3000);
+  }
+
+  async function nameTele(name) {
+    const one = teles.find((other) => other.ip === tele);
+    document.activeElement.blur();
+    await fetch(`${api}/tv/name`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: one.id, name }),
+    }).catch(() => {});
+    if (!name) tele = '';
+    askTeles();
   }
 
   async function setPin(value) {
@@ -572,7 +654,7 @@
   async function television(values) {
     try {
       const answer = await fetch(`${api}/tv/times`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...values, ip: tele }),
       });
       tv = await answer.json();
     } catch { tv = { problem: 'No se ha podido.' }; }
@@ -581,26 +663,7 @@
 
   async function guide(name, more = {}) {
     const { openGuide } = await import(`./guide.js?${VERSION}`);
-    openGuide(name, { api, ip: state.tv_ip, cast: state.cast_id, ...more, onDone: (installed) => { if (installed) { tv = null; television({}); } } });
-  }
-
-  async function install(button) {
-    // It is kept, as the page is drawn again meanwhile
-    const tell = (text) => { said = text; draw(); };
-    button.disabled = true;
-    tell('Conectando con la tele… Mira si pregunta algo.');
-    const ip = root.querySelector('.saver-more .field').value;
-    try {
-      const answer = await fetch(`${api}/tv`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ value: ip }),
-      });
-      const told = await answer.json();
-      if (told.pair) guide('television', { ip, pair: true });
-      tell(told.problem || 'Listo. Las fotos tienen que aparecer ahora en la tele.');
-    } catch { tell('No se ha podido. Vuelve a intentarlo.'); }
-    button.disabled = false;
-    television({});
+    openGuide(name, { api, cast: state.cast_id, ...more, onDone: (installed) => { if (installed) { open = 'tv'; said = ''; askTeles(); } } });
   }
 
   // Add some people or, if all of them were already chosen, take them out
@@ -655,7 +718,12 @@
       else Object.assign(plan.later, { videos: true, volume: Number(value) });
       drawPlan();
     }
-    else if (action === 'tv') install(button);
+    else if (action === 'tele') { tele = tele === value ? '' : value; tv = null; draw(); if (tele && here().some((one) => one.ip === tele)) television({}); }
+    else if (action === 'tele-start') startTeles([value]);
+    else if (action === 'tele-add') addTele(value);
+    else if (action === 'tele-all') startTeles(here().filter((one) => !one.showing).map((one) => one.ip));
+    else if (action === 'tele-name') nameTele(root.querySelector('[data-tele-name]').value.trim());
+    else if (action === 'tele-forget') nameTele('');
     else if (action === 'homely') {
       const id = Number(value);
       homely = homely.includes(id) ? homely.filter((other) => other !== id) : [...homely, id];
@@ -670,8 +738,7 @@
       draw();
       call('family', state.family);
     }
-    else if (action === 'now') { button.disabled = true; if (state.tv_new) put('note', '<div class="bar note" role="status"><span>Acepta este ordenador en la tele, con el mando. Solo la primera vez.</span></div>'); television({ now: true }).then(() => { button.disabled = false; }); }
-    else if (action === 'ask') { tv = null; draw(); television({}); }
+    else if (action === 'now') startTeles([(here().find((one) => one.current) || here()[0] || { ip: state.tv_ip }).ip]);
     else if (action === 'start' || action === 'off') { tv[action] = Number(value); draw(); television({ [action]: Number(value) }); }
     else if (action === 'keep') call('keep', state.current.photos.map((p) => p.id));
     else if (action === 'unkeep') call('keep', [Number(value)]);
@@ -685,7 +752,7 @@
     else if (action === 'folder') {
       const id = Number(value);
       call('change', { hidden: state.hidden.includes(id) ? state.hidden.filter((other) => other !== id) : [...state.hidden, id] });
-    } else if (action === 'open') { open = open === value ? '' : value; draw(); if (open === 'trips') askJourneys(); }
+    } else if (action === 'open') { open = open === value ? '' : value; draw(); if (open === 'trips') askJourneys(); if (open === 'tv') askTeles(); }
     else if (action === 'tag') { tag = tag === value ? '' : value; draw(); }
     else if (action === 'trip') chooseTrip(value);
     else if (action === 'advanced') { advanced = !advanced; draw(); }
@@ -735,7 +802,7 @@
 
   fetch(`${api}/screens`).then((answer) => (answer.ok ? answer.json() : '')).then((link) => { screens = link; }).catch(() => {});
 
-  let asked = false;
+  let asked = 0;  // when it was asked for the televisions
   root.addEventListener('change', (event) => {
     const { type, value, dataset } = event.target;
     if ('seconds' in dataset && value) {
@@ -796,7 +863,7 @@
         failed = 0;
         state = await answer.json();
         draw();
-        if (home && state.tv_ip && !state.tv_new && !tv && !asked) { asked = true; television({}); }
+        if (home && state.tv_ip && Date.now() - asked > (open === 'tv' ? 8000 : 60000)) { asked = Date.now(); askTeles(); }
       }
     } catch { /* the computer may be busy: it asks again */ }
     setTimeout(refresh, 2500);

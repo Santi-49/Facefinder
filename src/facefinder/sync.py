@@ -45,6 +45,7 @@ MORE = (
     "trips",
     "unwanted",
     "saver",
+    "television",
     "trip_name",
     "trip_label",
     "trip_cover",
@@ -518,6 +519,8 @@ def _read_more(con: sqlite3.Connection) -> dict[tuple[str, str], object]:
         found["trips", "wrong"] = sorted(wrong)
     names = read_setting(con, "trip_names", {})
     found |= {("trip_name", key): {"name": name} for key, name in names.items()}
+    for one in read_setting(con, "televisions", []):
+        found["television", one["id"]] = {k: one.get(k, "") for k in ("ip", "name", "network")}
     labels = read_setting(con, "trip_labels", {})
     found |= {("trip_label", key): {"is": some} for key, some in labels.items()}
     covers = read_setting(con, "trip_covers", {})
@@ -663,6 +666,11 @@ def _show_more(con: sqlite3.Connection, here: dict[str, int]) -> None:
             if value:
                 labels[record.key] = value["is"]
             _set(con, "trip_labels", json.dumps(labels))
+        elif record.kind == "television":
+            known = [t for t in read_setting(con, "televisions", []) if t["id"] != record.key]
+            if value:
+                known.append({"id": record.key} | {k: str(v)[:40] for k, v in value.items()})
+            _set(con, "televisions", json.dumps(known))
         elif record.kind == "trip_cover":
             covers = read_setting(con, "trip_covers", {})
             covers.pop(record.key, None)

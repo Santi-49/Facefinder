@@ -8,7 +8,7 @@ from pathlib import Path
 import truststore
 from tqdm import tqdm
 
-from . import agents, config, db, sync
+from . import agents, config, db, sync, televisions
 from .duplicates import stack_photos
 from .engine import Engine
 from .folders import add_folder, is_theirs
@@ -124,6 +124,7 @@ def set_television(con, ip: str, remove: bool) -> None:
             print("Listo: la tele vuelve a tener el salvapantallas de antes.")
         else:
             set_up(con, config.CACHE_DIR, ip, television_address(saver))
+            televisions.remember(con, ip)
             print("Listo. Las fotos tienen que aparecer ahora en la tele.")
     except TelevisionError as error:
         raise SystemExit(str(error)) from None

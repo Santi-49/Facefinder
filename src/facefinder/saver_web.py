@@ -331,13 +331,15 @@ def network_app(
         return HTMLResponse((STATIC / "tv.html").read_text("utf-8"))
 
     @inside.get("/tv/state")
-    def watch(video: int = 0, second: float = 0) -> dict:
-        if video:
+    def watch(request: Request, video: int = 0, second: float = 0, app: int = 0) -> dict:
+        leads = saver.hear(request.client.host, app)
+        if video and leads:
             saver.reached(video, second)
         # The television loads the page again when the program is updated
         page = (STATIC / "tv.html").stat().st_mtime
         return saver.watch() | {
             "page": page,
+            "leads": leads,
             "go": saver.gone_to,
             "cast": saver.state()["cast_id"],
             "disk": saver.disk_wish,

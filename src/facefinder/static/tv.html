@@ -147,7 +147,7 @@ function film(id, whole) {
 // If it cannot be played, it may be for the one on the screen. And if not, a picture of it
 const filmOrPhoto = (id, whole) => film(id, whole)
   .catch(() => { document.querySelectorAll('.slide video').forEach(release); return film(id, whole); })
-  .catch((error) => { if (whole && !mirror) { note('La tele no puede con este vídeo.', 5); go('next'); throw error; } return load(id); });
+  .catch((error) => { if (whole && !mirror) { note('La tele no puede con este vídeo.', 5); if (leads) go('next'); throw error; } return load(id); });
 
 function sound(video) {
   // Two at once would sound like an echo, unless this screen goes on its own
@@ -290,7 +290,7 @@ async function show(slide) {
   if (zoom > 1) { zoom = 1; waits = false; drawZoom(); }
   seen.push(slide);
   if (seen.length > 25) seen.shift();
-  if (images[0].whole && !mirror) images[0].onended = () => { if (playing() === images[0]) go('next'); };
+  if (images[0].whole && !mirror) images[0].onended = () => { if (leads && playing() === images[0]) go('next'); };
   tell();
   const next = document.createElement('div');
   next.className = 'slide' + (images[0].whole ? ' film' : '');
@@ -348,6 +348,13 @@ function filmKey(key) {
   else if (key === 'ArrowUp') open();
 }
 
+// With several televisions all show the same, and one of them says when a video ends
+let leads = true, known;
+function version() {
+  if (known === undefined) try { known = JSON.parse(window.Disk.status()).version || 0; } catch (error) { known = 0; }
+  return known;
+}
+
 async function ask() {
   try {
     const before = steps;
@@ -358,7 +365,8 @@ async function ask() {
       alone.splice(0, told.length);
     }
     const now = !mirror && playing();
-    const state = await get('tv/state' + (now ? '?video=' + slideNow().photos[0].id + '&second=' + now.currentTime.toFixed(1) : ''));
+    const state = await get('tv/state?app=' + version() + (now ? '&video=' + slideNow().photos[0].id + '&second=' + now.currentTime.toFixed(1) : ''));
+    leads = state.leads !== false;
     heard = Date.now();
     minded(state.disk, state.disk_mark);
     if (Boolean(state.allowed) !== allowed) { allowed = !allowed; tell(); }
@@ -415,7 +423,7 @@ function moveTo(address) {
 // The disk of the television, which only the app can use. The computer tells the user about it
 let minding = 0, visitors = [], until = 0;
 function minded(wish, mark) {
-  if (mirror || !window.Disk || !window.Disk.status || Date.now() - minding < 5000) return;
+  if (mirror || !leads || !window.Disk || !window.Disk.status || Date.now() - minding < 5000) return;
   minding = Date.now();
   const now = JSON.parse(window.Disk.status());
   const other = minded.mark !== undefined && minded.mark !== mark;  // it has to have other photos

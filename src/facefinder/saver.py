@@ -18,7 +18,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from . import db, seen, television
+from . import db, seen, televisions
 from .dates import MONTHS
 from .db import read_setting
 from .families import in_order, list_families
@@ -40,6 +40,7 @@ BORROWED = 2_000_000_000  # from here on, photos that are only in another comput
 MOST_ASKED = 40  # photos in the queue
 CODE_SHOWN = 10  # seconds
 REMEMBERED = 200  # slides to go back to
+LEADS = 6  # the same, from the one that leads when there are several
 WATCHING = 12  # seconds without news from the television that mean that it is off
 TRIES = 4  # photos compared for each slide: more would spend the best ones too soon
 FAR = 90  # pixels: a smaller face is someone passing by
@@ -917,6 +918,8 @@ class Saver:
         self.labels: Labels | None = None  # what tells each trip from the others
         self._live: tuple[str, str, float] | None = None  # who, their name and the last news
         self._borrowed = 0  # the last picture that came from another computer
+        self._televisions: dict[str, tuple[float, int]] = {}  # when each one asked: see hear
+        self._leader = ""
         self._disk: dict = {}  # what the television says about its disk
         self._disk_at = 0.0
         self._whole: dict[int, Path] = {}  # the files of the videos that are played whole
@@ -1564,7 +1567,7 @@ class Saver:
                 "live": self._live[1] if self._live else "",
                 "next": slides,
                 "chosen": self._chosen(),
-                "tv_ip": television.current(self._con),
+                "tv_ip": televisions.current(self._con),
                 "tv_new": bool(self._saved("tv_new")),  # it has not let this computer in yet
                 "coming": not self.is_watched and time.time() - self._taken < COMING,
                 "elsewhere": (self.elsewhere() or ("", ""))[1],
@@ -1802,6 +1805,26 @@ class Saver:
                 ("disk_family", json.dumps(self.settings.family)),
             ]
             self._con.executemany("INSERT OR REPLACE INTO settings VALUES (?, ?)", rows)
+
+    def hear(self, television: str, version: int = 0) -> bool:
+        """Note that a television shows the photos. Return whether it is the one that leads.
+
+        With several, all show the same, and only one of them says when a video ends or has a disk.
+        """
+        with self._lock:
+            now = time.time()
+            self._televisions[television] = now, version
+            last = self._televisions.get(self._leader, (0, 0))[0]
+            if self._leader != television and 0 <= now - last < LEADS:
+                return False
+            self._leader = television
+            return True
+
+    def list_showing(self) -> dict[str, int]:
+        """Return the addresses of the televisions that show the photos now, and their version."""
+        with self._lock:
+            now, some = time.time(), self._televisions.items()
+            return {ip: version for ip, (at, version) in some if 0 <= now - at < WATCHING}
 
     def use_disk(self, on: bool, most: int = 0, original: bool = False) -> None:
         """Ask the television to keep the photos in its disk, or to delete those copies."""

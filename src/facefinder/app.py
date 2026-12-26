@@ -22,7 +22,7 @@ from nicegui import app, core, run, ui
 from nicegui import native as native_window
 from nicegui.native import find_open_port
 
-from . import config, db, move, pages, saver_web, startup, window
+from . import config, db, move, pages, saver_web, startup, televisions, window
 from .about import about_page
 from .atlas import map_page
 from .backup_page import backup_page
@@ -45,7 +45,6 @@ from .television import (
     Television,
     TelevisionError,
     find_adb,
-    follow,
     list_televisions,
     set_up,
 )
@@ -355,6 +354,8 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
             if code:
                 Television(find_adb(config.CACHE_DIR), value.strip()).pair(code, port)
             set_up(con, config.CACHE_DIR, value.strip(), television_address(saver))
+            televisions.remember(con, value.strip())
+            televisions.note_let(con, value.strip())
             saver.was_let_in()
             take_back()
         except NotPairedError as error:
@@ -369,23 +370,89 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
         return {"problem": ""}
 
     def connect(ip: str) -> Television:
-        """Connect with the television, which may have to accept this computer the first time."""
-        television = Television(find_adb(config.CACHE_DIR), ip)
-        television.connect(wait=60 if saver.state()["tv_new"] else 5)
-        saver.was_let_in()
+        """Connect with a television, which may have to accept this computer the first time."""
+        con = db.connect(config.DB_PATH)
+        try:
+            known = televisions.has_let(con, ip)
+            television = Television(find_adb(config.CACHE_DIR), ip)
+            television.connect(wait=5 if known else 60)
+            televisions.note_let(con, ip)
+            if ip == televisions.current(con):
+                saver.was_let_in()
+        finally:
+            con.close()
         return television
 
     @app.post("/saver/tv/find")
     def search_television() -> list[dict]:
-        return list_televisions(local_address())
+        con = db.connect(config.DB_PATH)
+        try:
+            known = {one["ip"] for one in televisions.list_known(con)}
+        finally:
+            con.close()
+        return [one | {"known": one["ip"] in known} for one in list_televisions(local_address())]
+
+    @app.get("/saver/tv/list")
+    def list_all() -> list[dict]:
+        con = db.connect(config.DB_PATH)
+        try:
+            showing = saver.list_showing()
+            return [
+                one | {"showing": one["ip"] in showing and one["here"]}
+                for one in televisions.look(con)
+            ]
+        finally:
+            con.close()
+
+    @app.post("/saver/tv/name")
+    def name_television(value: Annotated[str, Body()], name: Annotated[str, Body()] = "") -> None:
+        """Change the name of a television or, without one, take it out of the list."""
+        con = db.connect(config.DB_PATH)
+        try:
+            if name:
+                televisions.rename(con, value, name)
+            else:
+                televisions.forget(con, value)
+        finally:
+            con.close()
+
+    @app.post("/saver/tv/start")
+    def start_televisions(value: Annotated[list[str], Body(embed=True)]) -> dict[str, dict]:
+        """Put the photos on some televisions, by their addresses. Return how each one went."""
+        if not saver.settings.on:
+            network.set(True)
+        take_back()
+
+        def begin(ip: str) -> dict:
+            try:
+                connect(ip).start()
+                return {"problem": ""}
+            except NotPairedError as error:
+                return {"problem": str(error), "pair": True}
+            except TelevisionError as error:
+                return {"problem": str(error)}
+            except Exception as error:
+                log.exception("The television could not be started")
+                return {"problem": f"No se ha podido: {error}"}
+
+        with ThreadPoolExecutor(4) as pool:
+            told = dict(zip(value, pool.map(begin, value), strict=True))
+        if len(value) == 1 and not told[value[0]]["problem"]:
+            con = db.connect(config.DB_PATH)
+            try:
+                televisions.use(con, value[0])  # from now on, it is the one of this computer
+            finally:
+                con.close()
+        return told
 
     @app.post("/saver/tv/times")
     def television_times(
         start: Annotated[int | None, Body()] = None,
         off: Annotated[int | None, Body()] = None,
         now: Annotated[bool, Body()] = False,
+        ip: Annotated[str, Body()] = "",
     ) -> dict:
-        ip = saver.state()["tv_ip"]
+        ip = ip or saver.state()["tv_ip"]
         try:
             television = connect(ip)
             television.set_times(start, off)
@@ -405,26 +472,33 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
             with contextlib.suppress(ValueError):
                 saver.take()
 
-    tried = False
+    tried: set[str] = set()
 
     async def update_app() -> None:
-        """Bring the app of the television up to date, once, while it only shows photos."""
-        nonlocal tried
-        now, known = saver.app_version, saver.state()
-        if tried or now is None or now >= VERSION or not known["tv_ip"] or known["tv_new"]:
-            return
-        tried = True
+        """Bring the app of each television up to date, once, while it only shows photos."""
 
-        def update() -> None:
-            television = connect(known["tv_ip"])
+        def old() -> str:
+            con = db.connect(config.DB_PATH)
+            try:
+                return next((
+                    ip for ip, version in saver.list_showing().items()
+                    if 0 < version < VERSION and ip not in tried and televisions.has_let(con, ip)
+                ), "")  # fmt: skip
+            finally:
+                con.close()
+
+        def update(ip: str) -> None:
+            television = connect(ip)
             television.update()
             television.start()
 
-        try:
-            await run.io_bound(update)
-            log.info("The app of the television goes from %d to %d", now, VERSION)
-        except Exception as error:  # it goes on with the one that it has
-            log.info("The app of the television was not updated: %s", error)
+        if ip := await run.io_bound(old):
+            tried.add(ip)
+            try:
+                await run.io_bound(update, ip)
+                log.info("The app of a television goes to %d", VERSION)
+            except Exception as error:  # it goes on with the one that it has
+                log.info("The app of the television was not updated: %s", error)
 
     app.timer(60, update_app)
 
@@ -434,7 +508,7 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
         def look() -> str:
             con = db.connect(config.DB_PATH)
             try:
-                return follow(con, local_address())
+                return televisions.follow(con, local_address())
             finally:
                 con.close()
 

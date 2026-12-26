@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from facefinder import television
+from facefinder import television, televisions
 from facefinder.television import NotPairedError, Television, TelevisionError
 
 IP = "192.168.1.35"
@@ -79,40 +79,96 @@ def test_the_port_is_only_that_of_that_television():
 
 def test_a_computer_uses_the_television_of_the_home_where_it_is(con, monkeypatch):
     here = {"192.168.1.48": ("living", "Salón")}
-    monkeypatch.setattr(television, "ask_name", lambda ip: here.get(ip, ("", "")))
-    monkeypatch.setattr(television, "answers", lambda ip, port, wait=1: ip in here)
-    monkeypatch.setattr(television, "find_televisions", lambda address, port=0: list(here))
+    monkeypatch.setattr(televisions, "ask_name", lambda ip: here.get(ip, ("", "")))
+    monkeypatch.setattr(televisions, "answers", lambda ip, port, wait=1: ip in here)
+    monkeypatch.setattr(televisions, "find_televisions", lambda address, port=0: list(here))
     shared = "SELECT value FROM settings WHERE key = 'tv_ip'"
-    television.remember(con, "192.168.1.48")
+    televisions.remember(con, "192.168.1.48")
     con.execute("INSERT INTO settings VALUES ('pairs', ?)", (json.dumps({"other": {}}),))
     con.commit()
-    assert television.follow(con, "192.168.1.2") == ""
+    assert televisions.follow(con, "192.168.1.2") == ""
 
     here.clear()
     here[IP] = ("bedroom", "Dormitorio")  # in another home
-    television.remember(con, IP)
-    assert television.current(con) == IP
+    televisions.remember(con, IP)
+    assert televisions.current(con) == IP
     assert con.execute(shared).fetchone() == ("192.168.1.48",)  # the others go on with theirs
 
     here.clear()
-    assert television.follow(con, "192.168.1.2") == "" and television.current(con) == IP  # off
+    assert televisions.follow(con, "192.168.1.2") == "" and televisions.current(con) == IP  # off
     here[IP] = ("somebody", "Otra")  # back at home, where that address is of another one
     here["192.168.1.60"] = ("living", "Salón")  # and the router changed the one of the house
-    assert television.follow(con, "192.168.1.2") == "192.168.1.60"
-    assert television.current(con) == "192.168.1.60"
+    assert televisions.follow(con, "192.168.1.2") == "192.168.1.60"
+    assert televisions.current(con) == "192.168.1.60"
     assert con.execute(shared).fetchone() == ("192.168.1.60",)
 
 
 def test_a_television_that_came_from_another_computer_is_used_again_at_home(con, monkeypatch):
     here = {IP: ("bedroom", "Dormitorio")}
-    monkeypatch.setattr(television, "ask_name", lambda ip: here.get(ip, ("", "")))
-    monkeypatch.setattr(television, "answers", lambda ip, port, wait=1: ip in here)
-    monkeypatch.setattr(television, "find_televisions", lambda address, port=0: list(here))
+    monkeypatch.setattr(televisions, "ask_name", lambda ip: here.get(ip, ("", "")))
+    monkeypatch.setattr(televisions, "answers", lambda ip, port, wait=1: ip in here)
+    monkeypatch.setattr(televisions, "find_televisions", lambda address, port=0: list(here))
     con.execute("INSERT INTO settings VALUES ('tv_ip', '192.168.1.48')")
     con.execute("INSERT INTO settings VALUES ('pairs', ?)", (json.dumps({"other": {}}),))
     con.commit()
-    television.remember(con, IP)
-    assert television.current(con) == IP
+    televisions.remember(con, IP)
+    assert televisions.current(con) == IP
     here.clear()
     here["192.168.1.48"] = ("", "")  # it does not tell who it is
-    assert television.follow(con, "192.168.1.2") == "192.168.1.48"
+    assert televisions.follow(con, "192.168.1.2") == "192.168.1.48"
+
+
+def test_the_list_says_where_each_television_is_and_how_it_is_called(con, monkeypatch):
+    here = {IP: ("bedroom", "Dormitorio"), "192.168.1.34": ("living", "TV del salón")}
+    monkeypatch.setattr(televisions, "ask_name", lambda ip: here.get(ip, ("", "")))
+    monkeypatch.setattr(televisions, "answers", lambda ip, port, wait=1: ip in here)
+    monkeypatch.setattr(televisions, "find_network", lambda: "Casa")
+    assert televisions.look(con) == []
+    televisions.remember(con, IP)
+    televisions.remember(con, "192.168.1.34")
+    assert con.execute("SELECT value FROM settings WHERE key = 'tv_ip'").fetchone() == (IP,)
+    televisions.rename(con, "bedroom", "  Habitación ")
+    del here[IP]
+    first, second = televisions.look(con)
+    assert (first["name"], first["here"], first["network"]) == ("Habitación", False, "Casa")
+    assert (second["name"], second["here"], second["current"]) == ("TV del salón", True, True)
+    here[IP] = ("another", "Otra")  # with the same address, in another home
+    assert not televisions.look(con)[0]["here"]
+    here[IP] = ("bedroom", "Dormitorio")
+    televisions.remember(con, IP)
+    assert televisions.look(con)[0]["name"] == "Habitación"  # the name that the user gave it stays
+    televisions.forget(con, "bedroom")
+    assert [one["id"] for one in televisions.list_known(con)] == ["living"]
+    assert not televisions.current(con)
+
+
+def test_the_computers_of_the_house_know_the_same_televisions(tmp_path):
+    from facefinder import db, sync
+
+    one, two = (db.connect(tmp_path / f"{name}.db") for name in "ab")
+    for con in (one, two):
+        sync.turn_on(con)
+    televisions._note(one, IP, "bedroom", "Dormitorio", "Casa")
+    sync.read_message(two, sync.write_message(one))
+    assert televisions.list_known(two) == televisions.list_known(one)
+    televisions.rename(two, "bedroom", "Habitación")
+    sync.read_message(one, sync.write_message(two))
+    assert televisions.list_known(one)[0]["name"] == "Habitación"
+    televisions.forget(one, "bedroom")
+    sync.read_message(two, sync.write_message(one))
+    assert not televisions.list_known(two)
+    one.close()
+    two.close()
+
+
+def test_only_one_of_several_televisions_leads(saver, monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr("facefinder.saver.time.time", lambda: clock[0])
+    assert saver.hear("a", 19) and not saver.hear("b", 18)
+    assert saver.list_showing() == {"a": 19, "b": 18}
+    clock[0] += 5
+    assert saver.hear("a") and not saver.hear("b")
+    clock[0] += 7  # the first one is off
+    assert saver.hear("b") and not saver.hear("a")
+    clock[0] += 60
+    assert saver.list_showing() == {}

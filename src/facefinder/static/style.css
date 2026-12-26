@@ -566,3 +566,6 @@ html:has(.top.own) { &::-webkit-scrollbar { width: 14px; } &::-webkit-scrollbar-
 .btn.live.on { background: #c4314b; color: #fff; } .btn.live.on:hover { background: #a8263d; }
 .live-place.over { position: absolute; z-index: 2; top: 16px; right: 16px; } .over .btn.live:not(.on) { background: rgb(16 20 18 / .7); color: #eef2f0; } .over .btn.live:not(.on):hover { background: #2f3934; }
 @media (max-width: 1100px) { .top .btn.live:not(.on) { width: 40px; padding: 0; justify-content: center; font-size: 0; } }
+#saver .tele { padding: 4px 0 18px; } #saver .tele .field { max-width: 260px; } #saver .place small.live { color: var(--accent); }
+#saver .more > .place, #saver .tele { box-sizing: border-box; width: 100%; } #saver .tele { display: grid; gap: 14px; justify-items: start; }
+#saver .more h3 { width: 100%; margin: 18px 0 2px; font-size: 15px; font-weight: 600; color: var(--mute); } #saver .more h3:first-child { margin-top: 0; }

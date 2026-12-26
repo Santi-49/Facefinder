@@ -100,7 +100,11 @@ Las teles con Android 14 o posterior, como los aparatos con Google TV, piden ade
 vez. Está en la tele, en Ajustes, Sistema, Opciones para desarrolladores, Depuración inalámbrica,
 «Vincular dispositivo con código». Hay que tener activadas Depuración USB y Depuración inalámbrica.
 
-Si llevas el ordenador a otra casa, prepara allí la otra tele. La de tu casa no cambia, y al volver el
+Todas las teles están en «Salvapantallas», «Teles», con su nombre, si muestran las fotos y en qué wifi
+están. Ahí se añaden, se les cambia el nombre y se ponen fotos en una o en todas. En todas salen las
+mismas a la vez. La lista es la misma en los ordenadores de la casa.
+
+Si llevas el ordenador a otra casa, añade allí la otra tele. La de tu casa no cambia, y al volver el
 ordenador la usa otra vez solo.
 
 | Botón del mando | Qué hace |

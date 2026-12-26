@@ -154,13 +154,14 @@ const REMOTE = `<div class="g-remote" aria-hidden="true"><i data-key="gear"><svg
   <div><i data-key="arrows">&#9650;</i><i data-key="arrows">&#9664;</i><i data-key="ok">OK</i><i data-key="arrows">&#9654;</i><i data-key="arrows">&#9660;</i></div>
   <i data-key="back">Atrás</i></div>`;
 
-export function openGuide(name, { api = '', ip = '', cast = '', pair = false, onDone = () => {} } = {}) {
+export function openGuide(name, { api = '', ip = '', cast = '', pair = false, from = 0, onDone = () => {} } = {}) {
   const steps = { television: TELEVISION, cast: CAST }[name] || VISITS;
   const box = document.body.appendChild(document.createElement('dialog'));
   box.className = 'guide';
   let at = 0, address = ip, found = null, busy = false, said = '', installed = false, serial = null, copied = '';
   let pairing = pair, code = '', port = '';
   if (pair) at = steps.findIndex((step) => step.install);
+  else at = from;
 
   const post = (path, value, more = {}) => fetch(`${api}/${path}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value, ...more }),
@@ -170,7 +171,7 @@ export function openGuide(name, { api = '', ip = '', cast = '', pair = false, on
     const some = found && found.length;
     return `<div class="g-find">${busy ? '<p role="status">Buscando en el wifi de casa…</p>' : some
       ? `<p>${some > 1 ? 'Hay varias. Elige la tuya.' : `He encontrado ${found[0].name ? `«${safe(found[0].name)}»` : 'una tele'}.`}</p><div class="row">${found.map((one) =>
-        `<button class="btn ${one.ip === address ? 'main' : ''}" data-tv="${safe(one.ip)}" aria-pressed="${one.ip === address}">${safe(one.name || `Tele ${one.ip}`)}</button>`).join('')}</div>`
+        `<button class="btn ${one.ip === address ? 'main' : ''}" data-tv="${safe(one.ip)}" aria-pressed="${one.ip === address}">${safe(one.name || `Tele ${one.ip}`)}${one.known ? ', ya añadida' : ''}</button>`).join('')}</div>`
       : found ? '<p role="status">No la encuentro. Mira que esté encendida, y en el mismo wifi.</p>' : ''}
       ${busy ? '' : `<button class="btn ${some ? '' : 'main'}" data-go="find">${found ? 'Buscar otra vez' : 'Buscar la tele'}</button>`}
       <details ${found && !some ? 'open' : ''}><summary>Escribir su dirección a mano</summary>
@@ -259,7 +260,8 @@ export function openGuide(name, { api = '', ip = '', cast = '', pair = false, on
     draw();
     found = await post('tv/find').catch(() => []);
     busy = false;
-    if (found.length === 1) address = found[0].ip;
+    const fresh = found.filter((one) => !one.known);
+    if (found.length === 1 || fresh.length === 1) address = (fresh[0] || found[0]).ip;
     else if (found.length && !found.some((one) => one.ip === address)) address = '';
     if (box.isConnected) draw();
   }

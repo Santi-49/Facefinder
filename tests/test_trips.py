@@ -584,3 +584,24 @@ def test_the_most_important_trips_go_first(lived) -> None:
     chosen = Filter.read(Lib(), {"orden": "importancia"})
     assert Filter.read(Lib(), {}).best is False and "orden=importancia" in chosen.address()
     assert [trip.title for trip in _choose(Lib(), known, chosen)] == ["Roma", "Segovia"]
+
+
+def test_what_is_sent_during_a_trip_may_be_of_anywhere(lived) -> None:
+    there = shoot(lived, "2018-08-10", ROME, 3) + shoot(lived, "2018-08-12", ROME, 3)
+    mine = shoot(lived, "2018-08-11", None, 1)
+    sent = shoot(lived, "2018-08-11", None, 2, "movil Ines")
+    with lived:
+        for i, photo in enumerate(sent):
+            lived.execute(
+                "UPDATE files SET path = ? WHERE photo_id = ?",
+                (f"movil Ines/IMG-20180811-WA00{i}.jpg", photo),
+            )
+    (trip,) = find_trips(lived)
+    assert set(trip.photos) == {*there, *mine}
+
+
+def test_a_weekend_after_a_far_trip_is_another_one(lived) -> None:
+    far = shoot(lived, "2018-08-10", ROME, 4) + shoot(lived, "2018-08-12", ROME, 4)
+    after = shoot(lived, "2018-08-14", SEGOVIA, 8)
+    last, first = find_trips(lived)
+    assert set(first.photos) == set(far) and set(last.photos) == set(after)

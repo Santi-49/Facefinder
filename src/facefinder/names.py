@@ -18,6 +18,15 @@ SCREENSHOT = re.compile(
 )
 
 
+# WhatsApp: whoever sent it may have been anywhere
+SENT = re.compile(r"-wa\d+[^/]*$|whatsapp", re.IGNORECASE)
+
+
+def was_sent(path: str) -> bool:
+    """Tell whether a photo came through WhatsApp, so that its date does not say where it is of."""
+    return bool(SENT.search(path.replace("\\", "/")))
+
+
 def event_name(path: str) -> str:
     """Return what the name of a file or its folder says: '1405 MARRAKECH (7).jpg' is Marrakech."""
     folder, _, name = path.rpartition("/")

@@ -18,8 +18,6 @@ from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .db import read_setting
-
 log = logging.getLogger(__name__)
 
 VERSION = 19  # of the app that comes with this program: see tv/build.sh
@@ -38,7 +36,6 @@ REMOTE = 6466  # of the remote of the phones: every Android television has it, w
 PORTS = range(32768, 61000)
 CONNECT, PAIR = "_adb-tls-connect", "_adb-tls-pairing"
 LOOKS = 4  # times that the television is asked for that port, which takes a moment
-KNOWN = "televisions"  # in the settings: those used from this computer, which may be in two homes
 
 
 def answers(ip: str, port: int, wait: float = 1) -> bool:
@@ -311,86 +308,6 @@ def set_up(con: sqlite3.Connection, cache: Path, ip: str, address: str) -> None:
         with con:
             con.execute("INSERT OR REPLACE INTO settings VALUES ('tv_before', ?)", (before,))
     television.install(address)
-    remember(con, ip)
-
-
-def current(con: sqlite3.Connection) -> str:
-    """Return the address of the television of this computer, where it is now."""
-    return read_setting(con, "tv_here", "") or _usual(con)
-
-
-def _usual(con: sqlite3.Connection) -> str:
-    row = con.execute("SELECT value FROM settings WHERE key = 'tv_ip'").fetchone()
-    return row[0] if row else ""
-
-
-def _use(con: sqlite3.Connection, ip: str) -> None:
-    """Use a television only here, as the others of the house go on with theirs."""
-    here = "" if ip == _usual(con) else ip
-    with con:
-        con.execute("INSERT OR REPLACE INTO settings VALUES ('tv_here', ?)", (json.dumps(here),))
-
-
-def _note(con: sqlite3.Connection, ip: str, identity: str, name: str) -> None:
-    known = [one for one in read_setting(con, KNOWN, []) if identity != one["id"]]
-    known.append({"id": identity, "ip": ip, "name": name})
-    with con:
-        con.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (KNOWN, json.dumps(known)))
-
-
-def remember(con: sqlite3.Connection, ip: str) -> None:
-    """Keep the television that was set up.
-
-    It is that of all the house, unless this computer is somewhere else: then the other one, which
-    does not answer, is still the one of the house.
-    """
-    identity, name = ask_name(ip)
-    usual = _usual(con)
-    away = usual and usual != ip and read_setting(con, "pairs", {}) and not _is_there(usual)
-    if not away:
-        with con:
-            con.execute("INSERT OR REPLACE INTO settings VALUES ('tv_ip', ?)", (ip,))
-    _use(con, ip)
-    if identity:
-        _note(con, ip, identity, name)
-
-
-def _is_there(ip: str) -> bool:
-    return answers(ip, REMOTE) or answers(ip, DEBUG)
-
-
-def follow(con: sqlite3.Connection, address: str) -> str:
-    """Use the television that is here now, among those known. Return its address if it changes.
-
-    A computer may go to another home, and the router may give a television another address.
-    """
-    now, known = current(con), read_setting(con, KNOWN, [])
-    if not now:
-        return ""
-    identity, name = ask_name(now)
-    expected = {one["ip"]: one["id"] for one in known}
-    if identity and expected.get(now, identity) == identity:
-        if now not in expected:
-            _note(con, now, identity, name)
-        return ""
-    usual = _usual(con)
-    if usual != now and usual not in expected and _is_there(usual):
-        _use(con, usual)
-        return usual
-    if not known:
-        return ""
-    ids = {one["id"] for one in known}
-    for ip in find_televisions(address, REMOTE):
-        identity, name = ask_name(ip)
-        if identity in ids:
-            before = next(one["ip"] for one in known if one["id"] == identity)
-            if before == usual:  # that of the house, with another address
-                with con:
-                    con.execute("INSERT OR REPLACE INTO settings VALUES ('tv_ip', ?)", (ip,))
-            _use(con, ip)
-            _note(con, ip, identity, name)
-            return ip if ip != now else ""
-    return ""
 
 
 def take_away(con: sqlite3.Connection, cache: Path, ip: str) -> None:

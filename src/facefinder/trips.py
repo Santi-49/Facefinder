@@ -22,7 +22,7 @@ import numpy as np
 from .dates import MONTHS, without_impossible_day
 from .db import copies, read_setting
 from .families import list_families
-from .names import event_name, is_screenshot
+from .names import event_name, is_screenshot, was_sent
 from .places import fold, locate, town_names
 
 log = logging.getLogger(__name__)
@@ -32,6 +32,8 @@ FAR = 30  # kilometres from the house
 HOME_MONTHS = 3  # with photos in a place, at least, for someone to live there
 USUAL = 0.25  # of all the months: another house, or the one of the grandparents
 HERE = "España"  # where most of the trips are
+AROUND = 250  # kilometres from the house: a weekend, but not the same trip as one to
+ABROAD = 700  # somewhere further than this
 QUIET = 3  # days without photos that do not end a trip
 LEAST = 4  # photos of a trip
 MADE = "hecho|"  # how the keys of the trips that the user makes begin
@@ -136,6 +138,7 @@ class _Shot:
     lon: float | None
     place: str
     name: str  # what its folder says
+    sent: bool = False  # whether somebody sent it, from wherever they were
 
     @property
     def day(self) -> int:
@@ -153,7 +156,15 @@ def find_trips(con: sqlite3.Connection) -> list[Trip]:
         " WHERE taken IS NOT NULL AND LENGTH(taken) >= 7 AND hash IS NOT NULL"
     )
     shots = [
-        _Shot(photo, without_impossible_day(taken[:10]), lat, lon, place or "", event_name(path))
+        _Shot(
+            photo,
+            without_impossible_day(taken[:10]),
+            lat,
+            lon,
+            place or "",
+            name := event_name(path),
+            not name and lat is None and was_sent(path),
+        )
         for photo, taken, lat, lon, place, path in rows
         if not is_screenshot(path)
     ]
@@ -209,15 +220,27 @@ def _by_position(shots: list[_Shot]) -> list[list[_Shot]]:
     }
     days: dict[int, list[_Shot]] = defaultdict(list)
     for shot in shots:
-        if len(shot.taken) == 10:
+        if len(shot.taken) == 10 and not shot.sent:
             days[shot.day].append(shot)
+
+    def is_back(trip: list[_Shot], today: list[_Shot]) -> bool:
+        """Tell whether they came back from far to around the house, although not to it."""
+        near = homes[int(today[0].taken[:4])]
+        apart = [
+            min((_distance(shot, home) for home in near), default=0)
+            for shot in (*trip, *today)
+            if shot.lat is not None
+        ]
+        now = sum(shot.lat is not None for shot in today)
+        return bool(now) and max(apart[-now:]) < AROUND and max(apart[:-now], default=0) > ABROAD
+
     trips: list[list[_Shot]] = []
     trip: list[_Shot] = []
     last = 0
     for day in sorted(days):
         known = [away[shot.id] for shot in days[day] if shot.id in away]
         out = sum(known) * 2 >= len(known) if known else None  # or it is not known
-        if trip and (out is False or day - last > QUIET + 1):
+        if trip and (out is False or day - last > QUIET + 1 or is_back(trip, days[day])):
             trips.append(trip)
             trip = []
         if out:
