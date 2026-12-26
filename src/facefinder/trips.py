@@ -294,7 +294,7 @@ def _by_folder(shots: list[_Shot], people: set[str]) -> list[list[_Shot]]:
 def _far_ones(trips: list[list[_Shot]], shots: list[_Shot]) -> list[list[_Shot]]:
     """Leave out what the folders say that was in the towns around the house."""
     homes = _homes([shot for shot in shots if shot.lat is not None and len(shot.taken) == 10])
-    if not any(homes.values()):
+    if not trips or not any(homes.values()):  # to look for no town takes as long as for many
         return trips
     about = [{word for word in _words(trip) if word in _town_words()} for trip in trips]
     where = locate(set().union(*about))
