@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.30.5](https://github.com/Santi-49/Facefinder/compare/v1.30.4...v1.30.5) (2026-12-26)
+
+
+### Bug Fixes
+
+* a photo in a damaged part of the disk does not stop the others ([30bc14c](https://github.com/Santi-49/Facefinder/commit/30bc14c0d29898b393156ac03385fbb934edfd51))
+* several parts can open a new database at once ([33dd56c](https://github.com/Santi-49/Facefinder/commit/33dd56c1d5c3a2e447deaa9de44c66bd5d5e482b))
+
 ## [1.30.4](https://github.com/Santi-49/Facefinder/compare/v1.30.3...v1.30.4) (2026-12-26)
 
 
