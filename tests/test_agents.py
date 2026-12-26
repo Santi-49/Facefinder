@@ -5,6 +5,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from test_trips import HOME, ROME, SEGOVIA, shoot
 
 from facefinder import agents, config, db, folders, people
 from facefinder.cli import main
@@ -135,3 +136,53 @@ def test_the_copies_are_not_left_among_the_photos_even_if_they_are_in_pictures(
     with pytest.raises(ValueError, match="no se escribe"):
         folders.place_for_copies(con, "Ana")
     assert folders.clean_name("../a:b") == "ab" and folders.clean_name("..") == "Fotos"
+
+
+def test_an_agent_arranges_the_trips(con, ask, tmp_path) -> None:
+    for month in range(1, 13):
+        shoot(con, f"2018-{month:02}-05", HOME, 2)
+    rome = shoot(con, "2018-08-10", ROME, 6) + shoot(con, "2018-08-12", ROME, 5)
+    outing = shoot(con, "2018-10-20", SEGOVIA, 7)
+    day, trip = ask("trips")["trips"]
+    assert (trip["photos"], day["photos"], trip["labels"]) == (11, 7, [])
+
+    def titles() -> list[tuple[str, int]]:
+        return [(one["title"], one["photos"]) for one in ask("trips")["trips"]]
+
+    was = titles()
+    split = "trip-put", "--trip", trip["key"], "--from-day", "2018-08-12", "--new", "Playa"
+    for words in (
+        split,
+        ("trip-join", trip["key"], day["key"]),
+        ("trip-name", trip["key"], "Verano"),
+        ("trip-labels", trip["key"], "Mar"),
+        ("trip-remove", day["key"]),
+        ("trip-put", "--photo", outing[0], "--into", trip["key"]),
+    ):
+        plan = ask(*words)
+        assert plan["applied"] is False and titles() == was  # it only rehearses
+        assert ask(*words, "--apply")["applied"] is True
+        assert ask("trips")["trips"] != [day, trip]
+        assert ask("undo")["applied"] is False
+        assert ask("undo", "--apply")["applied"] is True
+        assert ask("trips")["trips"] == [day, trip]
+
+    made = ask(*split, "--apply")["into"]["key"]
+    assert sorted(titles()) == [("Playa", 5), ("Roma", 6), ("Segovia", 7)]
+    ask("trip-join", trip["key"], made, "--apply")
+    assert sorted(titles()) == [("Roma", 11), ("Segovia", 7)]
+    ask("trip-put", "--photo", rome[0], "--none", "--apply")
+    con.execute("DELETE FROM trip_photos WHERE photo_id = ?", (rome[0],))  # the user, meanwhile
+    con.commit()
+    assert "changed since then" in ask("undo", "--apply")["error"]
+    for words in (
+        ("trip-name", "nothing", "Verano"),
+        ("trip-name", trip["key"], " "),
+        ("trip-join", trip["key"], trip["key"]),
+        ("trip-put", "--none"),
+        ("trip-put", "--photo", 9999, "--none"),
+        ("trip-put", "--photo", outing[0], "--new", " "),
+        ("trip-put", "--photo", outing[0], "--from-day", "2018-01-01", "--none"),
+        ("trip-put", "--trip", trip["key"], "--from-day", "2020-01-01", "--none"),
+    ):
+        assert "error" in ask(*words, "--apply"), words

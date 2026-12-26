@@ -1,4 +1,4 @@
-"""Commands for the AI agents of the user: search, name and copy photos, answering with JSON.
+"""Commands for the AI agents of the user: search, name, copy and arrange trips, in JSON.
 
 What changes something only says what it would do, unless it is told to apply it. The photos of
 the user are never touched: they are copied out to a folder that is not among them.
@@ -15,12 +15,14 @@ from pathlib import Path
 from . import config, db, people
 from .folders import is_theirs
 from .gallery import copy_photos, place_copy
+from .labels import Labels, set_labels
 from .media import Media
 from .search import TextSearch
-from .trips import Trips
+from .trips import Trip, Trips, find_again, make_trip, put_photos, rename, set_wrong
 
 CHANGES = "agent_changes"  # in the settings, what can be undone
 KEPT = 50
+TRIPS = ("trip_names", "trip_labels", "not_trips", "trips_made")  # what is said about the trips
 MOST = 100  # photos in an answer, unless more are asked for
 
 
@@ -49,8 +51,29 @@ def add_commands(parser: argparse.ArgumentParser) -> None:
     name = commands.add_parser("name", help="name a group, or join it to somebody with that name")
     name.add_argument("id", type=int)
     name.add_argument("name")
-    undo = commands.add_parser("undo", help="undo the last name given by an agent")
-    for command in (export, name, undo):
+    undo = commands.add_parser("undo", help="undo the last change made by an agent")
+
+    join = commands.add_parser("trip-join", help="put all the photos of some trips in the first")
+    join.add_argument("key")
+    join.add_argument("others", nargs="+", metavar="key")
+    put = commands.add_parser("trip-put", help="put photos in another trip, a new one or none")
+    put.add_argument("--photo", type=int, action="append", default=[], metavar="ID")
+    put.add_argument("--trip", metavar="KEY", help="the photos of this one, all or of some days")
+    put.add_argument("--from-day", metavar="YYYY-MM-DD", default="")
+    put.add_argument("--to-day", metavar="YYYY-MM-DD", default="")
+    where = put.add_mutually_exclusive_group(required=True)
+    where.add_argument("--into", metavar="KEY")
+    where.add_argument("--new", metavar="NAME")
+    where.add_argument("--none", action="store_true", help="in no trip")
+    call = commands.add_parser("trip-name", help="change the name of a trip")
+    call.add_argument("key")
+    call.add_argument("name")
+    tag = commands.add_parser("trip-labels", help="change the labels of a trip, for these ones")
+    tag.add_argument("key")
+    tag.add_argument("labels", nargs="*")
+    remove = commands.add_parser("trip-remove", help="say that it is not a trip")
+    remove.add_argument("key")
+    for command in (export, name, undo, join, put, call, tag, remove):
         command.add_argument("--apply", action="store_true", help="do it, not only say it")
 
 
@@ -63,6 +86,11 @@ def answer(args: argparse.Namespace, con: sqlite3.Connection) -> dict:
         "export": _export,
         "name": _name,
         "undo": _undo,
+        "trip-join": _join_trips,
+        "trip-put": _put_in_trip,
+        "trip-name": _name_trip,
+        "trip-labels": _label_trip,
+        "trip-remove": _remove_trip,
     }
     try:
         return asks[args.ask](args, con)
@@ -88,19 +116,137 @@ def _people(_: argparse.Namespace, con: sqlite3.Connection) -> dict:
 
 
 def _trips(_: argparse.Namespace, con: sqlite3.Connection) -> dict:
+    trips = Trips().list(con)
+    labels = Labels().of(con, trips)
+    return {"trips": [_describe(trip) | {"labels": labels[trip.key]} for trip in trips]}
+
+
+def _describe(trip: Trip) -> dict:
     return {
-        "trips": [
-            {
-                "key": trip.key,
-                "title": trip.title,
-                "place": trip.place,
-                "first": trip.first,
-                "last": trip.last,
-                "photos": len(trip.photos),
-            }
-            for trip in Trips().list(con)
-        ]
+        "key": trip.key,
+        "title": trip.title,
+        "place": trip.place,
+        "first": trip.first,
+        "last": trip.last,
+        "photos": len(trip.photos),
     }
+
+
+def _pick(trips: list[Trip], key: str) -> Trip:
+    trip = find_again(key, trips)
+    if not trip:
+        raise AgentError(f"There is no trip {key!r}. See 'trips'.")
+    return trip
+
+
+def _change_trips(
+    args: argparse.Namespace, con: sqlite3.Connection, plan: dict, change: Callable[[], object]
+) -> dict:
+    """Do something with the trips, if it is to be applied, and keep how to undo it."""
+    if args.apply:
+        before = _about_trips(con)
+        change()
+        after = _about_trips(con)
+        names = [name for name in after if before.get(name) != after[name]]
+        names += [name for name in before if name not in after]
+        kept = {name: [before.get(name), after.get(name)] for name in names}
+        _keep(con, [*_changes(con), {"trips": kept}])
+    return plan | {"applied": args.apply}
+
+
+def _about_trips(con: sqlite3.Connection) -> dict[str, str]:
+    """Return all that was said about the trips: the settings, and by its id where a photo is."""
+    marks = ", ".join("?" * len(TRIPS))
+    found = dict(con.execute(f"SELECT key, value FROM settings WHERE key IN ({marks})", TRIPS))
+    rows = con.execute("SELECT photo_id, trip FROM trip_photos")
+    return found | {str(photo): trip for photo, trip in rows}
+
+
+def _undo_trips(con: sqlite3.Connection, kept: dict[str, list], apply: bool) -> dict:
+    now = _about_trips(con)
+    if any(now.get(name) != after for name, (_, after) in kept.items()):
+        raise AgentError("The trips have changed since then. The user can correct them.")
+    if apply:
+        with con:
+            for name, (before, _) in kept.items():
+                table, column = (
+                    ("settings", "key") if name in TRIPS else ("trip_photos", "photo_id")
+                )
+                con.execute(f"DELETE FROM {table} WHERE {column} = ?", (name,))
+                if before is not None:
+                    con.execute(f"INSERT INTO {table} VALUES (?, ?)", (name, before))
+        _keep(con, _changes(con)[:-1])
+    photos = sum(name not in TRIPS for name in kept)
+    return {"back_to": "the trips as they were", "photos": photos, "applied": apply}
+
+
+def _join_trips(args: argparse.Namespace, con: sqlite3.Connection) -> dict:
+    trips = Trips().list(con)
+    trip = _pick(trips, args.key)
+    others = [other for key in args.others if (other := _pick(trips, key)) != trip]
+    if not others:
+        raise AgentError("They are the same trip.")
+    photos = [photo for other in others for photo in other.photos]
+    plan = {"into": _describe(trip), "joins": [_describe(other) for other in others]}
+    return _change_trips(args, con, plan, lambda: put_photos(con, photos, trip.key))
+
+
+def _put_in_trip(args: argparse.Namespace, con: sqlite3.Connection) -> dict:
+    trips = Trips().list(con)
+    days = args.from_day or args.to_day
+    if bool(args.photo) == bool(args.trip) or days and not args.trip:
+        raise AgentError("Say which photos, with --photo, or with --trip and maybe some days.")
+    known = {photo.id: photo for photo in db.all_photos(con)}
+    if strange := set(args.photo) - known.keys():
+        raise AgentError(f"There is no photo {min(strange)}. See 'search'.")
+    photos = args.photo or _pick(trips, args.trip).photos
+    if days:
+        first, last = args.from_day or "0", args.to_day or "9"
+        photos = [i for i in photos if i in known and first <= (known[i].taken or "")[:10] <= last]
+    into = _pick(trips, args.into) if args.into else None
+    photos = [photo for photo in photos if not into or photo not in into.photos]
+    name = " ".join((args.new or "").split())
+    if not photos or args.new is not None and not name:
+        raise AgentError("There are no photos like that to move." if name or not args.new
+                         else "A trip needs a name.")  # fmt: skip
+    leave = [
+        {"key": trip.key, "title": trip.title, "photos": many, "of": len(trip.photos)}
+        for trip in trips
+        if (many := len(set(photos) & set(trip.photos)))
+    ]
+    plan = {"photos": len(photos), "leave": leave}
+    plan["into"] = _describe(into) if into else {"new": name} if name else None
+
+    def change() -> None:
+        key = into.key if into else make_trip(con, name) if name else ""
+        put_photos(con, photos, key)
+        if name:
+            plan["into"] = {"new": name, "key": key}
+
+    return _change_trips(args, con, plan, change)
+
+
+def _name_trip(args: argparse.Namespace, con: sqlite3.Connection) -> dict:
+    trips = Trips().list(con)
+    trip, name = _pick(trips, args.key), " ".join(args.name.split())
+    if not name:
+        raise AgentError("A trip needs a name.")
+    plan = {"trip": _describe(trip), "after": name}
+    return _change_trips(args, con, plan, lambda: rename(con, trip, name, trips))
+
+
+def _label_trip(args: argparse.Namespace, con: sqlite3.Connection) -> dict:
+    trips = Trips().list(con)
+    trip = _pick(trips, args.key)
+    labels = list(dict.fromkeys(one for text in args.labels if (one := " ".join(text.split()))))
+    plan = {"trip": _describe(trip), "before": Labels().of(con, trips)[trip.key], "after": labels}
+    return _change_trips(args, con, plan, lambda: set_labels(con, trip, labels, trips))
+
+
+def _remove_trip(args: argparse.Namespace, con: sqlite3.Connection) -> dict:
+    trip = _pick(Trips().list(con), args.key)
+    plan = {"trip": _describe(trip)}
+    return _change_trips(args, con, plan, lambda: set_wrong(con, trip.key))
 
 
 def _find(args: argparse.Namespace, con: sqlite3.Connection) -> list[db.Photo]:
@@ -212,6 +358,8 @@ def _undo(args: argparse.Namespace, con: sqlite3.Connection) -> dict:
     changes = _changes(con)
     if not changes:
         raise AgentError("There is nothing to undo.")
+    if kept := changes[-1].get("trips"):
+        return _undo_trips(con, kept, args.apply)
     change = people.Change(**changes[-1]["change"])
     if _names(con, change) != changes[-1]["left"]:
         raise AgentError("Those people have changed since then. The user can correct them.")
