@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.29.0](https://github.com/Santi-49/Facefinder/compare/v1.28.0...v1.29.0) (2026-12-26)
+
+
+### Features
+
+* each computer keeps what the others processed, also of photos that it does not have yet ([f5f7b86](https://github.com/Santi-49/Facefinder/commit/f5f7b86ed2db25b2b6a0cbc03979af646f4151ef))
+
 ## [1.28.0](https://github.com/Santi-49/Facefinder/compare/v1.27.1...v1.28.0) (2026-12-26)
 
 
