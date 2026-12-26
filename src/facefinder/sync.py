@@ -27,6 +27,7 @@ from typing import NamedTuple
 import numpy as np
 
 from .db import from_blobs, to_blob
+from .families import replace
 from .folders import is_theirs
 from .people import is_named
 from .places import fold
@@ -542,9 +543,11 @@ def _show_people(
         stays = root.get(uid, uid)
         if stays in here and here[stays] != person:
             con.execute("UPDATE faces SET person_id = ? WHERE person_id = ?", (here[stays], person))
+            replace(con, person, here[stays])
         elif stays in alive:
             here[stays] = person
     for person in {person for _, person in known} - set(here.values()):
+        replace(con, person, None)
         con.execute("DELETE FROM people WHERE id = ?", (person,))
     now = {p: row for p, *row in con.execute("SELECT id, name, born, hidden FROM people")}
     asked = {uid for (uid,) in con.execute("SELECT uid FROM sync_asks")}

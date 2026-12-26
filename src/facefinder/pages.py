@@ -334,7 +334,11 @@ def photos_page(lib: Library, search: Search) -> None:
         )
         if text and not lib.text.ready:
             note = tell("Preparando la búsqueda. La primera vez descarga un modelo de 300 MB.")
-            await run.io_bound(lib.text.prepare)
+            try:
+                await run.io_bound(lib.text.prepare)
+            except OSError:
+                tell("Hace falta internet, solo la primera vez, para buscar por lo que se ve. De"
+                     " momento se busca por el lugar y el nombre.")  # fmt: skip
             if not note.is_deleted:
                 note.delete()
         update(text=text, people=[*search.people, *(i for i in found if i not in search.people)])
@@ -700,6 +704,7 @@ MISSING = (
 )
 
 
+NOT_A_NAME = "Así se llaman los que aún no tienen nombre. Escribe otro."
 ENOUGH_NOES = 6  # after these in a row, the rest will not be either
 
 
@@ -817,9 +822,9 @@ def people_page(lib: Library, limit: int) -> None:
             )
             html(text, "p").classes("mute")
             with ui.element("div").classes("row family"):
-                value = f'value="{escape(editing.name)}" ' if editing.name else ""
-                value += 'placeholder="Primos de Burgos, amigos del cole…" aria-label="Nombre"'
-                text_field(rename, value)
+                hint = "Primos de Burgos, amigos del cole…"
+                text_field(rename, f'placeholder="{hint}" aria-label="Nombre" maxlength=40',
+                           editing.name)  # fmt: skip
                 button("Guardar", save, "main")
                 button("Cancelar", lambda: change_family(None))
                 if old_name and not editing.home:
@@ -970,7 +975,7 @@ def people_page(lib: Library, limit: int) -> None:
                     html(samples(person)).style("display:contents")
                 text_field(
                     lambda text: name(person, text, box),
-                    'placeholder="¿Quién es?" aria-label="¿Quién es?" list=names',
+                    'placeholder="¿Quién es?" aria-label="¿Quién es?" list=names maxlength=60',
                 )
                 with ui.element("div").classes("foot"):
                     html(count(person.photos, "foto", "fotos"), "span").classes("mute")
@@ -978,7 +983,9 @@ def people_page(lib: Library, limit: int) -> None:
 
         def name(person: db.Person, text: str, box: ui.element) -> None:
             text = text.strip()
-            if text and not box.is_deleted:
+            if text and not people.is_named(text):
+                tell(NOT_A_NAME)
+            elif text and not box.is_deleted:
                 change = people.rename(lib.con, person.id, text)
                 joined = change.person != person.id
                 known.refresh()
@@ -1099,7 +1106,9 @@ def person_page(lib: Library, person: int) -> None:
 
         def rename(text: str) -> None:
             text = text.strip()
-            if text and text != who.name:
+            if text and not people.is_named(text):
+                tell(NOT_A_NAME)
+            elif text and text != who.name:
                 change = people.rename(lib.con, person, text)
                 lib.was_corrected()
                 if change.person != person:
@@ -1198,10 +1207,11 @@ def person_page(lib: Library, person: int) -> None:
                 face.on("click", choose_cover)
                 html(f'<img src="{face_url(who.cover)}" alt="Portada"><span>Cambiar</span>')
             with ui.element("div").style("flex:1; min-width:260px"):
-                value = f'value="{escape(who.name)}"' if named else ""
-                text_field(rename, f'{value} placeholder="¿Quién es?" aria-label="Nombre"').classes(
-                    "title-field", remove="field"
-                )
+                text_field(
+                    rename,
+                    'placeholder="¿Quién es?" aria-label="Nombre" maxlength=60',
+                    who.name if named else "",
+                ).classes("title-field", remove="field")
                 with ui.element("div").classes("row").style("gap:4px"):
                     html(count(who.photos, "foto", "fotos"), "span").classes("mute")
                     if named:
@@ -1471,7 +1481,8 @@ def processing_page(lib: Library) -> None:
             photos, videos, _ = work.work
             left = [count(photos, "foto", "fotos")] if photos else []
             left += [count(videos, "vídeo", "vídeos")] if videos else []
-            text = f"Faltan {' y '.join(left)}." if left else f"{number(done)} fotos y vídeos."
+            everything = count(done, "foto o vídeo", "fotos y vídeos")
+            text = f"Faltan {' y '.join(left)}." if left else f"{everything}."
             html(f"{text} {remaining(pending)}", "p")
             if pending:
                 html("Mira cada foto una sola vez, para saber quién sale y qué se ve. Mientras"

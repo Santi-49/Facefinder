@@ -12,6 +12,7 @@ from . import db
 from .absorb import absorb
 from .duplicates import stack_photos
 from .engine import Engine
+from .folders import find_absent, list_folders
 from .group import group_unnamed
 from .identify import identify
 from .index import index_photos, pending_work, progress, scan_folders
@@ -202,7 +203,10 @@ class Processor:
         self._remember(con, unrecognised=1, processing=1)
         while self._go_through(con, engine, looker):
             log.info("There are new photos, and they go before the videos")
-        self._remember(con, speed=self.speed, video_speed=self.video_speed, processing=0)
+        self._remember(con, speed=self.speed, video_speed=self.video_speed)
+        # With its disk unplugged, what is left waits for it
+        absent = find_absent([folder.path for folder in list_folders(con)])
+        self._remember(con, processing=int(bool(absent and progress(con)[db.PENDING])))
         self._recognise(con)
         self.finished_runs += 1
 

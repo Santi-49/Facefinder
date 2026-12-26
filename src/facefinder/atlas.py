@@ -1,6 +1,7 @@
 """The map of the places where photos were taken."""
 
 import json
+from html import escape
 
 from nicegui import run, ui
 
@@ -50,7 +51,7 @@ def map_page(lib: Library, search: Search) -> None:
             '<script src="/static/leaflet.js"></script><script src="/static/map.js"></script>'
         )
         with ui.element("div").classes("row").style("margin-bottom:18px"):
-            title = f"Mapa de {search.names(lib)}" if search.people else "Mapa"
+            title = f"Mapa de {escape(search.names(lib))}" if search.people else "Mapa"
             html(title, "h1")
             if search.people or search.text:
                 button("Ver todo el mapa", lambda: ui.navigate.to("/mapa"))

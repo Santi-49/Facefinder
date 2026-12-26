@@ -1,6 +1,7 @@
 """SQLite storage for photos, faces and people."""
 
 import json
+import logging
 import sqlite3
 import time
 from collections import Counter
@@ -10,6 +11,8 @@ from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
+
+log = logging.getLogger(__name__)
 
 # faces.source: 'manual' (set by the user, never changed), 'reference' (trusted
 # example used to recognise others) or 'auto' (assigned by the program).
@@ -143,6 +146,19 @@ def backup(con: sqlite3.Connection, folder: Path) -> None:
     target = sqlite3.connect(folder / f"faces-{time.localtime().tm_wday}.db")
     con.backup(target)
     target.close()
+
+
+def read_setting(con: sqlite3.Connection, key: str, usual):
+    """Return something kept as JSON or, if it is damaged or missing, the usual."""
+    row = con.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+    try:
+        value = json.loads(row[0]) if row else usual
+    except (TypeError, ValueError):
+        value = None
+    if isinstance(value, type(usual)):
+        return value
+    log.warning("The setting '%s' was damaged, and starts again", key)
+    return usual
 
 
 def library(con: sqlite3.Connection) -> str:

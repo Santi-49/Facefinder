@@ -163,7 +163,7 @@ img.waiting, img.lost { content: url("data:image/svg+xml,<svg xmlns='http://www.
 .choosing button.gone img { filter: grayscale(1); opacity: .5; box-shadow: 0 0 0 3px var(--bg), 0 0 0 7px var(--line); } .choosing button.gone small { font-size: 0; } .choosing button.gone small::after { content: "No sale con el grupo"; font-size: 14px; color: var(--bad); }
 .family { margin: 18px 0 8px; } .family .field { flex: 0 1 320px; }
 .known .faint { opacity: .4; } .known .faint:hover, .known .faint:focus-visible { opacity: 1; }
-.known b { display: block; margin-top: 10px; font-size: 17px; font-weight: 600; line-height: 1.2; }
+.known b { display: block; overflow-wrap: anywhere; margin-top: 10px; font-size: 17px; font-weight: 600; line-height: 1.2; }
 .known small { color: var(--mute); font-size: 15px; }
 .groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 32px 36px; margin: 22px 0 28px; }
 .samples { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; border: 0; padding: 0; background: none; width: 100%; margin-bottom: 10px; }

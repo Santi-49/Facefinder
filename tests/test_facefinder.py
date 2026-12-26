@@ -2733,3 +2733,94 @@ def test_forgets_only_what_was_seen_since_a_moment(con, saver) -> None:
     assert left == [900]
     with pytest.raises(ValueError):
         saver.forget_since(now + 3600)
+
+
+def test_joining_two_people_keeps_the_place_of_the_one_who_goes(con, saver):
+    with con:
+        con.execute("INSERT INTO people(name) VALUES ('Eva')")
+    ana, ben, eva = (db.person_id(con, name) for name in ("Ana", "Ben", "Eva"))
+
+    def cousins():
+        return next((f.people for f in families._saved(con) if f.name == "Primos"), [])
+
+    families.save_family(con, "", families.Family("Primos", [ana]))
+    for usual, joined in (([ana], [ben]), ([ana, ben], [ben])):
+        saver.set_usual(usual)
+        change = people.merge(con, ana, ben)
+        assert saver.state()["family"] == joined and cousins() == [ben]
+        people.undo(con, change)
+        assert set(saver.state()["family"]) == set(usual) and cousins() == [ana]
+    # The one who stays has a family already
+    saver.set_usual([])
+    families.save_family(con, "", families.Family("Amigos", [ben, eva]))
+    change = people.merge(con, ana, ben)
+    assert cousins() == []
+    people.undo(con, change)
+    assert cousins() == [ana]
+
+
+@pytest.mark.parametrize("damaged", ["", "null", '{"on": true, "fam', "[1]", '{"family": "x"}'])
+def test_a_damaged_setting_does_not_stop_the_program(con, saver, damaged):
+    with con:
+        for key in ("saver", "families", "not_trips"):
+            con.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (key, damaged))
+        place = '{"photos": [1], "at": null}'
+        con.execute("INSERT OR REPLACE INTO settings VALUES ('now', ?)", (place,))
+    assert families.list_families(con) == []
+    opened = Saver(saver.database, saver._media)
+    assert opened.state()["family"] == [] and opened.list_trips() == []
+
+
+def test_the_photos_go_on_if_the_clock_is_put_back(saver, monkeypatch):
+    wait_for_photos(saver)
+    first = saver.watch()["slide"]
+    now = time.time()
+    monkeypatch.setattr("facefinder.saver.time.time", lambda: now - 7200)
+    assert saver.watch()["left"] <= saver.settings.seconds
+    monkeypatch.setattr("facefinder.saver.time.time", lambda: now - 7200 + 61)
+    assert saver.watch()["slide"] != first
+
+
+def test_what_was_left_waits_for_its_disk(con, photos, tmp_path, monkeypatch):
+    from facefinder import processing
+
+    add_folder(con, photos)
+    monkeypatch.setattr(processing, "Engine", lambda models: FakeEngine())
+    monkeypatch.setattr(processing, "Looker", lambda models: FakeLooker())
+    work = processing.Processor(
+        tmp_path / "faces.db", tmp_path, Media(tmp_path / "faces.db", tmp_path / "cache")
+    )
+    scan_folders(con)
+    away = photos.rename(tmp_path / "unplugged")
+    work.start()
+    work.wait()
+    assert work.counts[db.PENDING] == 3 and work.finished_runs == 1
+    away.rename(photos)
+    work.check_folder()
+    work.wait()
+    assert work.counts[db.PENDING] == 0
+
+
+def test_without_internet_the_places_are_still_found(con, tmp_path, monkeypatch):
+    photo = add_photo(con, "a.jpg")
+    con.execute("UPDATE photos SET place = 'Roma, Lacio, Italia' WHERE id = ?", (photo,))
+    other = add_photo(con, "b.jpg")
+    con.execute("INSERT INTO looks VALUES (?, NULL, ?)", (other, db.to_blob(unit(1))))
+    con.commit()
+    text = TextSearch(tmp_path)
+    tried = []
+
+    def fail():
+        tried.append(1)
+        raise OSError("no internet")
+
+    monkeypatch.setattr(text, "prepare", fail)
+    monkeypatch.setattr(text, "_load", lambda con: (np.array([other]), [None], None))
+    everything = db.all_photos(con)
+    assert [p.id for g in text.find(con, "roma", everything) for p in g.photos] == [photo]
+    assert text.find(con, "nieve", everything) == [] == text.find(con, "tarta", everything)
+    assert len(tried) == 1
+
+
+def test_a_date_that_has_not_come_yet_is_not_one():
+    assert dates.parse("1/2/2005") == "2005-02-01" and dates.parse("1/2/2099") is None
