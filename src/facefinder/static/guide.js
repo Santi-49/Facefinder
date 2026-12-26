@@ -17,42 +17,42 @@ const TELEVISION = [
     screen: HOME,
     text: 'Sirve cualquiera con Android TV o Google TV, como muchas de Sony, Philips, Xiaomi o TCL. Las Samsung y las LG necesitan un aparato con Google TV en el HDMI. La tele y este ordenador tienen que estar en el mismo wifi, no en el de invitados.',
   },
+  { title: 'Busca tu tele', key: '', find: true },
   {
     title: 'Abre los Ajustes', key: 'gear',
     screen: `${HOME}<div class="g-gear here">Ajustes</div>`,
     text: 'Pulsa el botón de Ajustes del mando. Si no tiene, ve a la rueda dentada que hay arriba a la derecha.',
   },
   {
-    title: 'Entra en Preferencias del dispositivo', key: 'ok',
-    screen: list('Ajustes', ['Red e Internet', 'Cuentas', 'Aplicaciones', 'Preferencias del dispositivo'], 3),
-    text: 'Suele estar al final de la lista. En las teles con Google TV se llama Sistema.',
+    title: 'Entra en Sistema', key: 'ok',
+    screen: list('Ajustes', ['Red e Internet', 'Cuentas', 'Aplicaciones', 'Sistema'], 3),
+    text: 'Suele estar al final de la lista. En las teles con Android TV se llama Preferencias del dispositivo.',
   },
   {
     title: 'Entra en Información', key: 'ok',
-    screen: list('Preferencias del dispositivo', ['Información', 'Fecha y hora', 'Idioma', 'Sonido'], 0),
+    screen: list('Sistema', ['Información', 'Fecha y hora', 'Idioma', 'Sonido'], 0),
     text: 'En algunas teles se llama Acerca de.',
   },
   {
-    title: 'Pulsa OK siete veces sobre Compilación', key: 'ok', often: true,
-    screen: list('Información', ['Nombre del dispositivo', 'Versión', 'Compilación'], 2, '<em class="g-seven"></em>')
+    title: 'Pulsa OK siete veces sobre Número de compilación', key: 'ok', often: true,
+    screen: list('Información', ['Nombre del dispositivo', 'Versión', 'Número de compilación'], 2, '<em class="g-seven"></em>')
       + '<div class="g-toast">Ya eres desarrollador</div>',
-    text: 'Está abajo del todo, y puede llamarse Compilación del SO de Android TV. No abre nada: tú sigue pulsando hasta que salga el aviso.',
+    text: 'Está abajo del todo, y puede llamarse solo Compilación, o Compilación del SO de Android TV. No abre nada: tú sigue pulsando hasta que salga el aviso.',
   },
   {
     title: 'Vuelve atrás y entra en Opciones para desarrolladores', key: 'back',
-    screen: list('Preferencias del dispositivo', ['Información', 'Fecha y hora', 'Idioma', 'Opciones para desarrolladores'], 3),
+    screen: list('Sistema', ['Información', 'Fecha y hora', 'Idioma', 'Opciones para desarrolladores'], 3),
     text: 'Pulsa Atrás una vez. Es una opción nueva, que antes no salía.',
   },
   {
     title: 'Activa la depuración', key: 'ok',
-    screen: list('Opciones para desarrolladores', ['Permanecer activo', 'Depuración ADB'], 1, '<em class="g-on"></em>'),
-    text: 'Se llama Depuración ADB o Depuración USB. Permite que este ordenador instale las fotos. Si la tele pide confirmarlo, acepta.',
+    screen: list('Opciones para desarrolladores', ['Permanecer activo', 'Depuración USB', 'Depuración inalámbrica'], 2, '<em class="g-on"></em>'),
+    text: 'Activa Depuración USB y también Depuración inalámbrica. Si solo hay una, que puede llamarse Depuración ADB, basta con esa. Permite que este ordenador instale las fotos. Si la tele pide confirmarlo, acepta.',
   },
-  { title: 'Busca tu tele', key: '', find: true },
   {
     title: 'Instala y acepta en la tele', key: 'ok', install: true,
     screen: `${HOME}<div class="g-ask"><b>¿Permitir la depuración?</b><span class="g-box">${DONE}Permitir siempre desde este ordenador</span><span class="g-yes here">Aceptar</span></div>`,
-    text: 'Pulsa Instalar aquí y mira la tele: pregunta si confía en este ordenador. Marca Permitir siempre y acepta con el mando.',
+    text: 'Pulsa Instalar aquí y mira la tele: puede preguntar si confía en este ordenador. Marca Permitir siempre y acepta con el mando. Las más nuevas piden un código, y entonces sale aquí dónde escribirlo.',
   },
   {
     title: 'Ya está', key: '',
@@ -60,6 +60,13 @@ const TELEVISION = [
     text: 'Las fotos empiezan solas cuando nadie usa la tele. Para verlas ya, pulsa Poner en la tele, o abre Facefinder en la tele. Este ordenador tiene que estar encendido, con Facefinder abierto.',
   },
 ];
+
+// The televisions with Android 14 or later let the computer in with a code
+const PAIR = {
+  title: 'Escribe el código de la tele', key: 'ok', pair: true,
+  screen: `${HOME}<div class="g-ask"><b>Vincular con el dispositivo</b><span class="g-number">123456</span><span>192.168.1.20:37123</span></div>`,
+  text: 'Solo se hace una vez. En la tele, entra en Opciones para desarrolladores, Depuración inalámbrica, y elige Vincular dispositivo con código. Deja abierto el código en la tele y escríbelo aquí.',
+};
 
 const VISITS = [
   {
@@ -147,22 +154,24 @@ const REMOTE = `<div class="g-remote" aria-hidden="true"><i data-key="gear"><svg
   <div><i data-key="arrows">&#9650;</i><i data-key="arrows">&#9664;</i><i data-key="ok">OK</i><i data-key="arrows">&#9654;</i><i data-key="arrows">&#9660;</i></div>
   <i data-key="back">Atrás</i></div>`;
 
-export function openGuide(name, { api = '', ip = '', cast = '', onDone = () => {} } = {}) {
+export function openGuide(name, { api = '', ip = '', cast = '', pair = false, onDone = () => {} } = {}) {
   const steps = { television: TELEVISION, cast: CAST }[name] || VISITS;
   const box = document.body.appendChild(document.createElement('dialog'));
   box.className = 'guide';
   let at = 0, address = ip, found = null, busy = false, said = '', installed = false, serial = null, copied = '';
+  let pairing = pair, code = '', port = '';
+  if (pair) at = steps.findIndex((step) => step.install);
 
-  const post = (path, value) => fetch(`${api}/${path}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }),
+  const post = (path, value, more = {}) => fetch(`${api}/${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value, ...more }),
   }).then((answer) => { if (!answer.ok) throw new Error(path); return answer.json(); });
 
   function finder() {
     const some = found && found.length;
     return `<div class="g-find">${busy ? '<p role="status">Buscando en el wifi de casa…</p>' : some
-      ? `<p>${some > 1 ? 'Hay varias. Elige la tuya.' : 'La he encontrado.'}</p><div class="row">${found.map((one) =>
-        `<button class="btn ${one === address ? 'main' : ''}" data-tv="${safe(one)}" aria-pressed="${one === address}">Tele ${safe(one)}</button>`).join('')}</div>`
-      : found ? '<p role="status">No la encuentro. Mira que esté encendida, en el mismo wifi y con la depuración activada.</p>' : ''}
+      ? `<p>${some > 1 ? 'Hay varias. Elige la tuya.' : `He encontrado ${found[0].name ? `«${safe(found[0].name)}»` : 'una tele'}.`}</p><div class="row">${found.map((one) =>
+        `<button class="btn ${one.ip === address ? 'main' : ''}" data-tv="${safe(one.ip)}" aria-pressed="${one.ip === address}">${safe(one.name || `Tele ${one.ip}`)}</button>`).join('')}</div>`
+      : found ? '<p role="status">No la encuentro. Mira que esté encendida, y en el mismo wifi.</p>' : ''}
       ${busy ? '' : `<button class="btn ${some ? '' : 'main'}" data-go="find">${found ? 'Buscar otra vez' : 'Buscar la tele'}</button>`}
       <details ${found && !some ? 'open' : ''}><summary>Escribir su dirección a mano</summary>
         <div class="g-tv small"><div class="g-screen">${list('Red e Internet', ['Casa', 'Dirección IP'], 1, '<em>192.168.1.20</em>')}</div></div>
@@ -219,12 +228,17 @@ export function openGuide(name, { api = '', ip = '', cast = '', onDone = () => {
     if (box.isConnected) draw();
   }
 
+  const pairer = () => `<div class="g-find"><div class="row"><input class="field" data-pair value="${safe(code)}" placeholder="123456" maxlength="7" inputmode="numeric" autocomplete="off" aria-label="Código de la tele">
+    <button class="btn main" data-go="pair" ${busy ? 'disabled' : ''}>Emparejar</button></div><p role="status">${safe(said)}</p>
+    <details ${port ? 'open' : ''}><summary>Si no funciona</summary><p>Debajo del código, la tele pone su dirección. Escribe aquí el número que va detrás de los dos puntos.</p>
+    <input class="field" data-port value="${safe(port)}" placeholder="37123" maxlength="5" inputmode="numeric" autocomplete="off" aria-label="Puerto de la tele"></details></div>`;
+
   function draw() {
-    const step = steps[at], last = at === steps.length - 1;
-    const waits = (step.find && !address) || (step.install && !installed);
+    const step = pairing && steps[at].install ? PAIR : steps[at], last = at === steps.length - 1;
+    const waits = (step.find && !address) || step.pair || (step.install && !installed);
     box.innerHTML = `<header><span>${at + 1} de ${steps.length}</span><button class="btn plain" data-go="close">Cerrar</button></header>
       <div class="g-body">${step.find ? '' : `<div class="g-scene"><div class="g-tv"><div class="g-screen">${step.screen}</div></div>${step.key ? REMOTE : ''}</div>`}
-      <h1 tabindex="-1">${step.title}</h1>${step.text ? `<p>${step.text}</p>` : ''}${step.find ? finder() : ''}${steps === CAST ? casting(step) : ''}
+      <h1 tabindex="-1">${step.title}</h1>${step.text ? `<p>${step.text}</p>` : ''}${step.find ? finder() : ''}${step.pair ? pairer() : ''}${steps === CAST ? casting(step) : ''}
       ${step.install ? `<div class="row"><button class="btn ${installed ? '' : 'main'}" data-go="install" ${busy ? 'disabled' : ''}>${installed ? 'Volver a instalar' : 'Instalar'}</button><p role="status">${safe(said)}</p></div>` : ''}</div>
       <footer>${at ? '<button class="btn" data-go="back">Atrás</button>' : ''}
       ${waits ? '' : `<button class="btn main push" data-go="${last ? 'close' : 'next'}">${last ? 'Entendido' : 'Siguiente'}</button>`}</footer>`;
@@ -235,6 +249,7 @@ export function openGuide(name, { api = '', ip = '', cast = '', onDone = () => {
     at = to;
     said = '';
     draw();
+    if (steps[at].find && !found && !busy) find();
     box.scrollTop = 0;
     box.querySelector('h1').focus();
   }
@@ -244,21 +259,30 @@ export function openGuide(name, { api = '', ip = '', cast = '', onDone = () => {
     draw();
     found = await post('tv/find').catch(() => []);
     busy = false;
-    if (found.length === 1) [address] = found;
+    if (found.length === 1) address = found[0].ip;
+    else if (found.length && !found.some((one) => one.ip === address)) address = '';
     if (box.isConnected) draw();
   }
 
-  async function install() {
+  async function install(more = {}) {
     busy = true;
-    said = 'Conectando. Mira la tele y acepta.';
+    said = more.code ? 'Emparejando. Puede tardar un minuto. No cierres el código en la tele.' : 'Conectando. Mira la tele, que puede preguntar.';
     draw();
-    const answer = await post('tv', address).catch(() => ({ problem: 'No se ha podido. Vuelve a intentarlo.' }));
+    const answer = await post('tv', address, more).catch(() => ({ problem: 'No se ha podido. Vuelve a intentarlo.' }));
     busy = false;
     installed = !answer.problem;
-    said = answer.problem || '';
+    said = answer.pair && !more.code ? '' : answer.problem || '';
+    pairing = Boolean(answer.pair);
     if (!box.isConnected) return;
     if (installed) go(at + 1);
     else draw();
+  }
+
+  function enter() {
+    code = box.querySelector('[data-pair]').value.replace(/\s/g, '');
+    port = box.querySelector('[data-port]').value.trim();
+    if (!/^\d{6}$/.test(code)) { said = 'El código son seis cifras.'; draw(); return; }
+    install({ code, port: Number(port) || null });
   }
 
   box.addEventListener('click', (event) => {
@@ -269,19 +293,22 @@ export function openGuide(name, { api = '', ip = '', cast = '', onDone = () => {
     const { go: action } = button.dataset;
     if (action === 'close') box.close();
     else if (action === 'next') go(at + 1);
+    else if (action === 'back' && pairing && steps[at].install) { pairing = false; said = ''; draw(); }
     else if (action === 'back') go(at - 1);
     else if (action === 'find') find();
     else if (action === 'install') install();
+    else if (action === 'pair') enter();
     else if (action === 'code') saveCode();
     else if (action === 'serial') readSerial();
     else if (action === 'check') check();
   });
   box.addEventListener('change', ({ target }) => {
-    if (!target.matches('.field') || target.matches('[data-code]')) return;
+    if (!target.matches('.field') || target.matches('[data-code], [data-pair], [data-port]')) return;
     address = target.value.trim();
     draw();
   });
   box.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && event.target.matches('[data-pair], [data-port]') && !busy) enter();
     if (event.target.matches('input')) return;
     const button = box.querySelector(event.key === 'ArrowRight' ? '[data-go="next"]' : event.key === 'ArrowLeft' ? '[data-go="back"]' : 'none');
     if (button) button.click();

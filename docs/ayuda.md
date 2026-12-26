@@ -88,7 +88,15 @@ Sirve cualquiera con Android TV o Google TV. Las Samsung y las LG usan otro sist
 aparato con Google TV conectado al HDMI. La tele y el ordenador tienen que estar en el mismo wifi, y
 el ordenador encendido con Facefinder abierto.
 
-Se prepara en «Salvapantallas»: pulsa «Encender» y luego «Preparar la tele». La guía enseña cada paso.
+Se prepara en «Salvapantallas»: pulsa «Encender» y luego «Preparar la tele». La guía encuentra la tele
+sola y enseña cada paso.
+
+Las teles con Android 14 o posterior, como los aparatos con Google TV, piden además un código la primera
+vez. Está en la tele, en Ajustes, Sistema, Opciones para desarrolladores, Depuración inalámbrica,
+«Vincular dispositivo con código». Hay que tener activadas Depuración USB y Depuración inalámbrica.
+
+Si llevas el ordenador a otra casa, prepara allí la otra tele. La de tu casa no cambia, y al volver el
+ordenador la usa otra vez solo.
 
 | Botón del mando | Qué hace |
 |---|---|
@@ -126,8 +134,12 @@ El disco para la tele no sirve como copia de seguridad.
 Facefinder abierto, y que los dos están en el mismo wifi. Un wifi de invitados o un amplificador con
 otro nombre suele ser otra red.
 
-**La guía no encuentra la tele.** Tiene que estar encendida y con la depuración activada. Si la has
-activado y sigue sin salir, apágala del todo y vuelve a encenderla.
+**La guía no encuentra la tele.** Tiene que estar encendida y en el mismo wifi. Si no sale, apágala del
+todo y vuelve a encenderla, o escribe su dirección a mano.
+
+**La tele está, pero no deja entrar.** Mira que la depuración siga activada. En las teles nuevas, la
+Depuración inalámbrica puede apagarse sola al reiniciarlas. Las fotos siguen saliendo igual: solo hace
+falta para encenderlas desde el ordenador, cambiar los tiempos o actualizar la aplicación de la tele.
 
 **Arriba pone «No se encuentran tus fotos».** El disco donde están no está conectado. Al conectarlo
 vuelve todo solo, sin hacer nada más.

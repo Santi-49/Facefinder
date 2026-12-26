@@ -579,9 +579,9 @@
     draw();
   }
 
-  async function guide(name) {
+  async function guide(name, more = {}) {
     const { openGuide } = await import(`./guide.js?${VERSION}`);
-    openGuide(name, { api, ip: state.tv_ip, cast: state.cast_id, onDone: (installed) => { if (installed) { tv = null; television({}); } } });
+    openGuide(name, { api, ip: state.tv_ip, cast: state.cast_id, ...more, onDone: (installed) => { if (installed) { tv = null; television({}); } } });
   }
 
   async function install(button) {
@@ -589,12 +589,15 @@
     const tell = (text) => { said = text; draw(); };
     button.disabled = true;
     tell('Conectando con la tele… Mira si pregunta algo.');
+    const ip = root.querySelector('.saver-more .field').value;
     try {
       const answer = await fetch(`${api}/tv`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ value: root.querySelector('.saver-more .field').value }),
+        body: JSON.stringify({ value: ip }),
       });
-      tell((await answer.json()).problem || 'Listo. Las fotos tienen que aparecer ahora en la tele.');
+      const told = await answer.json();
+      if (told.pair) guide('television', { ip, pair: true });
+      tell(told.problem || 'Listo. Las fotos tienen que aparecer ahora en la tele.');
     } catch { tell('No se ha podido. Vuelve a intentarlo.'); }
     button.disabled = false;
     television({});

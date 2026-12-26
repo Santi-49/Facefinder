@@ -38,7 +38,16 @@ from .saver_web import PORT, House, Network, controls, local_address, television
 from .settings import library_page, other_page, settings_page
 from .share import ShareError, Sharing
 from .shell import STATIC, Library, html, page
-from .television import VERSION, Television, TelevisionError, find_adb, find_televisions, set_up
+from .television import (
+    VERSION,
+    NotPairedError,
+    Television,
+    TelevisionError,
+    find_adb,
+    follow,
+    list_televisions,
+    set_up,
+)
 from .trips import Trips
 from .trips_page import Filter, trip_page, trips_page
 from .update import Updater
@@ -48,6 +57,7 @@ log = logging.getLogger(__name__)
 
 
 READERS = 2  # copies made at once: more only make a hard disk slower
+FOLLOW_EVERY = 300  # seconds between two looks at which television is here
 DISKS_EVERY = 10  # seconds between two looks at whether the folders are there
 LOOK_EVERY = 6 * 3600  # seconds between two looks for new photos without the window
 PATIENCE = 0.4  # seconds that a page waits for a picture
@@ -332,14 +342,23 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
         return saver.state()
 
     @app.post("/saver/tv")
-    def set_television(value: Annotated[str, Body(embed=True)]) -> dict:
+    def set_television(
+        value: Annotated[str, Body()],
+        code: Annotated[str, Body()] = "",
+        port: Annotated[int | None, Body()] = None,
+    ) -> dict:
+        """Install it on the television. The new ones ask first for the code that they show."""
         con = db.connect(config.DB_PATH)
         try:
+            if code:
+                Television(find_adb(config.CACHE_DIR), value.strip()).pair(code, port)
             set_up(con, config.CACHE_DIR, value.strip(), television_address(saver))
             saver.was_let_in()
             take_back()
+        except NotPairedError as error:
+            return {"problem": str(error), "pair": True}
         except TelevisionError as error:
-            return {"problem": str(error)}
+            return {"problem": str(error), "pair": bool(code)}
         except Exception as error:
             log.exception("The television could not be set up")
             return {"problem": f"No se ha podido: {error}"}
@@ -355,8 +374,8 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
         return television
 
     @app.post("/saver/tv/find")
-    def search_television() -> list[str]:
-        return find_televisions(local_address())
+    def search_television() -> list[dict]:
+        return list_televisions(local_address())
 
     @app.post("/saver/tv/times")
     def television_times(
@@ -406,6 +425,23 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
             log.info("The app of the television was not updated: %s", error)
 
     app.timer(60, update_app)
+
+    async def follow_television() -> None:
+        """Go on with the television that is here, if this computer or its address changed."""
+
+        def look() -> str:
+            con = db.connect(config.DB_PATH)
+            try:
+                return follow(con, local_address())
+            finally:
+                con.close()
+
+        if not saver.is_watched:  # else it is this one
+            with contextlib.suppress(Exception):
+                if found := await run.io_bound(look):
+                    log.info("The television is now %s", found)
+
+    app.timer(FOLLOW_EVERY, follow_television)
 
     def play(photos: list[int]) -> str:
         """Show some photos on the television now. Return what went wrong, if anything."""

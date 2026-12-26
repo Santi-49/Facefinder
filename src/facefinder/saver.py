@@ -18,7 +18,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from . import db, seen
+from . import db, seen, television
 from .dates import MONTHS
 from .db import read_setting
 from .families import in_order, list_families
@@ -1549,7 +1549,7 @@ class Saver:
                 "playing": self._playing(),
                 "next": slides,
                 "chosen": self._chosen(),
-                "tv_ip": self._saved("tv_ip"),
+                "tv_ip": television.current(self._con),
                 "tv_new": bool(self._saved("tv_new")),  # it has not let this computer in yet
                 "coming": not self.is_watched and time.time() - self._taken < COMING,
                 "elsewhere": (self.elsewhere() or ("", ""))[1],

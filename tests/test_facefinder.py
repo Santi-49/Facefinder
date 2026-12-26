@@ -1014,6 +1014,7 @@ def test_only_shows_the_chosen_years(con, saver):
 
 
 def test_waits_for_the_user_to_accept_on_the_television(monkeypatch):
+    monkeypatch.setattr("facefinder.television.answers", lambda *where: True)
     said = iter(["failed to authenticate to 1.2.3.4:5555", "unauthorized", "connected", "device"])
     monkeypatch.setattr(Television, "_run", lambda *args, **kwargs: next(said))
     monkeypatch.setattr("facefinder.television.time.sleep", lambda seconds: None)
