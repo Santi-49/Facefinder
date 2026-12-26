@@ -186,6 +186,9 @@ def _without_bar(window: int) -> bool:
     return True
 
 
+WINDOW_ARGS = 12  # their place among the arguments of the process of the window
+
+
 class Keeper:
     """Opens the window, and lets the program go on without it.
 
@@ -200,6 +203,7 @@ class Keeper:
         self._arguments: tuple = ()
         self._leaving = False
         self.closed: Callable[[], None] = lambda: None  # what to do when it stays alone
+        self.is_large: Callable[[], bool] = lambda: True  # whether it opens in all the screen
 
     @property
     def is_open(self) -> bool:
@@ -233,6 +237,7 @@ class Keeper:
             return False
         while not native.method_queue.empty():  # what was asked to the one before
             native.method_queue.get(timeout=1)
+        self._arguments[WINDOW_ARGS]["maximized"] = self.is_large()
         self._process = native.SPAWN_CONTEXT.Process(
             target=native_mode._open_window, args=self._arguments, daemon=True
         )

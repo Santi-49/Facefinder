@@ -5,8 +5,10 @@ import contextlib
 import ctypes
 import gc
 import importlib.util
+import json
 import logging
 import os
+import sqlite3
 import sys
 import threading
 import time
@@ -27,6 +29,7 @@ from .about import about_page
 from .atlas import map_page
 from .backup_page import backup_page
 from .cast import CastError, clean_id, explain_notice, is_ready, open_app
+from .db import read_setting
 from .fetch import Fetcher
 from .folders import find_absent, find_moved, list_folders
 from .live import Live
@@ -241,13 +244,22 @@ def _is_open() -> bool:
     return True
 
 
+def is_large(con: sqlite3.Connection) -> bool:
+    """Tell whether the window was in all the screen the last time, as it is at first."""
+    return read_setting(con, "window_large", True)
+
+
 def build_door(lib: Library) -> None:
     """Come to the front when the program is opened again, and do what its own bar asks for."""
-    was_large = False
+    was_large = is_large(lib.con)
 
     def remember(large: bool) -> None:
         nonlocal was_large
         was_large = large
+        with lib.con:
+            lib.con.execute(
+                "INSERT OR REPLACE INTO settings VALUES ('window_large', ?)", (json.dumps(large),)
+            )
 
     @app.post("/window/{action}")
     def move(action: Literal["ready", "minimize", "maximize", "close"]) -> None:
@@ -311,6 +323,15 @@ def keep_window(lib: Library, hidden: bool) -> None:
 
     keeper = window.Keeper(stays, hidden)
     keeper.closed = alone
+
+    def was_large() -> bool:
+        con = db.connect(config.DB_PATH)  # it is asked from another thread
+        try:
+            return is_large(con)
+        finally:
+            con.close()
+
+    keeper.is_large = was_large
     tray = window.Tray(STATIC / "facefinder.ico", show, keeper.leave)
     if hidden:
         tray.set(True)

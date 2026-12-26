@@ -66,7 +66,7 @@ def test_says_it_is_open_without_a_traceback_if_it_does_not_answer(
     lock.close()
 
 
-def test_the_window_comes_to_the_front_or_opens_again(monkeypatch) -> None:
+def test_the_window_comes_to_the_front_or_opens_again(tmp_path, monkeypatch) -> None:
     done, routes, shut = [], {}, False
     app = SimpleNamespace(
         native=SimpleNamespace(main_window=object(), on=lambda *_: None),
@@ -74,7 +74,10 @@ def test_the_window_comes_to_the_front_or_opens_again(monkeypatch) -> None:
     )
     monkeypatch.setattr(app_module, "app", app)
     monkeypatch.setattr(app_module.window, "bring_front", lambda: done.append("front"))
-    app_module.build_door(SimpleNamespace(own_bar=False, open_window=lambda: shut))
+    lib = SimpleNamespace(
+        own_bar=False, open_window=lambda: shut, con=db.connect(tmp_path / "a.db")
+    )
+    app_module.build_door(lib)
     come = routes["/facefinder/ven"]
     assert come() and done == ["front"]
     shut = True  # it was only in the background
@@ -203,12 +206,15 @@ def test_the_program_goes_on_without_its_window_only_if_it_was_asked(monkeypatch
     monkeypatch.setattr(native, "SPAWN_CONTEXT", SimpleNamespace(Process=Process))
     monkeypatch.setattr(native, "method_queue", queue.Queue())
     keeper = window.Keeper(lambda: stays)
+    keeper._arguments = (*[None] * window.WINDOW_ARGS, {})
     keeper._end, keeper.closed = ended.set, alone.set
     native.method_queue.put("what was asked to the one before")
     assert keeper.open() and not keeper.open() and native.method_queue.empty()
+    assert keeper._arguments[-1] == {"maximized": True}
     windows[0].shut.set()
     assert alone.wait(5) and not ended.is_set()
-    assert keeper.open()
+    keeper.is_large = lambda: False
+    assert keeper.open() and keeper._arguments[-1] == {"maximized": False}
     stays = False
     windows[1].shut.set()
     assert ended.wait(5)
