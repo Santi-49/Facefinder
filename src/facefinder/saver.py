@@ -33,6 +33,8 @@ log = logging.getLogger(__name__)
 
 AHEAD = 30  # slides ready in advance, so that a slow disk is never noticed
 SHOWN_NEXT = 6
+LIVE_FOR = 45  # seconds without news of who is live until the photos go on
+BORROWED = 2_000_000_000  # from here on, photos that are only in another computer: see live.py
 MOST_ASKED = 40  # photos in the queue
 CODE_SHOWN = 10  # seconds
 REMEMBERED = 200  # slides to go back to
@@ -186,6 +188,7 @@ class Slide:
     birthday: int = 0  # the person whose birthday is today
     asked: bool = False  # whether someone put it in the queue
     picked: bool = False  # whether it is part of what was sent to the television together
+    live: bool = False  # whether somebody has just opened it to be seen there
 
 
 def _screenshots(con) -> set[int]:
@@ -871,6 +874,8 @@ class Saver:
         self._sent = 0  # how many photos were sent together to the television
         self._begins = False  # whether they have to come now, without waiting
         self._ended = 0.0  # when the last one ended
+        self._live: tuple[str, str, float] | None = None  # who, their name and the last news
+        self._borrowed = 0  # the last picture that came from another computer
         self._disk: dict = {}  # what the television says about its disk
         self._disk_at = 0.0
         self._whole: dict[int, Path] = {}  # the files of the videos that are played whole
@@ -1112,11 +1117,16 @@ class Saver:
     def next(self) -> None:
         """Go to the next slide."""
         with self._lock:
-            self._advance()
+            if self._live:
+                self._leave_live()
+            else:
+                self._advance()
 
     def previous(self) -> None:
         """Go back to the slide before."""
         with self._lock:
+            if self._live:
+                self._leave_live()
             before = self._already()
             if before:
                 while self._past.pop() is not before[-1]:
@@ -1363,6 +1373,10 @@ class Saver:
         # The clock may have been put back: nothing has to wait for it
         self._watched, self._since = min(self._watched, now), min(self._since, now)
         self._notice()
+        if self._live:
+            if now - self._live[2] < LIVE_FOR:
+                return  # what is there stays until another one is opened
+            self._leave_live()
         if self._begins and self._queue and self._is_ready(self._queue[0]):
             self._begins, self._first = False, None
             self._advance()
@@ -1457,6 +1471,7 @@ class Saver:
                 "paused": self._paused,
                 "current": self._describe(self._current),
                 "playing": self._playing(),
+                "live": self._live[1] if self._live else "",
                 "next": slides,
                 "chosen": self._chosen(),
                 "tv_ip": self._saved("tv_ip"),
@@ -1793,7 +1808,7 @@ class Saver:
         if not following:
             return  # better the same photo than none
         self._first = None
-        if self._current:
+        if self._current and not self._current.live:
             self._past.append(self._current)
         self._queue.remove(following)
         if self._current and self._current.picked and not following.picked:
@@ -1819,7 +1834,7 @@ class Saver:
         """Write down what is on the screen, and what is left of what was asked for by hand."""
         with self._lock:
             now, slide = time.time(), self._current
-            if not slide or not self._resumed:
+            if not slide or slide.live or not self._resumed:
                 return  # what is written is still what was there when it was closed
             self._place_at = now
             gone = self._gone if self._paused else now - self._since
@@ -1978,6 +1993,92 @@ class Saver:
             self._notice()
             self._paused = False
             self.keep_place()
+
+    def queue(self, photos: list[int]) -> None:
+        """Put some photos after those that wait, for when their turn comes."""
+        with self._lock:
+            waiting = [s for s in self._queue if s.asked]
+            there = {s.photos[0].id for s in waiting}
+            slides = [
+                Slide((self._photo(photo, whole=True),), asked=True, picked=True)
+                for photo in dict.fromkeys(photos)
+                if photo not in there
+            ]
+            rest = [s for s in self._queue if not s.asked]
+            rest = [s for s in rest if not set(photos) & {p.id for p in s.photos}]
+            before = self._sent if self._playing() else 0
+            self._queue = deque([*waiting, *slides, *rest])
+            self._lost -= set(photos)
+            self._sent = before + len(slides)
+            self.keep_place()
+
+    # What somebody opens while they are live. Only one at a time, whichever computer it is in
+
+    def show_live(
+        self, who: str, name: str, photo: int | Photo, picture: bytes | None = None
+    ) -> None:
+        """Show a photo now, until another one is opened or who does it leaves.
+
+        If this computer does not have it, its picture comes with it.
+        """
+        self._claim(who, name)
+        if picture is None:
+            with self._lock:
+                photo = self._photo(photo, whole=True)
+            if not self._load(photo):
+                raise ValueError("Esta foto no se puede leer")
+        else:
+            photo = replace(photo, id=self._borrow(picture))
+        with self._lock:
+            self._claim(who, name)
+            if self._current and not self._current.live:
+                self._past.append(self._current)
+            self._stop(False)
+            self._first = None
+            self._ready.add(photo.copy)
+            self._set_current(Slide((photo,), asked=True, live=True))
+
+    def _claim(self, who: str, name: str) -> None:
+        with self._lock:
+            now = time.time()
+            if self._live and self._live[0] != who and now - self._live[2] < LIVE_FOR:
+                raise ValueError(f"{self._live[1]} está en directo")
+            self._live = who, name, now
+
+    def _borrow(self, picture: bytes) -> int:
+        """Keep the picture of another computer only while it is seen."""
+        folder = self._media.path("live", 0).parent
+        folder.mkdir(parents=True, exist_ok=True)
+        with self._lock:
+            self._borrowed = max(self._borrowed + 1, int(time.time()) % 100_000_000)
+            number = BORROWED + self._borrowed
+        for old in sorted(folder.iterdir())[:-1]:  # the last one may still be on its way
+            old.unlink(missing_ok=True)
+        (folder / f"{number}.jpg").write_bytes(picture)
+        return number
+
+    def borrowed(self, photo: int) -> Path | None:
+        """Return the picture of a photo that is only in another computer."""
+        path = self._media.path("live", 0).parent / f"{photo}.jpg"
+        return path if path.exists() else None
+
+    def keep_live(self, who: str) -> None:
+        """Know that somebody is still there, or complain if the television has gone on."""
+        with self._lock:
+            if not self._live or self._live[0] != who:
+                raise ValueError("Ya no está en directo")
+            self._claim(*self._live[:2])
+
+    def end_live(self, who: str) -> None:
+        """Go on with the photos when who was live leaves."""
+        with self._lock:
+            if self._live and self._live[0] == who:
+                self._leave_live()
+
+    def _leave_live(self) -> None:
+        self._live = None
+        if self._current and self._current.live:
+            self._advance()
 
     def stop_playing(self) -> None:
         """Forget the rest of what was sent to the television, and go on as before."""

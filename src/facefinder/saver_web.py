@@ -156,7 +156,8 @@ def _pictures(saver: Saver, media: Media) -> APIRouter:
 
     @router.get("/{kind}/{item}")
     def picture(kind: Literal["thumb", "face", "preview"], item: int) -> FileResponse:
-        answer = _send(media.get(kind, item))
+        borrowed = saver.borrowed(item) if item >= BORROWED else None
+        answer = _send(borrowed or media.get(kind, item))
         answer.headers["Cache-Control"] = "max-age=86400"
         return answer
 
