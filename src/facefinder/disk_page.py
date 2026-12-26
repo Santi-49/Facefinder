@@ -22,6 +22,14 @@ REMOVABLE, FIXED = 2, 3  # what GetDriveTypeW calls them
 SOME = {"500": 500, "2.000": 2000, "Todas": 0}
 
 
+def _size(size: float) -> str:
+    """Write some bytes as people say them."""
+    big = size >= 1e9
+    return f"{size / (1e9 if big else 1e6):.{1 if size < 1e10 and big else 0}f}".replace(
+        ".", ","
+    ) + (" GB" if big else " MB")
+
+
 def list_disks() -> list[tuple[Path, str]]:
     """Return the disks where the photos can be left, with their names, but not the system one."""
     if sys.platform != "win32":
@@ -55,11 +63,11 @@ class Filler:
     def running(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
 
-    def start(self, path: Path, most: int) -> None:
+    def start(self, path: Path, most: int, original: bool = False) -> None:
         """Copy what is missing in a disk."""
         if self.running:
             return
-        self._saver.limit_disk(most)
+        self._saver.limit_disk(most, original)
         self.disk, self.done, self.total, self.text = path, 0, 0, ""
         self._stop = False
         self._thread = threading.Thread(target=self._fill, daemon=True)
@@ -80,8 +88,11 @@ class Filler:
             self.total = len(plan.wanted)
             self.done = self.total - len(plan.missing)
             failed = disk.fill(plan, self._saver, self._media, self._going)
-            self.text = f"Listo: {count(self.total - failed, 'foto', 'fotos')}. Ya puedes"
+            there = self.total - failed - plan.left_out
+            self.text = f"Listo: {count(there, 'foto', 'fotos')}. Ya puedes"
             self.text += " expulsar el disco y conectarlo a la tele."
+            if plan.left_out:
+                self.text += f" No han cabido {number(plan.left_out)}: el disco está casi lleno."
         except KeyboardInterrupt:
             self.text = "Parado. Lo copiado ya sirve, y si vuelves a empezar sigue por donde iba."
         except disk.DiskError as error:
@@ -100,6 +111,8 @@ def disk_section(lib: Library) -> None:
     filler = lib.filler
     disks: list[tuple[Path, str]] = []
     most, opened, seen = 2000, False, None
+    original, who = False, set(saver.disk_people)  # nothing changes until it is saved
+    weight: tuple[int, int, int] | None = None  # how many photos, and their two sizes
 
     def told() -> dict | None:
         return saver.state()["disk"]
@@ -161,10 +174,11 @@ def disk_section(lib: Library) -> None:
                 button("Cambiar", edit)
             button("Dejar de usarlo", leave, "plain")
 
-    def edit() -> None:
-        nonlocal opened, most
-        opened, most = True, saver.disk_most
-        section.refresh()
+    async def edit() -> None:
+        nonlocal opened, most, original, who
+        opened, most, original = True, saver.disk_most, saver.disk_original
+        who = set(saver.disk_people)
+        await measure()
 
     def change() -> None:
         """Choose again how many photos and who, with the disk where it is."""
@@ -176,9 +190,38 @@ def disk_section(lib: Library) -> None:
         with ui.element("div").classes("row").style("margin:14px 0"):
             html("Cuántas fotos", "span")
             switch(SOME, most, set_most)
-            size = f"{most * 0.6 / 1000:.1f}".replace(".", ",")
-            size = f"Unos {size} GB" if most else "Las que quepan"
-            html(size, "span").classes("mute")
+        with ui.element("div").classes("row").style("margin:14px 0"):
+            html("Calidad" + info(
+                "A tamaño de tele se ven igual en la pantalla y ocupan mucho menos. La original"
+                " sirve si algún día quieres sacar las fotos del disco."
+            ), "span")  # fmt: skip
+            switch({"Tamaño de tele": False, "Original": True}, original, set_original)
+        if weight:
+            many, small, whole = weight
+            text = f"{count(many, 'foto', 'fotos')}. A tamaño de tele, unos {_size(small)}."
+            html(f"{text} Originales, unos {_size(whole)}.", "p").classes("mute")
+        else:
+            html("Calculando cuánto ocupan…", "p").classes("mute")
+
+    def room(free: int) -> str:
+        """Say how much room there is, and if everything fits."""
+        text = f"{_size(free)} libres"
+        needed = weight and weight[2 if original else 1]
+        if needed and needed + disk.FREE > free:
+            fit = max(0, int(weight[0] * (free - disk.FREE) / needed))
+            text += f". Solo caben unas {number(fit)} fotos" if fit else ". Está lleno"
+        return text
+
+    async def measure() -> None:
+        """Calculate in the background what the chosen photos take up."""
+        nonlocal weight
+        weight = None
+        section.refresh()
+        asked = most, sorted(who)
+        found = await run.io_bound(disk.weigh, saver, *asked)
+        if asked == (most, sorted(who)):  # it may have been changed meanwhile
+            weight = found
+            section.refresh()
 
     def choose(there: dict | None) -> None:
         html("Sirve uno que ya tenga cosas: no se tocan. Quien lo tenga puede ver esas fotos.",
@@ -187,12 +230,12 @@ def disk_section(lib: Library) -> None:
         guests()
         if there and there["there"]:
             with ui.element("div").classes("place"):
-                free = f"{there['free'] / 1e9:.0f} GB libres. Las fotos llegan por la red"
+                free = f"{room(there['free'])}. Las fotos llegan por la red"
                 html(f"<b>El que está en la tele</b><small>{free}</small>")
                 button("Prepararlo", use, "main")
         for path, name in disks:
             with ui.element("div").classes("place"):
-                free = f"{shutil.disk_usage(path).free / 1e9:.0f} GB libres. Está en este ordenador"
+                free = f"{room(shutil.disk_usage(path).free)}. Está en este ordenador"
                 html(f"<b>{escape(name)} ({path.drive})</b><small>{free}</small>")
                 button("Prepararlo", lambda path=path: begin(path), "main")
         if not disks and not (there and there["there"]):
@@ -206,7 +249,7 @@ def disk_section(lib: Library) -> None:
         groups = [family for family in families if not family["home"]]
         if not groups:
             return
-        chosen = set(saver.disk_people)
+        chosen = who
         html("Quién podrá ser invitado sin el ordenador", "p").style("margin:18px 0 8px")
         with ui.element("div").classes("row"):
             for group in groups:
@@ -221,43 +264,50 @@ def disk_section(lib: Library) -> None:
         )  # fmt: skip
         html(text, "p").classes("mute").style("margin:8px 0 14px")
 
-    def turn(people: list[int], on: bool) -> None:
-        chosen = set(saver.disk_people)
-        saver.choose_disk_people(sorted(chosen | set(people) if on else chosen - set(people)))
-        section.refresh()
+    async def turn(people: list[int], on: bool) -> None:
+        nonlocal who
+        who = who | set(people) if on else who - set(people)
+        await measure()
 
     async def unfold() -> None:
         nonlocal opened, disks
         opened = not opened
         filler.text = ""
         disks = await run.io_bound(list_disks) if opened else []
-        section.refresh()
+        await measure() if opened else section.refresh()
 
-    def set_most(value: int) -> None:
+    async def set_most(value: int) -> None:
         nonlocal most
         most = value
+        await measure()
+
+    def set_original(value: bool) -> None:
+        nonlocal original
+        original = value
         section.refresh()
 
     def begin(path: Path) -> None:
         nonlocal opened
         opened = False
-        filler.start(path, most)
+        saver.choose_disk_people(sorted(who))
+        filler.start(path, most, original)
         section.refresh()
 
     def use() -> None:
         nonlocal opened
         opened = False
-        saver.use_disk(True, most)
+        saver.choose_disk_people(sorted(who))
+        saver.use_disk(True, most, original)
         section.refresh()
 
     def leave() -> None:
         nonlocal opened
 
         def undo() -> None:
-            saver.use_disk(True, most_before)
+            saver.use_disk(True, *before)
             section.refresh()
 
-        most_before = saver.disk_most
+        before = saver.disk_most, saver.disk_original
         saver.use_disk(False)
         opened = False
         section.refresh()

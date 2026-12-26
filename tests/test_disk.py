@@ -105,10 +105,11 @@ def test_it_complains_instead_of_spoiling(ready, monkeypatch):
         disk.look(drive / "nothing", saver)
     plan = disk.look(drive, saver)
     monkeypatch.setattr(disk, "FREE", 1 << 62)
-    with pytest.raises(disk.DiskError, match="GB"):
+    with pytest.raises(disk.DiskError, match="lleno"):
         disk.fill(plan, saver, media)
     assert not (drive / "Android").exists()
     monkeypatch.setattr(disk, "FREE", 0)
+    plan = disk.look(drive, saver)
 
     def unplug(done):
         if (drive / disk.OURS).parent.is_dir():
@@ -177,9 +178,9 @@ def test_what_is_not_wanted_leaves_room_and_what_was_copied_is_of_use(ready, mon
     old.write_bytes(b"old")
     (folder / disk.LIST).unlink()
     monkeypatch.setattr(disk.shutil, "disk_usage", lambda path: SimpleNamespace(free=-1))
-    with pytest.raises(disk.DiskError):
-        disk.fill(disk.look(drive, saver), saver, media)
-    assert not old.exists()
+    plan = disk.look(drive, saver)
+    disk.fill(plan, saver, media)  # nothing else fits, and it says so
+    assert plan.left_out == 1 and not old.exists()
     assert len(json.loads((folder / disk.LIST).read_text("utf-8"))["photos"]) == 1
 
 
@@ -233,7 +234,7 @@ def test_the_disk_knows_who_can_be_a_guest_only_if_they_are_chosen(
     saver.change(family=[ben])
     (tmp_path / "copy.jpg").write_bytes(b"picture")
 
-    def write(con, media, photo, target):
+    def write(con, media, photo, target, original):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(b"photo")
 
@@ -274,3 +275,27 @@ def test_the_guests_chosen_in_the_television_reach_the_computer(con, saver):
     assert web.get("/television/tv/state").json()["visitors"] == ["Ana"]
     web.post("/television/saver/visitors", json={"value": {"names": [], "until": until}})
     assert web.get("/television/tv/state").json()["visitors"] == []
+
+
+def test_the_photos_can_go_whole_and_what_they_take_up_is_known_before(ready):
+    drive, saver, media = ready
+    many, small, whole = disk.weigh(saver)
+    sizes = [path.stat().st_size for path in (drive / "mine").rglob("*.png")]
+    assert many == 2 and small == 2 * disk.USUAL["jpg"] and 0 < whole <= sum(sizes)
+    disk.fill(disk.look(drive, saver), saver, media)
+    before = {path.name for path in drive.glob(f"{disk.OURS.as_posix()}/photos/*/*")}
+    saver.limit_disk(0, original=True)
+    disk.fill(disk.look(drive, saver), saver, media)
+    after = {path.name for path in drive.glob(f"{disk.OURS.as_posix()}/photos/*/*")}
+    assert len(after) == 2 and not after & before  # the small ones were not enough
+    assert not disk.look(drive, saver).missing
+
+
+def test_only_what_fits_is_copied_and_it_says_how_many_are_left(ready, monkeypatch):
+    drive, saver, media = ready
+    room = SimpleNamespace(free=disk.USUAL["jpg"] * 1.5)
+    monkeypatch.setattr(disk.shutil, "disk_usage", lambda path: room)
+    filler = Filler(saver, media)
+    filler.start(drive, 0)
+    filler._thread.join()
+    assert "1 foto" in filler.text and "No han cabido 1" in filler.text

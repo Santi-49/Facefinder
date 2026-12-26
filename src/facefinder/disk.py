@@ -54,6 +54,7 @@ class Plan:
     old: list[Path] = field(default_factory=list)
     needed: int = 0  # bytes, more or less
     free: int = 0
+    left_out: int = 0  # how many had no room
 
     @property
     def fits(self) -> bool:
@@ -61,26 +62,39 @@ class Plan:
         return not self.missing or self.needed + FREE <= self.free
 
 
-def name_copy(photo: Photo, digest: bytes) -> str:
-    """Name a copy after its contents, so that it is the same in any computer."""
-    return digest.hex()[:24] + (".mp4" if photo.duration else ".jpg")
+def name_copy(photo: Photo, digest: bytes, original: bool = False) -> str:
+    """Name a copy after its contents, so that it is the same in any computer.
+
+    With all its quality it has another name, as the one for the television may be there.
+    """
+    if photo.duration:  # always the piece that is shown
+        return digest.hex()[:24] + ".mp4"
+    text = hashlib.sha256(digest + b"original").hexdigest() if original else digest.hex()
+    return text[:24] + ".jpg"
 
 
-def list_wanted(saver: Saver) -> dict[str, Photo]:
-    """Return the photos for when there are no guests, and those of whoever can be one."""
+def list_wanted(
+    saver: Saver, most: int | None = None, guests: list[int] | None = None
+) -> dict[str, Photo]:
+    """Return the photos for when there are no guests, and those of whoever can be one.
+
+    How many, and who, are those that the user saved, unless others are said.
+    """
     con = sqlite3.connect(saver.database, timeout=30)
     try:
         hashes = dict(con.execute("SELECT id, hash FROM photos WHERE hash IS NOT NULL"))
     finally:
         con.close()
 
-    def name(photos: list[Photo]) -> dict[str, Photo]:
-        return {name_copy(p, hashes[p.id]): p for p in photos if p.id in hashes}
+    original = saver.disk_original
 
-    guests = saver.disk_people
+    def name(photos: list[Photo]) -> dict[str, Photo]:
+        return {name_copy(p, hashes[p.id], original): p for p in photos if p.id in hashes}
+
+    guests = saver.disk_people if guests is None else guests
     usual, theirs = name(saver.usual_photos()), name(saver.photos_of(guests)) if guests else {}
     named = theirs | usual
-    most = saver.disk_most
+    most = saver.disk_most if most is None else most
     if not most or len(named) <= most:
         return named
     # The names have no order, so the first ones are of all the years, and always the same
@@ -93,6 +107,34 @@ def list_wanted(saver: Saver) -> dict[str, Photo]:
             seen.update(theirs[one].who)
     kept |= set([one for one in sorted(usual) if one not in kept][: max(0, most - len(kept))])
     return {one: photo for one, photo in named.items() if one in kept}
+
+
+def weigh(
+    saver: Saver, most: int | None = None, guests: list[int] | None = None
+) -> tuple[int, int, int]:
+    """Return how many photos would go to the disk, and their bytes for a television and whole."""
+    wanted = list_wanted(saver, most, guests)
+    con = sqlite3.connect(saver.database, timeout=30)
+    try:
+        sizes = dict(con.execute("SELECT photo_id, MAX(size) FROM files GROUP BY photo_id"))
+    finally:
+        con.close()
+    small = sum(USUAL["mp4" if photo.duration else "jpg"] for photo in wanted.values())
+    whole = sum(
+        USUAL["mp4"] if photo.duration else sizes.get(photo.id) or USUAL["jpg"]
+        for photo in wanted.values()
+    )
+    return len(wanted), small, whole
+
+
+def _fit(plan: Plan) -> None:
+    """Leave for the disk only what has room, from all the years, as the names have no order."""
+    room = max(0, plan.free - FREE)
+    many = int(len(plan.missing) * room / plan.needed)
+    out = sorted(plan.missing)[many:]
+    plan.left_out = len(out)
+    plan.missing = sorted(plan.missing)[:many]
+    plan.wanted = {name: photo for name, photo in plan.wanted.items() if name not in set(out)}
 
 
 def look(disk: Path, saver: Saver) -> Plan:
@@ -114,7 +156,11 @@ def look(disk: Path, saver: Saver) -> Plan:
     }
     missing = [name for name in wanted if name not in there]
     plan = Plan(folder, wanted, missing, [there[name] for name in there if name not in wanted])
-    for kind, usual in USUAL.items():
+    kinds = dict(USUAL)
+    if saver.disk_original and wanted:
+        many, _, whole = weigh(saver)
+        kinds["jpg"] = max(kinds["jpg"], int(whole / many))
+    for kind, usual in kinds.items():
         sizes = [path.stat().st_size for name, path in there.items() if name.endswith(kind)][:500]
         each = sum(sizes) / len(sizes) if sizes else usual
         plan.needed += int(each * sum(name.endswith(kind) for name in missing))
@@ -139,9 +185,9 @@ def fill(
             path.unlink(missing_ok=True)
         plan.old, plan.free = [], shutil.disk_usage(plan.folder).free
     if not plan.fits:
-        raise DiskError(
-            f"Hacen falta unos {plan.needed / 1e9:.1f} GB y quedan {plan.free / 1e9:.1f} GB libres."
-        )
+        _fit(plan)
+        if not plan.wanted:
+            raise DiskError("El disco está lleno. Haz sitio, o elige otro.")
     failed = 0
     con = sqlite3.connect(saver.database, timeout=30)
     try:
@@ -152,7 +198,7 @@ def fill(
                 write_list(plan, saver)
                 raise DiskError("El disco se ha llenado. Lo copiado hasta ahora vale.")
             try:
-                _copy(con, media, plan.wanted[name], _place(plan.folder, name))
+                _copy(con, media, plan.wanted[name], _place(plan.folder, name), saver.disk_original)
             except Exception as error:  # a damaged video fails in many ways
                 if not _is_ours(plan.folder):
                     raise DiskError(
@@ -293,11 +339,13 @@ def _write(path: Path, data: bytes) -> None:
     partial.replace(path)
 
 
-def _copy(con: sqlite3.Connection, media: Media, photo: Photo, target: Path) -> None:
-    """Make a copy that any television can show."""
+def _copy(
+    con: sqlite3.Connection, media: Media, photo: Photo, target: Path, original: bool = False
+) -> None:
+    """Make a copy that any television can show, smaller unless all its quality is wanted."""
     target.parent.mkdir(parents=True, exist_ok=True)
     made = media.path("preview", photo.id)
-    if not photo.duration and made.exists():
+    if not photo.duration and made.exists() and not original:
         _write(target, made.read_bytes())
         return
     source = next((file for file in files_of(con, photo.id) if file.exists()), None)
@@ -308,7 +356,14 @@ def _copy(con: sqlite3.Connection, media: Media, photo: Photo, target: Path) -> 
         make_clip(source, partial, *photo.clip)
         partial.replace(target)
         return
-    image = decode(source.read_bytes())
+    data = source.read_bytes()
+    if original and data.startswith(b"\xff\xd8"):  # already a JPEG
+        _write(target, data)
+        return
+    image = decode(data)
+    if original:
+        _write(target, to_jpeg(image, 95))
+        return
     _write(target, to_jpeg(shrink(image, PREVIEW_SIDE / max(image.shape[:2])), 88))
 
 
@@ -349,7 +404,7 @@ def serve(saver: Saver, media: Media) -> APIRouter:
         con = sqlite3.connect(saver.database, timeout=30)
         try:
             if not path.exists():
-                _copy(con, media, photo, path)
+                _copy(con, media, photo, path, saver.disk_original)
         except (OSError, ValueError, LookupError):
             raise HTTPException(404) from None
         finally:

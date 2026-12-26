@@ -1649,14 +1649,22 @@ class Saver:
         with self._lock:
             return int(self._saved("disk_most") or 0)
 
-    def limit_disk(self, most: int) -> None:
-        """Say how many photos a disk connected to the computer has."""
-        with self._lock, self._con:
-            self._con.execute("INSERT OR REPLACE INTO settings VALUES ('disk_most', ?)", (most,))
+    @property
+    def disk_original(self) -> bool:
+        """Whether the photos go to the disk as they are, and not at the size of a television."""
+        with self._lock:
+            return bool(self._saved("disk_original"))
 
-    def use_disk(self, on: bool, most: int = 0) -> None:
+    def limit_disk(self, most: int, original: bool = False) -> None:
+        """Say how many photos the disk has, and with which quality."""
+        rows = [("disk_most", max(0, most)), ("disk_original", int(original))]
+        with self._lock, self._con:
+            self._con.executemany("INSERT OR REPLACE INTO settings VALUES (?, ?)", rows)
+
+    def use_disk(self, on: bool, most: int = 0, original: bool = False) -> None:
         """Ask the television to keep the photos in its disk, or to delete those copies."""
-        rows = [("disk", int(on)), ("disk_most", max(0, most))]
+        self.limit_disk(most, original)
+        rows = [("disk", int(on))]
         with self._lock, self._con:
             self._con.executemany("INSERT OR REPLACE INTO settings VALUES (?, ?)", rows)
 

@@ -340,7 +340,7 @@ def network_app(
             "go": saver.gone_to,
             "cast": saver.state()["cast_id"],
             "disk": saver.disk_wish,
-            "disk_mark": f"{saver.disk_most} {saver.disk_people}",
+            "disk_mark": f"{saver.disk_most} {saver.disk_original} {saver.disk_people}",
             "allowed": saver.settings.screens_control,
         }
 
