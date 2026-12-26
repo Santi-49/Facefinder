@@ -84,11 +84,11 @@ def list_wanted(saver: Saver) -> dict[str, Photo]:
     if not most or len(named) <= most:
         return named
     # The names have no order, so the first ones are of all the years, and always the same
-    share = most // 2 // max(1, len(guests))  # so that each guest has something to see
+    share = max(1, most // 2 // max(1, len(guests)))  # so that each guest has something to see
     seen: Counter = Counter()
     kept = set()
     for one in sorted(theirs):
-        if any(seen[person] < share for person in theirs[one].who):
+        if len(kept) < most * 0.8 and any(seen[person] < share for person in theirs[one].who):
             kept.add(one)
             seen.update(theirs[one].who)
     kept |= set([one for one in sorted(usual) if one not in kept][: max(0, most - len(kept))])
@@ -216,6 +216,8 @@ def list_guests(saver: Saver) -> tuple[list[dict], dict[int, int]]:
     everyone, families = saver.list_people()
     group = {person: family["name"] for family in families for person in family["people"]}
     people = [one for one in everyone if one["id"] in set(chosen)]
+    order = {family["name"]: place for place, family in enumerate(families)}
+    people.sort(key=lambda one: order.get(group.get(one["id"], ""), len(order)))
     told = [
         {"name": one["name"], "group": group.get(one["id"], ""), "face": name_face(one)}
         for one in people

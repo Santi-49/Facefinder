@@ -38,6 +38,7 @@ public final class Disk {
     private static final String NAME = "(photos/[0-9a-f]{2}|faces)/[0-9a-f]{24}\\.(jpg|mp4)";
     private static final long FREE = 500_000_000;
     private static final int RETRY = 60_000;
+    private static final int SOON = 4_000;
     private static final int REFRESH = 6 * 3600_000;
     private static final AtomicBoolean busy = new AtomicBoolean();
     private static volatile int copied;
@@ -143,6 +144,37 @@ public final class Disk {
         }
     }
 
+    /**
+     * Show the photos of the computer or, if it does not answer soon, those of the disk. A computer
+     * that is off does not refuse: the page would wait for it two minutes, in black.
+     */
+    void start(String address) {
+        new Thread(() -> {
+            boolean there = answers(address);
+            main.post(() -> {
+                if (closed) {
+                    return;
+                }
+                if (there) {
+                    view.loadUrl(address);
+                } else {
+                    show();
+                }
+            });
+        }).start();
+    }
+
+    private static boolean answers(String address) {
+        try {
+            HttpURLConnection line = connect(address);
+            line.setConnectTimeout(SOON);
+            line.setReadTimeout(SOON);
+            return line.getResponseCode() == 200;
+        } catch (IOException | RuntimeException error) {
+            return false;
+        }
+    }
+
     /** Show the photos of the disk, and look for the computer from time to time. */
     void show() {
         if (!closed) {
@@ -154,19 +186,13 @@ public final class Disk {
     private void look() {
         String address = Photos.address(context);
         new Thread(() -> {
-            boolean there = false;
-            try {
-                there = connect(address).getResponseCode() == 200;
-            } catch (IOException | RuntimeException error) {
-                // it is still off
-            }
-            boolean found = there;
+            boolean found = answers(address);
             main.post(() -> {
                 if (closed) {
                     return;
                 }
                 if (found) {
-                    Photos.open(view);
+                    view.loadUrl(address);
                 } else {
                     main.postDelayed(this::look, RETRY);
                 }

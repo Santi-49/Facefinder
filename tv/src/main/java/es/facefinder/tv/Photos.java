@@ -137,6 +137,8 @@ final class Photos {
         String address = address(view.getContext());
         if (address == null) {
             say(view, "Falta conectar la tele con el ordenador.");
+        } else if (Disk.folder(view.getContext()) != null) {
+            ((Disk) view.getTag()).start(address);
         } else {
             view.loadUrl(address);
         }
