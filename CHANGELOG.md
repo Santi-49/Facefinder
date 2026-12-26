@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.14.0](https://github.com/Santi-49/Facefinder/compare/v1.13.0...v1.14.0) (2026-12-26)
+
+
+### Features
+
+* choose the guests on the television without the computer, and share only the data of the photos ([956a8db](https://github.com/Santi-49/Facefinder/commit/956a8dbd301d318a73843e72988a488f8cfbede0))
+
+
+### Performance Improvements
+
+* keep in one go what comes from another computer, asking for more meanwhile ([634f106](https://github.com/Santi-49/Facefinder/commit/634f1061c2598e711a2b18d5488b26d19b536b9c))
+
 ## [1.13.0](https://github.com/Santi-49/Facefinder/compare/v1.12.0...v1.13.0) (2026-12-26)
 
 
