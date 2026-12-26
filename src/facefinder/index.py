@@ -20,7 +20,7 @@ import numpy as np
 from . import video
 from .config import CACHE_DIR, EXPORT_DIR, ROOT
 from .dates import best_date, folder_date
-from .db import BACK, DONE, KNOWN, MISSING, PENDING, UNREADABLE, to_blob
+from .db import BACK, DONE, KNOWN, MISSING, PENDING, UNREADABLE, is_there, to_blob
 from .duplicates import fingerprint
 from .engine import Engine, Face, decode
 from .folders import list_ignored
@@ -56,15 +56,18 @@ def list_files(root: Path, ignored: Container[str] = ()) -> tuple[dict[str, tupl
             complete = False
             continue
         for entry in entries:
-            if entry.is_dir(follow_symlinks=False):
-                skipped = entry.name in SKIPPED or entry.name.startswith(".")
-                skipped = skipped or Path(entry.path) in OURS
-                if not skipped and Path(entry.path).relative_to(root).as_posix() not in ignored:
-                    folders.append(Path(entry.path))
-            elif Path(entry.name).suffix.lower() in EXTENSIONS:
-                stat = entry.stat()
-                path = Path(entry.path).relative_to(root).as_posix()
-                found[path] = stat.st_size, int(stat.st_mtime)
+            path = Path(entry.path).relative_to(root).as_posix()
+            try:
+                if entry.is_dir(follow_symlinks=False):
+                    skipped = entry.name in SKIPPED or entry.name.startswith(".")
+                    if not skipped and Path(entry.path) not in OURS and path not in ignored:
+                        folders.append(Path(entry.path))
+                elif Path(entry.name).suffix.lower() in EXTENSIONS:
+                    stat = entry.stat()
+                    found[path] = stat.st_size, int(stat.st_mtime)
+            except OSError as error:  # the disk is damaged there
+                log.warning("Skipped %s: %s", entry.name, error)
+                complete = False
     return found, complete
 
 
@@ -437,6 +440,14 @@ def store_photo(
     return photo, ids
 
 
+def _is_damaged(path: Path) -> bool:
+    """Tell whether a file that cannot be read is a bad one, and not of an unplugged drive."""
+    try:
+        return path.exists()
+    except OSError:  # the disk is damaged there, and Windows does not even tell whether it exists
+        return is_there(path.parent) or is_there(Path(path.anchor))
+
+
 class Step(NamedTuple):
     """What was handled in a batch. The size is only given for videos."""
 
@@ -514,8 +525,7 @@ def index_photos(
             with con:
                 for (file, path), item, found in zip(files, loaded, seen, strict=True):
                     if item is None:
-                        # A drive that was unplugged is not a bad file
-                        state = UNREADABLE if path.exists() else PENDING
+                        state = UNREADABLE if _is_damaged(path) else PENDING
                         con.execute("UPDATE files SET state = ? WHERE id = ?", (state, file))
                     elif item.hash in known:
                         link_file(con, file, known[item.hash])

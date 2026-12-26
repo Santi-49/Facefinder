@@ -175,6 +175,6 @@ class Live:
                 "SELECT id FROM photos WHERE hash = ?", (bytes.fromhex(digest) or None,)
             ).fetchone()
             files: list[Path] = db.files_of(con, row[0]) if row else []
-            return row[0] if any(file.exists() for file in files) else None
+            return row[0] if any(db.is_there(file) for file in files) else None
         finally:
             con.close()

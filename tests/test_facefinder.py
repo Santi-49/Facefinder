@@ -908,6 +908,33 @@ def test_jumps_over_the_damaged_part_of_a_disk(con, photos, index, monkeypatch):
     assert progress(con)[db.PENDING] == 0
 
 
+def test_goes_on_when_the_disk_does_not_even_tell_whether_a_photo_exists(
+    con, photos, index, monkeypatch, tmp_path
+):
+    (photos / "2013").mkdir()
+    for n in range(6):
+        (photos / "2013" / f"{n:02}.png").write_bytes(PNG(n + 1))
+    real, opens = Path.exists, Path.open
+
+    def fail(what):
+        def wrapped(path, *args, **kwargs):
+            if path.name == "03.png":
+                raise OSError(5, "Data error (cyclic redundancy check)")
+            return what(path, *args, **kwargs)
+
+        return wrapped
+
+    monkeypatch.setattr(Path, "exists", fail(real))
+    monkeypatch.setattr(Path, "open", fail(opens))
+    index()
+    assert progress(con)[db.PENDING] == 0
+    bad = con.execute("SELECT path FROM files WHERE state = ?", (db.UNREADABLE,)).fetchall()
+    assert ("2013/03.png",) in bad
+    photo = con.execute("SELECT photo_id FROM files WHERE path = '2013/03.png'").fetchone()[0]
+    media = Media(tmp_path / "faces.db", tmp_path / "cache")
+    assert media.original(photo) is None and media.get("preview", photo) is None
+
+
 @pytest.mark.parametrize(
     ("path", "name"),
     [

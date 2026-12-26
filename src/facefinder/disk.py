@@ -24,7 +24,7 @@ from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
 from . import db, sync
-from .db import MISSING, files_of, library
+from .db import MISSING, files_of, is_there, library
 from .engine import decode
 from .media import PREVIEW_SIDE, Media, shrink, to_jpeg
 from .saver import Photo, Saver, find_for_disk, write_date
@@ -313,7 +313,7 @@ def _find_own(disk: Path, wanted: dict[str, Photo], saver: Saver) -> dict[str, s
                 if (
                     file.suffix.lower() in (".jpg", ".jpeg")  # what any television shows
                     and file.is_relative_to(disk)
-                    and file.exists()
+                    and is_there(file)
                     and file.stat().st_size <= HEAVY
                 ):
                     found[name] = file.relative_to(disk).as_posix()
@@ -521,7 +521,7 @@ def _copy(
     if not photo.duration and made.exists() and not original:
         _write(target, made.read_bytes())
         return
-    source = next((file for file in files_of(con, photo.id) if file.exists()), None)
+    source = next((file for file in files_of(con, photo.id) if is_there(file)), None)
     if source is None:
         raise ValueError("its disk is not connected")
     if photo.duration:
