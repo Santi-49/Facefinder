@@ -495,21 +495,6 @@ def test_the_trip_is_said_over_its_photos_without_repeating_the_place(travelled)
     assert known["guests"] and known["title"] == "Escapada a Roma"
 
 
-def test_a_label_can_be_called_in_another_way(lived) -> None:
-    con = lived
-    shoot(con, "2018-08-10", ROME, 9)
-    shoot(con, "2018-08-12", ROME, 9)
-    shoot(con, "2018-10-20", SEGOVIA, 9)
-    trips, made = find_trips(con), labels.Labels()
-    assert [made.of(con, trips)[trip.key] for trip in trips] == [["Escapada"], ["Viaje"]]
-    labels.set_labels(con, trips[1], ["Viaje", "Con amigos", "Sol", "Vino"], trips)
-    labels.rename_label(con, "Escapada", "Excursión")
-    labels.rename_label(con, "Con amigos", "Amigos")
-    labels.rename_label(con, "Excursión", "Salida")
-    now = made.of(con, trips)
-    assert [now[trip.key] for trip in trips] == [["Salida"], ["Viaje", "Amigos", "Sol", "Vino"]]
-
-
 def test_the_first_page_shows_people_and_some_landscapes(con) -> None:
     lib = SimpleNamespace(con=con, labels=labels.Labels(), people=lambda: [])
     days = [shoot(con, f"2018-05-{day:02}")[0] for day in range(1, 29)]
@@ -543,3 +528,18 @@ def test_the_first_page_shows_people_and_some_landscapes(con) -> None:
     everything = Search.read(lib, {"ver": "todas"})
     assert everything.every and everything.is_empty and "ver=todas" in everything.address()
     assert not Search.read(lib, {}).every
+
+
+def test_a_label_can_be_called_in_another_way(lived) -> None:
+    con = lived
+    shoot(con, "2018-08-10", ROME, 9)
+    shoot(con, "2018-08-12", ROME, 9)
+    shoot(con, "2018-10-20", SEGOVIA, 9)
+    trips, made = find_trips(con), labels.Labels()
+    assert [made.of(con, trips)[trip.key] for trip in trips] == [["Escapada"], ["Viaje"]]
+    labels.set_labels(con, trips[1], ["Viaje", "Con amigos", "Sol", "Vino"], trips)
+    labels.rename_label(con, "Escapada", "Excursión")
+    labels.rename_label(con, "Con amigos", "Amigos")
+    labels.rename_label(con, "Excursión", "Salida")
+    now = made.of(con, trips)
+    assert [now[trip.key] for trip in trips] == [["Salida"], ["Viaje", "Amigos", "Sol", "Vino"]]
