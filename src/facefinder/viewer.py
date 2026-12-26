@@ -45,8 +45,10 @@ class Viewer:
         on_close: Callable | None = None,
         trip: str = "",
         on_move: Callable[[list[int]], object] | None = None,
+        on_cover: Callable[[int], object] | None = None,
     ) -> None:
         """Prepare it. In the page of a trip, it has its key and is told what leaves it."""
+        self._on_cover = on_cover
         self._lib, self._trip, self._on_move = lib, trip, on_move
         self._photos: list[int] = []
         self._index = 0
@@ -182,6 +184,8 @@ class Viewer:
                 button(text, self._move, "", "trip").style("margin-top:8px")
                 if self._trip:
                     button("Quitar del viaje", self._leave_trip).style("margin-top:8px")
+                if self._on_cover:
+                    button("Usar de portada", self._use_as_cover).style("margin-top:8px")
             for item in self._photos[self._index + 1 : self._index + 2]:  # ready for the next step
                 html(f'<link rel="prefetch" as="image" href="/media/preview/{item}">')
 
@@ -200,6 +204,10 @@ class Viewer:
         with self._dialog:
             photo = self._photo
             trip_move.put(self._lib, [photo], trip_move.OUT, "", lambda key: self._moved(photo))
+
+    def _use_as_cover(self) -> None:
+        with self._dialog:
+            self._on_cover(self._photo)
 
     def _moved(self, photo: int) -> None:
         """Go on with the next one, if this one is not of the trip any more."""

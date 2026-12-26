@@ -13,14 +13,17 @@ from facefinder.metadata import written_date
 from facefinder.saver import KINDS, Chooser, Photo, Saver
 from facefinder.trips import (
     Trips,
+    choose_covers,
     find_again,
     find_trips,
     free_photos,
     is_about_a_place,
+    keep_covers,
     make_trip,
     put_back,
     put_photos,
     rename,
+    set_cover,
     set_wrong,
     who_went,
 )
@@ -506,3 +509,41 @@ def test_a_label_can_be_called_in_another_way(lived) -> None:
     labels.rename_label(con, "Excursión", "Salida")
     now = made.of(con, trips)
     assert [now[trip.key] for trip in trips] == [["Salida"], ["Viaje", "Amigos", "Sol", "Vino"]]
+
+
+def test_the_user_chooses_the_photo_of_a_trip(lived) -> None:
+    con = lived
+    rome = shoot(con, "2018-08-10", ROME, 6) + shoot(con, "2018-08-12", ROME, 6)
+    con.execute("UPDATE photos SET hash = randomblob(32)")
+    trips = find_trips(con)
+    first = choose_covers(con, trips)
+    before = set_cover(con, trips[0], rome[4], trips)
+    assert choose_covers(con, trips) == {trips[0].key: rome[4]} != first
+    shoot(con, "2018-08-13", FLORENCE, 6)  # the trip grows, and keeps it
+    longer = find_trips(con)
+    assert longer[0].key != trips[0].key
+    assert choose_covers(con, longer) == {longer[0].key: rome[4]}
+    set_cover(con, longer[0], rome[5], longer)
+    assert len(db.read_setting(con, "trip_covers", {})) == 1
+    con.execute("UPDATE photos SET hash = NULL WHERE id = ?", (rome[5],))  # it is not here
+    assert choose_covers(con, longer)[longer[0].key] in longer[0].photos
+    keep_covers(con, before)
+    assert choose_covers(con, trips) == first
+
+
+def test_the_most_important_trips_go_first(lived) -> None:
+    con = lived
+    shoot(con, "2018-10-20", SEGOVIA, 9)  # one day with many photos
+    for day in range(10, 14):
+        shoot(con, f"2018-08-{day}", ROME, 2)
+    trips = find_trips(con)
+    assert [trip.title for trip in trips] == ["Segovia", "Roma"]
+    known = _All(trips, {}, [], {t.key: [] for t in trips}, {t.key: [] for t in trips})
+
+    class Lib:
+        def people(self):
+            return []
+
+    chosen = Filter.read(Lib(), {"orden": "importancia"})
+    assert Filter.read(Lib(), {}).best is False and "orden=importancia" in chosen.address()
+    assert [trip.title for trip in _choose(Lib(), known, chosen)] == ["Roma", "Segovia"]

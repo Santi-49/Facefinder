@@ -15,6 +15,7 @@ from facefinder import db, people, share, sync
 from facefinder.folders import add_folder
 from facefinder.index import index_photos, scan_folders
 from facefinder.media import Media
+from facefinder.trips import keep_covers
 
 
 class House:
@@ -234,6 +235,23 @@ def test_the_labels_of_the_trips_are_the_same_in_both(house):
     time.sleep(0.01)
     house.two.sharing.round()
     assert db.read_setting(house.two.con, "trip_labels", {}) == {}
+
+
+def test_the_photo_chosen_for_a_trip_is_shared(house):
+    key = "2018-08-10|2018-08-13|Roma"
+    digest = house.one.con.execute("SELECT LOWER(HEX(hash)) FROM photos").fetchone()[0]
+    house.bring()
+    keep_covers(house.one.con, {key: digest})
+    time.sleep(0.01)
+    house.two.sharing.round()
+    assert db.read_setting(house.two.con, "trip_covers", {}) == {key: digest}
+    message = sync.write_message(house.one.con)["records"]
+    assert [r for r in message if r[0] == "trip_cover"]
+    assert not [r for r in sync._leave_out(message, {digest}, set()) if r[0] == "trip_cover"]
+    keep_covers(house.two.con, {})
+    time.sleep(0.01)
+    house.two.sharing.round()
+    assert db.read_setting(house.one.con, "trip_covers", {}) == {}
 
 
 def test_the_photos_put_in_a_trip_are_shared(house):
