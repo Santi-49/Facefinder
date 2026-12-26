@@ -28,9 +28,10 @@ volver.
   etiquetas. Solo lee las que otro ordenador puede tener, así que es mucho más rápido que procesar.
 - **Antes de procesar:** siempre pregunta a los demás, también si pulsas «Procesar». Si alguno está
   apagado, el aviso de fotos sin procesar lo dice, por si las tiene él.
-- **Con los demás apagados o lejos:** si le llegan fotos que ellos ya habían procesado, por ejemplo en
-  un disco, solo las lee para saber cuáles son, y pone los nombres que ya le habían dicho. Es mucho más
-  rápido que procesarlas. Buscar por lo que se ve funciona en ellas cuando los demás contestan.
+- **Con los demás apagados o lejos:** cada ordenador guarda lo que han procesado los otros, también de
+  las fotos que no tiene, salvo lo de las carpetas «Solo aquí». Si le llegan después, por ejemplo en un
+  disco, no hay nada que procesar. Ocupa unos 5 KB por foto, y no se guarda si quedan menos de 3 GB
+  libres. Tienen que haberse visto antes una vez.
 - **Si no coinciden:** lo que dice una persona gana a lo que reconoce el programa. Entre dos
   personas, gana la última.
 - **Si uno tiene pocas fotos:** reconoce igual a quien ya conocen los demás, también en las fotos que

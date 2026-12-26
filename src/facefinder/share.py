@@ -34,7 +34,7 @@ import numpy as np
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from PIL import Image
 
-from . import db, seen, sync
+from . import db, seen, stock, sync
 from .content import hash_file
 from .engine import Face
 from .index import Loaded, Seen, link_file, progress, store_photo
@@ -56,6 +56,7 @@ OVERLAP = 3600  # seconds that are told twice, of what has been seen
 CALM = 300  # the same, to tell only what the program has recognised, which nobody waits for
 SEARCH = 180  # seconds between two searches of a computer that does not answer
 PATIENCE = 120  # seconds that an answer may take
+STOCK_EVERY = 1800  # seconds between two looks at what another one has processed since then
 FRESH = 60  # seconds that the list of our files is good for
 # Between two copies of a photo, when some program has written its labels inside one of them
 LABELS = 70_000  # bytes
@@ -157,19 +158,21 @@ def _shape(path: Path) -> float | None:
 class Known:
     """The files that were processed here and are shared, by their names and sizes."""
 
-    def __init__(self, con: sqlite3.Connection) -> None:
-        private, _ = sync.find_private(con)
+    def __init__(self, con: sqlite3.Connection, files: list | None = None) -> None:
+        """Read them, unless they are given: those that others of the house told."""
+        private = sync.find_private(con)[0] if files is None else set()
         self._files: dict[tuple[str, int], list[tuple[list[str], int]]] = {}
         self._named: dict[tuple[str, ...], list[tuple[int, int]]] = {}  # with their folder
         self._called: dict[str, list[tuple[int, int, int]]] = {}  # in any folder
         self._sizes: set[int] = set()
         self.private = private
-        for file, path, size, photo, digest in con.execute(
+        rows = files if files is not None else con.execute(
             "SELECT f.id, f.path, f.size, p.id, p.hash"
             " FROM files f JOIN photos p ON p.id = f.photo_id"
             " WHERE f.state IN (?, ?) AND p.hash NOTNULL AND f.size > 0",
             (db.DONE, db.MISSING),
-        ):
+        )  # fmt: skip
+        for file, path, size, photo, digest in rows:
             if digest.hex() not in private:
                 parts = path.casefold().split("/")
                 self._files.setdefault((parts[-1], size), []).append((parts, photo))
@@ -209,6 +212,9 @@ class Known:
         named = self._called.get(path.casefold().rsplit("/", 1)[-1], [])
         near = sorted((abs(other - size), file, photo) for other, photo, file in named)
         return [(file, photo) for apart, file, photo in near if apart <= most][:5]
+
+    def has_size(self, size: int) -> bool:
+        return size in self._sizes
 
     def may_have(self, path: str, size: int) -> bool:
         """Tell whether it is worth reading a file of another computer to know if it is here."""
@@ -294,6 +300,8 @@ class Sharing:
         self._shown: dict[str, float] = {}  # when each one last had the television
         self.said: dict[str, str] = {}  # how it goes with each one
         self.going: Progress | None = None  # while it brings what is processed
+        self._stock = stock.Stock(database)
+        self._stocked: dict[str, tuple[int, float]] = {}  # how many each one had, and when
         self._waited = 0  # how many were pending the last time that nobody answered
         self.is_alone = False  # whether nobody answered the last time that it asked for that
 
@@ -607,6 +615,7 @@ class Sharing:
                     "alike": True,
                     "contents": True,
                     "seen": seen.mark(con),
+                    "stock": True,
                     "meets": True,
                     "version": version("facefinder"),
                     "watching": self.showing(),
@@ -733,6 +742,32 @@ class Sharing:
                 private, _uids = sync.find_private(con)
                 found = [self._thumb(con, one) if one not in private else None for one in hashes]
                 return {"pictures": found}
+            finally:
+                con.close()
+
+        @router.get("/stock")
+        def list_stock(_: str = Depends(check)) -> dict:
+            con = self._open()
+            try:
+                return {"photos": stock.list_shared(con, sync.find_private(con)[0])}
+            finally:
+                con.close()
+
+        @router.post("/stocked")
+        def give_stock(
+            hashes: Annotated[list, Body(embed=True, max_length=stock.AT_ONCE)],
+            _: str = Depends(check),
+        ) -> dict:
+            con = self._open()
+            try:
+                private, told = sync.find_private(con)[0], []
+                for digest in map(str, hashes):
+                    found = None if digest in private else stock.list_files(con, digest)
+                    packed = found and pack(con, found[0])
+                    told.append(packed and packed | {"files": found[1]})
+                return {"photos": told}
+            except ValueError:
+                raise HTTPException(400) from None
             finally:
                 con.close()
 
@@ -900,7 +935,7 @@ class Sharing:
 
     def bring(self, con: sqlite3.Connection, stop: threading.Event, step: Callable) -> int:
         """Bring what the others already processed of our pending files. Return how many."""
-        brought = 0
+        brought = self._bring_stock(con, stop, step)
         self.is_alone = bool(self.pairs())
         try:
             for computer, pair in self.pairs().items():
@@ -913,6 +948,59 @@ class Sharing:
         finally:
             self.going = None
         return brought
+
+    def _bring_stock(self, con: sqlite3.Connection, stop: threading.Event, step: Callable) -> int:
+        """Use what was told before of the photos that have come. Return of how many."""
+        if not self._stock.exists or not self.pairs():
+            return 0
+        known = Known(con, self._stock.list_files())
+        pending = list_pending(con)
+        self.going = Progress("los otros", True)
+        brought = 0
+        for first in range(0, len(pending), WHOLE):  # by their names and sizes, which is at once
+            if stop.is_set():
+                return brought
+            some = pending[first : first + WHOLE]
+            found = [(file, photo) for file, *what in some if (photo := known.find(*what))]
+            told = self._stock.read([photo for _, photo in found])
+            brought += self._take(con, [(f, one) for (f, _), one in zip(found, told, strict=True)])
+            self.going.step(first + len(some), len(pending))
+            step(con)
+        roots = dict(con.execute("SELECT f.id, d.path FROM files f JOIN folders d"
+                                 " ON d.id = f.folder_id WHERE f.state IN (?, ?)",
+                                 (db.PENDING, db.KNOWN)))  # fmt: skip
+        left = [file for file in list_pending(con) if known.has_size(file[2])]
+        for first in range(0, len(left), READ):  # with another name, they have to be read
+            if stop.is_set():
+                break
+            some = left[first : first + READ]
+            read = [self._read_content(file, Path(roots[file], path)) for file, path, _ in some]
+            told = self._stock.read([bytes.fromhex(one[1]) if one else None for one in read])
+            brought += self._take(con, [(f[0], one) for f, one in zip(some, told, strict=True)])
+            self.going.step(first + len(some), len(left), reading=True)
+            step(con)
+        return brought
+
+    def _stock_up(self, con: sqlite3.Connection, computer: str, pair: dict) -> None:
+        """Keep what another one has processed, for when its photos come here."""
+        before, at = self._stocked.get(computer, (-1, 0.0))
+        if not pair.get("stock") or pair["done"] == before or self.busy():
+            return
+        if at and time.monotonic() - at < STOCK_EVERY:
+            return
+        theirs = self._ask(pair, "stock")["photos"]
+        here = [row[0].hex() for row in con.execute(
+            "SELECT p.hash FROM photos p WHERE p.hash NOTNULL AND EXISTS ("
+            "SELECT 1 FROM files WHERE photo_id = p.id AND state = ?)", (db.DONE,))]  # fmt: skip
+
+        def ask(hashes: list[str]) -> list[dict | None]:
+            return self._ask(pair, "stocked", {"hashes": hashes})["photos"]
+
+        self.said[computer] = "Guardando lo que ha procesado"
+        self._stock.fill(here, theirs, ask, lambda: not self.busy())
+        if not self.busy():  # else it goes on the next time
+            self._stocked[computer] = pair["done"], time.monotonic()
+        self.said[computer] = "Al día"
 
     def _bring(self, con, computer: str, pair: dict, stop: threading.Event, step: Callable) -> int:
         pending = list_pending(con)
@@ -1102,14 +1190,14 @@ class Sharing:
             con = self._open()
             try:
                 if not pair["calls"]:  # it only looks for what the other one may have
-                    if not list_pending(con):
-                        continue
                     if not self._call(computer, pair):
                         self._off.add(computer)
                         continue
                     self._off.discard(computer)
-                    if self._has_news(con, computer, pair):
+                    if list_pending(con) and self._has_news(con, computer, pair):
                         self.share()
+                    else:
+                        self._stock_up(con, computer, pair)
                     continue
                 if not self._reach(computer, pair):
                     self._off.add(computer)
@@ -1132,6 +1220,7 @@ class Sharing:
                 self.said[computer] = "Al día"
                 if pair.get("light") and not self.busy():
                     self._fetch_pictures(con, computer, pair)
+                self._stock_up(con, computer, pair)
             except (ShareError, sync.SyncError) as error:
                 self.said[computer] = str(error)
             except ConnectionError:

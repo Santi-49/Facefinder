@@ -12,12 +12,12 @@ from facefinder.recall import recall
 
 def leave_alone(house: House) -> None:  # noqa: F811
     """The second computer knows the names, but had none of the photos, and nobody answers."""
-    house.one.sharing.pairs()
     people.move(house.one.con, [face(house.one, "a.png")], "Ana")
     two = house.two.con
     with two:
         two.execute("UPDATE files SET state = ?", (db.MISSING,))
     house.two.sharing.round()
+    house.two.sharing._stock._path.unlink(missing_ok=True)  # as with those of before: see stock.py
     with two:
         two.execute("UPDATE files SET state = ?", (db.PENDING,))
     house.off = True
