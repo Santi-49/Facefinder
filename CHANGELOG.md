@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.23.0](https://github.com/Santi-49/Facefinder/compare/v1.22.0...v1.23.0) (2026-12-26)
+
+
+### Features
+
+* backup of the photos and the names in another disk ([#25](https://github.com/Santi-49/Facefinder/issues/25)) ([1a64675](https://github.com/Santi-49/Facefinder/commit/1a6467512950dbb03cf0d05ec3b530ca99f71f00))
+* choose the order of the groups of people ([#30](https://github.com/Santi-49/Facefinder/issues/30)) ([5ed0240](https://github.com/Santi-49/Facefinder/commit/5ed024058b33841697491eb21614507098c5a4b4))
+* read the photos of an iPhone ([#29](https://github.com/Santi-49/Facefinder/issues/29)) ([3a315a7](https://github.com/Santi-49/Facefinder/commit/3a315a752730500bbf2e5bf133faedbfa6c0ed91))
+* say in the welcome what you get and what it costs, with real pictures in the README ([#35](https://github.com/Santi-49/Facefinder/issues/35)) ([68488a9](https://github.com/Santi-49/Facefinder/commit/68488a978b8316bd451412b1eeca02b9bab52a48))
+* take photos out of the television from where they are looked at ([#27](https://github.com/Santi-49/Facefinder/issues/27)) ([86fabdf](https://github.com/Santi-49/Facefinder/commit/86fabdfa0cdb9472720fe4c93122d81b2ec969df))
+
+
+### Bug Fixes
+
+* choosing which folders are used does not get stuck ([#31](https://github.com/Santi-49/Facefinder/issues/31)) ([80e1451](https://github.com/Santi-49/Facefinder/commit/80e1451f7664300d7d336c7d0fcb0fa4a91527e7))
+
 ## [1.22.0](https://github.com/Santi-49/Facefinder/compare/v1.21.0...v1.22.0) (2026-12-26)
 
 
