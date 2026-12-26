@@ -79,7 +79,7 @@ def test_the_window_comes_back_as_large_as_it_was(monkeypatch) -> None:
         post=lambda path: lambda function: routes.setdefault(path, function),
     )
     monkeypatch.setattr(app_module, "app", app)
-    app_module.build_door()
+    app_module.build_door(SimpleNamespace(own_bar=False))
     come = routes["/facefinder/ven"]
     assert come() and done == ["restore", "show", True, False]
     told["maximized"]()

@@ -1,8 +1,8 @@
 """Put the bar of the window inside the page, so that both are one piece.
 
 It keeps the frame of Windows, with which everybody knows how to move, resize and snap it: only its
-bar is taken away, and the page does the same (see .top.own in style.css). Where that cannot be done,
-the bar of Windows stays, with the colours of the page.
+bar is taken away, and the page does the same (see .top.own in style.css). Where that cannot be
+done, the bar of Windows stays, with the colours of the page.
 """
 
 import ctypes
@@ -110,18 +110,22 @@ def take_bar(address: str) -> None:
         import webview
         from System import Action
 
-        form = webview.windows[0].native
-        for _ in range(200):  # the browser inside takes a moment to be there
-            if form.webview.CoreWebView2 or time.sleep(0.05):
-                break
         done = []
 
         def change() -> None:
-            # From now on, what the page marks moves the window, as the bar did
-            form.webview.CoreWebView2.Settings.IsNonClientRegionSupportEnabled = True
-            done.append(_without_bar(form.Handle.ToInt64()))
+            inside = form.webview.CoreWebView2
+            if inside and not done:
+                # From now on, what the page marks moves the window, as the bar did
+                inside.Settings.IsNonClientRegionSupportEnabled = True
+                done.append(_without_bar(form.Handle.ToInt64()))
 
-        form.Invoke(Action(change))
+        for _ in range(300):  # the window, and the browser inside, take a moment to be there
+            form = webview.windows[0].native
+            if form and form.IsHandleCreated:
+                form.Invoke(Action(change))
+            if done:
+                break
+            time.sleep(0.05)
         if done and done[0]:
             request = urllib.request.Request(f"{address}/window/ready", b"")
             browser = urllib.request.build_opener(urllib.request.ProxyHandler({}))
