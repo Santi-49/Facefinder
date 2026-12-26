@@ -12,7 +12,6 @@ import re
 import shutil
 import sqlite3
 import sys
-import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -32,11 +31,10 @@ log = logging.getLogger(__name__)
 # Where Android lets the app write in a disk without asking for anything
 OURS = Path("Android", "data", "es.facefinder.tv", "files", "Facefinder")
 LIST = "list.json"
-MARK = "facefinder.json"  # says that the folder is ours, and of which library
+MARK = "facefinder.json"  # says that the folder is ours
 COPY = re.compile(r"[0-9a-f]{24}\.(jpg|mp4)")
 FREE = 500_000_000  # bytes that are always left in the disk
 USUAL = {"jpg": 600_000, "mp4": 6_000_000}  # bytes of a copy, until some of them are made
-VERSION = 1
 USED = "disk"  # in the settings, once there is a disk
 
 
@@ -58,7 +56,7 @@ class Plan:
     @property
     def fits(self) -> bool:
         """Whether everything that is missing has room."""
-        return self.needed + FREE <= self.free
+        return not self.missing or self.needed + FREE <= self.free
 
 
 def name_copy(photo: Photo, digest: bytes) -> str:
@@ -84,6 +82,8 @@ def look(disk: Path, saver: Saver) -> Plan:
     """Say what would be done in a disk, without writing anything."""
     if not disk.is_dir():
         raise DiskError("Ese disco no está conectado.")
+    if not disk.is_mount():  # the television would not find it, and it may be among the photos
+        raise DiskError("Elige el disco entero, como E:\\, no una de sus carpetas.")
     folder = disk / OURS
     if folder.exists() and any(folder.iterdir()) and not _is_ours(folder):
         raise DiskError(f"En {folder} hay cosas que no son de Facefinder. No se toca nada.")
@@ -107,15 +107,13 @@ def fill(
     plan: Plan,
     saver: Saver,
     media: Media,
-    stop: threading.Event | None = None,
-    going: Callable[[int, int], None] = lambda done, total: None,
+    going: Callable[[int], None] = lambda done: None,
 ) -> int:
     """Copy what is missing. Return how many could not be read.
 
     It can be stopped, or the disk taken out, at any moment: what is there is whole, and the next
     time it goes on from there. The list goes last, so that it never talks about what is missing.
     """
-    stop = stop or threading.Event()
     if not plan.fits:
         raise DiskError(
             f"Hacen falta unos {plan.needed / 1e9:.1f} GB y quedan {plan.free / 1e9:.1f} GB libres."
@@ -125,14 +123,11 @@ def fill(
     try:
         _begin(plan.folder)
         for number, name in enumerate(plan.missing):
-            going(number, len(plan.missing))
-            if stop.is_set():
-                break
             if number % 50 == 0 and shutil.disk_usage(plan.folder).free < FREE:
                 raise DiskError("El disco se ha llenado. Lo copiado hasta ahora vale.")
             try:
                 _copy(con, media, plan.wanted[name], _place(plan.folder, name))
-            except (OSError, ValueError, LookupError) as error:
+            except Exception as error:  # a damaged video fails in many ways
                 if not _is_ours(plan.folder):
                     raise DiskError(
                         "El disco se ha desconectado. Conéctalo y vuelve a empezar: sigue por donde"
@@ -140,12 +135,15 @@ def fill(
                     ) from error
                 log.warning("Not copied to the disk: %s, %s", plan.wanted[name].id, error)
                 failed += 1
+            going(1)
         write_list(plan, saver)
         with con:  # from now on, the television may ask for the new ones
             con.execute("INSERT OR REPLACE INTO settings VALUES (?, 1)", (USED,))
-        if not stop.is_set():
-            for path in plan.old:  # after the list, which already does not name them
-                path.unlink(missing_ok=True)
+        for path in plan.old:  # after the list, which already does not name them
+            path.unlink(missing_ok=True)
+    except KeyboardInterrupt:
+        write_list(plan, saver)  # the television can already use what there is
+        raise
     except OSError as error:
         raise DiskError(f"No se puede escribir en el disco: {error.strerror or error}") from error
     finally:
@@ -162,18 +160,17 @@ def write_list(plan: Plan, saver: Saver) -> None:
 def describe(copies: dict[str, Photo], saver: Saver) -> dict:
     """Return what the television needs to know about some copies."""
     show = saver.settings
+    events: dict[str, int] = {}  # only a number: the name of a folder may tell too much
     photos = [
         {
             "file": f"photos/{name[:2]}/{name}",
-            "year": photo.year,
-            "day": photo.day,
-            "event": photo.event,
+            "event": events.setdefault(photo.event, len(events)),
             "place": photo.title if show.place else "",
             "date": write_date(photo.taken, photo.year) if show.date else "",
         }
         for name, photo in copies.items()
     ]
-    return {"version": VERSION, "seconds": show.seconds or 60, "photos": photos}
+    return {"seconds": show.seconds or 60, "photos": photos}
 
 
 def _is_ours(folder: Path) -> bool:
@@ -186,7 +183,7 @@ def _is_ours(folder: Path) -> bool:
 def _begin(folder: Path) -> None:
     """Make the folder. It is hidden, as the user has nothing to do there."""
     folder.mkdir(parents=True, exist_ok=True)
-    _write(folder / MARK, json.dumps({"facefinder": VERSION}).encode())
+    _write(folder / MARK, json.dumps({"facefinder": 1}).encode())
     (folder / ".nomedia").touch()  # otherwise the gallery of the television shows them too
     for partial in folder.glob("photos/*/*.part"):  # of when it was cut short
         partial.unlink(missing_ok=True)

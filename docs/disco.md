@@ -23,7 +23,10 @@ Todavía no está en la interfaz. Hace falta la aplicación de la tele 1.8 y Fac
    Facefinder, y después cada seis horas.
 
 Salen las mismas fotos que cuando no hay invitados. En el disco no hay nombres, caras ni invitados:
-solo las copias, con su lugar y su fecha si se enseñan en la tele.
+solo las copias, con su lugar y su fecha si se enseñan en la tele. Quien tenga el disco puede verlas.
+
+Si hay invitados y se apaga el ordenador, la tele se queda en negro en vez de enseñar las del disco.
+Pero si la tele se apaga y se enciende sin el ordenador, no sabe que los hay y las enseña.
 
 ## Qué hay que mirar en una tele de verdad
 
