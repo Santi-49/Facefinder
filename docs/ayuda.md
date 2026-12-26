@@ -48,7 +48,7 @@ ordenador: sigue donde lo dejó.
 | Quitar algo que no es un viaje | «Viajes», ábrelo, botón de los tres puntos, «No es un viaje» |
 | Cambiar el nombre de un viaje | «Viajes», ábrelo, «Cambiar el nombre» |
 | Recuperar un viaje que quitaste | «Viajes», abajo, «Los que quitaste» |
-| Que en la tele solo salga un viaje | Ábrelo en «Viajes», botón de los tres puntos. O «Salvapantallas», «Viajes» |
+| Que en la tele solo salga un viaje | Ábrelo en «Viajes», botón de los tres puntos. O «Salvapantallas», «Viajes». Cuando se hayan visto todas sus fotos, vuelven a salir las de siempre |
 | Encender el salvapantallas | «Salvapantallas», «Encender». Hasta entonces no sale nada más |
 | Elegir a los invitados | «Salvapantallas», «Quién sale» |
 | Elegir quién sale sin invitados | «Salvapantallas», «Ajustes avanzados», «Quién sale sin invitados» |

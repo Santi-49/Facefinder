@@ -35,7 +35,7 @@ from .shell import (
     text_field,
     tiles,
 )
-from .trips import Trip, find_again, rename, set_wrong, who_went
+from .trips import Trip, choose_covers, find_again, rename, set_wrong, who_went
 from .viewer import Viewer
 
 SHOWN = 10  # labels in view, and people of a trip
@@ -102,21 +102,9 @@ def _read_all(lib: Library) -> _All:
     try:
         trips, removed = lib.trips.list(con), lib.trips.list(con, wrong=True)
         labels, went = lib.labels.of(con, trips), who_went(con, trips)
-        known = dict(
-            con.execute(
-                """SELECT f.photo_id, COUNT(DISTINCT f.person_id) FROM faces f
-                   JOIN people n ON n.id = f.person_id
-                   WHERE n.name NOT GLOB 'Grupo [0-9]*' AND NOT n.hidden GROUP BY f.photo_id"""
-            )
-        )
-        videos = {i for (i,) in con.execute("SELECT id FROM photos WHERE duration IS NOT NULL")}
+        covers = choose_covers(con, trips)
     finally:
         con.close()
-    covers = {}
-    for trip in trips:
-        photos = [photo for photo in trip.photos if photo not in videos] or trip.photos
-        # Whoever went, but not a crowd: it is seen small
-        covers[trip.key] = max(photos, key=lambda photo: min(known.get(photo, 0), 4))
     return _All(trips, covers, removed, labels, went)
 
 

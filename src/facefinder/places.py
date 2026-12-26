@@ -62,10 +62,15 @@ def locate(towns: set[str]) -> dict[str, tuple[float, float]]:
     """Return where some towns are, by their simplified names: the largest one of each."""
     wanted = {SAME.get(town, town): town for town in towns}
     found: dict[str, tuple[float, float]] = {}
+    sizes = {len(name) for name in wanted}
     points, names = _towns()
     for index, (town, *_) in enumerate(names):
+        if len(town) not in sizes:  # simplifying all of them takes seconds
+            continue
         if (name := wanted.get(fold(town))) and name not in found:
             found[name] = float(points[index, 0]), float(points[index, 1])
+            if len(found) == len(wanted):
+                break
     return found
 
 

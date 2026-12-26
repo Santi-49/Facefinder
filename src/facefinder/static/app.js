@@ -196,14 +196,23 @@ function scrollBackTo(height) {
 }
 
 addEventListener('pagehide', () => keep('left', { url: address(), height: scrollY }));
-document.addEventListener('click', ({ target }) => {
-  if (target.closest?.('.top a:not(.status)')) keep('how', 'tab');
+document.addEventListener('click', (event) => {
+  const { target } = event;
+  const tab = target.closest?.('.top a:not(.status)');
+  if (tab) keep('how', 'tab');
+  if (tab && !event.ctrlKey && !event.shiftKey && !event.metaKey) {  // it answers at once, whatever the page takes
+    document.querySelectorAll('.top .here').forEach((one) => one.classList.remove('here'));
+    tab.classList.add('here');
+    document.querySelector('.page')?.classList.add('going');
+    scrollTo(0, 0);
+  }
   if (target.closest?.('.top .back')) {
     keep('how', 'back');
     location.href = kept('trail').at(-1).url;
   }
 });
 arrive();
+addEventListener('pageshow', () => document.querySelector('.page')?.classList.remove('going'));
 
 // So that it only updates by itself while nobody is using it
 let toldAt = 0;

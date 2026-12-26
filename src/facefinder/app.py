@@ -38,6 +38,7 @@ from .settings import library_page, other_page, settings_page
 from .share import ShareError, Sharing
 from .shell import STATIC, Library, html, page
 from .television import VERSION, Television, TelevisionError, find_adb, find_televisions, set_up
+from .trips import Trips
 from .trips_page import Filter, trip_page, trips_page
 from .update import Updater
 from .upgrade import upgrade
@@ -507,6 +508,15 @@ def _leave() -> None:
     end.start()
 
 
+def _find_trips(trips: Trips) -> None:
+    """Have the trips ready, so that nobody waits for them the first time."""
+    con = db.connect(config.DB_PATH)
+    try:
+        trips.list(con)
+    finally:
+        con.close()
+
+
 def _launch(native: bool, hidden: bool) -> None:
     _keep_log()
     upgrade(config.DB_PATH, config.ROOT / ".env")
@@ -544,6 +554,8 @@ def _launch(native: bool, hidden: bool) -> None:
                 lib.updater.install(lib.leave, hidden=not lib.has_window())
 
         app.timer(30, update_alone)
+    lib.trips.calm = True
+    threading.Thread(target=_find_trips, args=(lib.trips,), daemon=True).start()
     saver = Saver(config.DB_PATH, media, lib.trips)
     lib.saver = saver
     work.give_way = lambda: saver.hungry

@@ -6,6 +6,7 @@ folders often do: '1405 MARRAKECH'.
 """
 
 import json
+import logging
 import secrets
 import sqlite3
 import threading
@@ -23,6 +24,8 @@ from .db import copies, read_setting
 from .families import list_families
 from .names import event_name, is_screenshot
 from .places import fold, locate, town_names
+
+log = logging.getLogger(__name__)
 
 CELL = 0.2  # degrees, some 20 km: places so close are the same one
 FAR = 30  # kilometres from the house
@@ -485,15 +488,40 @@ def with_whom(con: sqlite3.Connection, trips: list[Trip]) -> list[Trip]:
     ]
 
 
+def choose_covers(con: sqlite3.Connection, trips: Iterable[Trip]) -> dict[str, int]:
+    """Return a photo for each trip, by its key."""
+    known = dict(
+        con.execute(
+            """SELECT f.photo_id, COUNT(DISTINCT f.person_id) FROM faces f
+               JOIN people n ON n.id = f.person_id
+               WHERE n.name NOT GLOB 'Grupo [0-9]*' AND NOT n.hidden GROUP BY f.photo_id"""
+        )
+    )
+    videos = {i for (i,) in con.execute("SELECT id FROM photos WHERE duration IS NOT NULL")}
+    covers = {}
+    for trip in trips:
+        photos = [photo for photo in trip.photos if photo not in videos] or trip.photos
+        # Whoever went, but not a crowd: it is seen small
+        covers[trip.key] = max(photos, key=lambda photo: min(known.get(photo, 0), 4))
+    return covers
+
+
 class Trips:
     """Keeps the trips found until there are other photos."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
+        self.calm = False  # whether nobody waits for the new ones: they come when they are found
+        self._looking = False
         self._version: tuple = ()
         self._found: list[Trip] = []
         self._changes: tuple = ()  # what the user has put where
         self._arranged: list[Trip] = []
+
+    def _look(self, con: sqlite3.Connection, version: tuple) -> None:
+        with self._lock:
+            if version != self._version:
+                self._found, self._version = with_whom(con, find_trips(con)), version
 
     def list(self, con: sqlite3.Connection, wrong: bool = False) -> list[Trip]:
         """Return the trips, or those that the user says that are not."""
@@ -502,10 +530,12 @@ class Trips:
             " (SELECT SUM(id) FROM folders WHERE active),"
             " (SELECT value FROM settings WHERE key = 'families') FROM files"
         ).fetchone()
+        if self.calm and self._version and version != self._version:
+            self._look_later(con, version)
+        else:
+            self._look(con, version)
         with self._lock:
-            if version != self._version:
-                self._found, self._version = with_whom(con, find_trips(con)), version
-            changes = (version, _moved(con), _made(con), _wrong(con))
+            changes = (self._version, _moved(con), _made(con), _wrong(con))
             if changes != self._changes:
                 self._arranged, self._changes = _arrange(con, self._found), changes
             found = self._arranged
@@ -521,6 +551,25 @@ class Trips:
             ]  # fmt: skip
         not_trips = {trip.key for key in _wrong(con) if (trip := find_again(key, found))}
         return [trip for trip in found if (trip.key in not_trips) == wrong]
+
+    def _look_later(self, con: sqlite3.Connection, version: tuple) -> None:
+        """Find them again in another thread, as with many photos it takes seconds."""
+        if self._looking:
+            return
+        self._looking = True
+        path = next(path for _, name, path in con.execute("PRAGMA database_list") if name == "main")
+
+        def look() -> None:
+            own = sqlite3.connect(path, timeout=30)
+            try:
+                self._look(own, version)
+            except sqlite3.Error as error:
+                log.warning("The trips will be looked for later: %s", error)
+            finally:
+                self._looking = False
+                own.close()
+
+        threading.Thread(target=look, daemon=True).start()
 
     def recover(self, con: sqlite3.Connection, trip: Trip) -> None:
         """Say that it is a trip after all, although it may have changed since then."""

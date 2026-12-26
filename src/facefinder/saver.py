@@ -26,7 +26,7 @@ from .folders import list_folders
 from .kept import Kept, is_from_before
 from .media import Media
 from .names import event_name, is_screenshot
-from .trips import Trips, find_again
+from .trips import Trips, choose_covers, find_again
 from .video import make_clip
 
 log = logging.getLogger(__name__)
@@ -931,6 +931,11 @@ class Saver:
         with self._lock:
             for name, value in self._checked(values).items():
                 setattr(self.settings, name, value)
+            if values.get("trips"):
+                with self._con:
+                    self._con.execute(
+                        "INSERT OR REPLACE INTO settings VALUES ('trips_since', ?)", (time.time(),)
+                    )
             self._save()
             if values.keys() & AGAIN:
                 self._start_again()
@@ -2037,6 +2042,7 @@ class Saver:
 
     def _choose(self) -> Slide | None:
         """Choose the next slide, looking again at the photos when something changed."""
+        self._end_trips()
         wanted = self._wanted()
         if wanted != self._for:
             self._leave_asked()
@@ -2156,9 +2162,25 @@ class Saver:
         with self._lock:
             trips = self._trips.list(self._con)
             chosen = {trip.key for key in self.settings.trips if (trip := find_again(key, trips))}
+            covers = choose_covers(self._con, trips)
         return [
-            {"key": t.key, "title": t.title, "when": t.when, "on": t.key in chosen} for t in trips
-        ]
+            {
+                "key": t.key, "title": t.title, "when": t.when.removesuffix(f" de {t.year}"),
+                "year": t.year, "cover": covers[t.key], "on": t.key in chosen,
+            }
+            for t in trips
+        ]  # fmt: skip
+
+    def _end_trips(self) -> None:
+        """Go back to all the photos once those of the trips that were chosen have been seen."""
+        show = self.settings
+        if not show.trips or self._guests() or not self._chooser or not self._chooser.photos:
+            return
+        since = float(self._saved("trips_since") or 0)
+        if since and all(self._chooser.shown.get(i, 0) >= since for i in self._chooser.photos):
+            show.trips = []
+            self._save()
+            self._start_again()
 
     def _plan(self) -> Photo | None:
         """Choose what is missing, and return the next photo that has to be read."""
