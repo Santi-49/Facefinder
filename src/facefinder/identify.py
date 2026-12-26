@@ -68,22 +68,36 @@ def choose_examples(owners: np.ndarray, years: np.ndarray, trusted: np.ndarray) 
     return order[place < MAX_EXAMPLES]
 
 
+def read_told(con: sqlite3.Connection) -> list[tuple[int, bytes, int]]:
+    """Return the examples told by the other computers of the house: person, embedding and year.
+
+    When the photo is here too, what is said here of its faces counts more.
+    """
+    return con.execute(
+        """SELECT person_id, embedding, year FROM examples e WHERE NOT EXISTS (
+               SELECT 1 FROM photos p JOIN faces f ON f.photo_id = p.id
+               LEFT JOIN rejections r ON r.face_id = f.id AND r.person_id = e.person_id
+               WHERE p.hash = e.hash AND (r.face_id IS NOT NULL
+                   OR (f.person_id = e.person_id AND f.source != 'auto')))"""
+    ).fetchall()
+
+
 def recognise(con: sqlite3.Connection, vectors: np.ndarray) -> list[int | None]:
     """Return the person each face belongs to, or None if it is nobody known."""
     rows = con.execute(
-        """SELECT f.person_id, f.embedding, n.name, COALESCE(p.year, 0), f.source != 'auto'
-           FROM faces f JOIN people n ON n.id = f.person_id
+        """SELECT f.person_id, f.embedding, COALESCE(p.year, 0), f.source != 'auto' FROM faces f
            LEFT JOIN photos p ON p.id = f.photo_id
-           WHERE f.embedding IS NOT NULL
+           WHERE f.embedding IS NOT NULL AND f.person_id IS NOT NULL
              AND (f.source != 'auto' OR (f.score >= ? AND p.duration IS NULL))""",
         (LEARN,),
     ).fetchall()
+    rows += [(person, blob, year, 1) for person, blob, year in read_told(con)]
     if not rows or not len(vectors):
         return [None] * len(vectors)
-    names = {row[0]: row[2] for row in rows}
+    names = dict(con.execute("SELECT id, name FROM people"))
     owners = np.array([row[0] for row in rows])
     chosen = choose_examples(
-        owners, np.array([row[3] for row in rows]), np.array([bool(row[4]) for row in rows])
+        owners, np.array([row[2] for row in rows]), np.array([bool(row[3]) for row in rows])
     )
     owners = owners[chosen]
     people = np.unique(owners)
@@ -105,13 +119,18 @@ def identify(con: sqlite3.Connection, threshold: float = THRESHOLD) -> int:
            FROM faces f LEFT JOIN photos p ON p.id = f.photo_id WHERE f.embedding IS NOT NULL"""
     ).fetchall()
     trusted = np.array([row[3] in ("manual", "reference") for row in rows], bool)
-    if not trusted.any():
+    told = read_told(con)
+    if not rows or not (trusted.any() or told):
         return 0
     vectors = from_blobs([row[4] for row in rows])
-    years = np.array([row[5] for row in rows])
     moving = np.array([bool(row[6]) for row in rows])  # faces of a video are not clear enough
     given = np.array([row[2] or 0 for row in rows]) * trusted
-    people = np.unique(given[given > 0])
+    # The examples may be faces of here, or told by another computer. Those go after
+    pool = from_blobs([row[4] for row in rows] + [row[1] for row in told])
+    years = np.array([row[5] for row in rows] + [row[2] for row in told])
+    sound = np.r_[trusted, np.ones(len(told), bool)]
+    others = np.array([row[0] for row in told], int)
+    people = np.unique(np.r_[given[given > 0], others])
     names = dict(con.execute("SELECT id, name FROM people"))
     named = np.array([is_named(names[int(p)]) for p in people])
 
@@ -126,9 +145,10 @@ def identify(con: sqlite3.Connection, threshold: float = THRESHOLD) -> int:
 
     owners = given
     for _ in range(ROUNDS):
-        examples = choose_examples(owners, years, trusted)
-        groups = [np.flatnonzero(owners[examples] == p) for p in people]
-        scores = score_people(vectors, vectors[examples], groups)
+        everyone = np.r_[owners, others]
+        examples = choose_examples(everyone, years, sound)
+        groups = [np.flatnonzero(everyone[examples] == p) for p in people]
+        scores = score_people(vectors, pool[examples], groups)
         for face, person in rejected:
             scores[face, person] = -1
         best, top, gap = decide(scores, named)

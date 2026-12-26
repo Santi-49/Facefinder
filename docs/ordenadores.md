@@ -18,9 +18,10 @@ volver.
 | Lugares, fechas, viajes quitados y lo necesario para buscar | Las carpetas que salen en la tele |
 | Fotos que quitaste de la tele y las que ya se han visto | Los «Grupo 1» sin nombre |
 | La tele, los ajustes del salvapantallas, los invitados y el PIN | Los enlaces de los móviles |
+| Unas pocas caras de cada persona y año, para que los demás la reconozcan | |
 
 - **Carpetas solo de un ordenador:** en Biblioteca, «Solo aquí». No sale nada de ellas, ni las
-  personas que solo aparecen ahí. Lo que el otro ya supiera se queda allí.
+  personas que solo aparecen ahí, ni sus caras como ejemplo. Lo que el otro ya supiera se queda allí.
 - **Cómo sabe que una foto es la misma:** primero, por su nombre y su tamaño. Lo que queda lo compara
   por dentro, aunque tenga otro nombre, esté en otra carpeta u otro programa le haya escrito
   etiquetas. Solo lee las que otro ordenador puede tener, así que es mucho más rápido que procesar.
@@ -28,6 +29,8 @@ volver.
   apagado, el aviso de fotos sin procesar lo dice, por si las tiene él.
 - **Si no coinciden:** lo que dice una persona gana a lo que reconoce el programa. Entre dos
   personas, gana la última.
+- **Si uno tiene pocas fotos:** reconoce igual a quien ya conocen los demás, también en las fotos que
+  ya tenía procesadas.
 - **Dos personas con el mismo nombre:** si no se parecen, lo pregunta en Biblioteca.
 - **Quién aparece:** en cada ordenador, solo las personas que salen en alguna foto que él tiene.
 - **Nombre:** se pone al emparejar los dos primeros. De serie, «Casa». Se cambia en Biblioteca.

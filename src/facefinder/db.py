@@ -97,6 +97,14 @@ CREATE TABLE IF NOT EXISTS rejections (  -- "this face is not this person"
     person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
     PRIMARY KEY (face_id, person_id)
 ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS examples (  -- faces that another computer of the house knows
+    origin TEXT NOT NULL,           -- which one
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    year INTEGER NOT NULL,          -- 0 if nobody knows
+    hash BLOB NOT NULL,             -- of its photo, which may be here too
+    embedding BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS examples_person ON examples(person_id);
 CREATE TABLE IF NOT EXISTS different (  -- "these two are not the same person", with a < b
     a INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
     b INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,

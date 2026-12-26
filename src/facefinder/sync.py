@@ -36,6 +36,7 @@ from .places import fold
 log = logging.getLogger(__name__)
 
 VERSION = 1
+SHARED = 3  # faces of each person and year that are told, as examples to recognise them
 NAME = "facefinder-"  # of the files in the shared folder
 MOST_LATE = 3600_000  # milliseconds between two clocks. Beyond that, 'last' means nothing
 ALIKE = 0.5  # two people with the same name and faces at least this alike are the same
@@ -220,13 +221,16 @@ def write_message(con: sqlite3.Connection) -> dict:
         _collect(con)
     rows = con.execute("SELECT kind, key, value, manual, stamp, origin FROM sync_records")
     records = [[kind, key, json.loads(value), *more] for kind, key, value, *more in rows]
-    records = _leave_out(records, *find_private(con))
+    private = find_private(con)
+    records = _leave_out(records, *private)
+    people = [key for kind, key, *_ in records if kind == "person"]
     return {
         "version": VERSION,
         "from": _get(con, "sync_id", ""),
         "now": int(time.time() * 1000),
         "records": records,
-        "looks": _describe(con, [key for kind, key, *_ in records if kind == "person"]),
+        "looks": _describe(con, people, private[0]),
+        "examples": _tell_examples(con, people, private[0]),
     }
 
 
@@ -294,7 +298,7 @@ def mark(con: sqlite3.Connection, decided: bool = False) -> str:
     private = read_setting(con, PRIVATE, [])
     more = _read_more(con)
     seen = 0 if decided else _get(con, "sync_seen", 0)
-    text = json.dumps([*known, *dirty, seen, private, sorted(more.items())])
+    text = json.dumps([SHARED, *known, *dirty, seen, private, sorted(more.items())])
     return hashlib.sha1(text.encode()).hexdigest()
 
 
@@ -322,12 +326,13 @@ def read_message(con: sqlite3.Connection, message: dict, now: float | None = Non
             "INSERT OR REPLACE INTO sync_looks VALUES (?, ?)", message.get("looks", {}).items()
         )
         _show(con)
+        better = "examples" in message and _keep_examples(con, message["from"], message["examples"])
         con.execute("DELETE FROM sync_undo WHERE batch <= ?", (batch - KEPT,))
         newest = max([_get(con, "sync_seen", 0), *(record.stamp for record in news)])
         _set(con, "sync_seen", newest)
     who = [record for record in won if record.kind != "saver"]  # what changes who is who
     changes = Changes(len(who))
-    changes.decided = any(record.manual or record.kind == "person" for record in who)
+    changes.decided = better or any(r.manual or r.kind == "person" for r in who)
     return changes
 
 
@@ -869,6 +874,9 @@ def _show_people(
         stays = root.get(uid, uid)
         if stays in here and here[stays] != person:
             con.execute("UPDATE faces SET person_id = ? WHERE person_id = ?", (here[stays], person))
+            con.execute(
+                "UPDATE examples SET person_id = ? WHERE person_id = ?", (here[stays], person)
+            )
             replace(con, person, here[stays])
         elif stays in alive:
             here[stays] = person
@@ -952,23 +960,24 @@ def _overlap(one: Iterable[int], other: Iterable[int]) -> float:
 # Whether two people with the same name are the same
 
 
-def _describe(con: sqlite3.Connection, people: Iterable[str]) -> dict[str, str]:
+def _describe(con: sqlite3.Connection, people: Iterable[str], private: set[str]) -> dict[str, str]:
     """Return the average face of some people, to compare them in another computer."""
     found = {}
     for uid in people:
-        look = _average(con, uid)
+        look = _average(con, uid, private)
         if look is not None:
             found[uid] = b64encode(to_blob(look)).decode()
     return found
 
 
-def _average(con: sqlite3.Connection, uid: str) -> np.ndarray | None:
+def _average(con: sqlite3.Connection, uid: str, private: Iterable[str] = ()) -> np.ndarray | None:
     """Return the average face of somebody, as it is here or as another computer told."""
     rows = con.execute(
         "SELECT f.embedding FROM faces f JOIN sync_people s ON s.person_id = f.person_id"
-        " WHERE s.uid = ? AND f.embedding NOTNULL"
+        " LEFT JOIN photos p ON p.id = f.photo_id WHERE s.uid = ? AND f.embedding NOTNULL"
+        " AND COALESCE(LOWER(HEX(p.hash)), '') NOT IN (SELECT value FROM json_each(?))"
         " ORDER BY f.source = 'manual' DESC, f.quality DESC LIMIT 200",
-        (uid,),
+        (uid, json.dumps(list(private))),
     ).fetchall()
     if rows:
         total = from_blobs([row[0] for row in rows]).mean(axis=0)
@@ -982,3 +991,63 @@ def _look_alike(con: sqlite3.Connection, one: str, other: str) -> bool:
     if ours is None or theirs is None:
         return True  # with no faces to compare, the name is all there is
     return float(ours @ theirs) >= ALIKE
+
+
+# The faces that teach the other computers who somebody is
+
+
+def _tell_examples(
+    con: sqlite3.Connection, people: Iterable[str], private: set[str]
+) -> dict[str, list]:
+    """Return the best faces of each person and year, from different days if there are.
+
+    Only those of here that somebody vouches for. With what the program recognises, two computers
+    could go on convincing each other of a mistake that was already put right.
+    """
+    rows = con.execute(
+        """SELECT uid, year, hash, embedding FROM (
+               SELECT *, ROW_NUMBER() OVER (
+                   PARTITION BY uid, year ORDER BY again, quality DESC, id) AS place
+               FROM (SELECT s.uid, COALESCE(p.year, 0) AS year,
+                         COALESCE(LOWER(HEX(p.hash)), '') AS hash, f.embedding, f.quality, f.id,
+                         ROW_NUMBER() OVER (
+                             PARTITION BY s.uid, p.year, COALESCE(p.taken, p.id)
+                             ORDER BY f.quality DESC, f.id) AS again
+                     FROM sync_people s JOIN faces f ON f.person_id = s.person_id
+                     LEFT JOIN photos p ON p.id = f.photo_id
+                     WHERE f.embedding NOTNULL AND f.source != 'auto'
+                       AND s.uid IN (SELECT value FROM json_each(?1)))
+               WHERE hash NOT IN (SELECT value FROM json_each(?2)))
+           WHERE place <= ?3""",
+        (json.dumps(list(people)), json.dumps(list(private)), SHARED),
+    )
+    told: dict[str, list] = {}
+    for uid, year, digest, look in rows:
+        told.setdefault(uid, []).append([year, digest, b64encode(look).decode()])
+    return told
+
+
+def _keep_examples(con: sqlite3.Connection, origin: str, told: dict[str, list]) -> bool:
+    """Keep the faces told by a computer, instead of those it had told before.
+
+    Return whether there is somebody to recognise better: a person and a year not known before.
+    """
+    before = set(
+        con.execute(
+            "SELECT person_id, year FROM examples UNION"
+            " SELECT f.person_id, COALESCE(p.year, 0) FROM faces f"
+            " LEFT JOIN photos p ON p.id = f.photo_id WHERE f.source != 'auto'"
+        )
+    )
+    root = _find_roots(con)
+    here = {root(uid): person for uid, person in con.execute("SELECT * FROM sync_people")}
+    con.execute("DELETE FROM examples WHERE origin = ?", (origin,))
+    con.executemany(
+        "INSERT INTO examples VALUES (?, ?, ?, ?, ?)",
+        [
+            (origin, here[root(uid)], year, bytes.fromhex(digest), b64decode(look))
+            for uid, faces in told.items() if root(uid) in here
+            for year, digest, look in faces
+        ],
+    )  # fmt: skip
+    return bool(set(con.execute("SELECT person_id, year FROM examples")) - before)
