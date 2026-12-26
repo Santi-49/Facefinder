@@ -374,7 +374,9 @@ def photos_page(lib: Library, search: Search) -> None:
             if not searching_now():
                 if not everyone:
                     text = "Pon nombre a las caras en Personas."
-                    if lib.is_starting():
+                    if not photos:
+                        text = "Saldrán aquí en cuanto se encuentren en tus carpetas."
+                    elif lib.is_starting():
                         text = "Las caras irán saliendo en Personas. Mientras, ya puedes verlas."
                     html(text, "p").classes("mute")
                 choose_years(Counter(p.year for p in photos if p.year))
