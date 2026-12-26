@@ -31,6 +31,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     command = commands.add_parser("app", help="open the interface")
     command.add_argument("--browser", action="store_true", help="use the browser, not a window")
+    command.add_argument("--hidden", action="store_true", help="begin without the window")
 
     command = commands.add_parser("folder", help="add a folder with photos")
     command.add_argument("path", type=Path)
@@ -93,7 +94,7 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "app":
         from .app import launch  # the interface takes a moment to load
 
-        launch(native=not args.browser)
+        launch(native=not args.browser, hidden=args.hidden)
         return
     upgrade(config.DB_PATH, config.ROOT / ".env")
     con = db.connect(config.DB_PATH)

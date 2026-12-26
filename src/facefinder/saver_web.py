@@ -25,7 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from . import disk
 from .explore import Pins, explore
 from .media import Media
-from .nearby import HOUSE_PORT, PORT, Doors, door
+from .nearby import HOUSE_PORT, PORT, Doors, door, local_address
 from .saver import Saver
 from .search import TextSearch
 from .share import Sharing
@@ -33,16 +33,6 @@ from .shell import STATIC
 
 log = logging.getLogger(__name__)
 CHECK = 5  # seconds
-
-
-def local_address() -> str:
-    """Return the address of this computer in the network of the house."""
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-        try:
-            probe.connect(("192.0.2.1", 9))  # nothing is sent: it only finds the way out
-            return probe.getsockname()[0]
-        except OSError:
-            return "127.0.0.1"
 
 
 def address(saver: Saver) -> str:

@@ -145,13 +145,15 @@ class Updater:
             self.used_at = max(self.used_at, time.monotonic() - QUIET + 60)
         return bool(self.ready) and not busy and time.monotonic() - self.used_at > QUIET
 
-    def install(self, leave: Callable[[], None]) -> None:
-        """Close the program and install the new version, which opens at the end."""
+    def install(self, leave: Callable[[], None], hidden: bool = False) -> None:
+        """Close the program and install the new version, which opens at the end as it was."""
         if not self.ready[1].exists():  # something has cleaned it: it has to come again
             self.ready = None
             self.start()
             return
         options = f'/SILENT /SUPPRESSMSGBOXES /NORESTART "/DIR={ROOT}"'
+        if hidden:
+            options += ' "/OPENS=app --hidden"'
         _leave_and_start(leave, str(self.ready[1]), options)
 
 

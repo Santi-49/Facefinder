@@ -3,6 +3,7 @@
 import copy
 import json
 import re
+import sys
 from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -14,11 +15,13 @@ from urllib.parse import quote
 
 from nicegui import run, ui
 
-from . import dates, db, families, folders, people
+from . import dates, db, families, folders, people, startup
 from .absorb import Candidate, candidates
 from .family_menu import FamilyMenu
 from .folds import FEW, Folds
 from .gallery import copy_photos
+from .nearby import Computer, local_address
+from .pairing import pair_with
 from .search import Found, split_people
 from .shell import (
     STATIC,
@@ -1482,7 +1485,55 @@ def welcome_page(lib: Library, here: str) -> None:
                     button("Quitar", lambda path=path: remove(path), "plain")
         with ui.element("div").classes("row"):
             button("Añadir otra", add)
-            button("No hay más, empezar", begin, "main")
+            button("No hay más, seguir" if others() else "No hay más, empezar", begin, "main")
+        if sys.platform == "win32" and not others():
+            on_with_computer()
+
+    def others() -> list[Computer]:
+        return list(lib.nearby.computers.values()) if lib.nearby else []
+
+    def on_with_computer() -> None:
+        """Say that it opens with the computer, where it can be changed."""
+        with ui.element("label").classes("small-choice"):
+            box = ui.element("input").props("type=checkbox" + (" checked" if with_it else ""))
+            box.on(
+                "change", lambda e: choose_boot(e.args), js_handler="(e) => emit(e.target.checked)"
+            )
+            html("Abrirse al encender el ordenador y seguir en segundo plano, para que la tele"
+                 " tenga fotos. Se cambia en Ajustes.", "span")  # fmt: skip
+
+    def choose_boot(on: bool) -> None:
+        nonlocal with_it
+        with_it = on
+
+    @ui.refreshable
+    def share_first() -> None:
+        """Offer what other computers know, before processing the same photos again."""
+        if code:
+            html("Acéptalo en el otro ordenador", "h1")
+            html(f"Sale un aviso en una esquina, con el número {code}.", "p").classes("mute")
+            return
+        html("Otro ordenador ya usa Facefinder", "h1")
+        html("Emparéjalos antes de empezar: trae los nombres y lo que ya ha mirado, y aquí solo se"
+             " procesa lo que falte. Las fotos no se copian.", "p").classes("mute")  # fmt: skip
+        with ui.element("div").classes("chosen"):
+            for other in others():
+                with ui.element("div").classes("place"):
+                    html(f"<b>{escape(other.name)}</b><small>En tu red</small>")
+                    button("Emparejar", lambda other=other: pair(other), "main")
+        with ui.element("div").classes("row"):
+            button("Empezar sin emparejar", start, "plain")
+        if sys.platform == "win32":
+            on_with_computer()
+
+    async def pair(other: Computer) -> None:
+        def wait(number: str) -> None:
+            nonlocal code
+            code = number
+            share_first.refresh()
+
+        if await pair_with(lib, other, wait):
+            start()
 
     async def add() -> None:
         path = await ask_folder()
@@ -1506,12 +1557,32 @@ def welcome_page(lib: Library, here: str) -> None:
             except ValueError as error:  # its disk may have been unplugged meanwhile
                 tell(str(error))
                 return
+        if not others():
+            start()
+            return
+        steps.clear()
+        with steps:
+            share_first()
+
+    def start() -> None:
+        if sys.platform == "win32":
+            startup.set_on("hidden" if with_it else "")
+            startup.set_stays(lib.con, with_it)
         lib.work.use_new_folder()
         ui.navigate.to("/procesar")
 
+    async def look_around() -> None:
+        """Know which computers of the house already have it, for when it is asked."""
+        await run.io_bound(lib.nearby.look, local_address())
+        if chosen and not code:
+            places.refresh()
+
+    code, with_it = "", True
     with page(lib, here), ui.element("div").classes("welcome"):
-        with ui.element("div"):
+        with ui.element("div") as steps:
             places()
+            if lib.nearby and not lib.nearby.computers:
+                ui.timer(0.1, look_around, once=True)
             if lib.fetcher and lib.fetcher.text:
                 coming = html(lib.fetcher.text, "p").classes("mute gap")
                 ui.timer(2, lambda: coming.set_content(lib.fetcher.text))

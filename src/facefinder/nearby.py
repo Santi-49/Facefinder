@@ -36,6 +36,16 @@ KEPT = ("content-type", "content-length", "content-range", "accept-ranges", "cac
         "content-disposition", "etag", "last-modified", "set-cookie", "location")  # fmt: skip
 
 
+def local_address() -> str:
+    """Return the address of this computer in the network of the house."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect(("192.0.2.1", 9))  # nothing is sent: it only finds the way out
+            return probe.getsockname()[0]
+        except OSError:
+            return "127.0.0.1"
+
+
 def computer_name(con: sqlite3.Connection) -> str:
     """Return how this computer is called for the others."""
     row = con.execute("SELECT value FROM settings WHERE key = 'computer'").fetchone()

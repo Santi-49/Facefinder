@@ -1,6 +1,7 @@
 """Open the program on Windows with some made-up photos, and take pictures of its window."""
 
 import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -69,6 +70,33 @@ picture("4-small.png")
 urllib.request.urlopen(f"http://127.0.0.1:{port}/facefinder/ven", b"").close()
 time.sleep(9)
 picture("5-back.png")
+
+
+def left() -> None:
+    names = subprocess.run(
+        ["powershell", "-NoProfile", "-Command",
+         "Get-Process python,msedgewebview2 -ErrorAction SilentlyContinue |"
+         " Select-Object Name,Id,CPU,@{n='MB';e={[int]($_.WorkingSet64/1MB)}} | Format-Table"],
+        capture_output=True, text=True,
+    )  # fmt: skip
+    print(names.stdout, flush=True)
+
+
+left()
+ask("close")
+time.sleep(8)
+picture("6-background.png")
+print("goes on without a window:", program.poll() is None)
+left()
+time.sleep(30)
+left()
+urllib.request.urlopen(f"http://127.0.0.1:{port}/facefinder/ven", b"").close()
+time.sleep(20)
+picture("7-reopened.png")
+con = sqlite3.connect(place / "faces.db")
+with con:
+    con.execute("INSERT OR REPLACE INTO settings VALUES ('stays', 0)")
+con.close()
 ask("close")
 time.sleep(12)
 print("closed:", program.poll())

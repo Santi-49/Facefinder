@@ -30,6 +30,7 @@ from .video import write_time
 STATIC = Path(__file__).parent / "static"
 FOLDER_DIALOG = 20  # the value of webview.FileDialog.FOLDER, which only Windows has installed
 FAMILIES_EVERY = 300  # seconds between two looks at who appears with whom
+WAIT = 60  # seconds with photos to process before offering it
 RECOGNISE_AFTER = 20  # seconds without corrections before learning from them
 
 
@@ -52,6 +53,12 @@ class Library:
     answer_others: Callable[[], None] = lambda: None  # noqa: RUF009
     fetcher: Fetcher | None = field(default=None)  # downloads the models
     saver: Saver | None = field(default=None)
+    # Closes the program, whether it has a window or not
+    leave: Callable[[], None] = field(default=lambda: app.shutdown())
+    has_window: Callable[[], bool] = field(default=lambda: True)
+    open_window: Callable[[], bool] = field(default=lambda: False)  # if there was none
+    put_off: int = 0  # how many photos were left for later, not to ask again for them
+    idle_since: float | None = None  # since when there are photos that nobody processes
     own_bar: bool = False  # whether the page has to do what the bar of the window did
     filler: object = None  # copies the photos to a disk for the television: see disk_page
     television: Callable[[list[int]], str] | None = None  # shows photos there, or says why not
@@ -99,6 +106,17 @@ class Library:
     def is_starting(self) -> bool:
         """Tell whether there are still photos to look at, so that what is missing may come."""
         return bool(self.work.counts[db.PENDING]) and not self.absent
+
+    def asks_to_process(self) -> bool:
+        """Tell whether there are photos that nobody has begun to process for a while."""
+        pending = self.work.counts[db.PENDING]
+        if not pending or self.work.running or self.absent:
+            self.idle_since = None
+            return False
+        self.idle_since = self.idle_since or time.monotonic()
+        waited = time.monotonic() - self.idle_since > WAIT
+        updating = self.updater and self.updater.ready and not self.updater.hidden
+        return waited and pending > self.put_off and not updating
 
     def was_corrected(self) -> None:
         """Take note of a correction, to recognise the faces again later on."""
@@ -364,10 +382,10 @@ def page(lib: Library, here: str) -> ui.element:
     runs = lib.work.finished_runs
     recognised = lib.work.recognitions
     update_seen: tuple = ()
-    asking = ""
+    asking, offered = "", lib.asks_to_process()
 
     def refresh() -> None:
-        nonlocal runs, recognised, update_seen, asking
+        nonlocal runs, recognised, update_seen, asking, offered
         work = lib.work
         if work.recognitions != recognised and not (work.running and work.state == "recognising"):
             recognised = work.recognitions
@@ -402,6 +420,9 @@ def page(lib: Library, here: str) -> ui.element:
             runs = work.finished_runs
             if here != "Procesar":
                 tell("Hay caras nuevas reconocidas.", "Actualizar", ui.navigate.reload)
+        if offered != lib.asks_to_process():
+            offered = lib.asks_to_process()
+            pending_card.refresh()
         waiting = lib.doors and lib.doors.waiting()
         if asking != (waiting[0] if waiting else ""):
             asking = waiting[0] if waiting else ""
@@ -459,7 +480,7 @@ def page(lib: Library, here: str) -> ui.element:
                 html(f"<b>Facefinder {updater.ready[0]} está lista</b>")
                 html("Se cierra y se vuelve a abrir sola.", "p")
                 with ui.element("div").classes("row"):
-                    button("Actualizar", lambda: updater.install(app.shutdown), "main")
+                    button("Actualizar", lambda: updater.install(lib.leave), "main")
                     button("Ahora no", hide, "plain")
                 return
             name, done = updater.coming
@@ -468,8 +489,33 @@ def page(lib: Library, here: str) -> ui.element:
             html(f'<i style="width:{done:.1%}"></i>').classes("meter")
             button("Ocultar", hide, "plain")
 
+    @ui.refreshable
+    def pending_card() -> None:
+        """Offer to process what is new, as nobody goes and looks for that button."""
+        if not lib.asks_to_process() or here == "Procesar":
+            return
+        photos, videos, _ = lib.work.work
+
+        def start() -> None:
+            lib.work.start()
+            pending_card.refresh()
+
+        def later() -> None:
+            lib.put_off = lib.work.counts[db.PENDING]
+            pending_card.refresh()
+
+        some = [count(photos, "foto", "fotos")] if photos else []
+        some += [count(videos, "vídeo", "vídeos")] if videos else []
+        with ui.element("aside").classes("update").props("role=status"):
+            html(f"<b>Hay {' y '.join(some)} sin procesar</b>")
+            html("Al procesarlas se sabe quién sale, y pueden salir en la tele.", "p")
+            with ui.element("div").classes("row"):
+                button("Procesar", start, "main")
+                button("Ahora no", later, "plain")
+
     door_card()
     update_card()
+    pending_card()
     refresh()
     ui.timer(2, refresh)
     return ui.element("main").classes("page")

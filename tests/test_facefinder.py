@@ -2502,7 +2502,7 @@ def test_the_one_that_opens_by_itself_is_found_and_becomes_the_installed(
     shutil.copytree(before, elsewhere)
     startup._file().parent.mkdir(parents=True)
     monkeypatch.setattr(startup, "ROOT", elsewhere)
-    startup.set_on(True)
+    startup.set_on("window")
     monkeypatch.setattr(startup, "ROOT", installed)
     assert move.find_folder() == elsewhere
     move.bring(elsewhere)
@@ -2716,10 +2716,10 @@ def test_a_problem_while_closing_is_not_told_as_one_while_opening(monkeypatch) -
         raise RuntimeError("closed")
 
     monkeypatch.setattr(app_module.sys, "platform", "linux")
-    monkeypatch.setattr(app_module, "_launch", lambda native: fail(True))
+    monkeypatch.setattr(app_module, "_launch", lambda *_: fail(True))
     app_module.launch()
     assert not told
-    monkeypatch.setattr(app_module, "_launch", lambda native: fail(False))
+    monkeypatch.setattr(app_module, "_launch", lambda *_: fail(False))
     with pytest.raises(RuntimeError):
         app_module.launch()
     assert told

@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import ctypes
+import gc
 import importlib.util
 import logging
 import os
@@ -17,10 +18,11 @@ from uuid import uuid4
 
 from fastapi import Body, HTTPException, Request
 from fastapi.responses import FileResponse
-from nicegui import app, run, ui
+from nicegui import app, core, run, ui
+from nicegui import native as native_window
 from nicegui.native import find_open_port
 
-from . import config, db, move, pages, saver_web, window
+from . import config, db, move, pages, saver_web, startup, window
 from .about import about_page
 from .atlas import map_page
 from .cast import CastError, clean_id, explain_notice, is_ready, open_app
@@ -45,6 +47,7 @@ log = logging.getLogger(__name__)
 
 READERS = 2  # copies made at once: more only make a hard disk slower
 DISKS_EVERY = 10  # seconds between two looks at whether the folders are there
+LOOK_EVERY = 6 * 3600  # seconds between two looks for new photos without the window
 PATIENCE = 0.4  # seconds that a page waits for a picture
 
 
@@ -178,14 +181,14 @@ def build(lib: Library) -> None:
     app.timer(DISKS_EVERY, look_for_disks)
 
 
-def launch(native: bool = True) -> None:
-    """Open the interface in its own window, or in the browser."""
+def launch(native: bool = True, hidden: bool = False) -> None:
+    """Open the interface in its own window, in none until it is asked for, or in the browser."""
     app.state.opened = False
     if _is_open():
         return
     try:
         app.state.lock = move.only_one(PORT)  # until the process ends, not only its window
-        _launch(native)
+        _launch(native, hidden)
     except move.AlreadyOpenError:  # it has just been opened twice, or it does not answer
         if not _is_open():
             text = "Facefinder ya está abierto. Búscalo abajo, en la barra de tareas."
@@ -239,7 +242,7 @@ def build_door(lib: Library) -> None:
         elif ours and action == "maximize":
             ours.restore() if was_large else ours.maximize()
         elif ours:
-            ours.destroy()
+            ours.destroy()  # what happens then is in window.Keeper
 
     app.native.on("maximized", lambda: remember(True))
     app.native.on("restored", lambda: remember(False))
@@ -249,11 +252,72 @@ def build_door(lib: Library) -> None:
         ours = app.native.main_window
         if not ours:
             return False  # it is in the browser
+        if lib.open_window():
+            return True
         ours.maximize() if was_large else ours.restore()
         ours.show()
         ours.set_always_on_top(True)
         ours.set_always_on_top(False)
         return True
+
+
+def keep_window(lib: Library, hidden: bool) -> None:
+    """Let the program go on without its window, with an icon next to the clock."""
+
+    def stays() -> bool:
+        con = db.connect(config.DB_PATH)  # it is asked from another thread
+        try:
+            return bool(list_folders(con)) and startup.stays(con)
+        finally:
+            con.close()
+
+    def alone() -> None:
+        """Leave only what the television and the other computers need."""
+        tray.set(True)
+        con = db.connect(config.DB_PATH)
+        with con:
+            new = con.execute("INSERT OR IGNORE INTO settings VALUES ('stays_told', 1)").rowcount
+        con.close()
+        if new:
+            tray.say("Sigue en segundo plano, para la tele y los otros ordenadores. Desde este"
+                     " icono se vuelve a abrir o se cierra del todo.")  # fmt: skip
+        core.loop.call_soon_threadsafe(rest)
+
+    def rest() -> None:
+        lib.text.rest()
+        lib.con.execute("PRAGMA shrink_memory")
+        gc.collect()
+        window.give_back()
+
+    def show() -> bool:
+        opened = keeper.open()
+        if opened:
+            tray.set(False)
+        return opened
+
+    keeper = window.Keeper(stays, hidden)
+    keeper.closed = alone
+    tray = window.Tray(STATIC / "facefinder.ico", show, keeper.leave)
+    if hidden:
+        tray.set(True)
+    native_window.activate = keeper.activate  # as ui.run calls it
+    lib.leave, lib.open_window = keeper.leave, show
+    lib.has_window = lambda: keeper.is_open
+    looked = time.monotonic()
+
+    def look_for_new() -> None:
+        """Say that there are new photos, as without a window nobody sees it."""
+        nonlocal looked
+        if keeper.is_open:
+            return
+        if time.monotonic() - looked > LOOK_EVERY:
+            looked = time.monotonic()
+            lib.work.check_folder()
+        elif lib.asks_to_process():
+            lib.put_off = lib.work.counts[db.PENDING]
+            tray.say("Hay fotos nuevas sin procesar. Abre Facefinder para procesarlas.")
+
+    app.timer(60, look_for_new)
 
 
 def build_saver(lib: Library, saver: Saver, network: Network) -> None:
@@ -423,7 +487,7 @@ def _leave() -> None:
     end.start()
 
 
-def _launch(native: bool) -> None:
+def _launch(native: bool, hidden: bool) -> None:
     _keep_log()
     upgrade(config.DB_PATH, config.ROOT / ".env")
     con = db.connect(config.DB_PATH)
@@ -457,7 +521,7 @@ def _launch(native: bool) -> None:
             filling = lib.filler and lib.filler.running
             if lib.updater.may_install(work.running or lib.saver.is_watched or bool(filling)):
                 log.info("Nobody is using it: it updates by itself")
-                lib.updater.install(app.shutdown)
+                lib.updater.install(lib.leave, hidden=not lib.has_window())
 
         app.timer(30, update_alone)
     saver = Saver(config.DB_PATH, media, lib.trips)
@@ -512,6 +576,7 @@ def _launch(native: bool) -> None:
         colours = window.DARK if window.is_dark() else window.LIGHT
         app.native.window_args.update(background_color=colours[0], min_size=(480, 500))
         app.timer(1, window.Bar().refresh)
+        keep_window(lib, hidden and bool(list_folders(con)))
         # In the process of the window, which is another one
         app.native.start_args.update(func=window.take_bar, args=(f"http://127.0.0.1:{port}",))
     ui.run(

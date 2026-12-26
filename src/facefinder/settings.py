@@ -1,25 +1,24 @@
 """The photos that are used, and the settings of the program itself."""
 
 import re
-import secrets
 import sys
 from collections.abc import Callable
 from html import escape
 from importlib.metadata import version
 from pathlib import Path
 
-from nicegui import app, run, ui
+from nicegui import run, ui
 
 from . import config, folders, move, startup, sync
 from .disk_page import disk_section
 from .export import export
 from .nearby import Computer, computer_name, set_computer_name
 from .pages import choose_folder
+from .pairing import pair_with
 from .saver_web import local_address
 from .shell import (
     Library,
     ask_folder,
-    ask_shared,
     button,
     count,
     html,
@@ -244,7 +243,7 @@ def library_page(lib: Library) -> None:
                     if asked != other.id:
                         if other.on:
                             button("Ver aquí", lambda other=other: enter(other), "plain")
-                        button("Emparejar", lambda other=other: pair_with(other), "main")
+                        button("Emparejar", lambda other=other: pair(other), "main")
             button("Buscar otra vez", search).style("margin-top:14px")
 
         async def search() -> None:
@@ -258,34 +257,13 @@ def library_page(lib: Library) -> None:
             looking = False
             others.refresh()
 
-        async def pair_with(other: Computer) -> None:
-            """Share everything with another computer, once somebody there accepts it."""
-            nonlocal asked, code
-            here = ui.context.client
-            if not await ask_shared(lib):
-                return
-            asked, code = other.id, f"{secrets.randbelow(9000) + 1000}"
-            others.refresh()
-            try:
-                key = await run.io_bound(lib.nearby.join, other, code)
-            except (OSError, ValueError, KeyError):
-                key = None
-            asked = code = ""
-            if key:
-                await run.io_bound(
-                    lib.sharing.keep, other.id, other.name, other.ip, key, other.port
-                )
-                lib.answer_others()
-                if work.running:  # it goes on with only what nobody has processed
-                    work.restart()
-            others.refresh()
-            with here:
-                if key:
-                    tell(f"Emparejado con {other.name}. A partir de ahora va solo.")
-                elif key == "":
-                    tell(f"Actualiza Facefinder en {other.name} y vuelve a probar.")
-                else:
-                    tell(f"{other.name} no lo ha aceptado.")
+        async def pair(other: Computer) -> None:
+            def wait(number: str) -> None:
+                nonlocal asked, code
+                asked, code = other.id if number else "", number
+                others.refresh()
+
+            await pair_with(lib, other, wait)
 
         def part(computer: str) -> None:
             lib.sharing.part(computer)
@@ -373,7 +351,7 @@ def other_page(lib: Library, computer: str) -> None:
         )
 
 
-def bring_before() -> None:
+def bring_before(lib: Library) -> None:
     """Offer to go on with what was done before in a folder, if there is one."""
     found = move.find_folder()
     if not found:
@@ -388,7 +366,7 @@ def bring_before() -> None:
             tell(str(error))
             box.set_visibility(True)
             return
-        restart(app.shutdown)
+        restart(lib.leave)
 
     with ui.element("div") as box:
         html("Lo de antes", "h2").classes("gap")
@@ -407,10 +385,21 @@ def settings_page(lib: Library) -> None:
                 "Si se abre solo, la tele tiene fotos sin que nadie se acuerde. Con el ordenador"
                 " apagado, la tele solo pone fotos si tiene un disco preparado."
             ), "h2").classes("gap").style("margin-bottom:14px")  # fmt: skip
-            switch({"No hacer nada": False, "Abrir Facefinder": True}, startup.is_on(), set_boot)
+            options = {"No abrirse": "", "En segundo plano": "hidden", "Con la ventana": "window"}
+            switch(options, startup.how(), set_boot)
+            html("Al cerrar la ventana" + info(
+                "En segundo plano sigue con la tele y con los otros ordenadores, y gasta muy poco."
+                " Hay un icono junto al reloj para volver a abrirlo o cerrarlo del todo."
+            ), "h2").classes("gap").style("margin-bottom:14px")  # fmt: skip
+            switch({"Seguir en segundo plano": True, "Cerrar del todo": False},
+                   startup.stays(lib.con), set_closing)  # fmt: skip
 
-        def set_boot(on: bool) -> None:
-            startup.set_on(on)
+        def set_boot(how: str) -> None:
+            startup.set_on(how)
+            boot.refresh()
+
+        def set_closing(stays: bool) -> None:
+            startup.set_stays(lib.con, stays)
             boot.refresh()
 
         @ui.refreshable
@@ -426,7 +415,7 @@ def settings_page(lib: Library) -> None:
                 html(f'<i style="width:{updater.coming[1]:.1%}"></i>').classes("meter")
             with ui.element("div").style("margin-top:14px"):
                 if updater.ready:
-                    button("Actualizar ahora", lambda: updater.install(app.shutdown), "main")
+                    button("Actualizar ahora", lambda: updater.install(lib.leave), "main")
                 elif not updater.looking:
                     button("Buscar actualizaciones", updater.look)
 
@@ -442,7 +431,7 @@ def settings_page(lib: Library) -> None:
         if sys.platform == "win32":
             boot()
         if config.FROZEN and move.is_new(lib.con):
-            bring_before()
+            bring_before(lib)
         updates()
         if lib.updater:
             seen = lib.updater.text

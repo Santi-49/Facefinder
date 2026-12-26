@@ -38,5 +38,9 @@ Source: "..\dist\Facefinder\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreve
 Name: "{autoprograms}\Facefinder"; Filename: "{app}\Facefinder.exe"
 Name: "{autodesktop}\Facefinder"; Filename: "{app}\Facefinder.exe"
 
+[Registry]
+; Whether it opens with the computer is chosen in the program: see startup.py
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "Facefinder"; ValueType: none; Flags: uninsdeletevalue dontcreatekey
+
 [Run]
-Filename: "{app}\Facefinder.exe"; Description: "Abrir Facefinder"; Flags: nowait postinstall
+Filename: "{app}\Facefinder.exe"; Parameters: "{param:OPENS|app}"; Description: "Abrir Facefinder"; Flags: nowait postinstall

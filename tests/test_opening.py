@@ -3,6 +3,7 @@
 import http.client
 import io
 import json
+import queue
 import re
 import threading
 import time
@@ -14,7 +15,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from facefinder import app as app_module
-from facefinder import folders, move, update
+from facefinder import db, folders, move, shell, startup, update, window
 
 
 @pytest.fixture
@@ -79,7 +80,7 @@ def test_the_window_comes_back_as_large_as_it_was(monkeypatch) -> None:
         post=lambda path: lambda function: routes.setdefault(path, function),
     )
     monkeypatch.setattr(app_module, "app", app)
-    app_module.build_door(SimpleNamespace(own_bar=False))
+    app_module.build_door(SimpleNamespace(own_bar=False, open_window=lambda: False))
     come = routes["/facefinder/ven"]
     assert come() and done == ["restore", "show", True, False]
     told["maximized"]()
@@ -182,3 +183,65 @@ def test_the_page_that_explains_everything_names_things_that_exist():
     invented = {"nieve", "perro", "Primos", "Amigos"}
     for name in set(re.findall("«(.*?)»", text)) - invented:
         assert name in source, name
+
+
+def test_the_program_goes_on_without_its_window_only_if_it_was_asked(monkeypatch):
+    """The window is another process: here, one that ends when it is told."""
+    ended, alone, stays = threading.Event(), threading.Event(), True
+    windows = []
+
+    class Process:
+        def __init__(self, **_):
+            self.shut = threading.Event()
+            windows.append(self)
+
+        def start(self):
+            pass
+
+        def is_alive(self):
+            return not self.shut.is_set()
+
+        def join(self):
+            self.shut.wait(5)
+
+    from nicegui.native import native
+
+    monkeypatch.setattr(native, "SPAWN_CONTEXT", SimpleNamespace(Process=Process))
+    monkeypatch.setattr(native, "method_queue", queue.Queue())
+    keeper = window.Keeper(lambda: stays)
+    keeper._end, keeper.closed = ended.set, alone.set
+    native.method_queue.put("what was asked to the one before")
+    assert keeper.open() and not keeper.open() and native.method_queue.empty()
+    windows[0].shut.set()
+    assert alone.wait(5) and not ended.is_set()
+    assert keeper.open()
+    stays = False
+    windows[1].shut.set()
+    assert ended.wait(5)
+    ended.clear()
+    keeper.leave()  # without a window
+    assert ended.wait(5) and not keeper.open()
+
+
+@pytest.mark.parametrize("how", ["hidden", "window", ""])
+def test_how_it_opens_with_the_computer(how, tmp_path, monkeypatch):
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    startup._file().parent.mkdir(parents=True)
+    startup.set_on("window")
+    startup.set_on(how)
+    assert startup.how() == how
+    assert startup.folder() == (startup.ROOT if how else None)
+
+
+def test_offers_to_process_only_what_was_not_put_off(monkeypatch):
+    work = SimpleNamespace(counts={db.PENDING: 3}, running=False)
+    lib = shell.Library(None, None, work, None, None)
+    assert not lib.asks_to_process()  # it may be about to begin
+    monkeypatch.setattr(shell, "WAIT", -1)
+    assert lib.asks_to_process()
+    lib.put_off = 3
+    assert not lib.asks_to_process()
+    work.counts[db.PENDING] = 8  # a new folder
+    assert lib.asks_to_process()
+    work.running = True
+    assert not lib.asks_to_process()

@@ -539,3 +539,6 @@ button.shot { padding: 0; border: 0; background: none; cursor: pointer; } button
 .about td.on::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 9px; border-radius: 50%; background: var(--accent); } .about td.off { color: var(--mute); }
 @media (max-width: 960px) { .about { display: block; } .about nav { display: none; } }
 @media (max-width: 620px) { .about thead { display: none; } .about tr { display: block; padding: 12px 0; border-bottom: 1px solid var(--line); } .about td { display: block; padding: 3px 0; border: 0; } .about td:first-child { font-weight: 600; } .about td.on::after, .about td.off::after { content: ": " attr(data-of); } }
+
+/* What is chosen by itself but can be changed there, without calling attention */
+.small-choice { display: flex; gap: 10px; align-items: flex-start; margin-top: 26px; max-width: 52ch; color: var(--mute); font-size: 15px; line-height: 1.45; cursor: pointer; } .small-choice input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent); }

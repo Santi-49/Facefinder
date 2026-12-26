@@ -168,4 +168,4 @@ def finish(con: sqlite3.Connection) -> None:
         source.close()
     brought.unlink()
     if startup.folder():  # it opened the other one
-        startup.set_on(True)
+        startup.set_on(startup.how())

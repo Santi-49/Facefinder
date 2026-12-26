@@ -11,6 +11,9 @@ import multiprocessing
 import sys
 import time
 import urllib.request
+from collections.abc import Callable
+from pathlib import Path
+from threading import Thread
 
 log = logging.getLogger(__name__)
 
@@ -82,6 +85,8 @@ class Bar:
     def refresh(self) -> None:
         """Paint it if something changed. A window that stays plain is not worth a failure."""
         try:
+            if not multiprocessing.active_children():
+                return  # there is no window
             now = find_ours(), is_dark()
             if now != self._painted:
                 self._painted = now
@@ -163,3 +168,115 @@ def _without_bar(window: int) -> bool:
         return False
     user.SetWindowPos(handle(window), None, 0, 0, 0, 0, AS_IT_WAS)
     return True
+
+
+class Keeper:
+    """Opens the window, and lets the program go on without it.
+
+    The window is a process with a whole browser. When it is closed all of that is given back, and
+    only the server stays, for the television and the other computers.
+    """
+
+    def __init__(self, stays: Callable[[], bool], hidden: bool = False) -> None:
+        self._stays = stays  # whether it goes on when the window is closed
+        self._hidden = hidden  # whether it begins without it
+        self._process: multiprocessing.Process | None = None
+        self._arguments: tuple = ()
+        self._leaving = False
+        self.closed: Callable[[], None] = lambda: None  # what to do when it stays alone
+
+    @property
+    def is_open(self) -> bool:
+        """Whether there is a window."""
+        return self._process is not None and self._process.is_alive()
+
+    def activate(
+        self, protocol, host, port, title, width, height, fullscreen, frameless, _, favicon
+    ) -> None:
+        """Take the place of what NiceGUI does, which ends the program with its window."""
+        from nicegui import core
+        from nicegui.native import native
+        from nicegui.native.event_manager import event_manager
+
+        native.create_queues()
+        event_manager.start()
+        ours = core.app.native
+        self._arguments = (
+            protocol, host, port, title, width, height, fullscreen, frameless,
+            native.method_queue, native.response_queue, native.event_sender, favicon,
+            dict(ours.window_args), dict(ours.settings), dict(ours.start_args), {},
+        )  # fmt: skip
+        if not self._hidden:
+            self.open()
+
+    def open(self) -> bool:
+        """Open the window again. Return False if there was one."""
+        from nicegui.native import native, native_mode
+
+        if self.is_open or self._leaving:
+            return False
+        while not native.method_queue.empty():  # what was asked to the one before
+            native.method_queue.get(timeout=1)
+        self._process = native.SPAWN_CONTEXT.Process(
+            target=native_mode._open_window, args=self._arguments, daemon=True
+        )
+        self._process.start()
+        Thread(target=self._watch, args=(self._process,), daemon=True).start()
+        return True
+
+    def _watch(self, process: multiprocessing.Process) -> None:
+        process.join()
+        if self._leaving or not self._stays():
+            self._end()
+        else:
+            self.closed()
+
+    def _end(self) -> None:
+        from nicegui import core
+
+        core.stop_and_exit()
+
+    def leave(self) -> None:
+        """Close the program, also if it has no window."""
+        from nicegui import app
+
+        self._leaving = True
+        if self.is_open:
+            app.native.main_window.destroy()
+        else:
+            Thread(target=self._end, daemon=True).start()
+
+
+class Tray:
+    """The icon next to the clock, only while there is no window."""
+
+    def __init__(self, picture: Path, show: Callable[[], None], leave: Callable[[], None]) -> None:
+        import pystray
+        from PIL import Image
+
+        items = (
+            pystray.MenuItem("Abrir Facefinder", lambda: show(), default=True),
+            pystray.MenuItem("Cerrar del todo", lambda: leave()),
+        )
+        with Image.open(picture) as image:
+            self._icon = pystray.Icon(
+                "Facefinder", image.convert("RGBA"), "Facefinder", pystray.Menu(*items)
+            )
+        self._icon.run_detached(lambda icon: None)  # not seen until it is asked for
+
+    def set(self, seen: bool) -> None:
+        """Show it or not."""
+        self._icon.visible = seen
+
+    def say(self, text: str) -> None:
+        """Tell something in a corner of the screen."""
+        self._icon.notify(text, "Facefinder")
+
+
+def give_back() -> None:
+    """Let Windows use the memory that the program does not need while nobody looks at it."""
+    if sys.platform == "win32":
+        kernel = ctypes.windll.kernel32
+        kernel.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel.SetProcessWorkingSetSize.argtypes = [ctypes.c_void_p] + [ctypes.c_size_t] * 2
+        kernel.SetProcessWorkingSetSize(kernel.GetCurrentProcess(), -1, -1)

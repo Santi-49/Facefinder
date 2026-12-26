@@ -50,6 +50,11 @@ class TextSearch:
         """Load the model, downloading it the first time."""
         self._words = self._words or Words(self._models)
 
+    def rest(self) -> None:
+        """Give back the memory until somebody searches again."""
+        with self._loading:
+            self._words, self._version, self._looks = None, (), None
+
     def _load(self, con: sqlite3.Connection) -> tuple[np.ndarray, list[float | None], np.ndarray]:
         """Return the photo, the second and the vector of everything that has been looked at."""
         version = con.execute("SELECT COUNT(*), MAX(rowid) FROM looks").fetchone()
