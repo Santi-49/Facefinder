@@ -183,7 +183,8 @@ def test_what_is_not_wanted_leaves_room_and_what_was_copied_is_of_use(ready, mon
 
 def test_the_television_is_asked_to_use_its_disk_and_tells_how_it_goes(ready):
     _, saver, media = ready
-    web = TestClient(saver_web.network_app(saver, media, None))
+    saver.settings.key, saver.settings.phone_key = "television", "phone"
+    web = TestClient(network_app(saver, media, None))
     place = f"/{saver.settings.key}"
     assert web.get(f"{place}/tv/state").json()["disk"] == ""
     assert web.get(f"{place}/tv/disk").status_code == 404
