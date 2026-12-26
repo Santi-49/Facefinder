@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.13.0](https://github.com/Santi-49/Facefinder/compare/v1.12.0...v1.13.0) (2026-12-26)
+
+
+### Features
+
+* see the other computers of the house without the screensaver, and copy faster to the disk of the television ([a416cf7](https://github.com/Santi-49/Facefinder/commit/a416cf792d825c2152ab561bfb95da96eaf87b3f))
+
 ## [1.12.0](https://github.com/Santi-49/Facefinder/compare/v1.11.0...v1.12.0) (2026-12-26)
 
 
