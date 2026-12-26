@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.30.1](https://github.com/Santi-49/Facefinder/compare/v1.30.0...v1.30.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* the guide shows the menus that each television has ([fee7727](https://github.com/Santi-49/Facefinder/commit/fee77271a8ad174514ecf7755cf0553f0379bbea))
+
 ## [1.30.0](https://github.com/Santi-49/Facefinder/compare/v1.29.0...v1.30.0) (2026-12-26)
 
 
