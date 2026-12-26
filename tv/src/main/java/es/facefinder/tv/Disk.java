@@ -39,6 +39,7 @@ public final class Disk {
     private static final long FREE = 500_000_000;
     private static final int RETRY = 60_000;
     private static final int SOON = 4_000;
+    private static final int AGAIN = 10_000;
     private static final int REFRESH = 6 * 3600_000;
     private static final AtomicBoolean busy = new AtomicBoolean();
     private static volatile int copied;
@@ -151,20 +152,39 @@ public final class Disk {
     }
 
     /**
-     * Show the photos of the computer or, if it does not answer soon, those of the disk. A computer
-     * that is off does not refuse: the page would wait for it two minutes, in black.
+     * Show the photos of a computer or, if none answers soon, those of the disk. A computer that is
+     * off does not refuse: the page would wait for it two minutes, in black.
      */
-    void start(String address) {
+    void start() {
+        find(() -> {
+            if (folder(context) != null) {
+                show();
+            } else {
+                Photos.lost(view);
+                main.postDelayed(this::start, AGAIN);
+            }
+        });
+    }
+
+    /** Open the page of the first computer that answers, or do something else. */
+    private void find(Runnable otherwise) {
+        String[] addresses = Photos.addresses(context);
         new Thread(() -> {
-            boolean there = answers(address);
+            String found = null;
+            for (String address : addresses) {
+                if (found == null && answers(address)) {
+                    found = address;
+                }
+            }
+            String there = found;
             main.post(() -> {
                 if (closed) {
                     return;
                 }
-                if (there) {
-                    view.loadUrl(address);
+                if (there != null) {
+                    view.loadUrl(there);
                 } else {
-                    show();
+                    otherwise.run();
                 }
             });
         }).start();
@@ -190,20 +210,7 @@ public final class Disk {
     }
 
     private void look() {
-        String address = Photos.address(context);
-        new Thread(() -> {
-            boolean found = answers(address);
-            main.post(() -> {
-                if (closed) {
-                    return;
-                }
-                if (found) {
-                    view.loadUrl(address);
-                } else {
-                    main.postDelayed(this::look, RETRY);
-                }
-            });
-        }).start();
+        find(() -> main.postDelayed(this::look, RETRY));
     }
 
     /** Give the page what it asks for: itself, or a file of the disk. */

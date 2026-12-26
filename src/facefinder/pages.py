@@ -1555,6 +1555,9 @@ def processing_page(lib: Library) -> None:
                 html("Mira cada foto una sola vez, para saber quién sale y qué se ve. Mientras"
                      " tanto puedes usar el programa, pausar o apagar el ordenador: sigue donde lo"
                      " dejó.", "p").classes("mute")  # fmt: skip
+                if lib.sharing and lib.sharing.pairs() and work.state != "sharing":
+                    html("Lo que ya ha mirado otro ordenador llega solo, sin pulsar nada. Esto es"
+                         " lo que ninguno ha mirado todavía.", "p").classes("mute")  # fmt: skip
             if lib.fetcher and lib.fetcher.text:
                 html(lib.fetcher.text, "p").classes("mute")
             if indexing and work.uses_gpu is not None:

@@ -10,7 +10,7 @@ import sqlite3
 import threading
 import time
 from collections import Counter, deque
-from collections.abc import Container, Iterable
+from collections.abc import Callable, Container, Iterable
 from dataclasses import asdict, dataclass, field, replace
 from datetime import date
 from pathlib import Path
@@ -21,7 +21,7 @@ import numpy as np
 from . import db
 from .dates import MONTHS
 from .db import read_setting
-from .families import CHOSEN, in_order, list_families
+from .families import in_order, list_families
 from .folders import list_folders
 from .kept import Kept, is_from_before
 from .media import Media
@@ -75,6 +75,7 @@ SECRET = (
     "screen_key",
     "pin",
 )  # only the computer changes them
+AGAIN = {"years", "trips", "scenery", "hidden", "avoid", "memory"}  # other photos come
 OF_THE_GUESTS = ("guests", "since", "until", "later")  # they change together
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS shown (photo_id INTEGER PRIMARY KEY, at REAL NOT NULL);
@@ -817,7 +818,7 @@ class Saver:
                 setattr(self.settings, name, value)
         # What the database says, to notice when somebody else changes it
         self._written = self._saved("saver")
-        self._were = {name: list(getattr(self.settings, name)) for name in CHOSEN}
+        self._were = asdict(self.settings)
         self._missing: list[Path] = []
         self.absent = False  # whether the disk of the photos is not plugged in: see app.py
         self.settings.phone_key = self.settings.phone_key or secrets.token_urlsafe(6)
@@ -863,8 +864,34 @@ class Saver:
         self._whole: dict[int, Path] = {}  # the files of the videos that are played whole
         self._planned = 0  # slides chosen since the screensaver was turned on
         self._threads: list[threading.Thread] = []
+        self.elsewhere: Callable[[], tuple[str, str] | None] = lambda: None  # see share.py
+        self.take: Callable[[], None] = lambda: None
 
     # What the user does
+
+    def hand_over(self, address: str) -> dict:
+        """Send the television to another computer of the house. Return who is visiting."""
+        with self._lock:
+            with self._con:
+                self._con.execute("INSERT OR REPLACE INTO settings VALUES ('go', ?)", (address,))
+            guests = self._names(self.settings.guests) if self._guests() else []
+            return {"guests": guests, "until": self.settings.until}
+
+    def stay_here(self) -> None:
+        """Show the photos of this computer again."""
+        with self._lock, self._con:
+            self._con.execute("DELETE FROM settings WHERE key = 'go'")
+
+    def was_let_in(self) -> None:
+        """Note that the television accepts this computer."""
+        with self._lock, self._con:
+            self._con.execute("DELETE FROM settings WHERE key = 'tv_new'")
+
+    @property
+    def gone_to(self) -> str:
+        """The page of the computer that has the television now, or nothing."""
+        with self._lock:
+            return self._saved("go")
 
     def turn_on(self, on: bool) -> None:
         """Start or stop preparing photos."""
@@ -891,7 +918,7 @@ class Saver:
             for name, value in self._checked(values).items():
                 setattr(self.settings, name, value)
             self._save()
-            if values.keys() & {"years", "trips", "scenery", "hidden", "avoid", "memory"}:
+            if values.keys() & AGAIN:
                 self._start_again()
 
     @staticmethod
@@ -1258,6 +1285,7 @@ class Saver:
         The other screens only look, and the photos go on by them just if the television is off.
         """
         with self._lock:
+            self._follow()
             now = time.time()
             follows = only_look and self.is_watched
             if not only_look:
@@ -1411,6 +1439,8 @@ class Saver:
                 "next": slides,
                 "chosen": self._chosen(),
                 "tv_ip": self._saved("tv_ip"),
+                "tv_new": bool(self._saved("tv_new")),  # it has not let this computer in yet
+                "elsewhere": (self.elsewhere() or ("", ""))[1],
                 "cast_id": self._saved("cast_id"),
                 "films": self._films(),
                 "absent": self.absent,
@@ -1513,9 +1543,12 @@ class Saver:
             return []
         known = set(read_setting(self._con, "disk_people", []))
         guests = [person for person in self.settings.guests if person in known]
+        return self._names(guests)
+
+    def _names(self, people: list[int]) -> list[str]:
         rows = self._con.execute(
             "SELECT name FROM people WHERE id IN (SELECT value FROM json_each(?))",
-            (json.dumps(guests),),
+            (json.dumps(people),),
         )
         return [name for (name,) in rows]
 
@@ -1662,20 +1695,36 @@ class Saver:
                     self._con.execute("BEGIN IMMEDIATE")  # two people may be being joined
                 self._follow()
                 self._written = json.dumps(asdict(self.settings))
-                self._were = {name: list(getattr(self.settings, name)) for name in CHOSEN}
+                self._were = asdict(self.settings)
                 self._con.execute(
                     "INSERT OR REPLACE INTO settings VALUES ('saver', ?)", (self._written,)
                 )
 
     def _follow(self) -> None:
-        """Take who is chosen from the database, where two people may have been joined."""
+        """Take from the database what somebody else changed there.
+
+        Two people may have been joined, or it may come from another computer: see sync.py.
+        """
         text = self._saved("saver")
         if text and text != self._written:
             known, before = db.read_setting(self._con, "saver", {}), self._were
-            self._written, self._were = text, {name: known.get(name) or [] for name in CHOSEN}
-            for name in CHOSEN:
-                if getattr(self.settings, name) == before[name]:  # or the user has just changed it
-                    setattr(self.settings, name, self._were[name])
+            usual = asdict(Settings())
+            news = {
+                name: value
+                for name, value in known.items()
+                if name in usual and name not in SECRET[:-1]
+                and isinstance(value, (int, float) if type(usual[name]) in (int, float)
+                               else type(usual[name]))
+            }  # fmt: skip
+            self._written, self._were = text, before | news
+            changed = set()
+            for name, value in news.items():
+                # Or the user has just changed it here
+                if value != before[name] == getattr(self.settings, name):
+                    setattr(self.settings, name, value)
+                    changed.add(name)
+            if changed & (AGAIN | {"guests", "family", "everything", "videos"}):
+                self._start_again()
 
     def _advance(self) -> None:
         following = next((slide for slide in self._queue if self._is_ready(slide)), None)

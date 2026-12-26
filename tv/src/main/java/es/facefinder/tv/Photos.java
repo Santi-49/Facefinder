@@ -21,6 +21,7 @@ import android.webkit.WebViewClient;
 /** The page with the photos, which the computer of the house serves. */
 final class Photos {
     private static final String ADDRESS = "address";
+    private static final String NOW_AT = "now_at";
     private static final int RETRY = 10_000;
     private static final String VOLUME = "android.media.VOLUME_CHANGED_ACTION";
     private static final String STREAM = "android.media.EXTRA_VOLUME_STREAM_TYPE";
@@ -32,8 +33,25 @@ final class Photos {
     /** Remember where the computer is. It is given once, when installing the app. */
     static void setAddress(Context context, String address) {
         if (address != null && address.startsWith("http://")) {
-            preferences(context).edit().putString(ADDRESS, address).apply();
+            preferences(context).edit().putString(ADDRESS, address).remove(NOW_AT).apply();
         }
+    }
+
+    /**
+     * Remember that another computer of the house shows its photos from now on. The first one is not
+     * forgotten: it does it while that one is off, and what is in the disk comes from it.
+     */
+    static void move(Context context, String address) {
+        if (address.startsWith("http://")) {
+            preferences(context).edit().putString(NOW_AT, address).apply();
+        }
+    }
+
+    /** Where the photos may be, the best place first. */
+    static String[] addresses(Context context) {
+        String home = address(context);
+        String now = preferences(context).getString(NOW_AT, home);
+        return now.equals(home) ? new String[] {home} : new String[] {now, home};
     }
 
     static WebView create(Context context) {
@@ -58,7 +76,7 @@ final class Photos {
                         ((Disk) web.getTag()).show();
                         return;
                     }
-                    say(web, "No encuentro el ordenador. ¿Está encendido, con Facefinder abierto?");
+                    lost(web);
                     handler.removeCallbacksAndMessages(null);
                     handler.postDelayed(() -> open(web), RETRY);
                 }
@@ -137,10 +155,8 @@ final class Photos {
         String address = address(view.getContext());
         if (address == null) {
             say(view, "Falta conectar la tele con el ordenador.");
-        } else if (Disk.folder(view.getContext()) != null) {
-            ((Disk) view.getTag()).start(address);
         } else {
-            view.loadUrl(address);
+            ((Disk) view.getTag()).start();
         }
     }
 
@@ -151,6 +167,10 @@ final class Photos {
     static void close(WebView view) {
         ((Disk) view.getTag()).close();
         view.destroy();
+    }
+
+    static void lost(WebView view) {
+        say(view, "No encuentro el ordenador. ¿Está encendido, con Facefinder abierto?");
     }
 
     private static void say(WebView view, String text) {

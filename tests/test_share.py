@@ -245,3 +245,101 @@ def test_an_older_version_still_gets_its_pictures(house, monkeypatch):
     assert house.bring() == 2
     photo = house.two.con.execute("SELECT photo_id FROM faces").fetchone()[0]
     assert house.two.media.path("thumb", photo).exists() and "photos" in house.asked
+
+
+def test_the_television_goes_from_one_computer_to_the_other(house, monkeypatch):
+    one, two = house.one.sharing, house.two.sharing
+    went = []
+    one.hand = lambda address: went.append(address) or {"guests": ["Ana"], "until": 5}
+    two.round()
+    assert two.elsewhere() is None and one.elsewhere() is None
+    one.showing = lambda: True
+    two.round()
+    assert two.elsewhere() == ("one", "Salon") and one.elsewhere() is None
+    assert two.take("http://192.168.1.3:8123/k-1/tv") == {"guests": ["Ana"], "until": 5}
+    assert went == ["http://testclient:8123/k-1/tv"]  # where it is really seen
+    assert two.elsewhere() is None  # until it is known again
+    with pytest.raises(share.ShareError):
+        two._ask(two.pairs()["one"], "hand", {"address": "http://192.168.1.3/otra"})
+    house.off, one.showing = True, lambda: False
+    assert two.take("http://192.168.1.3:8123/k/tv") == {}  # nobody had it
+
+
+def test_who_answers_also_knows_that_the_other_has_the_television(house):
+    house.two.sharing.showing = lambda: True
+    house.two.sharing.round()
+    assert house.one.sharing.elsewhere() == ("two", "Portatil")
+
+
+def test_the_saver_remembers_where_the_television_went(saver):
+    assert saver.gone_to == ""
+    assert saver.hand_over("http://192.168.1.3:8123/k/tv")["guests"] == []
+    assert saver.gone_to == "http://192.168.1.3:8123/k/tv"
+    saver.stay_here()
+    assert saver.gone_to == ""
+
+
+def test_a_copy_with_other_labels_inside_is_the_same_photo(house, monkeypatch):
+    with house.two.con as con:  # as if Windows had written something in it
+        con.execute("UPDATE files SET size = size + 20 WHERE path LIKE '%a.png'")
+    assert house.bring() == 1  # b.png: too small for a difference of 20
+    monkeypatch.setattr(share, "SHARE", 1)
+    house.one.sharing._known = None
+    assert house.bring() == 1
+    assert [path for _, path, _ in share.list_pending(house.two.con)] == ["2012/broken.jpg"]
+
+
+def test_a_copy_that_was_turned_is_not_taken(house, monkeypatch):
+    monkeypatch.setattr(share, "SHARE", 1)
+    with house.two.con as con:
+        con.execute("UPDATE files SET size = size + 20 WHERE path LIKE '%a.png'")
+        folder, path = con.execute(
+            "SELECT d.path, f.path FROM files f JOIN folders d ON d.id = f.folder_id"
+            " WHERE f.path LIKE '%a.png'"
+        ).fetchone()
+    from PIL import Image
+
+    Image.new("RGB", (50, 400)).save(f"{folder}/{path}")
+    assert house.bring() == 1
+
+
+def test_both_know_the_version_of_the_other(house):
+    house.two.sharing.round()
+    assert house.one.sharing.versions["two"] == house.two.sharing.versions["one"] != ""
+
+
+def test_what_was_chosen_for_the_television_is_the_same_in_both(house):
+    import json
+
+    one, two = house.one, house.two
+    people.move(one.con, [face(one, "a.png")], "Ana")
+    ana = one.con.execute("SELECT id FROM people WHERE name = 'Ana'").fetchone()[0]
+    usual = {"seconds": 60, "family": [], "guests": [], "key": "x", "clock": False}
+
+    def write(computer, **values):
+        with computer.con as con:
+            con.execute(
+                "INSERT OR REPLACE INTO settings VALUES ('saver', ?)",
+                (json.dumps(usual | values),),
+            )
+
+    def read(computer):
+        return db.read_setting(computer.con, "saver", {})
+
+    write(one, seconds=30, family=[ana], key="mine")
+    write(two, seconds=90, key="yours")
+    with one.con as con:
+        con.execute("INSERT INTO settings VALUES ('tv_ip', '192.168.1.48')")
+    house.bring()
+    two.sharing.round()
+    there = two.con.execute("SELECT id FROM people WHERE name = 'Ana'").fetchone()[0]
+    assert read(two) == usual | {"seconds": 30, "family": [there], "key": "yours"}
+    new = two.con.execute("SELECT value FROM settings WHERE key = 'tv_new'").fetchone()
+    assert new == (1,)
+    assert read(one)["key"] == "mine"
+    write(two, seconds=15, family=[there], key="yours", guests=[there], since=1, until=2)
+    two.sharing.round()
+    assert read(one)["seconds"] == 15 and read(one)["guests"] == [ana]
+    marks = sync.mark(one.con), sync.mark(two.con)
+    two.sharing.round()
+    assert marks == (sync.mark(one.con), sync.mark(two.con))  # and nothing goes back and forth

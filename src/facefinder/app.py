@@ -1,6 +1,7 @@
 """The interface. It runs on this computer only."""
 
 import asyncio
+import contextlib
 import ctypes
 import importlib.util
 import logging
@@ -19,7 +20,7 @@ from fastapi.responses import FileResponse
 from nicegui import app, run, ui
 from nicegui.native import find_open_port
 
-from . import config, db, move, pages, window
+from . import config, db, move, pages, saver_web, window
 from .about import about_page
 from .atlas import map_page
 from .cast import CastError, clean_id, explain_notice, is_ready, open_app
@@ -32,7 +33,7 @@ from .processing import Processor
 from .saver import Saver
 from .saver_web import PORT, House, Network, controls, local_address, television_address
 from .settings import library_page, other_page, settings_page
-from .share import Sharing
+from .share import ShareError, Sharing
 from .shell import STATIC, Library, html, page
 from .television import Television, TelevisionError, find_adb, find_televisions, set_up
 from .trips_page import trip_page, trips_page
@@ -268,6 +269,8 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
         con = db.connect(config.DB_PATH)
         try:
             set_up(con, config.CACHE_DIR, value.strip(), television_address(saver))
+            saver.was_let_in()
+            take_back()
         except TelevisionError as error:
             return {"problem": str(error)}
         except Exception as error:
@@ -276,6 +279,13 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
         finally:
             con.close()
         return {"problem": ""}
+
+    def connect(ip: str) -> Television:
+        """Connect with the television, which may have to accept this computer the first time."""
+        television = Television(find_adb(config.CACHE_DIR), ip)
+        television.connect(wait=60 if saver.state()["tv_new"] else 5)
+        saver.was_let_in()
+        return television
 
     @app.post("/saver/tv/find")
     def search_television() -> list[str]:
@@ -289,10 +299,10 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
     ) -> dict:
         ip = saver.state()["tv_ip"]
         try:
-            television = Television(find_adb(config.CACHE_DIR), ip)
-            television.connect(wait=5)
+            television = connect(ip)
             television.set_times(start, off)
             if now:
+                take_back()
                 television.start()
             return television.look()
         except TelevisionError as error:
@@ -300,6 +310,12 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
         except Exception as error:
             log.exception("The times of the television could not be read")
             return {"problem": f"No se ha podido: {error}"}
+
+    def take_back() -> None:
+        """Have the television open here, and not where another computer had it."""
+        if lib.sharing.pairs():
+            with contextlib.suppress(ValueError):
+                saver.take()
 
     def play(photos: list[int]) -> str:
         """Show some photos on the television now. Return what went wrong, if anything."""
@@ -309,10 +325,9 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
         saver.play(photos)
         if saver.state()["watching"]:
             return ""
+        take_back()
         try:
-            television = Television(find_adb(config.CACHE_DIR), ip)
-            television.connect(wait=5)
-            television.start()
+            connect(ip).start()
         except TelevisionError as error:
             return str(error)
         except Exception as error:
@@ -463,6 +478,23 @@ def _launch(native: bool) -> None:
     lib.answer_others = house.open
     if list_folders(con):  # Windows may ask about the network: not before there is anything
         house.open()
+    lib.sharing.port = saver_web.HOUSE_PORT
+    lib.sharing.showing = lambda: saver.is_watched
+    lib.sharing.hand = saver.hand_over
+    saver.elsewhere = lib.sharing.elsewhere
+
+    def take() -> None:
+        """Have the television here, with the guests that there are, if nobody was chosen here."""
+        network.set(True)
+        try:
+            told = lib.sharing.take(television_address(saver))
+        except ShareError as error:
+            raise ValueError(str(error)) from None
+        saver.stay_here()
+        if told.get("guests") and not saver.state()["visitors"]:
+            saver.receive([str(name) for name in told["guests"]], float(told["until"]))
+
+    saver.take = take
     app.on_startup(lib.sharing.start)
     build_saver(lib, saver, network)
     if saver.settings.on:

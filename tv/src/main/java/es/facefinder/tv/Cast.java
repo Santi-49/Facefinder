@@ -55,6 +55,12 @@ public final class Cast {
         });
     }
 
+    /** Another computer of the house shows its photos from now on. The page goes there by itself. */
+    @JavascriptInterface
+    public void move(String address) {
+        Photos.move(context, address);
+    }
+
     /** The same, as the computers with Facefinder 1.8 or before ask for it. */
     @JavascriptInterface
     public void show(String title, String subtitle, boolean paused, boolean allowed) {

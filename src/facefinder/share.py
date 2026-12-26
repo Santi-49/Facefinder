@@ -12,6 +12,7 @@ for how the names and the corrections are merged.
 
 import json
 import logging
+import re
 import secrets
 import sqlite3
 import threading
@@ -22,17 +23,20 @@ from base64 import b64decode, b64encode
 from collections import deque
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from importlib.metadata import version
 from itertools import islice
 from pathlib import Path
 from typing import Annotated
 
 import numpy as np
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Request
+from PIL import Image
 
 from . import db, sync
 from .engine import Face
 from .index import Loaded, Seen, link_file, store_photo
 from .media import Media
+from .video import is_video
 
 log = logging.getLogger(__name__)
 
@@ -44,6 +48,10 @@ EVERY = 15  # seconds between two rounds
 SEARCH = 180  # seconds between two searches of a computer that does not answer
 PATIENCE = 120  # seconds that an answer may take
 FRESH = 60  # seconds that the list of our files is good for
+# Between two copies of a photo, when some program has written its labels inside one of them
+LABELS = 70_000  # bytes
+SHARE = 0.05  # of its size, for the small ones
+NUMBERED = re.compile(r"-wa\d+")  # WhatsApp gives the same names to other photos
 
 
 class ShareError(Exception):
@@ -124,12 +132,23 @@ def unpack(con: sqlite3.Connection, file: int, told: dict) -> list[tuple[str, in
     return [("thumb", photo, item.thumb), *pictures] if item.thumb else pictures
 
 
+def _shape(path: Path) -> float | None:
+    """Return the width of a photo for each unit of height, as it is meant to be seen."""
+    try:
+        with Image.open(path) as image:  # it only reads the beginning
+            wide, high = image.size
+            return high / wide if image.getexif().get(274, 1) >= 5 else wide / high
+    except (OSError, ValueError, SyntaxError):
+        return None
+
+
 class Known:
     """The files that were processed here and are shared, by their names and sizes."""
 
     def __init__(self, con: sqlite3.Connection) -> None:
         private, _ = sync.find_private(con)
         self._files: dict[tuple[str, int], list[tuple[list[str], int]]] = {}
+        self._named: dict[tuple[str, ...], list[tuple[int, int]]] = {}  # with their folder
         for path, size, photo, digest in con.execute(
             "SELECT f.path, f.size, p.id, p.hash FROM files f JOIN photos p ON p.id = f.photo_id"
             " WHERE f.state IN (?, ?) AND p.hash NOTNULL AND f.size > 0",
@@ -138,6 +157,7 @@ class Known:
             if digest.hex() not in private:
                 parts = path.casefold().split("/")
                 self._files.setdefault((parts[-1], size), []).append((parts, photo))
+                self._named.setdefault(tuple(parts[-2:]), []).append((size, photo))
 
     def find(self, path: str, size: int) -> int | None:
         """Return the photo of a file of another computer, unless there is any doubt."""
@@ -150,6 +170,20 @@ class Known:
         best = max(alike)[0]
         found = {photo for points, photo in alike if points == best}
         return found.pop() if best > 1 and len(found) == 1 else None
+
+    def find_alike(self, path: str, size: int) -> int | None:
+        """Return the photo with the same name in the same folder, and nearly the same size.
+
+        Windows and others write labels inside the files, so two copies are not always equal.
+        Whoever has the file still has to look at its shape: it may have been turned.
+        """
+        parts = path.casefold().split("/")
+        if is_video(path) or NUMBERED.search(parts[-1]):
+            return None
+        most = min(LABELS, SHARE * size)
+        named = self._named.get(tuple(parts[-2:]), [])
+        found = {photo for other, photo in named if abs(other - size) <= most}
+        return found.pop() if len(found) == 1 else None
 
     @staticmethod
     def _alike(one: list[str], other: list[str]) -> int:
@@ -184,10 +218,17 @@ class Sharing:
         self._names = threading.Lock()  # only one exchange at a time
         self._last: dict[str, tuple[str, str]] = {}
         self._tried: dict[str, tuple] = {}
+        self._told: dict[str, set[int]] = {}  # files of each one that were told by their names
+        self.versions: dict[str, str] = {}  # of the program in each one
         self._pictured = 0  # the last photo whose small copy was looked for
         self.busy = lambda: False  # whether the photos are being processed here
         self.share: Callable[[], None] = lambda: None  # brings what is processed there
         self.recognise: Callable[[], None] = lambda: None
+        self.showing: Callable[[], bool] = lambda: False  # whether a television shows our photos
+        self.hand: Callable[[str], dict] = lambda address: {}  # sends the television there
+        self.port = 0  # where this one answers the others
+        self._places: dict[str, tuple[str, int]] = {}  # from where the others call
+        self._shown: dict[str, float] = {}  # when each one last had the television
         self.said: dict[str, str] = {}  # how it goes with each one
         self.going: tuple[int, int] | None = None  # while it brings what is processed
 
@@ -269,15 +310,44 @@ class Sharing:
         return self._known[1]
 
     def _pack(
-        self, con: sqlite3.Connection, files: list, media: Media | None = None
+        self, con: sqlite3.Connection, files: list, media: Media | None = None, alike: bool = False
     ) -> list[dict | None]:
-        ours = self._ours(con)
-        photos = [ours.find(str(path), int(size)) for path, size in files]
-        return [photo and pack(con, photo, media) for photo in photos]
+        ours, told = self._ours(con), []
+        for path, size in files:
+            photo = ours.find(str(path), int(size))
+            other = None if photo or not alike else ours.find_alike(str(path), int(size))
+            told.append(pack(con, photo, media) if photo else self._pack_alike(con, other))
+        return told
+
+    def _pack_alike(self, con: sqlite3.Connection, photo: int | None) -> dict | None:
+        """Return what is known of a photo with the shape that it has to have."""
+        shape = photo and _shape(self._media.path("thumb", photo))
+        told = pack(con, photo) if shape else None
+        return told and told | {"shape": shape}
+
+    def _check(self, con: sqlite3.Connection, files: list[tuple[int, dict | None]]) -> list:
+        """Leave out what is of a photo that here is turned, or is another one."""
+
+        def check(one: tuple[int, dict | None, Path | None]) -> tuple[int, dict | None]:
+            file, told, path = one
+            if told and "shape" in told:
+                here = _shape(path)
+                told = told if here and abs(here / told["shape"] - 1) < 0.02 else None
+            return file, told
+
+        paths = {
+            file: Path(*con.execute(
+                "SELECT d.path, f.path FROM files f JOIN folders d ON d.id = f.folder_id"
+                " WHERE f.id = ?", (file,),
+            ).fetchone())
+            for file, told in files if told and "shape" in told
+        }  # fmt: skip
+        return list(self._writers.map(check, [(*one, paths.get(one[0])) for one in files]))
 
     def _take(self, con: sqlite3.Connection, files: list[tuple[int, dict | None]]) -> int:
         """Keep what another computer knows of some files. Return of how many."""
         taken, pictures = 0, []
+        files = self._check(con, files)
         with con:  # all at once: each time that it is written to the disk takes long
             for file, told in files:
                 row = con.execute("SELECT state FROM files WHERE id = ?", (file,)).fetchone()
@@ -307,14 +377,43 @@ class Sharing:
         router = APIRouter(prefix="/compartir/{key}")
 
         @router.get("/mark")
-        def look(computer: str = Depends(check)) -> dict:
+        def look(
+            request: Request,
+            watching: bool = False,
+            version_: str = "",
+            port: int = 0,
+            computer: str = Depends(check),
+        ) -> dict:
+            self._hear(computer, watching)
+            if port:
+                self._places[computer] = request.client.host, port
+            self.versions[computer] = version_[:20]
             con = self._open()
             try:
                 self.said[computer] = "Al día"
                 done = con.execute("SELECT COUNT(*) FROM photos WHERE hash NOTNULL").fetchone()[0]
-                return {"mark": sync.mark(con), "done": done, "light": True}
+                return {
+                    "mark": sync.mark(con),
+                    "done": done,
+                    "light": True,
+                    "alike": True,
+                    "version": version("facefinder"),
+                    "watching": self.showing(),
+                }
             finally:
                 con.close()
+
+        @router.post("/hand")
+        def hand(
+            request: Request,
+            address: Annotated[str, Body(embed=True, max_length=200)],
+            _: str = Depends(check),
+        ) -> dict:
+            page = re.fullmatch(r"http://[\w.-]+(:\d+/[\w-]+/tv)", address)
+            if not page:
+                raise HTTPException(400)
+            # Only to the computer that asks for it, where it is seen from here
+            return self.hand(f"http://{request.client.host}{page[1]}")
 
         @router.post("/photos")
         def photos(
@@ -328,11 +427,13 @@ class Sharing:
 
         @router.post("/known")
         def known(
-            files: Annotated[list, Body(embed=True, max_length=AT_ONCE)], _: str = Depends(check)
+            files: Annotated[list, Body(max_length=AT_ONCE)],
+            alike: Annotated[bool, Body()] = False,
+            _: str = Depends(check),
         ) -> dict:
             con = self._open()
             try:
-                return {"photos": self._pack(con, files)}
+                return {"photos": self._pack(con, files, alike=alike)}
             finally:
                 con.close()
 
@@ -388,6 +489,47 @@ class Sharing:
         photo = row.fetchone()
         return photo and _text(_read(self._media.path("thumb", photo[0])))
 
+    # The television, which only one of them has at a time
+
+    def _hear(self, computer: str, watching: bool) -> None:
+        if watching:
+            self._shown[computer] = time.monotonic()
+        else:
+            self._shown.pop(computer, None)
+
+    def elsewhere(self) -> tuple[str, str] | None:
+        """Return the id and the name of the computer whose photos a television is showing."""
+        now = time.monotonic()
+        some = [one for one, at in list(self._shown.items()) if now - at < 3 * EVERY]
+        if not some or self.showing():
+            return None
+        pair = self.pairs().get(some[0])
+        return (some[0], pair["name"]) if pair else None
+
+    def take(self, address: str) -> dict:
+        """Have the television show the photos of this computer, and not those of the others.
+
+        Return what was told by the one that had it.
+        """
+        now = self.elsewhere()
+        told = {}
+        for computer, pair in self.pairs().items():
+            if not pair.get("ip"):  # it is the other one that calls
+                place = self._places.get(computer, ("", 0))
+                pair |= dict(zip(("ip", "port"), place, strict=True))
+            try:
+                if not pair["ip"]:
+                    raise ConnectionError
+                said = self._ask(pair, "hand", {"address": address})
+            except (ConnectionError, ShareError) as error:
+                if now and now[0] == computer:
+                    raise ShareError(str(error) or f"{pair['name']} no contesta") from None
+                continue
+            if now and now[0] == computer:
+                told = said
+        self._shown.clear()
+        return told
+
     # What we ask
 
     def _ask(self, pair: dict, path: str, body: dict | None = None) -> dict:
@@ -422,7 +564,10 @@ class Sharing:
                 pair |= place
                 self._change(lambda pairs, p=place: pairs.get(computer, {}).update(p))
             try:
-                pair |= self._ask(pair, "mark")
+                here = f"watching={int(self.showing())}&version_={version('facefinder')}"
+                pair |= self._ask(pair, f"mark?{here}&port={self.port}")
+                self.versions[computer] = str(pair.get("version", ""))[:20]
+                self._hear(computer, bool(pair.get("watching")))
                 return True
             except ConnectionError:
                 continue
@@ -451,7 +596,8 @@ class Sharing:
         batches = [pending[i : i + size] for i in range(0, len(pending), size)]
 
         def ask(some: list) -> list:
-            return self._ask(pair, path, {"files": [file[1:] for file in some]})["photos"]
+            body = {"files": [file[1:] for file in some], "alike": True}
+            return self._ask(pair, path, body)["photos"]
 
         with ThreadPoolExecutor(AHEAD) as pool:
             asked = deque()
@@ -468,22 +614,33 @@ class Sharing:
             for _, answer in asked:
                 answer.cancel()
         self._exchange(con, computer, pair)
-        self._tried[computer] = len(list_pending(con)), pair["done"]
+        if not stop.is_set():  # else what is left was never asked for
+            self._tried[computer] = len(list_pending(con)), pair["done"]
         return brought
 
     def _give(self, con: sqlite3.Connection, pair: dict) -> None:
         """Tell the other one what it has not processed yet."""
-        ours = self._ours(con)
-        wanted = [
+        key = pair["key"]
+        ours, asked = self._ours(con), self._ask(pair, "wanted")["files"]
+        wanted = [(file, photo) for file, path, size in asked if (photo := ours.find(path, size))]
+        labelled = [
             (file, photo)
-            for file, path, size in self._ask(pair, "wanted")["files"]
-            if (photo := ours.find(path, size))
-        ]
+            for file, path, size in asked
+            if pair.get("alike") and not ours.find(path, size)
+            and (photo := ours.find_alike(path, size))
+        ]  # fmt: skip
         for first in range(0, len(wanted), WHOLE):
             some = wanted[first : first + WHOLE]
             media = None if pair.get("light") else self._media
             told = [[file, pack(con, photo, media)] for file, photo in some]
             self._ask(pair, "given", {"files": told})
+        # What does not fit there would be told again and again
+        labelled = [one for one in labelled if one[0] not in self._told.setdefault(key, set())]
+        for first in range(0, len(labelled), WHOLE):
+            some = labelled[first : first + WHOLE]
+            told = [[file, self._pack_alike(con, photo)] for file, photo in some]
+            self._ask(pair, "given", {"files": told})
+            self._told[key].update(file for file, _ in some)
 
     def _fetch_pictures(self, con: sqlite3.Connection, computer: str, pair: dict) -> None:
         """Bring the small copies of the photos, so that they need not be made one by one.

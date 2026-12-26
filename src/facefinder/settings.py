@@ -216,6 +216,11 @@ def library_page(lib: Library) -> None:
                     if going := lib.sharing.going:
                         now = f"Trayendo caras y datos: {number(going[0])} de {number(going[1])}"
                         now += ". Las fotos no se copian"
+                    which = lib.sharing.versions.get(computer, "")
+                    if which and which != version("facefinder"):
+                        now += f". Tiene la versión {which}, y este la {version('facefinder')}"
+                    elif which:
+                        now += f". Versión {which}, como este"
                     html(f"<b>{escape(pair['name'])}</b><small role=status>{escape(now)}</small>")
                     button("Dejar de compartir", lambda c=computer: part(c), "plain")
             for ask in sync.questions(lib.con) if pairs and sync.is_on(lib.con) else []:

@@ -35,6 +35,7 @@
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }),
       });
       if (answer.ok) { state = await answer.json(); draw(); } else if (answer.status === 403) location.reload();
+      else if (action === 'take') put('note', `<div class="bar note" role="status"><span>${safe((await answer.json()).detail)}.</span></div>`);
     } catch { silent(); }
   }
 
@@ -301,11 +302,14 @@
     return `${pills}<div class="inside">${inside}</div>`;
   }
 
+  // Another computer of the house has the television
+  const other = () => `<p role="status">${safe(state.elsewhere)} está poniendo las fotos en la tele.</p>`;
+
   function draw() {
     if (!state.on) {
       root.innerHTML = `<div class="saver-off"><h1>Salvapantallas</h1>
         <p class="mute">Tus fotos en la tele cuando nadie la usa. Tú eliges quién sale.</p>
-        <button class="btn main" data-do="on" data-value="true">Encender</button></div>`;
+        ${state.elsewhere ? `${other()}<button class="btn main" data-do="take">Ponerlas desde este</button>` : '<button class="btn main" data-do="on" data-value="true">Encender</button>'}</div>`;
       drawn = {};
       wanted = '';
       plan = null;  // it may have been turned off somewhere else
@@ -327,16 +331,16 @@
     const current = state.current;
     put('now', current ? slide(current, 'preview') : '<div class="scene empty"><p>Las fotos aparecerán aquí al abrir el salvapantallas en la tele.</p></div>');
     const text = current ? current.photos.map(caption).filter(Boolean).map(safe).join(' y ') : '';
-    const where = !state.watching ? state.tv_ip || !home ? 'Ahora la tele no las está mostrando' : 'Falta preparar la tele, solo la primera vez' : state.paused ? 'En pausa' : state.playing ? `En la tele, ${state.playing.at} de ${state.playing.of}` : 'En la tele';
+    const where = state.elsewhere ? `${safe(state.elsewhere)} está poniendo sus fotos en la tele` : !state.watching ? state.tv_ip || !home ? 'Ahora la tele no las está mostrando' : 'Falta preparar la tele, solo la primera vez' : state.paused ? 'En pausa' : state.playing ? `En la tele, ${state.playing.at} de ${state.playing.of}` : 'En la tele';
     const saved = Boolean(current) && current.photos.every((p) => state.kept.includes(p.id));
     // The main button is what is missing: to put it on the television, or to go on
     const away = home && !state.watching;
     put('bar', `<div><b>${current ? text || 'Sin fecha' : ''}</b><small class="${state.watching ? 'live' : ''}">${where}</small></div>
-      ${away && !current ? (state.tv_ip ? '<button class="btn main push" data-do="now">Poner en la tele</button>' : '<button class="btn main push" data-do="guide" data-value="television">Preparar la tele</button>')
+      ${state.elsewhere ? '<button class="btn main push" data-do="take">Ponerlas desde este</button>' : away && !current ? (state.tv_ip ? '<button class="btn main push" data-do="now">Poner en la tele</button>' : '<button class="btn main push" data-do="guide" data-value="television">Preparar la tele</button>')
     : `<div class="player push">${round('keep', saved ? 'saved' : 'save', saved ? 'Quitar de las guardadas' : 'Guardar para llevar', `aria-pressed="${saved}" ${current ? '' : 'disabled'}`)}
       ${round('previous', 'previous', 'Anterior')}${round('pause', state.paused ? 'play' : 'pause', state.paused ? 'Seguir' : 'Pausar', `data-value="${!state.paused}"`, away && current ? 'large' : 'main large')}
       ${round('next', 'next', 'Siguiente')}</div>`}
-      ${away && current ? `<button class="btn main saver-stop" ${state.tv_ip ? 'data-do="now">Poner en la tele' : 'data-do="guide" data-value="television">Preparar la tele'}</button>` : ''}
+      ${away && current && !state.elsewhere ? `<button class="btn main saver-stop" ${state.tv_ip ? 'data-do="now">Poner en la tele' : 'data-do="guide" data-value="television">Preparar la tele'}</button>` : ''}
       ${state.playing ? '<button class="btn saver-stop" data-do="stop">Quitar lo que enviaste</button>' : ''}`);
     put('next', state.next.map((item) => slide(item, 'thumb')).join('') || `<p class="mute">${state.absent ? 'No se encuentran las fotos. ¿Está conectado su disco?' : state.nothing ? (state.starting ? 'Todavía se están mirando tus fotos. Irán saliendo aquí.' : 'No hay fotos con estos ajustes.') : 'Preparando las fotos…'}</p>`);
     put('who', who());
@@ -511,6 +515,7 @@
 
   function brief() {
     if (!state.tv_ip) return 'Sin instalar';
+    if (state.tv_new) return 'Falta aceptarla';
     if (!tv) return 'Preguntando…';
     if (tv.problem) return 'No contesta';
     return tv.ours ? `Empieza a los ${tv.start} min` : 'Tiene otro salvapantallas';
@@ -632,7 +637,7 @@
       draw();
       call('family', state.family);
     }
-    else if (action === 'now') { button.disabled = true; television({ now: true }).then(() => { button.disabled = false; }); }
+    else if (action === 'now') { button.disabled = true; if (state.tv_new) put('note', '<div class="bar note" role="status"><span>Acepta este ordenador en la tele, con el mando. Solo la primera vez.</span></div>'); television({ now: true }).then(() => { button.disabled = false; }); }
     else if (action === 'ask') { tv = null; draw(); television({}); }
     else if (action === 'start' || action === 'off') { tv[action] = Number(value); draw(); television({ [action]: Number(value) }); }
     else if (action === 'keep') call('keep', state.current.photos.map((p) => p.id));
@@ -666,6 +671,7 @@
     else if (action === 'avoid') avoid(Number(value));
     else if (action === 'unask') call('unask', Number(value));
     else if (action === 'accept') { call('accept', Number(value)); put('note', ''); }
+    else if (action === 'take') call('take');
     else if (action === 'on' || action === 'pause') call(action, value === 'true');
     else call(action);
   });
@@ -750,7 +756,7 @@
         failed = 0;
         state = await answer.json();
         draw();
-        if (home && state.tv_ip && !tv && !asked) { asked = true; television({}); }
+        if (home && state.tv_ip && !state.tv_new && !tv && !asked) { asked = true; television({}); }
       }
     } catch { /* the computer may be busy: it asks again */ }
     setTimeout(refresh, 2500);

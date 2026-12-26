@@ -131,6 +131,7 @@ def controls(saver: Saver) -> APIRouter:
             "until": lambda: saver.stay_until(float(value)),
             "family": lambda: saver.set_usual(value),
             "change": lambda: saver.change(**value),
+            "take": lambda: saver.take(),
             "disk": lambda: saver.hear_disk(dict(value)),
             "use-disk": lambda: saver.use_disk(value is not None, int(value or 0)),
         }
@@ -346,6 +347,7 @@ def network_app(
         page = (STATIC / "tv.html").stat().st_mtime
         return saver.watch() | {
             "page": page,
+            "go": saver.gone_to,
             "cast": saver.state()["cast_id"],
             "disk": saver.disk_wish,
             "disk_mark": f"{saver.disk_most} {saver.disk_people}",

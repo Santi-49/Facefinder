@@ -39,7 +39,15 @@ VERSION = 1
 NAME = "facefinder-"  # of the files in the shared folder
 MOST_LATE = 3600_000  # milliseconds between two clocks. Beyond that, 'last' means nothing
 ALIKE = 0.5  # two people with the same name and faces at least this alike are the same
-MORE = ("families", "trips", "unwanted")  # what is not about one person or face
+MORE = ("families", "trips", "unwanted", "saver")  # what is not about one person or face
+# What was chosen for the television, the same from any computer. Not the folders, nor the keys
+CHOICES = (
+    "years", "trips", "everything", "seconds", "memory", "calm", "pairs", "pairs_every",
+    "birthdays", "birthdays_every", "place", "date", "clock", "scenery", "videos", "volume",
+    "all_photos", "screens_control", "usual_asked", "pin",
+)  # fmt: skip
+CHOSEN = ("family", "avoid")  # the same, with people
+TELEVISION = ("tv_ip", "cast_id")  # in the settings of the program
 KEPT = 20  # exchanges that can be undone
 PRIVATE = "private_folders"  # in the settings, those that are not shared
 OVERLAP = 0.5  # of two boxes, to be the same face
@@ -147,7 +155,7 @@ def turn_on(con: sqlite3.Connection) -> None:
     con.executescript(TABLES)
     with con:
         _set(con, "sync_id", uuid.uuid4().hex)
-        con.execute("DELETE FROM settings WHERE key = 'sync_more'")
+        con.execute("DELETE FROM settings WHERE key IN ('sync_more', 'sync_saver')")
         con.execute("INSERT OR IGNORE INTO sync_dirty SELECT 'person', id, 1, 0, 0 FROM people")
         con.execute(
             "INSERT OR IGNORE INTO sync_dirty SELECT 'face', id, source IS 'manual', 0, 0"
@@ -167,7 +175,8 @@ def turn_off(con: sqlite3.Connection) -> str:
         for name in ("people", "records", "dirty", "joined", "quiet", "undo", "asks", "looks"):
             con.execute(f"DROP TABLE IF EXISTS sync_{name}")
         con.execute(
-            "DELETE FROM settings WHERE key IN ('sync_id', 'sync_seen', 'sync_left', 'sync_more')"
+            "DELETE FROM settings WHERE key IN ('sync_id', 'sync_seen', 'sync_left', 'sync_more',"
+            " 'sync_saver')"
         )
     return file
 
@@ -238,6 +247,8 @@ def _leave_out(records: list[list], photos: set[str], people: set[str]) -> list[
                 | {k: [uid for uid in family[k] if uid not in people] for k in ("people", "away")}
                 for family in value or []
             ]
+        if kind == "saver" and "people" in (value or {}):
+            value = value | {"people": [uid for uid in value["people"] if uid not in people]}
         left.append([kind, key, value, *more])
     return left
 
@@ -281,7 +292,7 @@ def read_message(con: sqlite3.Connection, message: dict, now: float | None = Non
         con.execute("DELETE FROM sync_undo WHERE batch <= ?", (batch - KEPT,))
         newest = max([_get(con, "sync_seen", 0), *(record.stamp for record in news)])
         _set(con, "sync_seen", newest)
-    return len(won)
+    return sum(record.kind != "saver" for record in won)  # what changes who is who
 
 
 def meet(con: sqlite3.Connection, folder: Path) -> tuple[int, list[str]]:
@@ -466,26 +477,38 @@ def _read_more(con: sqlite3.Connection) -> dict[tuple[str, str], object]:
             "SELECT p.hash FROM unwanted u JOIN photos p ON p.id = u.photo_id WHERE p.hash NOTNULL"
         )
         found |= {("unwanted", digest.hex()): {"on": True} for (digest,) in rows}
+    saver = read_setting(con, "saver", {})
+    found |= {("saver", name): {"is": saver[name]} for name in CHOICES if name in saver}
+    for name in CHOSEN:
+        if name in saver:
+            found["saver", name] = {"people": sorted(uids[p] for p in saver[name] if p in uids)}
+    if "guests" in saver:
+        found["saver", "visit"] = {
+            "people": sorted(uids[p] for p in saver["guests"] if p in uids),
+            "since": saver.get("since", 0),
+            "until": saver.get("until", 0),
+        }
+    found |= {("saver", name): {"is": one} for name in TELEVISION if (one := _get(con, name, ""))}
     return found
 
 
 def _as_here(con: sqlite3.Connection, record: Record) -> object:
     """Return a record as it would be read here, where somebody may be missing or joined."""
-    if record.kind != "families" or not record.value:
+    people = record.kind == "saver" and "people" in (record.value or {})
+    if not record.value or record.kind != "families" and not people:
         return record.value
     root = _find_roots(con)
     here = {
         root(uid): uid
         for (uid,) in con.execute("SELECT MIN(uid) FROM sync_people GROUP BY person_id")
     }
-    return [
-        family
-        | {
-            k: sorted({here[root(u)] for u in family[k] if root(u) in here})
-            for k in ("people", "away")
-        }
-        for family in record.value
-    ]
+
+    def known(uids: list[str]) -> list[str]:
+        return sorted({here[root(uid)] for uid in uids if root(uid) in here})
+
+    if people:
+        return record.value | {"people": known(record.value["people"])}
+    return [family | {k: known(family[k]) for k in ("people", "away")} for family in record.value]
 
 
 def _collect_more(con: sqlite3.Connection, me: str) -> bool:
@@ -503,27 +526,50 @@ def _collect_more(con: sqlite3.Connection, me: str) -> bool:
     changed += [
         key
         for key, record in known.items()
-        if record.value and key not in now and (key[0] != "unwanted" or key[1] in there)
-        and _as_here(con, record)
+        if record.value and key not in now and key[0] != "saver"
+        and (key[0] != "unwanted" or key[1] in there) and _as_here(con, record)
     ]  # fmt: skip
     if first and known:  # those of the others are already here, and were not seen yet
         changed = [key for key in changed if key not in known]
+    begins = not _get(con, "sync_saver", 0)
+    if begins:  # what counts is how it is in the computer that has the television
+        changed = [key for key in changed if key[0] != "saver"]
+        prepared = bool(_get(con, "tv_ip", ""))
+        for (kind, key), value in now.items():
+            if kind == "saver":
+                _store(con, Record(kind, key, value, prepared, 0, me))
+        _set(con, "sync_saver", 1)
     for kind, key in changed:
         _store(con, Record(kind, key, now.get((kind, key)), True, stamp, me))
     _set(con, "sync_more", 1)
     if changed and not first:
         _set(con, "sync_seen", stamp)
-    return False
+    return begins
 
 
 def _show_more(con: sqlite3.Connection, here: dict[str, int]) -> None:
     """Leave them here as the records say."""
     now = _read_more(con)
+    saver = {}
     for record in (r for kind in MORE for r in _records(con, kind)):
         value = _as_here(con, record)
         if value == now.get((record.kind, record.key)):
             continue
-        if record.kind == "families":
+        if record.kind == "saver":
+            if not value:
+                continue
+            if record.key in TELEVISION:
+                _set(con, record.key, str(value["is"]))
+                if record.key == "tv_ip":
+                    _set(con, "tv_new", 1)  # it has to let this computer in
+            elif record.key == "visit":
+                people = [here[uid] for uid in value["people"] if uid in here]
+                saver |= {"guests": people, "since": value["since"], "until": value["until"]}
+            elif record.key in CHOSEN:
+                saver[record.key] = [here[uid] for uid in value["people"] if uid in here]
+            elif record.key in CHOICES:
+                saver[record.key] = value["is"]
+        elif record.kind == "families":
             old = {f["name"]: f["people"] for f in now.get(("families", "all"), [])}
             private = find_private(con)[1]  # the others do not know them
             ours = {name: [u for u in some if u in private] for name, some in old.items()}
@@ -547,6 +593,8 @@ def _show_more(con: sqlite3.Connection, here: dict[str, int]) -> None:
                 con.execute("INSERT OR IGNORE INTO unwanted VALUES (?)", photo)
             elif photo:
                 con.execute("DELETE FROM unwanted WHERE photo_id = ?", photo)
+    if saver:  # the open program takes it from there: see Saver._follow
+        _set(con, "saver", json.dumps(read_setting(con, "saver", {}) | saver))
 
 
 def _find_joined(con: sqlite3.Connection) -> dict[int, tuple[str, dict]]:

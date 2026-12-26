@@ -14,16 +14,27 @@ volver.
 | Se comparte | No se comparte |
 | --- | --- |
 | Caras, personas, grupos y cumpleaños | Las fotos: cada uno ve las que puede abrir |
-| Lugares, fechas, viajes quitados y lo necesario para buscar | Los ajustes del salvapantallas |
+| Lugares, fechas, viajes quitados y lo necesario para buscar | Las carpetas que salen en la tele |
 | Fotos que quitaste de la tele | Los «Grupo 1» sin nombre |
+| La tele, los ajustes del salvapantallas, los invitados y el PIN | Los enlaces de los móviles |
 
 - **Carpetas solo de un ordenador:** en Biblioteca, «Solo aquí». No sale nada de ellas, ni las
   personas que solo aparecen ahí. Lo que el otro ya supiera se queda allí.
-- **Cómo sabe que una foto es la misma:** por su nombre y su tamaño exacto. Si hay dudas, la procesa.
+- **Cómo sabe que una foto es la misma:** por su nombre y su tamaño. Si otro programa ha escrito
+  etiquetas dentro y pesa un poco distinto, por su carpeta, su nombre y su forma. Si hay dudas, la
+  procesa.
 - **Si no coinciden:** lo que dice una persona gana a lo que reconoce el programa. Entre dos
   personas, gana la última.
 - **Dos personas con el mismo nombre:** si no se parecen, lo pregunta en Biblioteca.
 - **Dejar de compartir:** cada uno se queda con lo que tiene.
+
+## La tele
+
+Solo la lleva un ordenador a la vez. En los demás, Salvapantallas dice quién la tiene, con el botón
+«Ponerlas desde este». Cambia en unos segundos y siguen los mismos invitados. La primera vez que un
+ordenador pone las fotos por su cuenta, la tele pide que lo aceptes con el mando.
+
+## Sin red
 
 Sin red entre ellos, también se pueden compartir los nombres con una carpeta común: `faces sync
 Z:\Comun` en cada uno, con el programa cerrado. `faces sync --undo` deshace el último intercambio.
