@@ -152,7 +152,12 @@ def library_page(lib: Library) -> None:
             tell("Ya no se usa esa carpeta. Las fotos siguen en su sitio.", "Deshacer", undo)
 
         async def pack() -> None:
-            target = Path.home() / "Downloads" / "Facefinder para otro equipo.zip"
+            name = "Facefinder para otro equipo.zip"
+            try:
+                target = folders.place_for_copies(lib.con, name, Path.home() / "Downloads")
+            except ValueError as error:
+                tell(str(error))
+                return
             tell("Preparando la copia…")
             await run.io_bound(export, target)
             tell(f"Copia guardada en {target.parent.name}.", "Abrir carpeta",

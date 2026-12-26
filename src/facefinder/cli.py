@@ -164,6 +164,8 @@ def share_names(con, args: argparse.Namespace) -> None:
         if args.other:
             sync.answer(con, args.other[0], False, args.other[1])
         if args.folder:
+            if not args.folder.expanduser().is_dir():
+                raise sync.SyncError(f"No se encuentra {args.folder}.")
             sync.turn_on(con)
             changes, wrong = sync.meet(con, args.folder)
             print("\n".join([f"Listo: {changes} cambios de los otros ordenadores.", *wrong]))
@@ -177,11 +179,14 @@ def share_names(con, args: argparse.Namespace) -> None:
 def run(args: argparse.Namespace, con) -> None:
     """Dispatch a parsed command."""
     if args.command == "agent":
-        text = json.dumps(agents.answer(args, con), ensure_ascii=False, indent=1)
+        # Before doing anything: otherwise it would seem that nothing was done
         if args.out and args.out.suffix != ".json":  # never on top of a photo
             raise SystemExit("--out has to end in .json")
         if args.out and is_theirs(con, args.out):
             raise SystemExit("--out cannot be among the photos of the user")
+        if args.out and not args.out.absolute().parent.is_dir():
+            raise SystemExit("the folder of --out does not exist")
+        text = json.dumps(agents.answer(args, con), ensure_ascii=False, indent=1)
         if args.out:  # the installed program has no console to write in
             args.out.write_text(text, "utf-8")
         else:

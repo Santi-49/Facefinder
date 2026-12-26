@@ -85,6 +85,8 @@ def look(disk: Path, saver: Saver) -> Plan:
     if not disk.is_mount():  # the television would not find it, and it may be among the photos
         raise DiskError("Elige el disco entero, como E:\\, no una de sus carpetas.")
     folder = disk / OURS
+    if folder.resolve() != disk.resolve() / OURS:  # a link to somewhere else
+        raise DiskError(f"{folder} lleva a otro sitio. No se toca nada.")
     if folder.exists() and any(folder.iterdir()) and not _is_ours(folder):
         raise DiskError(f"En {folder} hay cosas que no son de Facefinder. No se toca nada.")
     wanted = list_wanted(saver)
@@ -114,6 +116,11 @@ def fill(
     It can be stopped, or the disk taken out, at any moment: what is there is whole, and the next
     time it goes on from there. The list goes last, so that it never talks about what is missing.
     """
+    if not plan.fits and plan.old:  # what is not wanted any more leaves room
+        write_list(plan, saver)
+        for path in plan.old:
+            path.unlink(missing_ok=True)
+        plan.old, plan.free = [], shutil.disk_usage(plan.folder).free
     if not plan.fits:
         raise DiskError(
             f"Hacen falta unos {plan.needed / 1e9:.1f} GB y quedan {plan.free / 1e9:.1f} GB libres."
@@ -124,6 +131,7 @@ def fill(
         _begin(plan.folder)
         for number, name in enumerate(plan.missing):
             if number % 50 == 0 and shutil.disk_usage(plan.folder).free < FREE:
+                write_list(plan, saver)
                 raise DiskError("El disco se ha llenado. Lo copiado hasta ahora vale.")
             try:
                 _copy(con, media, plan.wanted[name], _place(plan.folder, name))

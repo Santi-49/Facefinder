@@ -169,6 +169,9 @@ public final class Disk {
                 Log.i(TAG, "Not brought: " + name);
             }
         }
+        if (wanted.isEmpty()) {
+            return; // something is wrong in the computer: better what there is than nothing
+        }
         // A photo that could not be brought is passed over by the page
         write(new File(folder, LIST), new java.io.ByteArrayInputStream(text));
         File[] places = new File(folder, "photos").listFiles();

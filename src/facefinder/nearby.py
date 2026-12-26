@@ -10,6 +10,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import Counter
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -28,7 +29,8 @@ PORT = 8123
 PATIENCE = 180  # seconds that a request waits for an answer
 MOST = 3  # requests at once
 PIECE = 1 << 16
-SENT = ("range", "cookie", "content-type", "if-none-match", "if-modified-since")
+OPENS = ("pin", "open")  # the only cookies that the other one needs
+SENT = ("range", "content-type", "if-none-match", "if-modified-since")
 KEPT = ("content-type", "content-length", "content-range", "accept-ranges", "cache-control",
         "content-disposition", "etag", "last-modified", "set-cookie", "location")  # fmt: skip
 
@@ -135,8 +137,10 @@ class Nearby:
         found = find_televisions(address, self._port)
         with ThreadPoolExecutor(8) as pool:
             computers = [one for one in pool.map(self._greet, found) if one]
-        self.computers = {one.id: one for one in computers}
-        return computers
+        # Two that say to be the same one: somebody may want to take its place
+        ids = Counter(one.id for one in computers)
+        self.computers = {one.id: one for one in computers if ids[one.id] == 1}
+        return list(self.computers.values())
 
     def _greet(self, ip: str) -> Computer | None:
         try:
@@ -212,7 +216,8 @@ class Nearby:
         asked = urllib.request.Request(
             f"http://{there.ip}:{self._port}/pantalla/{key}/{path}{query}",
             body,
-            {name: request.headers[name] for name in SENT if name in request.headers},
+            {name: request.headers[name] for name in SENT if name in request.headers}
+            | {"cookie": "; ".join(f"{n}={v}" for n, v in request.cookies.items() if n in OPENS)},
             method=request.method,
         )
         try:

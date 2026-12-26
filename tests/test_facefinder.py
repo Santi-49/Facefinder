@@ -2781,24 +2781,77 @@ def test_the_photos_go_on_if_the_clock_is_put_back(saver, monkeypatch):
     assert saver.watch()["slide"] != first
 
 
-def test_what_was_left_waits_for_its_disk(con, photos, tmp_path, monkeypatch):
+@pytest.fixture
+def worker(con, photos, tmp_path, monkeypatch):
+    """What goes through the photos, with false networks."""
     from facefinder import processing
 
     add_folder(con, photos)
+    scan_folders(con)
     monkeypatch.setattr(processing, "Engine", lambda models: FakeEngine())
     monkeypatch.setattr(processing, "Looker", lambda models: FakeLooker())
-    work = processing.Processor(
-        tmp_path / "faces.db", tmp_path, Media(tmp_path / "faces.db", tmp_path / "cache")
-    )
-    scan_folders(con)
+    media = Media(tmp_path / "faces.db", tmp_path / "cache")
+    return processing.Processor(tmp_path / "faces.db", tmp_path, media)
+
+
+def test_what_was_left_waits_for_its_disk(worker, photos, tmp_path):
     away = photos.rename(tmp_path / "unplugged")
-    work.start()
-    work.wait()
-    assert work.counts[db.PENDING] == 3 and work.finished_runs == 1
+    worker.start()
+    worker.wait()
+    assert worker.counts[db.PENDING] == 3 and worker.finished_runs == 1
+    worker.check_folder()  # the program is opened again: it is not worth starting
+    worker.wait()
+    assert worker.finished_runs == 1
     away.rename(photos)
-    work.check_folder()
-    work.wait()
-    assert work.counts[db.PENDING] == 0
+    worker.look_again()
+    worker.wait()
+    assert worker.counts[db.PENDING] == 0
+
+
+def test_a_pause_lasts_even_if_a_disk_comes_back(worker, photos, tmp_path, monkeypatch):
+    from facefinder import processing
+
+    def pause(*args, **kwargs):
+        worker.stop()
+        return iter(())
+
+    away = photos.rename(tmp_path / "unplugged")
+    monkeypatch.setattr(processing, "index_photos", pause)
+    worker.start()
+    worker.wait()
+    monkeypatch.setattr(processing, "index_photos", index_photos)
+    away.rename(photos)
+    worker.look_again()
+    worker.wait()
+    assert worker.counts[db.PENDING] == 3
+
+
+def test_a_disk_that_comes_back_while_it_works_is_not_forgotten(worker, monkeypatch):
+    from facefinder import processing
+
+    def go_on(*args, **kwargs):  # it does nothing the first time, as if nothing could be read
+        monkeypatch.setattr(processing, "index_photos", index_photos)
+        worker.look_again()
+        return iter(())
+
+    monkeypatch.setattr(processing, "index_photos", go_on)
+    worker.start()
+    worker.wait()
+    assert worker.counts[db.PENDING] == 0 and worker.finished_runs == 2
+
+
+def test_the_television_keeps_its_copies_with_the_disk_unplugged(saver):
+    usual = saver.usual_photos()
+    saver._lost = {photo.id for photo in usual}
+    assert usual and saver.usual_photos() == usual
+
+
+def test_a_choice_is_not_lost_because_two_people_are_joined(con, saver):
+    ana, ben = saver.people()
+    saver.set_usual([ana])
+    people.merge(con, ana, ben)
+    saver.set_usual([])
+    assert saver.state()["family"] == []
 
 
 def test_without_internet_the_places_are_still_found(con, tmp_path, monkeypatch):
@@ -2824,3 +2877,55 @@ def test_without_internet_the_places_are_still_found(con, tmp_path, monkeypatch)
 
 def test_a_date_that_has_not_come_yet_is_not_one():
     assert dates.parse("1/2/2005") == "2005-02-01" and dates.parse("1/2/2099") is None
+
+
+def test_going_back_the_guests_do_not_see_the_family(saver) -> None:
+    ana, ben = saver.people()
+    wait_for_photos(saver)
+    saver.watch()
+    for _ in range(5):
+        saver.next()
+    saver.settings.family = [ben]
+    saver.show_people([ana])
+    for _ in range(8):
+        before = saver._current
+        saver.previous()
+        shown = saver._current
+        assert shown is before or all(ana in photo.who for photo in shown.photos)
+
+
+def test_the_other_screens_do_not_get_faces(saver) -> None:
+    saver.settings.key = "secret"
+    client = TestClient(network_app(saver, saver._media, TextSearch(Path())))
+    wait_for_photos(saver)
+    photo = saver.watch()["slide"]["photos"][0]["id"]
+    place = f"/pantalla/{saver.settings.screen_key}/media"
+    assert client.get(f"{place}/face/{photo}").status_code == 404
+
+
+def test_who_tries_many_pins_does_not_stop_the_rest(saver, monkeypatch) -> None:
+    waits, tried = [], []
+    saver.settings.key = "secret"
+    saver.set_pin("4821")
+    client = TestClient(network_app(saver, saver._media, TextSearch(Path())))
+    place = f"/ajustes/{saver.settings.phone_key}/pin"
+
+    def sleep(seconds):  # somebody else tries meanwhile
+        waits.append(seconds)
+        if len(waits) == 1:
+            tried.append(client.post(place, json={"value": "2"}).status_code)
+
+    monkeypatch.setattr("facefinder.explore.time", SimpleNamespace(sleep=sleep, time=time.time))
+    for _ in range(10):
+        assert client.post(place, json={"value": "3"}).status_code == 403
+    assert tried == [429] and waits[0] == 1 and waits[-1] == 10
+    assert client.post(place, json={"value": "4821"}).status_code == 200
+
+
+def test_an_installer_that_is_gone_is_looked_for_again(tmp_path, monkeypatch) -> None:
+    updater = update.Updater(tmp_path)
+    updater.ready = "9.9", tmp_path / "gone.exe"
+    started = []
+    monkeypatch.setattr(updater, "start", lambda: started.append(1))
+    updater.install(lambda: pytest.fail("it closes and nothing opens"))
+    assert started and updater.ready is None

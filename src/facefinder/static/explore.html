@@ -214,7 +214,7 @@ function drawPin(problem = '') {
     sheet.querySelector('.main').disabled = true;
     const reply = await fetch('open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value, keep }) }).catch(() => null);
     if (reply && reply.ok) { query.set('ver', 'todas'); sheet.close(); startAgain(); return; }
-    drawPin(reply ? 'Ese no es el PIN.' : 'El ordenador no contesta.');
+    drawPin(reply ? reply.status === 429 ? 'Espera unos segundos y vuelve a probar.' : 'Ese no es el PIN.' : 'El ordenador no contesta.');
     sheet.querySelector('input').focus();
   };
 }
@@ -248,7 +248,7 @@ function drawChips() {
     const name = (found.people.find((person) => person.id === Number(id)) || {}).name;
     used.push([`${name}, ${low === high ? low : `${low} a ${high}`} años`, 'edad', old.filter(([other]) => other !== id).map((one) => one.join('.')).join(',')]);
   });
-  $('chips').innerHTML = used.map(([text, name, value]) => `<button class="chip" data-set="${name}" data-value="${value}" title="Quitar">${safe(text)}${icon('close')}</button>`).join('');
+  $('chips').innerHTML = used.map(([text, name, value]) => `<button class="chip" data-set="${name}" data-value="${safe(value)}" title="Quitar">${safe(text)}${icon('close')}</button>`).join('');
   const button = document.querySelector('[data-do="filters"]');
   used.length ? button.setAttribute('data-amount', used.length) : button.removeAttribute('data-amount');
 }

@@ -295,7 +295,9 @@ def test_everybody_ends_with_the_same(house, seed):
             old, new = names[photo % 3]
             row = one.con.execute("SELECT id FROM people WHERE name = ?", (old,)).fetchone()
             if row:
-                one.touch(lambda one=one, row=row, new=new: people.rename(one.con, row[0], new))
+                change = one.touch(partial(people.rename, one.con, row[0], new))
+                if chance.random() < 0.3:
+                    one.touch(partial(people.undo, one.con, change))
         elif act < 0.7:
             sync.undo(one.con)
         else:
@@ -345,10 +347,10 @@ def test_a_correction_while_it_is_sharing_is_not_lost(house, monkeypatch):
     other.execute("PRAGMA busy_timeout = 0")
     real = sync._find_joined
 
-    def busy(con, rows):
+    def busy(con):
         with pytest.raises(sqlite3.OperationalError, match="locked"):
             people.move(other, [one.face(1)], "Ana")
-        return real(con, rows)
+        return real(con)
 
     monkeypatch.setattr(sync, "_find_joined", busy)
     sync.write_message(one.con)
@@ -434,3 +436,56 @@ def test_a_copy_of_the_library_is_another_computer(house, tmp_path):
     sync.meet(one.con, shared)
     assert set(one.view().values()) == {"Anita"} and len(list(shared.iterdir())) == 2
     twin.close()
+
+
+def group(computer, photos):
+    with computer.con as con:
+        person = people.new_group(con)
+        for photo in photos:
+            face = computer.face(photo)
+            con.execute("UPDATE faces SET person_id = ? WHERE id = ?", (person, face))
+    return person
+
+
+def shown(computer):
+    return {photo[0]: name for photo, name in computer.view().items()}
+
+
+def person(computer, name):
+    return db.person_id(computer.con, name)
+
+
+def test_a_group_named_after_an_exchange_takes_its_faces(house):
+    one, two = house(2)
+    ana = group(one, (0, 3, 6))
+    meet(one, two)
+    people.rename(one.con, ana, "Ana")
+    meet(one, two)
+    assert shown(two) == shown(one) == {0: "Ana", 3: "Ana", 6: "Ana"}
+
+
+def test_joining_several_in_a_row_is_known_by_the_others(house):
+    one, two = house(2)
+    for photo, name in enumerate(("Ana", "Ben", "Eva")):
+        one.name(photo, name)
+    meet(one, two)
+    two.name(3, "Ana")
+    two.name(4, "Ben")
+    people.merge(one.con, person(one, "Ana"), person(one, "Ben"))
+    people.merge(one.con, person(one, "Ben"), person(one, "Eva"))
+    meet(one, two)
+    meet(one, two)
+    assert shown(one) == shown(two) == dict.fromkeys(range(5), "Eva")
+
+
+def test_what_is_undone_before_an_exchange_never_happened(house):
+    one, two = house(2)
+    one.name(0, "Ana")
+    one.name(1, "Ben")
+    meet(one, two)
+    two.name(3, "Ana")
+    people.undo(one.con, people.rename(one.con, person(one, "Ana"), "Anna"))
+    people.undo(one.con, people.merge(one.con, person(one, "Ana"), person(one, "Ben")))
+    meet(one, two)
+    meet(one, two)
+    assert shown(one) == shown(two) == {0: "Ana", 1: "Ben", 3: "Ana"}

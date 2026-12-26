@@ -11,6 +11,7 @@ import cv2
 
 from .db import Photo
 from .engine import decode
+from .folders import clean_name
 
 log = logging.getLogger(__name__)
 
@@ -25,7 +26,7 @@ def export_gallery(con: sqlite3.Connection, folder: Path) -> int:
     ).fetchall()
     saved = 0
     for name, year, root, path, x, y, w, h, _ in rows:
-        target = folder / name / f"{year}.jpg"
+        target = folder / clean_name(name) / f"{year}.jpg"
         if target.exists():
             continue
         try:

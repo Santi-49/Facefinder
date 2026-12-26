@@ -14,8 +14,6 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-# faces.source: 'manual' (set by the user, never changed), 'reference' (trusted
-# example used to recognise others) or 'auto' (assigned by the program).
 # files.state
 PENDING, DONE, UNREADABLE, MISSING = range(4)
 # A face this much smaller than the people searched is just someone passing by

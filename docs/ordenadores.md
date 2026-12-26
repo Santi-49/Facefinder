@@ -24,7 +24,7 @@ ordenador tiene las suyas, en la carpeta que quiera. Los «Grupo 1» sin nombre 
 - No manda ningún ordenador. Lo que dice una persona gana a lo que reconoce el programa. Entre dos
   personas gana lo último.
 - Si dos personas se llaman igual y no se parecen, se quedan separadas y se pregunta.
-- Si los relojes no coinciden, no hace nada y lo dice.
+- Si los relojes no coinciden, el que va atrasado no coge nada del otro y lo dice.
 - Se puede cortar a mitad: o se hace entero o no se hace.
 - **La carpeta común tiene nombres y datos de las caras de personas reales.** Que solo la vea tu
   familia.

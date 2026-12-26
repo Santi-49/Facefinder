@@ -152,7 +152,9 @@ def _export(args: argparse.Namespace, con: sqlite3.Connection) -> dict:
     # What is already there stays as it is
     new = [photo for photo in photos if place_copy(photo, folder)]
     size = sum(photo.size for photo in new)
-    there = next(parent for parent in (folder, *folder.parents) if parent.exists())
+    there = next((parent for parent in (folder, *folder.parents) if parent.exists()), None)
+    if not there:
+        raise AgentError(f"{folder} is in a drive that is not connected.")
     plan = {
         "folder": str(folder),
         "photos": len(photos),

@@ -1,6 +1,7 @@
 """The folders with photos. Their location is the only thing that changes between computers."""
 
 import os
+import re
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
@@ -41,13 +42,34 @@ def find_absent(paths: list[Path]) -> list[Path]:
 
 def is_theirs(con: sqlite3.Connection, path: Path) -> bool:
     """Tell whether a place is among the photos of the user, where nothing is ever written."""
-    folders = con.execute("SELECT path FROM folders")
-    return any(path.resolve().is_relative_to(Path(folder).resolve()) for (folder,) in folders)
+    path = path.resolve()
+    for (folder,) in con.execute("SELECT path FROM folders"):
+        if path.is_relative_to(Path(folder).resolve()):
+            return True
+        # The same place can have several names, as D:/Fotos and the one it has in the network
+        for one in (path, *path.parents):
+            try:
+                if os.path.samefile(one, folder):
+                    return True
+            except OSError:  # it does not exist, at least yet
+                continue
+    return False
 
 
-def place_for_copies(con: sqlite3.Connection) -> Path:
-    """Return where to leave the copies that the user asks for: in Pictures, if it is not theirs."""
-    return Path.home() / "Facefinder" if is_theirs(con, EXPORT_DIR) else EXPORT_DIR
+def place_for_copies(con: sqlite3.Connection, name: str, usual: Path | None = None) -> Path:
+    """Return where to leave something that the user asks for, never among their photos.
+
+    It is in 'usual' or, if it is not said, where the copies go.
+    """
+    for place in ((usual or EXPORT_DIR) / name, Path.home() / "Facefinder" / name):
+        if not is_theirs(con, place):
+            return place
+    raise ValueError("Ahí solo hay carpetas de tus fotos, y en ellas no se escribe nada.")
+
+
+def clean_name(name: str) -> str:
+    """Return a name that can be the one of a folder, and of only one."""
+    return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", name)[:120].strip(". ") or "Fotos"
 
 
 def _check_sense(path: Path) -> None:
