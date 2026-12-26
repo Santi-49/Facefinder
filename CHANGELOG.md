@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.18.0](https://github.com/Santi-49/Facefinder/compare/v1.17.0...v1.18.0) (2026-12-26)
+
+
+### Features
+
+* go on in the background when the window is closed ([901b096](https://github.com/Santi-49/Facefinder/commit/901b0960c1e2805628c67fdf4135826d9d309b87))
+* one house for all the computers, with a name ([5b731ce](https://github.com/Santi-49/Facefinder/commit/5b731ce8ede23318d95bab6c0e9925128a4108f2))
+
+
+### Bug Fixes
+
+* opening it again froze a window that was already open ([652c628](https://github.com/Santi-49/Facefinder/commit/652c6289a07e14dde75e28163d99af6be15dcc89))
+
+
+### Documentation
+
+* how a house of computers works ([2c12792](https://github.com/Santi-49/Facefinder/commit/2c12792a450b2aa502c0ff14ff1be1418e4827e5))
+
 ## [1.17.0](https://github.com/Santi-49/Facefinder/compare/v1.16.0...v1.17.0) (2026-12-26)
 
 
