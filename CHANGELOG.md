@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.1](https://github.com/Santi-49/Facefinder/compare/v1.27.0...v1.27.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* a computer with few photos shows those that it has on the television ([beffc9e](https://github.com/Santi-49/Facefinder/commit/beffc9e05eb07cad2cfb34699a68dbe3787621b9))
+
 ## [1.27.0](https://github.com/Santi-49/Facefinder/compare/v1.26.0...v1.27.0) (2026-12-26)
 
 
