@@ -6,7 +6,7 @@ It is the same list as «Fotos que quitaste» of the screensaver.
 import json
 import sqlite3
 
-from nicegui import run, ui
+from nicegui import Client, background_tasks, run, ui
 
 from . import db
 from .shell import Library, count, tell
@@ -32,11 +32,10 @@ def text(lib: Library, photos: list[int]) -> str:
 async def turn(lib: Library, photos: list[int]) -> None:
     """Take some photos out of the television or, if they all were out, put them back."""
     if photos and lib.saver:
-        await _set(lib, photos, not set(photos) <= find(lib.con))
+        await _set(lib, ui.context.client, photos, not set(photos) <= find(lib.con))
 
 
-async def _set(lib: Library, photos: list[int], out: bool) -> None:
-    client = ui.context.client
+async def _set(lib: Library, client: Client, photos: list[int], out: bool) -> None:
     before = find(lib.con)
     photos = [photo for photo in photos if (photo in before) != out]
 
@@ -57,8 +56,8 @@ async def _set(lib: Library, photos: list[int], out: bool) -> None:
         text = f"{what} en la tele. Aquí sigue todo igual." if out else (
             f"{count(len(photos), 'foto puede', 'fotos pueden')} volver a salir en la tele."
         )  # fmt: skip
-        tell(text, "Deshacer", lambda: _undo(lib, photos, not out))
 
+        def undo() -> None:
+            background_tasks.create(_set(lib, client, photos, not out))
 
-async def _undo(lib: Library, photos: list[int], out: bool) -> None:
-    await _set(lib, photos, out)
+        tell(text, "Deshacer", undo)

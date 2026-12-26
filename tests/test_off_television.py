@@ -14,6 +14,7 @@ def test_photos_are_taken_out_of_the_television_and_put_back(con, saver, tmp_pat
         return work()
 
     monkeypatch.setattr(off_television.run, "io_bound", now)
+    monkeypatch.setattr(off_television.background_tasks, "create", asyncio.run)
     monkeypatch.setattr(off_television, "tell", lambda *args: told.append(args))
 
     class Client:
@@ -36,7 +37,7 @@ def test_photos_are_taken_out_of_the_television_and_put_back(con, saver, tmp_pat
     assert marked == ["markOff([1], true)"]
     assert off_television.text(lib, [2]) == "Volver a sacar en la tele"
     assert turn(1, 5) == {1, 2, 5}  # some were in: all of them go out
-    asyncio.run(told[-1][2]())  # undo touches only what changed
+    told[-1][2]()  # undo touches only what changed
     assert off_television.find(con) == {1, 2}
     assert turn(2) == set()  # the mark was in the other one
 
