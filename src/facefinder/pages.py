@@ -770,6 +770,8 @@ def people_page(lib: Library, limit: int) -> None:
                         button("Elegir a los de casa", lambda: change_family(home), "plain")
                     new = families.Family("", [])
                     button("Nuevo grupo", lambda: change_family(new), "plain")
+                    if len([1 for family, _ in parts if family and not family.home]) > 1:
+                        button("Ordenar los grupos", order_families, "plain")
                     html("Para cambiar a alguien de grupo, pulsa su cara con el botón derecho.",
                          "p").classes("mute")  # fmt: skip
             with ui.element("div"):
@@ -787,6 +789,34 @@ def people_page(lib: Library, limit: int) -> None:
                         if family:
                             button("Cambiar el grupo", lambda family=family: change_family(family))
                         cards(some, family.away if family else [], family_menu)
+
+        def order_families() -> None:
+            """Choose which groups are shown before. Those of the house are always the first."""
+
+            @ui.refreshable
+            def rows() -> None:
+                names = [f.name for f in families.list_families(lib.con) if not f.home]
+                for i, name in enumerate(names):
+                    with ui.element("div").classes("row ordering"):
+                        html(escape(name), "b")
+                        for text, arrow, by in (("Subir", "up", -1), ("Bajar", "down", 1)):
+                            if 0 <= i + by < len(names):
+                                button(f"{text} {name}", lambda a=name, b=names[i + by]: go(a, b),
+                                       "only", arrow)  # fmt: skip
+                            else:
+                                ui.element("span").classes("gap")
+
+            def go(name: str, other: str) -> None:
+                families.swap(lib.con, name, other)
+                rows.refresh()
+
+            with ui.dialog(value=True) as dialog, ui.element("div").classes("ask"):
+                html("Ordenar los grupos", "h2")
+                html("Así salen en Fotos, en Personas y en el salvapantallas. Los de casa van"
+                     " siempre los primeros.", "p").classes("mute")  # fmt: skip
+                rows()
+                button("Listo", dialog.close, "main")
+            dialog.on("hide", lambda: (dialog.delete(), known.refresh()))
 
         def change_family(family: families.Family | None) -> None:
             nonlocal editing, old_name
