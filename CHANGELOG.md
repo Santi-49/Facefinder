@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.0](https://github.com/Santi-49/Facefinder/compare/v1.26.0...v1.27.0) (2026-12-26)
+
+
+### Features
+
+* put photos in the queue of the television, and show them live while they are looked at ([937230c](https://github.com/Santi-49/Facefinder/commit/937230cbe27dfab61ecaa0e89217c605ce2f11b4))
+
 ## [1.26.0](https://github.com/Santi-49/Facefinder/compare/v1.25.0...v1.26.0) (2026-12-26)
 
 
