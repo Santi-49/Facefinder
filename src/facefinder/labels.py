@@ -64,6 +64,9 @@ ORDINARY = (
     "a dog", "a document or a screen", "a garden", "a black and white photo", "children playing",
     "a building", "una persona", "people eating at a restaurant",
 )  # fmt: skip
+LANDSCAPES = (
+    "Mar", "Montaña", "Nieve", "Lago", "Río", "Cascada", "Bosque", "Desierto", "Volcán", "Viñedos",
+)  # fmt: skip
 CLEAR = 2.4  # how much more than usual a photo is like a label. Measured with other photos
 BEST = 2  # labels that a photo can have
 MOST = 3  # labels of a trip, one of them what it was. The user can give it more
@@ -104,6 +107,11 @@ class Labels:
                         found.setdefault(photo, set()).update(np.flatnonzero(row).tolist())
                 self._photos, self._version = found, version
             return self._photos
+
+    def landscapes(self, con: sqlite3.Connection) -> set[int]:
+        """Return the photos of a landscape."""
+        wanted = {i for i, label in enumerate(LABELS) if label in LANDSCAPES}
+        return {photo for photo, some in self._look(con).items() if some & wanted}
 
     def of(self, con: sqlite3.Connection, trips: Sequence[Trip]) -> dict[str, list[str]]:
         """Return the labels of each trip, by its key."""

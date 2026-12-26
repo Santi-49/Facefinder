@@ -24,7 +24,7 @@ ordenador: sigue donde lo dejó.
 | Quiero | Está en |
 |---|---|
 | Buscar a alguien, un lugar o algo que se ve | «Fotos», en el buscador de arriba |
-| Ver todas las fotos, o cambiar el orden | «Fotos», sin elegir a nadie. El orden está junto a los filtros |
+| Ver todas las fotos, o cambiar el orden | «Fotos», sin elegir a nadie. Primero salen las que tienen personas, con algún paisaje: pulsa «Todas» para ver el resto. El orden está junto a los filtros |
 | Elegir unos años | «Fotos», las barras de encima de las fotos |
 | Filtrar por mes, edad o solo vídeos | «Fotos», botón de filtros. La edad sale al elegir a alguien con fecha de nacimiento |
 | Buscar con una foto | «Fotos», el botón de la cámara |
