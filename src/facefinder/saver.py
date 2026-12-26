@@ -813,6 +813,7 @@ class Saver:
             known.pop("birthdays", None)  # it used to be on without asking
         fields = Settings.__dataclass_fields__
         self.settings = Settings(**{k: v for k, v in known.items() if k in fields})
+        self.absent = False  # whether the disk of the photos is not plugged in: see app.py
         self.settings.phone_key = self.settings.phone_key or secrets.token_urlsafe(6)
         # Someone may have to write it, so without letters that look like others
         letters = "abcdefghjkmnpqrstuvwxyz23456789"
@@ -1255,6 +1256,7 @@ class Saver:
                 "code": self.settings.guest_key if self.shows_code else "",
                 "code_left": max(0.0, self._code_until - time.time()),
                 "ended": time.time() - self._ended < WATCHING,
+                "absent": self.absent,
             }
 
     def _notice(self) -> None:
@@ -1359,6 +1361,7 @@ class Saver:
                 "tv_ip": self._saved("tv_ip"),
                 "cast_id": self._saved("cast_id"),
                 "films": self._films(),
+                "absent": self.absent,
                 "nothing": bool(
                     self._chooser and not self._chooser.photos and not self._chooser.videos
                 ),

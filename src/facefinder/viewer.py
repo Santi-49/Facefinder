@@ -123,7 +123,10 @@ class Viewer:
                         const face = event.target.closest('[data-face]');
                         if (face) emit(Number(face.dataset.face)); }""")  # fmt: skip
                 else:
-                    html("Esta foto no se puede leer. Puede que el archivo esté dañado.", "p")
+                    text = "Esta foto no se puede leer. Puede que el archivo esté dañado."
+                    if self._lib.absent:
+                        text = "No se encuentra esta foto. Si está en un disco externo, conéctalo."
+                    html(text, "p")
                 if len(copies) > 1:
                     self._choose_copy(photo, copies)
                 if self._index:
@@ -131,7 +134,7 @@ class Viewer:
                 if self._index < len(self._photos) - 1:
                     self._arrow("chevron_right", "right:12px", "Foto siguiente", 1)
             with ui.element("aside").classes("side"):
-                button("Cerrar", self._dialog.close, "only", "close").style("margin-left:auto")
+                button("Cerrar", self._dialog.close, "only", "close").classes("shut")
                 html("Quién sale" if faces else "No se ha encontrado ninguna cara", "h2")
                 if faces:
                     html("Pulsa una cara para corregirla.", "p").classes("mute")

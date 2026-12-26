@@ -43,6 +43,7 @@ class Library:
     database: Path
     corrected: float | None = field(default=None)
     before: dict[int, int] = field(default_factory=dict)  # photos of each, before learning
+    absent: list[Path] = field(default_factory=list)  # folders of a disk that is not plugged in
     updater: Updater | None = field(default=None)  # only in the installed program
     doors: Doors | None = field(default=None)  # who asks to see the photos of this computer
     nearby: Nearby | None = field(default=None)  # the other computers with Facefinder
@@ -283,6 +284,16 @@ BACK = (
 )
 
 
+TABS = (
+    ("Fotos", "/"),
+    ("Personas", "/personas"),
+    ("Viajes", "/viajes"),
+    ("Mapa", "/mapa"),
+    ("Salvapantallas", "/salvapantallas"),
+    ("Biblioteca", "/biblioteca"),
+)
+
+
 def page(lib: Library, here: str) -> ui.element:
     """Create the header and return the container for the page."""
     style, script = (  # with the date, so that the window never keeps an old version
@@ -295,24 +306,20 @@ def page(lib: Library, here: str) -> ui.element:
         new = not list_folders(lib.con)
         if new:  # everything would be empty: only the way to begin
             html("<b>Facefinder</b>")
-        for name, target in (
-            ()
-            if new
-            else (
-                ("Fotos", "/"),
-                ("Personas", "/personas"),
-                ("Viajes", "/viajes"),
-                ("Mapa", "/mapa"),
-                ("Salvapantallas", "/salvapantallas"),
-                ("Biblioteca", "/biblioteca"),
-            )
-        ):
-            mark = " here" if name == here else ""
-            html(f'<a href="{target}" class="{mark}">{name}</a>')
+        else:
+            html("".join(
+                f'<a href="{target}"{" class=here aria-current=page" if name == here else ""}>'
+                f"{name}</a>"
+                for name, target in TABS
+            ), "nav")  # fmt: skip
         status = html("").classes("status")
         mark = " here" if here == "Ajustes" else ""
         html(f'<a href="/ajustes" class="gear{mark}" title="Ajustes" aria-label="Ajustes">'
              f"{GEAR}</a>")  # fmt: skip
+    ui.run_javascript(  # in a narrow window not all of them fit
+        "const here = document.querySelector('nav .here');"
+        "if (here) here.parentElement.scrollLeft = here.offsetLeft - 60"
+    )
     runs = lib.work.finished_runs
     recognised = lib.work.recognitions
     update_seen: tuple = ()
@@ -341,10 +348,15 @@ def page(lib: Library, here: str) -> ui.element:
         else:
             text = "Buscando fotos" if work.running else "Sin fotos"
         mark = " here" if here == "Procesar" else ""
-        status.set_content(
-            f'<a href="/procesar" class="status{mark}">'
-            f'<span class="ring" style="--done:{share:.1f}"></span>{text}</a>'
-        )
+        if lib.absent:
+            status.set_content('<a href="/biblioteca" class="status problem"'
+                               ' title="No se encuentran tus fotos"><span class="ring"></span>'
+                               "<span>No se encuentran tus fotos</span></a>")  # fmt: skip
+        else:
+            status.set_content(
+                f'<a href="/procesar" class="status{mark}" title="{text}">'
+                f'<span class="ring" style="--done:{share:.1f}"></span><span>{text}</span></a>'
+            )
         if work.finished_runs != runs:
             runs = work.finished_runs
             if here != "Procesar":

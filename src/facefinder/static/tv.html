@@ -16,14 +16,15 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 .photo { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; }
 .half::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 24%; background: linear-gradient(transparent, rgba(0,0,0,.62)); }
 .half.bare::after { display: none; }
-.text { position: absolute; left: 3.2vw; bottom: 3vw; right: 3.2vw; z-index: 1; text-shadow: 0 0 .5vw rgba(0,0,0,.5); }
+/* Some televisions cut the edges: 5 % is what Google asks for */
+.text { position: absolute; left: 5vw; bottom: 3vw; right: 5vw; z-index: 1; text-shadow: 0 0 .5vw rgba(0,0,0,.5); }
 /* The old text goes before the new one comes, so that they are never seen together */
 .text { opacity: 0; transition: opacity .4s ease .5s; } .slide.on .text { opacity: 1; }
 .slide.off .text { opacity: 0; transition: opacity .15s; }
 /* What the buttons of the remote do does not cover the place and the date */
 .text, #clock { transition: opacity .4s ease .5s, transform .35s ease; } .helped .text, .helped #clock { transform: translateY(-4.4vw); }
 .text b { display: block; font-size: 1.35em; font-weight: 600; letter-spacing: -.01em; }
-#clock { position: absolute; right: 3.2vw; bottom: 3vw; font-size: 1.5em; font-weight: 600; text-shadow: 0 0 .5vw rgba(0,0,0,.6); }
+#clock { position: absolute; right: 5vw; bottom: 3vw; font-size: 1.5em; font-weight: 600; text-shadow: 0 0 .5vw rgba(0,0,0,.6); }
 #note { z-index: 6; position: absolute; top: 3vw; left: 50%; transform: translateX(-50%); background: rgba(14,18,16,.88); padding: 1vw 1.8vw; border-radius: 1vw; font-size: .85em; white-space: nowrap; }
 #panel { z-index: 5; position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 2.4vw 5vw; background: #141a17; font-size: 1.85vw; }
 #panel h1 { font-size: 1.7em; font-weight: 600; letter-spacing: -.02em; margin: 0 0 .3em; }
@@ -379,6 +380,7 @@ async function ask() {
       show(state.slide);
       store(state.next);
     }
+    if (!state.slide && !showing) $('wait').textContent = state.absent ? 'No se encuentran las fotos. Conecta su disco al ordenador.' : 'Preparando las fotos…';
     if ($('black').classList.contains('on')) dark(false);
   } catch (error) {
     // watchOver knows what to do

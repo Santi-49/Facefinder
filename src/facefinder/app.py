@@ -10,19 +10,20 @@ import threading
 import time
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Annotated, Literal
 from uuid import uuid4
 
 from fastapi import Body, HTTPException, Request
 from fastapi.responses import FileResponse
-from nicegui import app, ui
+from nicegui import app, run, ui
 from nicegui.native import find_open_port
 
 from . import config, db, move, pages, window
 from .atlas import map_page
 from .cast import CastError, clean_id, explain_notice, is_ready, open_app
 from .fetch import Fetcher
-from .folders import find_moved, list_folders
+from .folders import find_absent, find_moved, list_folders
 from .lookup import lookup_page
 from .media import Media
 from .nearby import Doors, Nearby
@@ -40,6 +41,7 @@ log = logging.getLogger(__name__)
 
 
 READERS = 2  # copies made at once: more only make a hard disk slower
+DISKS_EVERY = 10  # seconds between two looks at whether the folders are there
 PATIENCE = 0.4  # seconds that a page waits for a picture
 
 
@@ -155,6 +157,15 @@ def build(lib: Library) -> None:
         settings_page(lib)
 
     app.timer(5, lib.learn)
+
+    async def look_for_disks() -> None:
+        """Notice that a disk is not plugged in. One of the network can take long to say so."""
+        paths = lib.con.execute("SELECT path FROM folders WHERE active").fetchall()
+        lib.absent = await run.io_bound(find_absent, [Path(path) for (path,) in paths])
+        if lib.saver:
+            lib.saver.absent = bool(lib.absent)
+
+    app.timer(DISKS_EVERY, look_for_disks)
 
 
 def launch(native: bool = True, port: int | None = None) -> None:

@@ -32,6 +32,7 @@ from .shell import (
     html,
     icon,
     label,
+    menu,
     number,
     page,
     percent,
@@ -382,20 +383,17 @@ def photos_page(lib: Library, search: Search) -> None:
                         search.match_any,
                         lambda value: update(match_any=value),
                     )
-                if any(p.lat is not None for p in shown) and not search.text:
-                    button(
-                        "Ver en el mapa",
-                        lambda: ui.navigate.to(search.address("/mapa")),
-                        "only",
-                        "map",
-                    )
                 if not search.text:
                     order_menu()
                 filters_button()
                 if shown:
-                    button("Copiar a una carpeta", lambda: copy_to(names, shown), "", "copy")
                     if lib.television:
-                        button("Ver en la tele", lambda: watch(shown), "", "tv")
+                        button("Ver en la tele", lambda: watch(shown), "main", "tv")
+                    with menu("Más opciones"):
+                        button("Copiar a una carpeta", lambda: copy_to(names, shown), "plain")
+                        if any(p.lat is not None for p in shown) and not search.text:
+                            there = search.address("/mapa")
+                            button("Ver en el mapa", lambda: ui.navigate.to(there), "plain")
             chips()
             if show_filters:
                 filters(who)
@@ -730,19 +728,21 @@ def people_page(lib: Library, limit: int) -> None:
                 return
             with ui.element("div").classes("row"):
                 html("Personas", "h1")
-                button("Nuevo grupo", lambda: change_family(families.Family("", [])), image="plus")
-                html("Con el botón derecho en una cara, la mueves de grupo.", "span").classes(
-                    "mute"
-                )
-                if not any(family and family.home for family, _ in parts):
-                    home = families.Family(families.HOME, [], home=True)
-                    button("Elegir a los de casa", lambda: change_family(home))
+                ui.element("span").classes("push")
+                with menu("Grupos"):
+                    if not any(family and family.home for family, _ in parts):
+                        home = families.Family(families.HOME, [], home=True)
+                        button("Elegir a los de casa", lambda: change_family(home), "plain")
+                    new = families.Family("", [])
+                    button("Nuevo grupo", lambda: change_family(new), "plain")
+                    html("Para cambiar a alguien de grupo, pulsa su cara con el botón derecho.",
+                         "p").classes("mute")  # fmt: skip
             with ui.element("div"):
-                menu = FamilyMenu(
+                family_menu = FamilyMenu(
                     lib, known.refresh, lambda i: change_family(families.Family("", [i]))
                 )
                 if not any(family for family, _ in parts):
-                    cards(parts[0][1], [], menu)
+                    cards(parts[0][1], [], family_menu)
                     return
                 html(FILTER)
                 folds = Folds(lib, "Personas")
@@ -751,7 +751,7 @@ def people_page(lib: Library, limit: int) -> None:
                     with folds.add(name, {person.id for person in some}):
                         if family:
                             button("Cambiar el grupo", lambda family=family: change_family(family))
-                        cards(some, family.away if family else [], menu)
+                        cards(some, family.away if family else [], family_menu)
 
         def change_family(family: families.Family | None) -> None:
             nonlocal editing, old_name
@@ -916,11 +916,11 @@ def people_page(lib: Library, limit: int) -> None:
             html(f"{count(len(unnamed), 'persona', 'personas')} por nombrar", "h2")
             share = db.share_named(lib.con)
             text = (
-                "Van primero los que más salen con vuestra gente: con esos basta. Si escribes un"
-                " nombre que ya existe, se unen."
+                "Basta con los primeros, que son los que más salen con vuestra gente. Si escribes"
+                " un nombre que ya existe, se unen."
             )
             if share:
-                text = f"Ya hay alguien con nombre en el {percent(share, 1)} de las fotos. " + text
+                text += f" El {share * 100:.0f} % de las fotos ya tiene a alguien con nombre."
             html(text, "p").classes("mute")
             with ui.element("div").classes("groups"):
                 for person in unnamed[:limit]:
@@ -954,7 +954,7 @@ def people_page(lib: Library, limit: int) -> None:
                 )
                 with ui.element("div").classes("foot"):
                     html(count(person.photos, "foto", "fotos"), "span").classes("mute")
-                    button("No me interesa", lambda: put_away(person, box), "plain")
+                    button("No me interesa", lambda: put_away(person, box), "plain quiet")
 
         def name(person: db.Person, text: str, box: ui.element) -> None:
             text = text.strip()
@@ -1105,8 +1105,12 @@ def person_page(lib: Library, person: int) -> None:
         def actions() -> None:
             if named:
                 button("Ver sus fotos", lambda: ui.navigate.to(f"/?p={person}"), "main")
-            button("Es la misma persona que…", join)
-            button("Dejar de ocultar" if who.hidden else "Ocultar", hide)
+            else:
+                button("Es alguien que ya tiene nombre", join, "main")
+            with menu("Más opciones"):
+                if named:
+                    button("Es la misma persona que…", join, "plain")
+                button("Dejar de ocultar" if who.hidden else "Ocultar", hide, "plain")
 
         async def choose_cover() -> None:
             with ui.dialog() as dialog, ui.element("div").classes("ask wide"):
@@ -1521,7 +1525,7 @@ def processing_page(lib: Library) -> None:
                 """SELECT year, SUM(hash IS NOT NULL), COUNT(*) FROM album
                    WHERE year IS NOT NULL GROUP BY year ORDER BY year"""
             ).fetchall()
-            if rows:
+            if any(done < total for _, done, total in rows):  # otherwise it says nothing
                 html("Por año", "h2").classes("gap")
                 html(
                     "".join(
