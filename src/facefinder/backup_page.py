@@ -37,6 +37,7 @@ class Copier:
         self.opens_again = False  # the names wait for that
         self.found: backup.Check | None = None  # how the copy is
         self.doing = "Copiando"
+        self.ended = 0  # how many times, as one may begin and end before the page looks
 
     @property
     def running(self) -> bool:
@@ -104,6 +105,7 @@ class Copier:
             log.exception("The backup could not be finished")
             self.text = "No se ha podido terminar. Vuelve a empezar: sigue por donde iba."
         finally:
+            self.ended += 1
             con.close()
 
     def _copy(self, con, plan: backup.Plan, everything: bool) -> None:
@@ -512,7 +514,7 @@ def backup_page(lib: Library, chosen: tuple[str, list[int]] | None = None) -> No
 
     async def tick() -> None:
         nonlocal seen, disks
-        now = copier.running, copier.done // 10_000_000, copier.text
+        now = copier.running, copier.done // 10_000_000, copier.text, copier.ended
         if now != seen:
             seen = now
             section.refresh()
