@@ -98,7 +98,7 @@ PARTS = (
         " fotos no se copian: cada ordenador enseña las que tiene a mano.",
         "Las carpetas que marques como «Solo aquí» no se comparten.",
         "La tele la lleva uno cada vez, con los mismos ajustes e invitados en todos. Para cambiar,"
-        " pulsa «Ponerlas desde este» en «Salvapantallas».",
+        " pulsa «Tomar el control» en «Salvapantallas».",
         "Se ponen al día cuando los dos tienen Facefinder abierto en la misma red. Si uno está"
         " apagado, lo hace al volver.",
     )),

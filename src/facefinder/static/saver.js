@@ -312,7 +312,7 @@
     if (!state.on) {
       root.innerHTML = `<div class="saver-off"><h1>Salvapantallas</h1>
         <p class="mute">Tus fotos en la tele cuando nadie la usa. Tú eliges quién sale.</p>
-        ${state.elsewhere ? `${other()}<button class="btn main" data-do="take">Ponerlas desde este</button>` : '<button class="btn main" data-do="on" data-value="true">Encender</button>'}</div>`;
+        ${state.elsewhere ? `${other()}<button class="btn main" data-do="take">Tomar el control</button>` : '<button class="btn main" data-do="on" data-value="true">Encender</button>'}</div>`;
       drawn = {};
       wanted = '';
       plan = null;  // it may have been turned off somewhere else
@@ -339,11 +339,11 @@
     // The main button is what is missing: to put it on the television, or to go on
     const away = home && !state.watching && !state.coming;
     put('bar', `<div><b>${current ? text || 'Sin fecha' : ''}</b><small class="${state.watching ? 'live' : ''}">${where}</small></div>
-      ${state.elsewhere ? '<button class="btn main push" data-do="take">Ponerlas desde este</button>' : away && !current ? (state.tv_ip ? '<button class="btn main push" data-do="now">' + putOn() + '</button>' : '<button class="btn main push" data-do="guide" data-value="television">Preparar la tele</button>')
+      ${state.elsewhere ? '<button class="btn main push" data-do="take">Tomar el control</button>' : away && !current ? (state.tv_ip ? '<button class="btn main push" data-do="now">Poner en la tele</button>' : '<button class="btn main push" data-do="guide" data-value="television">Preparar la tele</button>')
     : `<div class="player push">${round('keep', saved ? 'saved' : 'save', saved ? 'Quitar de las guardadas' : 'Guardar para llevar', `aria-pressed="${saved}" ${current ? '' : 'disabled'}`)}
       ${round('previous', 'previous', 'Anterior')}${round('pause', state.paused ? 'play' : 'pause', state.paused ? 'Seguir' : 'Pausar', `data-value="${!state.paused}"`, away && current ? 'large' : 'main large')}
       ${round('next', 'next', 'Siguiente')}</div>`}
-      ${away && current && !state.elsewhere ? `<button class="btn main saver-stop" ${state.tv_ip ? `data-do="now">${putOn()}` : 'data-do="guide" data-value="television">Preparar la tele'}</button>` : ''}
+      ${away && current && !state.elsewhere ? `<button class="btn main saver-stop" ${state.tv_ip ? `data-do="now">Poner en la tele` : 'data-do="guide" data-value="television">Preparar la tele'}</button>` : ''}
       ${state.playing ? '<button class="btn saver-stop" data-do="stop">Quitar lo que enviaste</button>' : ''}`);
     put('next', state.next.map((item) => slide(item, 'thumb')).join('') || `<p class="mute">${state.absent ? 'No se encuentran las fotos. ¿Está conectado su disco?' : state.nothing ? (state.starting ? 'Todavía se están mirando tus fotos. Irán saliendo aquí.' : 'No hay fotos con estos ajustes.') : 'Preparando las fotos…'}</p>`);
     put('who', who());
@@ -545,12 +545,6 @@
   const nameOf = (one) => safe(one.name || `Tele ${one.ip}`);
   const here = () => (teles || []).filter((one) => one.here);
 
-  // With more than one, it says which
-  const putOn = () => {
-    const now = here().find((one) => one.current) || here()[0];
-    return teles && teles.length > 1 && now ? `Poner en ${nameOf(now)}` : 'Poner en la tele';
-  };
-
   const onTele = () => {
     const on = (teles || []).filter((one) => one.showing);
     return on.length > 1 ? `En ${on.length} teles` : teles && teles.length > 1 && on.length ? `En ${nameOf(on[0])}` : 'En la tele';
@@ -611,6 +605,16 @@
     if (told.problem) guide('television', { ip, pair: Boolean(told.pair), from: 2, old: Boolean(((around || []).find((one) => one.ip === ip) || {}).old) });
     askTeles();
     draw();
+  }
+
+  // With several here, which one is chosen in their list
+  function chooseTele() {
+    const ready = here();
+    if (ready.length < 2) { startTeles([(ready[0] || { ip: state.tv_ip }).ip]); return; }
+    open = 'tv';
+    draw();
+    askTeles();
+    root.querySelector('[data-value="tv"]').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
   async function startTeles(ips) {
@@ -738,7 +742,7 @@
       draw();
       call('family', state.family);
     }
-    else if (action === 'now') startTeles([(here().find((one) => one.current) || here()[0] || { ip: state.tv_ip }).ip]);
+    else if (action === 'now') chooseTele();
     else if (action === 'start' || action === 'off') { tv[action] = Number(value); draw(); television({ [action]: Number(value) }); }
     else if (action === 'keep') call('keep', state.current.photos.map((p) => p.id));
     else if (action === 'unkeep') call('keep', [Number(value)]);

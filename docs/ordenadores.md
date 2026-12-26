@@ -44,7 +44,7 @@ volver.
 ## La tele
 
 Solo la lleva un ordenador a la vez. En los demás, Salvapantallas dice quién la tiene, con el botón
-«Ponerlas desde este». Cambia en unos segundos y siguen los mismos invitados. La primera vez que un
+«Tomar el control». Cambia en unos segundos y siguen los mismos invitados. La primera vez que un
 ordenador pone las fotos por su cuenta, la tele pide que lo aceptes con el mando.
 
 ## Sin red
