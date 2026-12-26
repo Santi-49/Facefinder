@@ -1,0 +1,614 @@
+"""Share the names and the corrections among the computers of the house, with none in charge.
+
+Not in the interface yet: it has to be tried first with real computers. Until it is turned on there
+is nothing of this in the database.
+
+Each decision is a record: how a person is called, that two people are the same, or whose a face
+is. A face is known by the contents of its photo and where it is in it, so each computer may have
+its own folders. When two computers meet, they exchange the records that the other has not seen.
+What a person decided wins over what the program did. Between two people, the last one wins. 'Last'
+does not depend only on the clocks: whoever had already seen a decision always comes after it.
+
+The tables of the program are written again from all the records, never from the order in which they
+arrived. That is why everybody ends with the same, whoever met whom and whatever was cut.
+"""
+
+import json
+import logging
+import os
+import sqlite3
+import time
+import uuid
+from base64 import b64decode, b64encode
+from collections.abc import Callable, Iterable
+from pathlib import Path
+from typing import NamedTuple
+
+import numpy as np
+
+from .db import from_blobs, to_blob
+from .people import is_named
+from .places import fold
+
+log = logging.getLogger(__name__)
+
+VERSION = 1
+NAME = "facefinder-"  # of the files in the shared folder
+MOST_LATE = 3600_000  # milliseconds between two clocks. Beyond that, 'last' means nothing
+ALIKE = 0.5  # two people with the same name and faces at least this alike are the same
+KEPT = 20  # exchanges that can be undone
+OVERLAP = 0.5  # of two boxes, to be the same face
+
+NOW = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)"
+SEEN = "COALESCE((SELECT value FROM settings WHERE key = 'sync_seen'), 0)"
+QUIET = "NOT EXISTS (SELECT 1 FROM sync_quiet)"
+TABLES = f"""
+CREATE TABLE IF NOT EXISTS sync_people (uid TEXT PRIMARY KEY, person_id INTEGER);
+CREATE TABLE IF NOT EXISTS sync_records (
+    kind TEXT, key TEXT, value TEXT, manual INTEGER, stamp INTEGER, origin TEXT,
+    PRIMARY KEY (kind, key)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS sync_dirty (  -- what was changed here since the last time
+    kind TEXT, id INTEGER, manual INTEGER, time INTEGER, seen INTEGER,
+    before INTEGER,  -- of a face, who it was
+    PRIMARY KEY (kind, id)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS sync_quiet (on_ INTEGER);  -- while what others did is written
+CREATE TABLE IF NOT EXISTS sync_undo (batch INTEGER, kind TEXT, key TEXT, value TEXT);
+CREATE TABLE IF NOT EXISTS sync_asks (uid TEXT PRIMARY KEY, other TEXT, name TEXT);
+CREATE TABLE IF NOT EXISTS sync_looks (uid TEXT PRIMARY KEY, look TEXT);
+CREATE TRIGGER IF NOT EXISTS sync_face AFTER UPDATE OF person_id, source ON faces
+WHEN {QUIET} AND (OLD.person_id IS NOT NEW.person_id OR OLD.source IS NOT NEW.source) BEGIN
+    INSERT OR REPLACE INTO sync_dirty VALUES (
+        'face', NEW.id, NEW.source IS 'manual' OR OLD.source IS 'manual', {NOW}, {SEEN},
+        OLD.person_id);
+END;
+CREATE TRIGGER IF NOT EXISTS sync_new_face AFTER INSERT ON faces WHEN {QUIET} BEGIN
+    INSERT OR REPLACE INTO sync_dirty VALUES (
+        'face', NEW.id, NEW.source IS 'manual', {NOW}, {SEEN}, NULL);
+END;
+CREATE TRIGGER IF NOT EXISTS sync_person AFTER UPDATE OF name, born, hidden ON people
+WHEN {QUIET} BEGIN
+    INSERT OR REPLACE INTO sync_dirty VALUES ('person', NEW.id, 1, {NOW}, {SEEN}, NULL);
+END;
+CREATE TRIGGER IF NOT EXISTS sync_new_person AFTER INSERT ON people WHEN {QUIET} BEGIN
+    INSERT OR REPLACE INTO sync_dirty VALUES ('person', NEW.id, 1, {NOW}, {SEEN}, NULL);
+END;
+CREATE TRIGGER IF NOT EXISTS sync_gone AFTER DELETE ON people WHEN {QUIET} BEGIN
+    INSERT OR REPLACE INTO sync_dirty VALUES ('person', OLD.id, 1, {NOW}, {SEEN}, NULL);
+END;
+"""
+TRIGGERS = ("sync_face", "sync_new_face", "sync_person", "sync_new_person", "sync_gone")
+
+
+class SyncError(Exception):
+    """What went wrong, told to the user."""
+
+
+class Record(NamedTuple):
+    """A decision, and what decides whether it wins over another about the same."""
+
+    kind: str
+    key: str
+    value: dict | None
+    manual: bool
+    stamp: int
+    origin: str
+
+    @property
+    def rank(self) -> tuple:
+        """What is compared. The origin only breaks a tie, equally in every computer."""
+        return (self.manual, self.stamp, self.origin)
+
+
+class Ask(NamedTuple):
+    """Two people with the same name who do not look the same."""
+
+    uid: str
+    name: str
+    other: str
+
+
+def turn_on(con: sqlite3.Connection) -> None:
+    """Begin to note the changes. What was decided before counts as older than anything else."""
+    if is_on(con):
+        return
+    con.executescript(TABLES)
+    with con:
+        _set(con, "sync_id", uuid.uuid4().hex)
+        con.execute(
+            "INSERT OR IGNORE INTO sync_dirty SELECT 'person', id, 1, 0, 0, NULL FROM people"
+        )
+        con.execute(
+            "INSERT OR IGNORE INTO sync_dirty SELECT 'face', id, source IS 'manual', 0, 0, NULL"
+            " FROM faces WHERE person_id IS NOT NULL OR source IS 'manual'"
+        )
+
+
+def turn_off(con: sqlite3.Connection) -> None:
+    """Forget everything about the other computers. What they decided stays."""
+    with con:
+        for name in TRIGGERS:
+            con.execute(f"DROP TRIGGER IF EXISTS {name}")
+        for name in ("people", "records", "dirty", "quiet", "undo", "asks", "looks"):
+            con.execute(f"DROP TABLE IF EXISTS sync_{name}")
+        con.execute("DELETE FROM settings WHERE key IN ('sync_id', 'sync_seen')")
+
+
+def is_on(con: sqlite3.Connection) -> bool:
+    """Tell whether the changes are being noted."""
+    return bool(_get(con, "sync_id", ""))
+
+
+def write_message(con: sqlite3.Connection) -> dict:
+    """Return everything that another computer needs."""
+    if not is_on(con):
+        raise SyncError("Primero hay que encender la sincronización.")
+    with con:
+        _collect(con)
+    rows = con.execute("SELECT kind, key, value, manual, stamp, origin FROM sync_records")
+    records = [[kind, key, json.loads(value), *more] for kind, key, value, *more in rows]
+    return {
+        "version": VERSION,
+        "from": _get(con, "sync_id", ""),
+        "now": int(time.time() * 1000),
+        "records": records,
+        "looks": _describe(con, [key for kind, key, *_ in records if kind == "person"]),
+    }
+
+
+def read_message(con: sqlite3.Connection, message: dict, now: float | None = None) -> int:
+    """Take the decisions of another computer. Return how many changed something here.
+
+    It is done whole or not at all, and doing it twice changes nothing.
+    """
+    if not is_on(con):
+        raise SyncError("Primero hay que encender la sincronización.")
+    if message.get("version") != VERSION:
+        raise SyncError("Los dos ordenadores tienen que tener la misma versión de Facefinder.")
+    if message["from"] == _get(con, "sync_id", ""):
+        raise SyncError("Esto es de este mismo ordenador.")
+    now = time.time() * 1000 if now is None else now
+    if message["now"] - now > MOST_LATE:  # the other way round, the other computer will notice
+        raise SyncError("Los relojes no coinciden. Pon en hora los dos ordenadores.")
+    with con:
+        _collect(con)
+        batch = con.execute("SELECT COALESCE(MAX(batch), 0) + 1 FROM sync_undo").fetchone()[0]
+        news = [Record(*record) for record in message["records"]]
+        won = [record for record in news if _store(con, record, batch)]
+        con.executemany(
+            "INSERT OR REPLACE INTO sync_looks VALUES (?, ?)", message.get("looks", {}).items()
+        )
+        _show(con)
+        con.execute("DELETE FROM sync_undo WHERE batch <= ?", (batch - KEPT,))
+        newest = max([_get(con, "sync_seen", 0), *(record.stamp for record in news)])
+        _set(con, "sync_seen", newest)
+    return len(won)
+
+
+def meet(con: sqlite3.Connection, folder: Path) -> tuple[int, list[str]]:
+    """Take what the others left in a shared folder, and leave ours. Return the changes, and
+    what could not be read.
+
+    Each computer only writes its own file, so nobody can break what another one left.
+    """
+    if not is_on(con):
+        raise SyncError("Primero hay que encender la sincronización.")
+    folder = folder.expanduser().resolve()
+    if not folder.is_dir():
+        raise SyncError(f"No se encuentra {folder}.")
+    for (path,) in con.execute("SELECT path FROM folders"):
+        if folder.is_relative_to(Path(path).resolve()):
+            raise SyncError("Esa carpeta es de tus fotos, y ahí no se escribe nada. Elige otra.")
+    ours = folder / f"{NAME}{_get(con, 'sync_id', '')}.json"
+    changes, wrong = 0, []
+    for path in sorted(folder.glob(f"{NAME}*.json")):
+        if path == ours:
+            continue
+        try:
+            changes += read_message(con, json.loads(path.read_text("utf-8")))
+        except SyncError as error:
+            wrong.append(str(error))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+            log.warning("%s cannot be read: %s", path, error)
+            wrong.append(f"{path.name} no se puede leer. Se intentará la próxima vez.")
+    part = ours.with_suffix(".part")
+    try:
+        part.write_text(json.dumps(write_message(con), ensure_ascii=False), "utf-8")
+        os.replace(part, ours)
+    except OSError as error:
+        raise SyncError(f"No se puede escribir en {folder}: {error.strerror}.") from None
+    return changes, wrong
+
+
+def undo(con: sqlite3.Connection) -> int:
+    """Put back what the last exchange changed here. The others will know when they meet again."""
+    with con:
+        _collect(con)
+        row = con.execute("SELECT MAX(batch) FROM sync_undo").fetchone()
+        if not row[0]:
+            return 0
+        rows = con.execute(
+            "SELECT kind, key, value FROM sync_undo WHERE batch = ?", (row[0],)
+        ).fetchall()
+        con.execute("DELETE FROM sync_undo WHERE batch = ?", (row[0],))
+        stamp = max(int(time.time() * 1000), _get(con, "sync_seen", 0) + 1)
+        me = _get(con, "sync_id", "")
+        for kind, key, value in rows:
+            _store(con, Record(kind, key, json.loads(value), True, stamp, me))
+        _set(con, "sync_seen", stamp)
+        _show(con)
+    return len(rows)
+
+
+def questions(con: sqlite3.Connection) -> list[Ask]:
+    """Return who is called as somebody else, for the user to say whether they are the same."""
+    return [Ask(*row) for row in con.execute("SELECT uid, name, other FROM sync_asks ORDER BY uid")]
+
+
+def answer(con: sqlite3.Connection, uid: str, same: bool, name: str = "") -> None:
+    """Say that two people with the same name are one, or give another name to the second."""
+    row = con.execute(
+        "SELECT a.other, s.person_id FROM sync_asks a JOIN sync_people s ON s.uid = a.uid"
+        " WHERE a.uid = ?", (uid,),
+    ).fetchone()  # fmt: skip
+    if not row:
+        raise SyncError("Esa pregunta ya está contestada.")
+    other, person = row
+    if same:
+        with con:
+            _collect(con)
+            _join(con, uid, other)
+            _show(con)
+        return
+    name = " ".join(name.split())
+    taken = [n for (n,) in con.execute("SELECT name FROM people WHERE id != ?", (person,))]
+    if not name or not is_named(name) or fold(name) in map(fold, taken):
+        raise SyncError("Hace falta otro nombre, que no tenga nadie.")
+    with con:
+        con.execute("DELETE FROM sync_asks WHERE uid = ?", (uid,))
+        con.execute("UPDATE people SET name = ? WHERE id = ?", (name, person))
+
+
+# What is in the settings
+
+
+def _get(con: sqlite3.Connection, key: str, default):
+    row = con.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+    return row[0] if row else default
+
+
+def _set(con: sqlite3.Connection, key: str, value) -> None:
+    con.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (key, value))
+
+
+# From the tables of the program to the records
+
+
+def _collect(con: sqlite3.Connection) -> None:
+    """Write as records what was changed here, whoever did it."""
+    me = _get(con, "sync_id", "")
+    rows = con.execute(
+        "SELECT kind, id, manual, MAX(time, CASE WHEN time > 0 THEN seen + 1 ELSE 0 END), before"
+        " FROM sync_dirty ORDER BY kind DESC, id"  # the people first
+    ).fetchall()
+    newest, again = _get(con, "sync_seen", 0), False
+    went = _find_joined(con, rows)
+    for kind, item, manual, stamp, _ in rows:
+        newest = max(newest, stamp)
+        key, value = _read_person(con, item) if kind == "person" else _read_face(con, item)
+        if not key:
+            continue
+        old = _known(con, kind, key)
+        if kind == "person" and value is None and item in went:
+            uid, value = went[item]
+            _join(con, key, uid, stamp)
+            _store(con, Record("person", min(key, uid), value, True, stamp, me))  # its name stays
+            again = True
+        elif old and old.value == value and (old.manual or not manual):
+            continue
+        elif value is not None or manual and old:
+            # The program may recognise again a face that somebody had already decided
+            new = Record(kind, key, value, bool(manual), stamp, me)
+            _store(con, new)
+            again |= bool(old and old.rank > new.rank)
+        else:
+            again |= bool(old and old.value)
+    con.execute("DELETE FROM sync_dirty")
+    con.execute(
+        "DELETE FROM sync_people WHERE person_id NOT IN (SELECT id FROM people) OR person_id IN"
+        " (SELECT id FROM people WHERE name LIKE 'Grupo %')"
+    )
+    _set(con, "sync_seen", newest)
+    if again:
+        _show(con)
+
+
+def _find_joined(con: sqlite3.Connection, rows: list[tuple]) -> dict[int, tuple[str, dict]]:
+    """Return who each person that is gone became, if all their faces went to the same one."""
+    left = {item for kind, item, *_ in rows if kind == "person"}
+    left -= {person for (person,) in con.execute("SELECT id FROM people")}
+    became: dict[int, set] = {person: set() for person in left}
+    for kind, face, *_, before in rows:
+        if kind == "face" and before in left:
+            became[before].add(
+                con.execute("SELECT person_id FROM faces WHERE id = ?", (face,)).fetchone()[0]
+            )
+    found = {}
+    for person, others in became.items():
+        if len(others) == 1 and None not in others:
+            uid, value = _read_person(con, *others)
+            if uid and value:
+                found[person] = uid, value
+    return found
+
+
+def _read_person(con: sqlite3.Connection, person: int) -> tuple[str, dict | None]:
+    row = con.execute("SELECT name, born, hidden FROM people WHERE id = ?", (person,)).fetchone()
+    known = con.execute(
+        "SELECT MIN(uid) FROM sync_people WHERE person_id = ?", (person,)
+    ).fetchone()[0]
+    if not row or not is_named(row[0]):  # the groups are only of each computer
+        return known or "", None
+    name = row[0]
+    asked = con.execute("SELECT name FROM sync_asks WHERE uid = ?", (known,)).fetchone()
+    if asked and name.startswith(f"{asked[0]} ("):
+        name = asked[0]  # the number is only of here, until the user answers
+    if not known:
+        known = uuid.uuid4().hex
+        con.execute("INSERT INTO sync_people VALUES (?, ?)", (known, person))
+    return known, {"name": name, "born": row[1], "hidden": row[2]}
+
+
+def _read_face(con: sqlite3.Connection, face: int) -> tuple[str, dict | None]:
+    row = con.execute(
+        "SELECT p.hash, f.x, f.y, f.w, f.h, s.uid FROM faces f JOIN photos p ON p.id = f.photo_id"
+        " LEFT JOIN people n ON n.id = f.person_id AND n.name NOT LIKE 'Grupo %'"
+        " LEFT JOIN sync_people s ON s.person_id = n.id"
+        " WHERE f.id = ? AND p.hash NOTNULL AND f.w > 0 ORDER BY s.uid",
+        (face,),
+    ).fetchone()
+    if not row:
+        return "", None
+    digest, *box, uid = row
+    key = f"{digest.hex()}:{','.join(map(str, box))}"
+    return key, {"person": uid} if uid else None
+
+
+def _record(con: sqlite3.Connection, kind: str, key: str) -> Record | None:
+    row = con.execute(
+        "SELECT value, manual, stamp, origin FROM sync_records WHERE kind = ? AND key = ?",
+        (kind, key),
+    ).fetchone()
+    return Record(kind, key, json.loads(row[0]), bool(row[1]), *row[2:]) if row else None
+
+
+def _known(con: sqlite3.Connection, kind: str, key: str) -> Record | None:
+    """Return the record that counts: of somebody that was two, or of a face with two boxes."""
+    if kind == "person":
+        root = _find_roots(con)
+        same = [r for r in _records(con, kind) if root(r.key) == root(key)]
+        return max(same, key=lambda record: record.rank, default=None)
+    if kind != "face":
+        return _record(con, kind, key)
+    digest = key.partition(":")[0]
+    twins = con.execute(
+        "SELECT key FROM sync_records WHERE kind = 'face' AND key >= ? AND key < ?",
+        (f"{digest}:", f"{digest};"),
+    ).fetchall()
+    same = [_record(con, kind, k) for (k,) in twins if _overlap(_box(k), _box(key)) >= OVERLAP]
+    return max(same, key=lambda record: record.rank, default=None)
+
+
+def _find_roots(con: sqlite3.Connection) -> Callable[[str], str]:
+    """Return a function that tells which one stays of those that are the same person."""
+    into = {r.key: r.value["into"] for r in _records(con, "same") if r.value}
+
+    def find(uid: str) -> str:
+        while uid in into:  # it always goes to a smaller one, so it ends
+            uid = into[uid]
+        return uid
+
+    return find
+
+
+def _box(key: str) -> list[int]:
+    return [int(part) for part in key.partition(":")[2].split(",")]
+
+
+def _records(con: sqlite3.Connection, kind: str) -> list[Record]:
+    rows = con.execute(
+        "SELECT kind, key, value, manual, stamp, origin FROM sync_records WHERE kind = ?", (kind,)
+    )
+    return [Record(k, key, json.loads(v), bool(m), *more) for k, key, v, m, *more in rows]
+
+
+def _store(con: sqlite3.Connection, record: Record, batch: int = 0) -> bool:
+    """Keep a record if it wins over the one there was. Return whether it did."""
+    old = _record(con, record.kind, record.key)
+    if old and old.rank >= record.rank:
+        return False
+    before = _known(con, record.kind, record.key) if batch else None
+    if batch and (not before or before.rank < record.rank):
+        value = json.dumps(before.value if before else None)
+        con.execute(
+            "INSERT INTO sync_undo VALUES (?, ?, ?, ?)", (batch, record.kind, record.key, value)
+        )
+    con.execute(
+        "INSERT OR REPLACE INTO sync_records VALUES (?, ?, ?, ?, ?, ?)",
+        (record.kind, record.key, json.dumps(record.value), record.manual, record.stamp,
+         record.origin),
+    )  # fmt: skip
+    return True
+
+
+def _join(con: sqlite3.Connection, one: str, other: str, stamp: int = 0) -> None:
+    """Note that two people are one. In every computer the same one of them stays."""
+    if one != other:
+        keep, lose = sorted((one, other))
+        stamp = stamp or max(int(time.time() * 1000), _get(con, "sync_seen", 0) + 1)
+        me = _get(con, "sync_id", "")
+        _store(con, Record("same", lose, {"into": keep}, True, stamp, me))
+        _set(con, "sync_seen", max(stamp, _get(con, "sync_seen", 0)))
+
+
+# From the records to the tables of the program
+
+
+def _show(con: sqlite3.Connection) -> None:
+    """Write the people and the faces as the records say."""
+    con.execute("INSERT INTO sync_quiet VALUES (1)")
+    root, alive = _list_people(con)
+    while _join_alike(con, alive):
+        root, alive = _list_people(con)
+    here = _show_people(con, root, alive)
+    _show_faces(con, root, here)
+    con.execute("DELETE FROM sync_quiet")
+
+
+def _list_people(con: sqlite3.Connection) -> tuple[dict[str, str], dict[str, dict]]:
+    """Return which one stays of those that are the same, and what is known of each of them."""
+    find = _find_roots(con)
+    root: dict[str, str] = {}
+    best: dict[str, Record] = {}
+    for record in _records(con, "person"):
+        uid = root[record.key] = find(record.key)
+        if uid not in best or record.rank > best[uid].rank:
+            best[uid] = record
+    return root, {uid: record.value for uid, record in best.items() if record.value}
+
+
+def _join_alike(con: sqlite3.Connection, alive: dict[str, dict]) -> bool:
+    """Make one of those with the same name and the same face. Leave the others as questions."""
+    con.execute("DELETE FROM sync_asks")
+    first: dict[str, str] = {}
+    joined = False
+    for uid in sorted(alive):
+        name = alive[uid]["name"]
+        other = first.setdefault(fold(name), uid)
+        if other == uid:
+            continue
+        parted = _record(con, "same", max(uid, other))  # somebody undid it: now it is asked
+        if not parted and _look_alike(con, uid, other):
+            _join(con, uid, other)
+            joined = True
+        else:
+            con.execute("INSERT INTO sync_asks VALUES (?, ?, ?)", (uid, other, name))
+    return joined
+
+
+def _show_people(
+    con: sqlite3.Connection, root: dict[str, str], alive: dict[str, dict]
+) -> dict[str, int]:
+    """Leave one person here for each one of the records. Return which one."""
+    here: dict[str, int] = {}
+    known = con.execute("SELECT uid, person_id FROM sync_people ORDER BY uid").fetchall()
+    for uid, person in known:
+        stays = root.get(uid, uid)
+        if stays in here and here[stays] != person:
+            con.execute("UPDATE faces SET person_id = ? WHERE person_id = ?", (here[stays], person))
+        elif stays in alive:
+            here[stays] = person
+    for person in {person for _, person in known} - set(here.values()):
+        con.execute("DELETE FROM people WHERE id = ?", (person,))
+    now = {p: row for p, *row in con.execute("SELECT id, name, born, hidden FROM people")}
+    asked = {uid for (uid,) in con.execute("SELECT uid FROM sync_asks")}
+    names: dict[str, str] = {}
+    for uid in sorted(alive, key=lambda uid: (uid in asked, uid)):
+        name, number = alive[uid]["name"], 1
+        while fold(name) in names:
+            number += 1
+            name = f"{alive[uid]['name']} ({number})"
+        names[fold(name)] = uid
+        row = [name, alive[uid]["born"], alive[uid]["hidden"]]
+        alive[uid] = {"row": row}
+    changed = [uid for uid in alive if now.get(here.get(uid)) != alive[uid]["row"]]
+    for uid in changed:  # two may be exchanging their names
+        if uid in here:
+            con.execute("UPDATE people SET name = ? WHERE id = ?", (f"sync {uid}", here[uid]))
+        else:
+            here[uid] = con.execute(
+                "INSERT INTO people(name) VALUES (?)", (f"sync {uid}",)
+            ).lastrowid
+    for uid in changed:
+        con.execute(
+            "UPDATE people SET name = ?, born = ?, hidden = ? WHERE id = ?",
+            (*alive[uid]["row"], here[uid]),
+        )
+    con.execute("DELETE FROM sync_people")
+    con.executemany("INSERT INTO sync_people VALUES (?, ?)", here.items())
+    return here
+
+
+def _show_faces(con: sqlite3.Connection, root: dict[str, str], here: dict[str, int]) -> None:
+    """Give each face to whom its record says. Those of photos that are not here wait."""
+    there: dict[str, list[tuple]] = {}
+    for digest, *face in con.execute(
+        "SELECT p.hash, f.id, f.person_id, f.source, f.x, f.y, f.w, f.h FROM faces f"
+        " JOIN photos p ON p.id = f.photo_id WHERE p.hash NOTNULL AND f.w > 0"
+    ):
+        there.setdefault(digest.hex(), []).append(tuple(face))
+    best: dict[tuple, Record] = {}
+    for record in _records(con, "face"):
+        uid = record.value["person"] if record.value else None
+        if not record.manual and root.get(uid, uid) not in here:
+            continue  # a guess of somebody who is not there any more
+        box = _box(record.key)
+        faces = there.get(record.key.partition(":")[0], ())
+        found = max(faces, key=lambda face: _overlap(face[3:], box), default=None)
+        if found and _overlap(found[3:], box) >= OVERLAP:
+            best[found] = max(best.get(found, record), record, key=lambda record: record.rank)
+    for (face, person, source, *_), record in best.items():
+        uid = record.value["person"] if record.value else None
+        wanted = here.get(root.get(uid, uid))
+        new = None if wanted is None else "manual" if record.manual else "auto"
+        if wanted == person and (new == "manual") == (source == "manual"):
+            continue
+        if record.manual and person is not None and wanted != person:
+            con.execute(
+                "INSERT OR IGNORE INTO rejections SELECT ?, id FROM people WHERE id = ?",
+                (face, person),
+            )
+        con.execute("DELETE FROM rejections WHERE face_id = ? AND person_id IS ?", (face, wanted))
+        con.execute("UPDATE faces SET person_id = ?, source = ? WHERE id = ?", (wanted, new, face))
+
+
+def _overlap(one: Iterable[int], other: Iterable[int]) -> float:
+    (x, y, w, h), (a, b, c, d) = one, other
+    both = max(0, min(x + w, a + c) - max(x, a)) * max(0, min(y + h, b + d) - max(y, b))
+    return both / max(1, w * h + c * d - both)
+
+
+# Whether two people with the same name are the same
+
+
+def _describe(con: sqlite3.Connection, people: Iterable[str]) -> dict[str, str]:
+    """Return the average face of some people, to compare them in another computer."""
+    found = {}
+    for uid in people:
+        look = _average(con, uid)
+        if look is not None:
+            found[uid] = b64encode(to_blob(look)).decode()
+    return found
+
+
+def _average(con: sqlite3.Connection, uid: str) -> np.ndarray | None:
+    """Return the average face of somebody, as it is here or as another computer told."""
+    rows = con.execute(
+        "SELECT f.embedding FROM faces f JOIN sync_people s ON s.person_id = f.person_id"
+        " WHERE s.uid = ? AND f.embedding NOTNULL"
+        " ORDER BY f.source = 'manual' DESC, f.quality DESC LIMIT 200",
+        (uid,),
+    ).fetchall()
+    if rows:
+        total = from_blobs([row[0] for row in rows]).mean(axis=0)
+        return total / max(1e-6, float(np.linalg.norm(total)))
+    row = con.execute("SELECT look FROM sync_looks WHERE uid = ?", (uid,)).fetchone()
+    return from_blobs([b64decode(row[0])])[0] if row else None
+
+
+def _look_alike(con: sqlite3.Connection, one: str, other: str) -> bool:
+    ours, theirs = _average(con, one), _average(con, other)
+    if ours is None or theirs is None:
+        return True  # with no faces to compare, the name is all there is
+    return float(ours @ theirs) >= ALIKE

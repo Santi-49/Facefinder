@@ -1,0 +1,321 @@
+"""Several computers that share the names of the faces, with clocks that differ and cuts."""
+
+import json
+import random
+from functools import partial
+
+import pytest
+from conftest import unit
+
+from facefinder import db, people, sync
+
+HOUR = 3600_000
+
+
+class Computer:
+    """A library with some of the photos of the house, and a clock that may be wrong."""
+
+    def __init__(self, folder, photos, late=0):
+        self.con, self.late = db.connect(folder / "faces.db"), late
+        with self.con as con:
+            for photo in photos:
+                item = con.execute(
+                    "INSERT INTO photos(hash) VALUES (?)", (bytes([photo]) * 32,)
+                ).lastrowid
+                con.execute(  # one face in each photo, of one of three people
+                    "INSERT INTO faces(photo_id, x, y, w, h, embedding, quality)"
+                    " VALUES (?, ?, 10, 100, 100, ?, 20)",
+                    (item, 10 + folder.name.count("b"), db.to_blob(unit(photo % 3, 0.4, photo))),
+                )
+        sync.turn_on(self.con)
+
+    def face(self, photo):
+        return self.con.execute(
+            "SELECT f.id FROM faces f JOIN photos p ON p.id = f.photo_id WHERE hash = ?",
+            (bytes([photo]) * 32,),
+        ).fetchone()[0]
+
+    def name(self, photo, name):
+        self.touch(lambda: people.move(self.con, [self.face(photo)], name))
+
+    def guess(self, photo, name):
+        """What the program does on its own."""
+        person = db.person_id(self.con, name, create=True)
+        with self.con as con:
+            con.execute(
+                "UPDATE faces SET person_id = ?, source = 'auto'"
+                " WHERE id = ? AND source IS NOT 'manual'",
+                (person, self.face(photo)),
+            )
+
+    def touch(self, change):
+        """Do something at the time of its clock."""
+        self.con.execute("CREATE TEMP TABLE IF NOT EXISTS before AS SELECT * FROM sync_dirty")
+        self.con.execute("DELETE FROM before")
+        self.con.execute("INSERT INTO before SELECT * FROM sync_dirty")
+        self.con.commit()
+        result = change()
+        with self.con as con:
+            con.execute(
+                "UPDATE sync_dirty SET time = time + ? WHERE NOT EXISTS (SELECT 1 FROM before b"
+                " WHERE b.kind = sync_dirty.kind AND b.id = sync_dirty.id"
+                " AND b.time = sync_dirty.time)",
+                (self.late,),
+            )
+        return result
+
+    def view(self):
+        """Return who is in each photo."""
+        return dict(
+            self.con.execute(
+                "SELECT p.hash, n.name FROM faces f JOIN photos p ON p.id = f.photo_id"
+                " JOIN people n ON n.id = f.person_id"
+            )
+        )
+
+    @property
+    def id(self):
+        return self.con.execute("SELECT value FROM settings WHERE key = 'sync_id'").fetchone()[0]
+
+
+def tell(one, other):
+    """Give to one computer what another has, as it would travel."""
+    message = json.loads(json.dumps(sync.write_message(one.con)))
+    return sync.read_message(other.con, message)
+
+
+def meet(one, other):
+    tell(one, other)
+    tell(other, one)
+
+
+@pytest.fixture
+def house(tmp_path):
+    def build(count, photos=range(12), late=(0, 0, 0)):
+        made = []
+        times = len(list(tmp_path.iterdir()))
+        for i in range(count):
+            folder = tmp_path / str(times) / "abc"[i]
+            folder.mkdir(parents=True)
+            made.append(Computer(folder, photos, late[i]))
+        return made
+
+    yield build
+
+
+def test_a_library_that_does_not_share_has_nothing_of_this(con):
+    names = {name for (name,) in con.execute("SELECT name FROM sqlite_master")}
+    assert not [name for name in names if name.startswith("sync")]
+    sync.turn_on(con)
+    sync.turn_off(con)
+    assert {name for (name,) in con.execute("SELECT name FROM sqlite_master")} == names
+    assert not con.execute("SELECT 1 FROM settings WHERE key LIKE 'sync%'").fetchone()
+
+
+def test_names_travel_and_the_last_one_wins(house):
+    one, two = house(2)
+    one.name(0, "Ana")
+    one.name(1, "Ben")
+    meet(one, two)
+    assert two.view() == one.view() and len(two.view()) == 2
+    two.name(0, "Ben")  # it was a mistake, and says so later
+    meet(one, two)
+    assert one.view() == two.view() == {bytes([0]) * 32: "Ben", bytes([1]) * 32: "Ben"}
+    assert tell(one, two) == tell(two, one) == 0
+
+
+def test_what_a_person_says_wins_over_the_program(house):
+    one, two = house(2)
+    one.name(3, "Ana")
+    two.guess(3, "Ben")  # later, but it is only a guess
+    meet(one, two)
+    assert one.view()[bytes([3]) * 32] == two.view()[bytes([3]) * 32] == "Ana"
+    two.guess(3, "Ben")
+    two.con.execute("UPDATE faces SET source = 'auto' WHERE source = 'manual'")
+    two.con.execute("DELETE FROM sync_dirty")
+    assert one.view()[bytes([3]) * 32] == "Ana"
+
+
+def test_who_has_seen_a_decision_comes_after_it_even_with_a_late_clock(house):
+    one, two = house(2, late=(0, -HOUR // 2, 0))
+    one.name(0, "Ana")
+    meet(one, two)
+    two.name(0, "Ben")  # its clock says that it was before
+    meet(one, two)
+    assert one.view() == two.view() == {bytes([0]) * 32: "Ben"}
+
+
+def test_clocks_too_far_apart_are_refused(house):
+    one, two = house(2)
+    one.name(0, "Ana")
+    message = sync.write_message(one.con)
+    with pytest.raises(sync.SyncError, match="reloj"):
+        sync.read_message(two.con, message, message["now"] - 2 * HOUR)
+    assert not two.view()
+
+
+def test_a_cut_in_the_middle_changes_nothing_and_repeating_is_safe(house, monkeypatch):
+    one, two = house(2)
+    for photo in range(6):
+        one.name(photo, "Ana" if photo % 2 else "Ben")
+    message = sync.write_message(one.con)
+    show, seen = sync._store, []
+
+    def cut(con, record, batch=0):
+        seen.append(record)
+        if len(seen) == 3:
+            raise OSError("somebody pulled the plug")
+        return show(con, record, batch)
+
+    monkeypatch.setattr(sync, "_store", cut)
+    with pytest.raises(OSError):
+        sync.read_message(two.con, message)
+    assert not two.view()
+    monkeypatch.setattr(sync, "_store", show)
+    assert sync.read_message(two.con, message) == 8
+    assert two.view() == one.view()
+    assert sync.read_message(two.con, message) == 0
+
+
+def test_an_exchange_can_be_undone_and_the_others_know(house):
+    one, two = house(2)
+    two.name(0, "Ana")
+    two.name(4, "Eva")
+    meet(one, two)
+    one.name(0, "Ben")
+    one.touch(lambda: people.rename(one.con, db.person_id(one.con, "Eva"), "Eva Luz"))
+    tell(one, two)
+    assert set(two.view().values()) == {"Ben", "Eva Luz"}
+    assert sync.undo(two.con)
+    assert two.view() == {bytes([0]) * 32: "Ana", bytes([4]) * 32: "Eva"}
+    meet(one, two)
+    assert one.view() == two.view() == {bytes([0]) * 32: "Ana", bytes([4]) * 32: "Eva"}
+
+
+def test_the_same_name_is_one_person_if_they_look_alike(house):
+    one, two = house(2)
+    one.name(0, "Marta")
+    two.name(3, "marta")  # the same face, in another photo
+    meet(one, two)
+    meet(one, two)
+    assert one.view().keys() == two.view().keys() and len(one.view()) == 2
+    assert len(set(one.view().values())) == len(set(two.view().values())) == 1
+    assert not sync.questions(one.con) and not sync.questions(two.con)
+
+
+@pytest.mark.parametrize("same", [True, False])
+def test_the_same_name_with_another_face_is_asked(house, same):
+    one, two = house(2)
+    one.name(0, "Marta")
+    two.name(1, "Marta")
+    tell(one, two)
+    (ask,) = sync.questions(two.con)
+    assert ask.name == "Marta" and set(two.view().values()) == {"Marta", "Marta (2)"}
+    with pytest.raises(sync.SyncError):
+        sync.answer(two.con, ask.uid, False, "Marta")
+    two.touch(lambda: sync.answer(two.con, ask.uid, same, "Marta Ruiz"))
+    for _ in range(3):
+        meet(one, two)
+    assert one.view() == two.view()
+    assert set(one.view().values()) == ({"Marta"} if same else {"Marta", "Marta Ruiz"})
+    assert not sync.questions(one.con) and not sync.questions(two.con)
+
+
+def test_joining_two_people_by_hand_keeps_the_name_that_was_chosen(house):
+    for chosen, other in (("Ana", "Anita"), ("Anita", "Ana")):  # whoever came first
+        one, two = house(2)
+        one.name(0, "Ana")
+        one.name(3, "Anita")
+        meet(one, two)
+        gone = db.person_id(two.con, other)
+        two.touch(partial(people.rename, two.con, gone, chosen))
+        meet(one, two)
+        assert set(one.view().values()) == set(two.view().values()) == {chosen}
+
+
+def test_photos_that_arrive_later_know_who_is_in_them(tmp_path):
+    folders = [tmp_path / name for name in "ab"]
+    for folder in folders:
+        folder.mkdir()
+    one, two = Computer(folders[0], range(6)), Computer(folders[1], range(3))
+    one.name(5, "Ana")
+    meet(one, two)
+    assert not two.view()
+    with two.con as con:
+        photo = con.execute("INSERT INTO photos(hash) VALUES (?)", (bytes([5]) * 32,)).lastrowid
+        con.execute("INSERT INTO faces(photo_id, x, y, w, h) VALUES (?, 12, 9, 101, 99)", (photo,))
+    tell(one, two)
+    assert two.view() == {bytes([5]) * 32: "Ana"}
+
+
+def test_a_shared_folder_is_enough(house, tmp_path):
+    one, two = house(2)
+    shared = tmp_path / "común"
+    with pytest.raises(sync.SyncError, match="encuentra"):
+        sync.meet(one.con, shared)
+    shared.mkdir()
+    one.name(0, "Ana")
+    assert sync.meet(one.con, shared) == (0, [])
+    assert sync.meet(two.con, shared) == (2, [])
+    assert two.view() == one.view()
+    left = sorted(path.name for path in shared.iterdir())
+    assert left == sorted(f"facefinder-{c.id}.json" for c in (one, two))
+    (shared / left[0]).write_text('{"version": 1, "from"')  # it was still being copied
+    (shared / "facefinder-x.json").write_text("[]")
+    reader = one if left[0].endswith(f"{two.id}.json") else two
+    changes, wrong = sync.meet(reader.con, shared)
+    assert changes == 0 and len(wrong) == 2
+
+
+def test_nothing_is_left_among_the_photos(house, tmp_path):
+    (one,) = house(1)
+    photos = tmp_path / "fotos" / "2020"
+    photos.mkdir(parents=True)
+    with one.con as con:
+        con.execute("INSERT INTO folders(path) VALUES (?)", (str(photos.parent),))
+    with pytest.raises(sync.SyncError, match="fotos"):
+        sync.meet(one.con, photos)
+    assert not list(photos.iterdir())
+
+
+@pytest.mark.parametrize("seed", range(25))
+def test_everybody_ends_with_the_same(house, seed):
+    """Three computers, decisions at random, and exchanges in any order that may get lost."""
+    chance = random.Random(seed)
+    house_ = house(3, late=(0, HOUR // 3, -HOUR // 3))
+    names = {0: ("Ana", "Ana Gil"), 1: ("Ben", "Benito"), 2: ("Eva", "Eva Luz")}
+    for _ in range(40):
+        one = chance.choice(house_)
+        photo, act = chance.randrange(12), chance.random()
+        if act < 0.35:
+            one.name(photo, names[photo % 3][0])
+        elif act < 0.45:
+            one.guess(photo, names[photo % 3][0])
+        elif act < 0.55 and photo < 6:
+            one.touch(lambda one=one, photo=photo: people.separate(one.con, [one.face(photo)]))
+        elif act < 0.65:
+            old, new = names[photo % 3]
+            row = one.con.execute("SELECT id FROM people WHERE name = ?", (old,)).fetchone()
+            if row:
+                one.touch(lambda one=one, row=row, new=new: people.rename(one.con, row[0], new))
+        elif act < 0.7:
+            sync.undo(one.con)
+        else:
+            other = chance.choice([c for c in house_ if c is not one])
+            tell(one, other)
+            if chance.random() < 0.6:  # otherwise the answer got lost
+                tell(other, one)
+    for _ in range(4):
+        for one in house_:
+            for other in house_:
+                if one is not other:
+                    tell(one, other)
+    named = [
+        {photo: name for photo, name in one.view().items() if people.is_named(name)}
+        for one in house_
+    ]
+    assert named[0] == named[1] == named[2]
+    # Undoing that two were the same leaves a question, and the same one for everybody
+    assert len({tuple(sync.questions(one.con)) for one in house_}) == 1
+    for one in house_:
+        assert not one.con.execute("SELECT 1 FROM sync_quiet").fetchone()

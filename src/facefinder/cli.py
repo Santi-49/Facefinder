@@ -8,7 +8,7 @@ from pathlib import Path
 import truststore
 from tqdm import tqdm
 
-from . import agents, config, db
+from . import agents, config, db, sync
 from .duplicates import stack_photos
 from .engine import Engine
 from .folders import add_folder
@@ -73,6 +73,13 @@ def build_parser() -> argparse.ArgumentParser:
     command = commands.add_parser("disk", help="leave the photos in a disk for the television")
     command.add_argument("path", type=Path, help="the disk, such as E:\\")
     command.add_argument("--apply", action="store_true", help="copy them, not only say how many")
+
+    command = commands.add_parser("sync", help="share the names with the computers of the house")
+    command.add_argument("folder", type=Path, nargs="?", help="one that all of them can see")
+    command.add_argument("--off", action="store_true", help="stop sharing. The names stay")
+    command.add_argument("--undo", action="store_true", help="undo the last exchange")
+    command.add_argument("--same", metavar="ID", help="two with the same name are one person")
+    command.add_argument("--other", nargs=2, metavar=("ID", "NAME"), help="or are two")
 
     commands.add_parser("gallery", help="save one face per person and year in data/people")
     return parser
@@ -141,6 +148,30 @@ def fill_disk(con, path: Path, apply: bool) -> None:
         raise SystemExit(str(error)) from None
 
 
+def share_names(con, args: argparse.Namespace) -> None:
+    """Exchange the names with other computers, by means of a folder."""
+    try:
+        if args.off:
+            sync.turn_off(con)
+            print("Este ordenador ya no comparte. Los nombres se quedan como están.")
+            return
+        if args.undo:
+            print(f"Deshecho: {sync.undo(con) if sync.is_on(con) else 0} cambios.")
+        if args.same:
+            sync.answer(con, args.same, True)
+        if args.other:
+            sync.answer(con, args.other[0], False, args.other[1])
+        if args.folder:
+            sync.turn_on(con)
+            changes, wrong = sync.meet(con, args.folder)
+            print("\n".join([f"Listo: {changes} cambios de los otros ordenadores.", *wrong]))
+        for ask in sync.questions(con) if sync.is_on(con) else []:
+            print(f"¿{ask.name} es la misma persona en los dos ordenadores?")
+            print(f'  Sí: --same {ask.uid}\n  No: --other {ask.uid} "Otro nombre"')
+    except sync.SyncError as error:
+        raise SystemExit(str(error)) from None
+
+
 def run(args: argparse.Namespace, con) -> None:
     """Dispatch a parsed command."""
     if args.command == "agent":
@@ -155,6 +186,8 @@ def run(args: argparse.Namespace, con) -> None:
         set_television(con, args.ip, args.remove)
     elif args.command == "disk":
         fill_disk(con, args.path, args.apply)
+    elif args.command == "sync":
+        share_names(con, args)
     elif args.command == "folder":
         add_folder(con, args.path)
     elif args.command == "index":
