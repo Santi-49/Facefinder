@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 from nicegui import run, ui
 
-from . import dates, db, families, folders, people, startup
+from . import dates, db, families, folders, people, startup, trip_move
 from .absorb import Candidate, candidates
 from .family_menu import FamilyMenu
 from .folds import FEW, Folds
@@ -657,6 +657,7 @@ def photos_page(lib: Library, search: Search) -> None:
                 "photos",
                 lambda e: clicked(e.args, shown, moments),
                 always=False,
+                keys={"v": to_trip},
             )  # fmt: skip
 
         async def clicked(args: dict, shown: list[int], moments: dict[int, float]) -> None:
@@ -680,12 +681,16 @@ def photos_page(lib: Library, search: Search) -> None:
                     if lib.television:
                         button("Ver en la tele", lambda: watch(chosen), "main", "tv")
                     button("Copiar a una carpeta", lambda: copy_to(names, chosen))
+                    button("Pasar a un viaje", lambda: to_trip(list(picked)))
                     button("Cancelar", unselect, "plain")
 
         def unselect() -> None:
             picked.clear()
             ui.run_javascript("clearTiles()")
             selection.refresh()
+
+        async def to_trip(photos: list[int]) -> None:
+            await trip_move.move(lib, photos, lambda key: unselect())
 
         async def watch(photos: list[db.Photo]) -> None:
             if await watch_photos(lib, photos):

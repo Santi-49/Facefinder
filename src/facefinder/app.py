@@ -38,7 +38,7 @@ from .settings import library_page, other_page, settings_page
 from .share import ShareError, Sharing
 from .shell import STATIC, Library, html, page
 from .television import VERSION, Television, TelevisionError, find_adb, find_televisions, set_up
-from .trips_page import trip_page, trips_page
+from .trips_page import Filter, trip_page, trips_page
 from .update import Updater
 from .upgrade import upgrade
 
@@ -130,11 +130,11 @@ def build(lib: Library) -> None:
         pages.person_page(lib, person)
 
     @ui.page("/viajes", title="Viajes")
-    async def journeys() -> None:
+    async def journeys(request: Request) -> None:
         if not list_folders(lib.con):
             pages.welcome_page(lib, "Viajes")
             return
-        await trips_page(lib)
+        await trips_page(lib, Filter.read(lib, request.query_params))
 
     @ui.page("/viaje", title="Viaje")
     async def journey(cual: str = "") -> None:

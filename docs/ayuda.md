@@ -37,6 +37,14 @@ ordenador: sigue donde lo dejó.
 | Recuperar a alguien oculto | «Personas», abajo, «Ver los ocultos» |
 | Copiar fotos a una carpeta, o verlas en el mapa | «Fotos», busca, botón de los tres puntos de los resultados |
 | Ver un viaje o una salida | «Viajes». Se encuentran solos, por la fecha y el lugar de las fotos |
+| Buscar un viaje | «Viajes», el buscador: un sitio, un año, un nombre o una etiqueta |
+| Ver los viajes a los que fue alguien | «Viajes», «Quién fue». Con «Sale en alguna foto» salen también los demás donde aparece |
+| Ver solo los viajes de nieve, de mar… | «Viajes», las etiquetas de arriba. Otro toque lo quita |
+| Pasar fotos a otro viaje, o a uno nuevo | «Fotos» o «Viajes»: elige las fotos, «Pasar a un viaje». O apunta una con el ratón y pulsa la tecla V |
+| Quitar de un viaje las fotos que sobran | «Viajes», ábrelo, elige las fotos, «Quitar del viaje». O apunta una con el ratón y pulsa Supr. Siguen en «Fotos» |
+| Elegir varias fotos deprisa | Ctrl y clic en cada una. Con Mayúsculas y clic, todas las que haya entre dos |
+| Crear un viaje | «Viajes», «Crear un viaje»: un nombre y los días. O elige las fotos en «Fotos», «Pasar a un viaje», y escribe el nombre |
+| Cambiar las etiquetas de un viaje, o poner una tuya | «Viajes», ábrelo, «Cambiar etiquetas» |
 | Quitar algo que no es un viaje | «Viajes», ábrelo, botón de los tres puntos, «No es un viaje» |
 | Cambiar el nombre de un viaje | «Viajes», ábrelo, «Cambiar el nombre» |
 | Recuperar un viaje que quitaste | «Viajes», abajo, «Los que quitaste» |
@@ -117,6 +125,10 @@ ordenadores: descarga la última a mano, una sola vez. Los datos se conservan.
 **No sale un viaje, o falta alguno.** Hace falta que las fotos guarden dónde se hicieron, como las del
 móvil, o que la carpeta tenga el nombre del sitio. Un viaje es lo que está a más de 30 km de donde hay
 fotos casi todos los meses.
+
+**Un viaje no tiene etiquetas, o son de otro.** Se ponen solas por lo que se ve en las fotos, tres como
+mucho, y se pueden equivocar. Hacen falta varias fotos de lo mismo, y que no salga igual en casi todos
+los viajes. Si las cambias, valen las tuyas.
 
 ## Tus datos
 
