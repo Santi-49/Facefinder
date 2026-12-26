@@ -2619,7 +2619,7 @@ def test_another_computer_sees_the_photos_only_if_it_is_let(saver, monkeypatch, 
         assert waiting[1].name == "Portatil"
         doors.answer(waiting[0], allowed)
         asking.join(10)
-        assert answers == [allowed]
+        assert answers == ([""] if allowed else [None])
     assert "<title>" in client.get(place).text
     assert client.get(place + "tv/state").json()["slide"] is None  # until there is a television
     saver.watch()

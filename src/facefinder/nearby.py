@@ -54,6 +54,9 @@ class Asking:
     name: str
     since: float = field(default_factory=time.time)
     allowed: bool | None = None  # nobody has answered yet
+    computer: str = ""  # its id, if it wants to share everything and not only to look
+    code: str = ""  # seen in both, to know that it is that one
+    key: str = ""  # what it needs once it is let
 
 
 class Doors:
@@ -84,22 +87,36 @@ class Doors:
             if ticket in self._asking:
                 self._asking[ticket].allowed = allowed
 
-    def ask(self, ticket: str, name: str) -> bool | None:
+    def ask(self, ticket: str, name: str, computer: str = "", code: str = "") -> bool | None:
         """Ask to enter, or look at the answer. None is that there is none yet."""
         with self._lock:
             self._forget()
             if ticket not in self._asking:
                 if len(self._asking) >= MOST:
                     return False
-                self._asking[ticket] = Asking(name.strip()[:40] or "Otro ordenador")
+                name = name.strip()[:40] or "Otro ordenador"
+                self._asking[ticket] = Asking(name, computer=computer[:20], code=code[:4])
             return self._asking[ticket].allowed
+
+    def share_key(self, ticket: str, let: Callable[[str, str], str]) -> str:
+        """Return the key to share everything, which is made once for who was let."""
+        with self._lock:
+            one = self._asking.get(ticket)
+            if one and one.allowed and one.computer and not one.key:
+                one.key = let(one.computer, one.name)
+            return one.key if one else ""
 
     def _forget(self) -> None:
         late = time.time() - PATIENCE
         self._asking = {t: a for t, a in self._asking.items() if a.since > late}
 
 
-def door(doors: Doors, screen_key: Callable[[], str], watching: Callable[[], bool]) -> APIRouter:
+def door(
+    doors: Doors,
+    screen_key: Callable[[], str],
+    watching: Callable[[], bool],
+    let: Callable[[str, str], str] | None = None,
+) -> APIRouter:
     """Return what the other computers use to find this one."""
     router = APIRouter()
 
@@ -108,9 +125,17 @@ def door(doors: Doors, screen_key: Callable[[], str], watching: Callable[[], boo
         return doors.hello() | {"watching": watching()}
 
     @router.post("/join")
-    def join(ticket: str = Body(min_length=16, max_length=64), name: str = Body("")) -> dict:
-        allowed = doors.ask(ticket, name)
-        return {"allowed": allowed, "key": screen_key() if allowed else ""}
+    def join(
+        ticket: str = Body(min_length=16, max_length=64),
+        name: str = Body(""),
+        computer: str = Body(""),
+        code: str = Body(""),
+    ) -> dict:
+        allowed = doors.ask(ticket, name, computer, code)
+        said = {"allowed": allowed, "key": screen_key() if allowed else ""}
+        if allowed and computer and let:
+            said["share"] = doors.share_key(ticket, let)
+        return said
 
     return router
 
@@ -173,12 +198,18 @@ class Nearby:
         finally:
             con.close()
 
-    def join(self, computer: Computer) -> bool:
-        """Ask to see its photos, and wait until someone there answers."""
+    def join(self, computer: Computer, code: str = "") -> str | None:
+        """Ask to see its photos, and wait until someone there answers.
+
+        With a code, that is seen in both, it asks to share everything. Return the key for that,
+        or None if it was not let.
+        """
         con = db.connect(self._database)
-        name = computer_name(con)
+        said = {"ticket": secrets.token_urlsafe(16), "name": computer_name(con)}
+        if code:
+            said |= {"computer": db.library(con) or "first", "code": code}
         con.close()
-        body = json.dumps({"ticket": secrets.token_urlsafe(16), "name": name}).encode()
+        body = json.dumps(said).encode()
         url = f"http://{computer.ip}:{self._port}/join"
         headers = {"Content-Type": "application/json"}
         end = time.monotonic() + PATIENCE
@@ -189,9 +220,9 @@ class Nearby:
             if said["allowed"] is not None:
                 if said["allowed"]:
                     self._keep(computer.id, str(said["key"]))
-                return said["allowed"]
+                return str(said.get("share", "")) if said["allowed"] else None
             time.sleep(1.5)
-        return False
+        return None
 
     def window(self) -> APIRouter:
         """Return the screens of the others as if they were of this program.

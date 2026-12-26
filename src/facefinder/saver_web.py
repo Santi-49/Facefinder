@@ -28,6 +28,7 @@ from .media import Media
 from .nearby import PORT, Doors, door
 from .saver import Saver
 from .search import TextSearch
+from .share import Sharing
 from .shell import STATIC
 
 log = logging.getLogger(__name__)
@@ -314,7 +315,11 @@ class _Fresh(StaticFiles):
 
 
 def network_app(
-    saver: Saver, media: Media, text: TextSearch, doors: Doors | None = None
+    saver: Saver,
+    media: Media,
+    text: TextSearch,
+    doors: Doors | None = None,
+    sharing: Sharing | None = None,
 ) -> FastAPI:
     """Create the server for the other devices."""
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -346,7 +351,12 @@ def network_app(
 
     inside.include_router(disk.serve(saver, media), prefix="/tv/disk")
     if doors:
-        app.include_router(door(doors, lambda: saver.settings.screen_key, lambda: saver.is_watched))
+        let = sharing.let if sharing else None
+        app.include_router(
+            door(doors, lambda: saver.settings.screen_key, lambda: saver.is_watched, let)
+        )
+    if sharing:
+        app.include_router(sharing.door())
     app.include_router(inside)
     phones = f"/ajustes/{saver.settings.phone_key}"
     for place in ("/pantalla/{key}", phones, f"/{saver.settings.key}"):  # before the keys
@@ -366,8 +376,9 @@ class Network:
         text: TextSearch,
         port: int = PORT,
         doors: Doors | None = None,
+        sharing: Sharing | None = None,
     ) -> None:
-        self._doors = doors
+        self._doors, self._sharing = doors, sharing
         self._saver = saver
         self._media = media
         self._text = text
@@ -381,13 +392,20 @@ class Network:
         if on and not self._saver.settings.key:
             self._saver.settings.key = secrets.token_urlsafe(6)
         self._saver.turn_on(on)
-        if on and not (self._watcher and self._watcher.is_alive()):
+        if on:
+            self.open()
+
+    def open(self) -> None:
+        """Answer the other devices. It is also needed to share with another computer."""
+        if not self._saver.settings.key:
+            self._saver.settings.key = secrets.token_urlsafe(6)
+        if not (self._watcher and self._watcher.is_alive()):
             self._watcher = threading.Thread(target=self._watch, daemon=True)
             self._watcher.start()
 
     def _watch(self) -> None:
         """Keep it answering: the port may be taken at first, or lost when the computer sleeps."""
-        while self._saver.settings.on:
+        while self._saver.settings.on or self._sharing and self._sharing.pairs():
             if not self._answers():
                 self._stop()
                 self._start()
@@ -404,7 +422,7 @@ class Network:
             return False
 
     def _start(self) -> None:
-        app = network_app(self._saver, self._media, self._text, self._doors)
+        app = network_app(self._saver, self._media, self._text, self._doors, self._sharing)
         options = uvicorn.Config(
             app, "0.0.0.0", self._port,
             log_config=None, access_log=False, timeout_graceful_shutdown=2,

@@ -1526,7 +1526,7 @@ def processing_page(lib: Library) -> None:
             done, pending = work.counts[db.DONE], work.counts[db.PENDING]
             broken, total = work.counts[db.UNREADABLE], sum(work.counts.values())
             share = done / total * 100 if total else 0
-            indexing = work.running and work.state in ("starting", "indexing")
+            indexing = work.running and work.state in ("sharing", "starting", "indexing")
             if not total:
                 title = "Buscando tus fotos…" if work.running else "Añade una carpeta con fotos"
             elif pending:
@@ -1585,6 +1585,8 @@ def processing_page(lib: Library) -> None:
         def remaining(pending: int) -> str:
             if work.state == "scanning":
                 return "Buscando fotos nuevas…"
+            if work.state == "sharing":
+                return "Trayendo lo que ya procesó el otro ordenador…"
             if work.state == "recognising":
                 return "Reconociendo las caras…"
             if work.state == "starting":

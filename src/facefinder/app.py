@@ -31,6 +31,7 @@ from .processing import Processor
 from .saver import Saver
 from .saver_web import PORT, Network, controls, local_address, television_address
 from .settings import library_page, other_page, settings_page
+from .share import Sharing
 from .shell import STATIC, Library, html, page
 from .television import Television, TelevisionError, find_adb, find_televisions, set_up
 from .trips_page import trip_page, trips_page
@@ -420,7 +421,19 @@ def _launch(native: bool) -> None:
     work.give_way = lambda: saver.hungry
     lib.doors, lib.nearby = Doors(config.DB_PATH), Nearby(config.DB_PATH)
     app.include_router(lib.nearby.window())
-    network = Network(saver, media, lib.text, doors=lib.doors)
+    lib.sharing = Sharing(
+        config.DB_PATH,
+        media,
+        lambda: {one.id: one.ip for one in lib.nearby.look(local_address())},
+    )
+    lib.sharing.busy = lambda: work.running
+    lib.sharing.share, lib.sharing.recognise = work.share, work.recognise
+    work.bring = lib.sharing.bring
+    network = Network(saver, media, lib.text, doors=lib.doors, sharing=lib.sharing)
+    lib.answer_others = network.open
+    if lib.sharing.pairs():
+        network.open()
+    app.on_startup(lib.sharing.start)
     build_saver(lib, saver, network)
     if saver.settings.on:
         network.set(True)

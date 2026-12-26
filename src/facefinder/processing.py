@@ -38,7 +38,7 @@ class Processor:
         self._database, self._models, self._media = database, models, media
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
-        self.state = "idle"  # idle, scanning, starting, indexing, recognising
+        self.state = "idle"  # idle, scanning, sharing, starting, indexing, recognising
         self.error = ""
         self.counts = {db.PENDING: 0, db.DONE: 0, db.UNREADABLE: 0}
         self.work = (0, 0, 0)  # photos and videos pending, and the size of those videos
@@ -47,6 +47,7 @@ class Processor:
         self.uses_gpu: bool | None = None  # unknown until something is processed
         self.gpu_problem = ""
         self.later = 0  # photos next to damaged parts of the disk
+        self.bring = None  # brings what another computer has already processed: see share.py
         self.give_way = lambda: False  # whether someone else needs the disk more
         self._corrected = False
         self._recognised = -math.inf  # when, for the last time
@@ -99,6 +100,20 @@ class Processor:
         """Look for its photos and process them, without having to ask for it."""
         self.queued = True
         self._launch(self._scan)
+
+    def share(self) -> None:
+        """Bring only what another computer has already processed."""
+        self._launch(self._share)
+
+    def restart(self) -> None:
+        """Leave what it is doing and begin again, as something has changed."""
+        self._stop.set()
+
+        def again() -> None:
+            self.wait()
+            self.start()
+
+        threading.Thread(target=again, daemon=True).start()
 
     def recognise(self) -> None:
         """Recognise again after the user's corrections, now or in the middle of the work."""
@@ -215,7 +230,24 @@ class Processor:
         with con:
             con.executemany("INSERT OR REPLACE INTO settings VALUES (?, ?)", values.items())
 
+    def _share(self, con: sqlite3.Connection) -> None:
+        if self._bring(con):
+            self._recognise(con)
+            self.finished_runs += 1
+
+    def _bring(self, con: sqlite3.Connection) -> int:
+        if not self.bring or not progress(con)[db.PENDING]:
+            return 0
+        self.state = "sharing"
+        return self.bring(con, self._stop, self._refresh)
+
     def _index(self, con: sqlite3.Connection) -> None:
+        if self._bring(con) and not progress(con)[db.PENDING]:
+            self._recognise(con)
+            self.finished_runs += 1
+            return
+        if self._stop.is_set():
+            return
         self.state = "starting"
         engine, looker = Engine(self._models), Looker(self._models)
         self.state = "indexing"

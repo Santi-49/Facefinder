@@ -1,6 +1,7 @@
 """The photos that are used, and the settings of the program itself."""
 
 import re
+import secrets
 import sys
 from collections.abc import Callable
 from html import escape
@@ -9,13 +10,25 @@ from pathlib import Path
 
 from nicegui import app, run, ui
 
-from . import config, folders, move, startup
+from . import config, folders, move, startup, sync
 from .disk_page import disk_section
 from .export import export
 from .nearby import Computer, computer_name, set_computer_name
 from .pages import choose_folder
 from .saver_web import local_address
-from .shell import Library, ask_folder, button, count, html, page, switch, tell, text_field
+from .shell import (
+    Library,
+    ask_folder,
+    ask_shared,
+    button,
+    count,
+    html,
+    number,
+    page,
+    switch,
+    tell,
+    text_field,
+)
 from .update import restart
 from .viewer import show_file
 
@@ -59,6 +72,7 @@ def library_page(lib: Library) -> None:
             html("Facefinder mira las fotos y los vídeos de estas carpetas, y de las que tengan"
                  " dentro. Solo los mira: no los mueve, no los cambia y no los sube a internet.",
                  "p").classes("mute").style("margin:4px 0 14px")  # fmt: skip
+            sharing = bool(lib.sharing and lib.sharing.pairs())
             for folder in folders.list_folders(lib.con):
                 with ui.element("div").classes("place"):
                     if folder.found:
@@ -67,6 +81,8 @@ def library_page(lib: Library) -> None:
                             detail = "No hay fotos dentro. Comprueba que es la carpeta correcta"
                     else:
                         detail = "No la encuentro. Si está en un disco externo, conéctalo"
+                    if sharing and folder.id in lib.sharing.private():
+                        detail += ". Solo en este ordenador"
                     left_out = folders.list_ignored(lib.con, folder.id)
                     if left_out:
                         detail += "<br>Menos estas: " + escape(", ".join(left_out))
@@ -79,6 +95,10 @@ def library_page(lib: Library) -> None:
                         )
                     if not folder.found:
                         button("Está en otro sitio", lambda i=folder.id: relocate(i), "main")
+                    if sharing:
+                        private = folder.id in lib.sharing.private()
+                        button("Compartir" if private else "Solo aquí",
+                               lambda i=folder.id, p=private: keep_here(i, not p))  # fmt: skip
                     button("Quitar", lambda i=folder.id: remove(i), "plain")
                 if here in opened:
                     html("Quita la marca de lo que no quieras ver aquí. No se borra nada.",
@@ -122,6 +142,12 @@ def library_page(lib: Library) -> None:
         def include(folder: int, one: folders.Subfolder) -> None:
             folders.set_ignored(lib.con, folder, one.path, not one.ignored)
             changed()
+
+        def keep_here(folder: int, private: bool) -> None:
+            lib.sharing.set_private(folder, private)
+            places.refresh()
+            tell("Lo que ya sabía el otro ordenador se queda allí." if private else
+                 "Se comparte a partir de ahora.")  # fmt: skip
 
         def changed() -> None:
             places.refresh()
@@ -172,7 +198,22 @@ def library_page(lib: Library) -> None:
                 html("Buscándolos en el wifi…", "p").classes("mute")
                 return
             computers = lib.nearby.computers.values() if lib.nearby else ()
-            if not computers:
+            pairs = lib.sharing.pairs() if lib.sharing else {}
+            for computer, pair in pairs.items():
+                with ui.element("div").classes("place"):
+                    now = lib.sharing.said.get(computer, "Buscándolo…")
+                    if going := lib.sharing.going:
+                        now = f"Trayendo lo procesado: {number(going[0])} de {number(going[1])}"
+                    html(f"<b>{escape(pair['name'])}</b><small role=status>{escape(now)}</small>")
+                    button("Dejar de compartir", lambda c=computer: part(c), "plain")
+            for ask in sync.questions(lib.con) if pairs and sync.is_on(lib.con) else []:
+                with ui.element("div").classes("place"):
+                    html(f"<b>¿{escape(ask.name)} es la misma persona en los dos?</b>"
+                         "<small>Se llaman igual, pero no se parecen</small>")  # fmt: skip
+                    button("Sí", lambda ask=ask: same(ask), "main")
+                    button("No, cambiar el nombre", lambda ask=ask: rename(ask))
+            computers = [one for one in computers if one.id not in pairs]
+            if not computers and not pairs:
                 html("Aquí salen los que tengan Facefinder abierto con el salvapantallas encendido,"
                      " en el mismo wifi.", "p").classes("mute")  # fmt: skip
             for other in computers:
@@ -180,9 +221,11 @@ def library_page(lib: Library) -> None:
                     detail = "Está poniendo fotos en la tele" if other.watching else "Encendido"
                     if asked == other.id:
                         detail = "Acéptalo en ese ordenador. Sale un aviso en una esquina"
+                        detail += f", con el número {code}" if code else ""
                     html(f"<b>{escape(other.name)}</b><small>{detail}</small>")
                     if asked != other.id:
-                        button("Ver aquí", lambda other=other: enter(other))
+                        button("Ver aquí", lambda other=other: enter(other), "plain")
+                        button("Emparejar", lambda other=other: pair_with(other), "main")
             button("Buscar otra vez", search).style("margin-top:14px")
 
         async def search() -> None:
@@ -195,6 +238,59 @@ def library_page(lib: Library) -> None:
             looking = False
             others.refresh()
 
+        async def pair_with(other: Computer) -> None:
+            """Share everything with another computer, once somebody there accepts it."""
+            nonlocal asked, code
+            here = ui.context.client
+            if not await ask_shared(lib):
+                return
+            asked, code = other.id, f"{secrets.randbelow(9000) + 1000}"
+            others.refresh()
+            try:
+                key = await run.io_bound(lib.nearby.join, other, code)
+            except (OSError, ValueError, KeyError):
+                key = None
+            asked = code = ""
+            if key:
+                await run.io_bound(lib.sharing.keep, other.id, other.name, other.ip, key)
+                lib.answer_others()
+                if work.running:  # it goes on with only what nobody has processed
+                    work.restart()
+            others.refresh()
+            with here:
+                if key:
+                    tell(f"Emparejado con {other.name}. A partir de ahora va solo.")
+                elif key == "":
+                    tell(f"Actualiza Facefinder en {other.name} y vuelve a probar.")
+                else:
+                    tell(f"{other.name} no lo ha aceptado.")
+
+        def part(computer: str) -> None:
+            lib.sharing.part(computer)
+            others.refresh()
+            tell("Ya no se comparte nada. Lo que hay en cada uno se queda.")
+
+        def same(ask: sync.Ask) -> None:
+            sync.answer(lib.con, ask.uid, True)
+            others.refresh()
+
+        async def rename(ask: sync.Ask) -> None:
+            with ui.dialog() as dialog, ui.element("div").classes("ask"):
+                html(f"¿Cómo se llama el otro {escape(ask.name)}?", "h2")
+                text_field(lambda text: None, 'aria-label="Nombre" autofocus')
+                read = "() => emit(document.querySelector('.ask input').value)"
+                button("Guardar", lambda: None, "main").style("margin-top:14px").on(
+                    "click", lambda e: dialog.submit(e.args), js_handler=read
+                )
+            name = await dialog
+            dialog.delete()
+            if name:
+                try:
+                    sync.answer(lib.con, ask.uid, False, name)
+                except sync.SyncError as error:
+                    tell(str(error))
+                others.refresh()
+
         async def enter(other: Computer) -> None:
             nonlocal asked
             here = ui.context.client  # as the button that was pressed is drawn again
@@ -204,17 +300,18 @@ def library_page(lib: Library) -> None:
                 try:
                     allowed = await run.io_bound(lib.nearby.join, other)
                 except (OSError, ValueError, KeyError):
-                    allowed = False
+                    allowed = None
                 asked = ""
                 others.refresh()
-                if not allowed:
+                if allowed is None:
                     with here:
                         tell(f"{other.name} no ha dejado ver sus fotos.")
                     return
             with here:
                 ui.navigate.to(f"/otro/{other.id}")
 
-        looking, asked = False, ""
+        looking, asked, code = False, "", ""
+        said: tuple = ()
         opened: set[tuple[int, str]] = set()  # the folders whose inside is seen
         places()
         others()
@@ -227,7 +324,12 @@ def library_page(lib: Library) -> None:
         ui.timer(0.1, search, once=True)
 
         def tick() -> None:
-            nonlocal ran
+            nonlocal ran, said
+            if lib.sharing:
+                now = dict(lib.sharing.said), lib.sharing.going, len(lib.sharing.pairs())
+                if now != said:
+                    said = now
+                    others.refresh()
             if ran and not work.running:
                 places.refresh()  # it has just counted them again
             ran = work.running

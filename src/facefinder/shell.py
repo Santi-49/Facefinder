@@ -22,6 +22,7 @@ from .places import fold
 from .processing import Processor
 from .saver import Saver
 from .search import TextSearch
+from .share import Sharing
 from .trips import Trips
 from .update import Updater
 from .video import write_time
@@ -47,6 +48,8 @@ class Library:
     updater: Updater | None = field(default=None)  # only in the installed program
     doors: Doors | None = field(default=None)  # who asks to see the photos of this computer
     nearby: Nearby | None = field(default=None)  # the other computers with Facefinder
+    sharing: Sharing | None = field(default=None)  # with the computers paired with this one
+    answer_others: Callable[[], None] = lambda: None  # noqa: RUF009
     fetcher: Fetcher | None = field(default=None)  # downloads the models
     saver: Saver | None = field(default=None)
     filler: object = None  # copies the photos to a disk for the television: see disk_page
@@ -347,7 +350,7 @@ def page(lib: Library, here: str) -> ui.element:
         done, pending = work.counts[db.DONE], work.counts[db.PENDING]
         total = done + pending
         share = done / total * 100 if total else 100
-        if work.running and work.state in ("starting", "indexing"):
+        if work.running and work.state in ("sharing", "starting", "indexing"):
             text = f"Procesando, {percent(done, total)}"
         elif work.running and work.state == "recognising":
             text = "Reconociendo caras"
@@ -395,7 +398,19 @@ def page(lib: Library, here: str) -> ui.element:
             lib.doors.answer(ticket, allowed)
             door_card.refresh()
 
+        async def choose() -> None:
+            if await ask_shared(lib):
+                answer(True)
+
         with ui.element("aside").classes("update").props("role=status"):
+            if other.computer:
+                html(f"<b>{escape(other.name)} quiere compartirlo todo con este</b>")
+                html(f"Comprueba que allí sale el número {escape(other.code)}. Se comparten las"
+                     " personas y todo lo procesado, no las fotos.", "p")  # fmt: skip
+                with ui.element("div").classes("row"):
+                    button("Elegir carpetas", choose, "main")
+                    button("No", lambda: answer(False), "plain")
+                return
             html(f"<b>{escape(other.name)} quiere ver las fotos de la tele</b>")
             html("Verá en su pantalla lo mismo que la tele, ahora y otros días.", "p")
             with ui.element("div").classes("row"):
@@ -490,6 +505,42 @@ async def ask_person(
     name = await dialog
     dialog.delete()
     return name
+
+
+async def ask_shared(lib: Library) -> bool:
+    """Let the user choose which folders are shared with the other computers of the house."""
+    private = lib.sharing.private()
+    with ui.dialog() as dialog, ui.element("div").classes("ask"):
+        html("¿Qué carpetas compartes?", "h2")
+        html("De las que no marques no sale nada, ni las personas que solo salen en ellas. Lo"
+             " puedes cambiar luego en Biblioteca.", "p").classes("mute")  # fmt: skip
+
+        @ui.refreshable
+        def rows() -> None:
+            for folder in list_folders(lib.con):
+                shared = folder.id not in private
+                with ui.element("div").classes("branch" if shared else "branch out"):
+                    name = escape(folder.path.name or str(folder.path))
+                    html(f"<b>{name}</b><small>{escape(str(folder.path))}</small>")
+                    box = ui.element("button").classes("tick")
+                    box.on("click", lambda _, i=folder.id: turn(i))
+                    box.props(f'role=checkbox aria-checked={str(shared).lower()}'
+                              f' aria-label="Compartir {name}"')  # fmt: skip
+
+        def turn(folder: int) -> None:
+            private.symmetric_difference_update({folder})
+            rows.refresh()
+
+        rows()
+        with ui.element("div").classes("row").style("margin-top:18px"):
+            button("Compartir", lambda: dialog.submit(True), "main")
+            button("Cancelar", lambda: dialog.submit(False), "plain")
+    done = bool(await dialog)
+    dialog.delete()
+    if done:
+        for folder in list_folders(lib.con):
+            lib.sharing.set_private(folder.id, folder.id in private)
+    return done
 
 
 async def ask_folder() -> Path | None:

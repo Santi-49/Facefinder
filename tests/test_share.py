@@ -1,0 +1,207 @@
+"""Two computers paired once: what one processed is not processed again in the other."""
+
+import shutil
+import threading
+import time
+from types import SimpleNamespace
+
+import pytest
+from conftest import FakeEngine, FakeLooker
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from facefinder import db, people, share, sync
+from facefinder.folders import add_folder
+from facefinder.index import index_photos, scan_folders
+from facefinder.media import Media
+
+
+class House:
+    """Two computers with the same photos in different places. Only the first processed them."""
+
+    def __init__(self, tmp_path, photos, monkeypatch):
+        self.one, self.two = (self.computer(tmp_path / name, photos) for name in ("one", "two"))
+        with self.one.con as con:
+            scan_folders(con)
+        list(index_photos(self.one.con, FakeEngine(), FakeLooker(), self.one.media))
+        scan_folders(self.two.con)
+        app = FastAPI()
+        app.include_router(self.one.sharing.door())
+        web = TestClient(app)
+        self.off, self.asked = False, []
+
+        def ask(_, pair, path, body=None):
+            if self.off:
+                raise ConnectionError
+            self.asked.append(path)
+            place = f"/compartir/{pair['key']}/{path}"
+            answer = web.get(place) if body is None else web.post(place, json=body)
+            if answer.status_code != 200:
+                raise share.ShareError(str(answer.status_code))
+            return answer.json()
+
+        monkeypatch.setattr(share.Sharing, "_ask", ask)
+        key = self.one.sharing.let("two", "Portatil")
+        self.two.sharing.keep("one", "Salon", "192.168.1.2", key)
+
+    def computer(self, place, photos):
+        folder = place / "mine" / "fotos"
+        shutil.copytree(photos, folder)
+        con = db.connect(place / "faces.db")
+        add_folder(con, folder)
+        media = Media(place / "faces.db", place / "cache")
+        return SimpleNamespace(
+            con=con, media=media, folder=folder, sharing=share.Sharing(place / "faces.db", media)
+        )
+
+    def bring(self):
+        return self.two.sharing.bring(self.two.con, threading.Event(), lambda con: None)
+
+    def who(self, computer):
+        return set(
+            computer.con.execute(
+                "SELECT x.path, n.name FROM faces f JOIN files x ON x.photo_id = f.photo_id"
+                " JOIN people n ON n.id = f.person_id"
+            )
+        )
+
+
+def face(computer, name):
+    return computer.con.execute(
+        "SELECT f.id FROM faces f JOIN files x ON x.photo_id = f.photo_id WHERE x.path LIKE ?",
+        (f"%{name}",),
+    ).fetchone()[0]
+
+
+@pytest.fixture
+def house(tmp_path, photos, monkeypatch):
+    made = House(tmp_path, photos, monkeypatch)
+    yield made
+    made.one.con.close()
+    made.two.con.close()
+
+
+def test_what_one_processed_comes_whole_with_its_people(house):
+    people.move(house.one.con, [face(house.one, "a.png")], "Ana")
+    assert house.bring() == 2
+    left = share.list_pending(house.two.con)
+    assert [path for _, path, _ in left] == ["2012/broken.jpg"]
+    table = "SELECT hash, year, taken, fingerprint FROM photos WHERE hash NOTNULL ORDER BY hash"
+    assert house.two.con.execute(table).fetchall() == house.one.con.execute(table).fetchall()
+    looks = "SELECT vector FROM looks ORDER BY vector"
+    assert house.two.con.execute(looks).fetchall() == house.one.con.execute(looks).fetchall()
+    assert house.who(house.two) == {("2012/a.png", "Ana")}
+    photo, mine = house.two.con.execute("SELECT photo_id, id FROM faces LIMIT 1").fetchone()
+    assert house.two.media.path("thumb", photo).exists()
+    assert house.two.media.path("face", mine).exists()
+    assert house.bring() == 0
+
+
+def test_a_correction_in_either_reaches_the_other_and_then_nothing_is_said(house):
+    house.bring()
+    people.move(house.two.con, [face(house.two, "b.png")], "Ben")
+    house.two.sharing.round()
+    assert house.who(house.one) == {("2012/b.png", "Ben")}
+    people.move(house.one.con, [face(house.one, "b.png")], "Berta")
+    house.two.sharing.round()
+    assert house.who(house.two) == {("2012/b.png", "Berta")}
+    house.two.sharing.round()
+    house.asked.clear()
+    house.two.sharing.round()
+    assert "names" not in house.asked and house.two.sharing.said["one"] == "Al día"
+
+
+def test_groups_and_photos_taken_out_of_the_television_are_shared(house):
+    from facefinder.families import Family, list_families, save_family
+    from facefinder.saver import Saver
+
+    house.bring()
+    for computer in (house.one, house.two):  # it makes its tables
+        Saver(computer.sharing._database, computer.media)
+    people.move(house.one.con, [face(house.one, "a.png")], "Ana")
+    ana = db.person_id(house.one.con, "Ana")
+    save_family(house.one.con, "", Family("Primos", [ana]))
+    house.two.sharing.round()
+    (family,) = [f for f in list_families(house.two.con) if f.name == "Primos"]
+    assert family.people == [db.person_id(house.two.con, "Ana")]
+    photo = house.two.con.execute("SELECT photo_id FROM files WHERE path LIKE '%b.png'").fetchone()
+    with house.two.con as con:
+        con.execute("INSERT INTO unwanted VALUES (?)", photo)
+    house.two.sharing.round()
+    assert house.one.con.execute("SELECT COUNT(*) FROM unwanted").fetchone()[0] == 1
+    with house.one.con as con:
+        con.execute("DELETE FROM unwanted")
+    time.sleep(0.01)
+    house.two.sharing.round()
+    assert house.two.con.execute("SELECT COUNT(*) FROM unwanted").fetchone()[0] == 0
+
+
+def test_nothing_comes_out_of_a_private_folder(house, tmp_path, photos):
+    secret = tmp_path / "one" / "secret"
+    secret.mkdir()
+    shutil.copy(photos / "2012" / "b.png", secret / "party.png")
+    with open(secret / "party.png", "ab") as file:
+        file.write(b"other")
+    add_folder(house.one.con, secret)
+    scan_folders(house.one.con)
+    list(index_photos(house.one.con, FakeEngine(), FakeLooker(), house.one.media))
+    people.move(house.one.con, [face(house.one, "party.png")], "Secreta")
+    folder = house.one.con.execute("SELECT id FROM folders WHERE path LIKE '%secret'").fetchone()[0]
+    house.one.sharing.set_private(folder, True)
+    # Even if the other one has that same file
+    shutil.copy(secret / "party.png", house.two.folder / "party.png")
+    scan_folders(house.two.con)
+    house.bring()
+    assert "party.png" in [path for _, path, _ in share.list_pending(house.two.con)]
+    told = str(sync.write_message(house.one.con))
+    assert "Secreta" not in told
+    hidden = house.one.con.execute(
+        "SELECT p.hash FROM photos p JOIN files f ON f.photo_id = p.id WHERE f.path = 'party.png'"
+    ).fetchone()[0]
+    assert hidden.hex() not in told
+    house.one.sharing.set_private(folder, False)
+    house.bring()
+    assert ("party.png", "Secreta") in house.who(house.two)
+
+
+def test_two_files_with_the_same_name_and_size_are_not_confused(house, con):
+    with con:
+        con.execute("INSERT INTO folders(id, path) VALUES (1, '/x')")
+        for photo, path in enumerate(["2010/a/1.jpg", "2011/b/1.jpg", "2012/2.jpg"], 1):
+            con.execute("INSERT INTO photos(id, hash) VALUES (?, ?)", (photo, bytes([photo])))
+            con.execute("INSERT INTO files VALUES (?, 1, ?, 50, 0, ?, 1, 0)", (photo, path, photo))
+    known = share.Known(con)
+    assert known.find("other/2011/b/1.JPG", 50) == 2
+    assert known.find("somewhere/1.jpg", 50) is None  # better to process it than to be wrong
+    assert known.find("somewhere/2.jpg", 50) == 3
+    assert known.find("somewhere/2.jpg", 51) is None
+
+
+def test_a_computer_that_is_off_or_has_left_stops_nothing(house):
+    house.off = True
+    house.two.sharing.round()
+    assert house.two.sharing.said["one"] == "Apagado o en otra red"
+    assert house.bring() == 0
+    house.off = False
+    house.one.sharing.part("two")
+    house.two.sharing.round()
+    assert "404" in house.two.sharing.said["one"]
+
+
+def test_what_the_one_that_calls_processed_also_goes_to_the_other(house, photos):
+    house.bring()
+    new = photos / "2012" / "a.png"
+    for computer, name in ((house.one, "x.png"), (house.two, "y.png")):
+        shutil.copy(new, computer.folder / name)
+    for name in ("one", "two"):
+        computer = getattr(house, name)
+        path = computer.folder / "new.png"
+        path.write_bytes(new.read_bytes() + b"later")
+        scan_folders(computer.con)
+    list(index_photos(house.two.con, FakeEngine(), FakeLooker(), house.two.media))
+    house.two.sharing._known = None
+    house.one.sharing._known = None
+    house.bring()
+    house.two.sharing.round()
+    house.two.sharing.round()
+    assert "new.png" not in [path for _, path, _ in share.list_pending(house.one.con)]

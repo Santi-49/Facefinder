@@ -1,30 +1,29 @@
-# Varios ordenadores con los mismos nombres: cómo probarlo
+# Varios ordenadores en casa
 
-Todavía no está en la interfaz, y está apagado hasta que se usa. Hace falta Facefinder desde el
-código en cada ordenador, y una carpeta que vean todos: de la red, de un USB o de la nube.
+Se emparejan una vez y comparten todo lo que saben de las fotos. Lo que uno ha procesado no se
+procesa otra vez en el otro, y lo que corriges en uno llega al otro.
 
-Se comparten los nombres, las fechas de nacimiento y de quién es cada cara. Las fotos no: cada
-ordenador tiene las suyas, en la carpeta que quiera. Los «Grupo 1» sin nombre tampoco.
+1. En los dos tiene que estar abierto Facefinder, en la misma red. En uno, con el salvapantallas
+   encendido.
+2. En el otro, abre Biblioteca y pulsa «Emparejar» junto a su nombre. Elige qué carpetas compartes.
+3. En el primero sale un aviso en una esquina. Comprueba que el número es el mismo y elige las suyas.
 
-1. Cierra Facefinder en los dos y guarda una copia de `data/faces.db` de cada uno.
-2. En el primero, y después en el segundo:
+A partir de ahí va solo mientras los dos estén abiertos. Si uno está apagado, se pone al día al
+volver.
 
-   ```bash
-   uv run --no-sync faces sync Z:\Comun
-   ```
-
-3. Repítelo en el primero. Ahora los dos tienen los mismos nombres.
-4. Corrige una cara en cada uno, repite el paso 2 en los dos y mira que se vean las dos correcciones.
-
-| Para | Escribe |
+| Se comparte | No se comparte |
 | --- | --- |
-| Deshacer el último intercambio | `faces sync --undo` |
-| Dejar de compartir, sin perder nada | `faces sync --off`, y borra el archivo que dice |
+| Caras, personas, grupos y cumpleaños | Las fotos: cada uno ve las que puede abrir |
+| Lugares, fechas, viajes quitados y lo necesario para buscar | Los ajustes del salvapantallas |
+| Fotos que quitaste de la tele | Los «Grupo 1» sin nombre |
 
-- No manda ningún ordenador. Lo que dice una persona gana a lo que reconoce el programa. Entre dos
-  personas gana lo último.
-- Si dos personas se llaman igual y no se parecen, se quedan separadas y se pregunta.
-- Si los relojes no coinciden, el que va atrasado no coge nada del otro y lo dice.
-- Se puede cortar a mitad: o se hace entero o no se hace.
-- **La carpeta común tiene nombres y datos de las caras de personas reales.** Que solo la vea tu
-  familia.
+- **Carpetas solo de un ordenador:** en Biblioteca, «Solo aquí». No sale nada de ellas, ni las
+  personas que solo aparecen ahí. Lo que el otro ya supiera se queda allí.
+- **Cómo sabe que una foto es la misma:** por su nombre y su tamaño exacto. Si hay dudas, la procesa.
+- **Si no coinciden:** lo que dice una persona gana a lo que reconoce el programa. Entre dos
+  personas, gana la última.
+- **Dos personas con el mismo nombre:** si no se parecen, lo pregunta en Biblioteca.
+- **Dejar de compartir:** cada uno se queda con lo que tiene.
+
+Sin red entre ellos, también se pueden compartir los nombres con una carpeta común: `faces sync
+Z:\Comun` en cada uno, con el programa cerrado. `faces sync --undo` deshace el último intercambio.

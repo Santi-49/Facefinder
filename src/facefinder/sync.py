@@ -1,7 +1,7 @@
 """Share the names and the corrections among the computers of the house, with none in charge.
 
-Not in the interface yet: it has to be tried first with real computers. Until it is turned on there
-is nothing of this in the database.
+See share.py for how two computers of the house do it by themselves. Until it is turned on there is
+nothing of this in the database.
 
 Each decision is a record: how a person is called, that two people are the same, or whose a face
 is. A face is known by the contents of its photo and where it is in it, so each computer may have
@@ -13,6 +13,7 @@ The tables of the program are written again from all the records, never from the
 arrived. That is why everybody ends with the same, whoever met whom and whatever was cut.
 """
 
+import hashlib
 import json
 import logging
 import os
@@ -26,7 +27,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from .db import from_blobs, to_blob
+from .db import from_blobs, read_setting, to_blob
 from .families import replace
 from .folders import is_theirs
 from .people import is_named
@@ -38,7 +39,9 @@ VERSION = 1
 NAME = "facefinder-"  # of the files in the shared folder
 MOST_LATE = 3600_000  # milliseconds between two clocks. Beyond that, 'last' means nothing
 ALIKE = 0.5  # two people with the same name and faces at least this alike are the same
+MORE = ("families", "trips", "unwanted")  # what is not about one person or face
 KEPT = 20  # exchanges that can be undone
+PRIVATE = "private_folders"  # in the settings, those that are not shared
 OVERLAP = 0.5  # of two boxes, to be the same face
 
 NOW = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)"
@@ -144,6 +147,7 @@ def turn_on(con: sqlite3.Connection) -> None:
     con.executescript(TABLES)
     with con:
         _set(con, "sync_id", uuid.uuid4().hex)
+        con.execute("DELETE FROM settings WHERE key = 'sync_more'")
         con.execute("INSERT OR IGNORE INTO sync_dirty SELECT 'person', id, 1, 0, 0 FROM people")
         con.execute(
             "INSERT OR IGNORE INTO sync_dirty SELECT 'face', id, source IS 'manual', 0, 0"
@@ -162,7 +166,9 @@ def turn_off(con: sqlite3.Connection) -> str:
             con.execute(f"DROP TRIGGER IF EXISTS {name}")
         for name in ("people", "records", "dirty", "joined", "quiet", "undo", "asks", "looks"):
             con.execute(f"DROP TABLE IF EXISTS sync_{name}")
-        con.execute("DELETE FROM settings WHERE key IN ('sync_id', 'sync_seen', 'sync_left')")
+        con.execute(
+            "DELETE FROM settings WHERE key IN ('sync_id', 'sync_seen', 'sync_left', 'sync_more')"
+        )
     return file
 
 
@@ -184,6 +190,7 @@ def write_message(con: sqlite3.Connection) -> dict:
         _collect(con)
     rows = con.execute("SELECT kind, key, value, manual, stamp, origin FROM sync_records")
     records = [[kind, key, json.loads(value), *more] for kind, key, value, *more in rows]
+    records = _leave_out(records, *find_private(con))
     return {
         "version": VERSION,
         "from": _get(con, "sync_id", ""),
@@ -191,6 +198,60 @@ def write_message(con: sqlite3.Connection) -> dict:
         "records": records,
         "looks": _describe(con, [key for kind, key, *_ in records if kind == "person"]),
     }
+
+
+def find_private(con: sqlite3.Connection) -> tuple[set[str], set[str]]:
+    """Return the photos that are only in folders that are not shared, and who is only in them."""
+    private = read_setting(con, PRIVATE, [])
+    if not private:
+        return set(), set()
+    photos = """SELECT p.id FROM photos p WHERE EXISTS (SELECT 1 FROM files WHERE photo_id = p.id)
+        AND NOT EXISTS (SELECT 1 FROM files WHERE photo_id = p.id
+                        AND folder_id NOT IN (SELECT value FROM json_each(?1)))"""
+    folders = (json.dumps(private),)
+    hashes = con.execute(
+        f"SELECT hash FROM photos WHERE hash NOTNULL AND id IN ({photos})", folders
+    )
+    people = con.execute(
+        f"""SELECT s.uid FROM sync_people s WHERE EXISTS (
+                SELECT 1 FROM faces WHERE person_id = s.person_id)
+            AND NOT EXISTS (SELECT 1 FROM faces f WHERE f.person_id = s.person_id
+                            AND f.photo_id NOT IN ({photos}))""",
+        folders,
+    )
+    return {digest.hex() for (digest,) in hashes}, {uid for (uid,) in people}
+
+
+def _leave_out(records: list[list], photos: set[str], people: set[str]) -> list[list]:
+    """Return the records without what is not shared."""
+    if not photos and not people:
+        return records
+    left = []
+    for kind, key, value, *more in records:
+        if key.partition(":")[0] in photos or kind in ("person", "same") and key in people:
+            continue
+        if kind == "face" and value and value["person"] in people:
+            continue
+        if kind == "families":
+            value = [
+                family
+                | {k: [uid for uid in family[k] if uid not in people] for k in ("people", "away")}
+                for family in value or []
+            ]
+        left.append([kind, key, value, *more])
+    return left
+
+
+def mark(con: sqlite3.Connection) -> str:
+    """Return something that changes whenever there is something new to tell."""
+    if not is_on(con):
+        return ""
+    known = con.execute("SELECT COUNT(*), TOTAL(stamp) FROM sync_records").fetchone()
+    dirty = con.execute("SELECT COUNT(*) FROM sync_dirty").fetchone()
+    private = read_setting(con, PRIVATE, [])
+    more = _read_more(con)
+    text = json.dumps([*known, *dirty, _get(con, "sync_seen", 0), private, sorted(more.items())])
+    return hashlib.sha1(text.encode()).hexdigest()
 
 
 def read_message(con: sqlite3.Connection, message: dict, now: float | None = None) -> int:
@@ -375,8 +436,117 @@ def _collect(con: sqlite3.Connection) -> None:
         " (SELECT id FROM people WHERE name GLOB 'Grupo [0-9]*')"
     )
     _set(con, "sync_seen", newest)
+    again |= _collect_more(con, me)
     if again:
         _show(con)
+
+
+# The groups of people, the photos taken out of the television and what is not a trip
+
+
+def _read_more(con: sqlite3.Connection) -> dict[tuple[str, str], object]:
+    """Return them as they are here now."""
+    uids = dict(con.execute("SELECT person_id, MIN(uid) FROM sync_people GROUP BY person_id"))
+    found: dict[tuple[str, str], object] = {}
+    families = read_setting(con, "families", [])
+    if families:
+        found["families", "all"] = [
+            {
+                "name": family["name"],
+                "home": bool(family.get("home")),
+                "people": sorted(uids[p] for p in family["people"] if p in uids),
+                "away": sorted(uids[p] for p in family.get("away", []) if p in uids),
+            }
+            for family in families
+        ]
+    if wrong := read_setting(con, "not_trips", []):
+        found["trips", "wrong"] = sorted(wrong)
+    if con.execute("SELECT 1 FROM sqlite_master WHERE name = 'unwanted'").fetchone():
+        rows = con.execute(
+            "SELECT p.hash FROM unwanted u JOIN photos p ON p.id = u.photo_id WHERE p.hash NOTNULL"
+        )
+        found |= {("unwanted", digest.hex()): {"on": True} for (digest,) in rows}
+    return found
+
+
+def _as_here(con: sqlite3.Connection, record: Record) -> object:
+    """Return a record as it would be read here, where somebody may be missing or joined."""
+    if record.kind != "families" or not record.value:
+        return record.value
+    root = _find_roots(con)
+    here = {
+        root(uid): uid
+        for (uid,) in con.execute("SELECT MIN(uid) FROM sync_people GROUP BY person_id")
+    }
+    return [
+        family
+        | {
+            k: sorted({here[root(u)] for u in family[k] if root(u) in here})
+            for k in ("people", "away")
+        }
+        for family in record.value
+    ]
+
+
+def _collect_more(con: sqlite3.Connection, me: str) -> bool:
+    """Write as records what changed in them. Return whether an older one has to be shown."""
+    now = _read_more(con)
+    known = {(r.kind, r.key): r for kind in MORE for r in _records(con, kind)}
+    first = not _get(con, "sync_more", 0)  # what was there before is older than anything else
+    stamp = 0 if first else max(int(time.time() * 1000), _get(con, "sync_seen", 0) + 1)
+    there = {
+        digest.hex() for (digest,) in con.execute("SELECT hash FROM photos WHERE hash NOTNULL")
+    }
+    changed = [
+        key for key, value in now.items() if key not in known or _as_here(con, known[key]) != value
+    ]
+    changed += [
+        key
+        for key, record in known.items()
+        if record.value and key not in now and (key[0] != "unwanted" or key[1] in there)
+        and _as_here(con, record)
+    ]  # fmt: skip
+    if first and known:  # those of the others are already here, and were not seen yet
+        changed = [key for key in changed if key not in known]
+    for kind, key in changed:
+        _store(con, Record(kind, key, now.get((kind, key)), True, stamp, me))
+    _set(con, "sync_more", 1)
+    if changed and not first:
+        _set(con, "sync_seen", stamp)
+    return False
+
+
+def _show_more(con: sqlite3.Connection, here: dict[str, int]) -> None:
+    """Leave them here as the records say."""
+    now = _read_more(con)
+    for record in (r for kind in MORE for r in _records(con, kind)):
+        value = _as_here(con, record)
+        if value == now.get((record.kind, record.key)):
+            continue
+        if record.kind == "families":
+            old = {f["name"]: f["people"] for f in now.get(("families", "all"), [])}
+            private = find_private(con)[1]  # the others do not know them
+            ours = {name: [u for u in some if u in private] for name, some in old.items()}
+            families = [
+                family | {
+                    "people": [here[u] for u in dict.fromkeys(
+                        [*family["people"], *ours.get(family["name"], [])]
+                    ) if u in here],
+                    "away": [here[u] for u in family["away"] if u in here],
+                }
+                for family in value or []
+            ]  # fmt: skip
+            _set(con, "families", json.dumps([f for f in families if f["people"]]))
+        elif record.kind == "trips":
+            _set(con, "not_trips", json.dumps(value or []))
+        elif con.execute("SELECT 1 FROM sqlite_master WHERE name = 'unwanted'").fetchone():
+            photo = con.execute(
+                "SELECT id FROM photos WHERE hash = ?", (bytes.fromhex(record.key),)
+            ).fetchone()
+            if photo and value:
+                con.execute("INSERT OR IGNORE INTO unwanted VALUES (?)", photo)
+            elif photo:
+                con.execute("DELETE FROM unwanted WHERE photo_id = ?", photo)
 
 
 def _find_joined(con: sqlite3.Connection) -> dict[int, tuple[str, dict]]:
@@ -521,6 +691,7 @@ def _show(con: sqlite3.Connection) -> None:
         root, alive = _list_people(con)
     here = _show_people(con, root, alive)
     _show_faces(con, root, here)
+    _show_more(con, here)
     con.execute("DELETE FROM sync_quiet")
 
 
