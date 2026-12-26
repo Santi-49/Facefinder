@@ -5,12 +5,11 @@ from base64 import b64encode
 from dataclasses import dataclass
 from html import escape
 
-import cv2
 import numpy as np
 from nicegui import run, ui
 
 from . import db, people
-from .engine import Face
+from .engine import Face, decode
 from .identify import recognise, similar_photos
 from .media import face_crop, shrink, to_jpeg
 from .shell import Library, button, count, html, page, tell, tile, tiles
@@ -42,8 +41,9 @@ def read(lib: Library, data: bytes) -> Query | None:
     """Find and recognise the faces of a photo."""
     if not data:
         return None
-    image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
-    if image is None:
+    try:
+        image = decode(data)
+    except ValueError:
         return None
     faces = sorted(lib.engine.detect(image), key=lambda f: -f.box[2] * f.box[3])
     vectors, _ = lib.engine.embed([face.crop for face in faces])
@@ -78,7 +78,7 @@ def lookup_page(lib: Library) -> None:
         try:
             query = await run.io_bound(read, lib, await event.file.read())
             if query is None:
-                problem = "Ese archivo no se puede leer. Prueba con una foto JPG o PNG."
+                problem = "Ese archivo no se puede leer. Prueba con otra foto."
         except OSError:
             log.exception("The recognition is not ready")
             problem = "Falta descargar el reconocimiento. Conecta el ordenador a internet."
@@ -208,7 +208,7 @@ def lookup_page(lib: Library) -> None:
             ).classes("mute").style("margin-top:10px")  # fmt: skip
             with ui.element("div").classes("drop"):
                 upload = ui.upload(on_upload=receive, auto_upload=True, max_files=1)
-                upload.props('accept="image/jpeg,image/png,image/webp"')
+                upload.props('accept="image/jpeg,image/png,image/webp,.heic,.heif"')
                 html("Arrastra aquí una foto", "h2")
                 choose = button("Elegir una foto", lambda: None, "main")
                 choose.on("click", js_handler=f"() => pickFile({upload.id})")

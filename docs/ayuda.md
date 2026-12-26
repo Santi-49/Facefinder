@@ -143,6 +143,9 @@ avisa de que ya está abierto: búscalo en la barra de tareas o junto al reloj.
 está buscando, cuándo lo comprobó por última vez o cuánto lleva descargado. Hasta la 1.2.0 no podía comprobarlo en algunos
 ordenadores: descarga la última a mano, una sola vez. Los datos se conservan.
 
+**No salían las fotos del iPhone.** Las que acaban en HEIC ya se leen, como las JPG y las PNG. Aparecen
+solas la próxima vez que se miren las carpetas.
+
 **No sale un viaje, o falta alguno.** Hace falta que las fotos guarden dónde se hicieron, como las del
 móvil, o que la carpeta tenga el nombre del sitio. Un viaje es lo que está a más de 30 km de donde hay
 fotos casi todos los meses.
