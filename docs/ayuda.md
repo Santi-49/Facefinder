@@ -38,6 +38,7 @@ ordenador: sigue donde lo dejó.
 | Copiar fotos a una carpeta, o verlas en el mapa | «Fotos», busca, botón de los tres puntos de los resultados |
 | Ver un viaje o una salida | «Viajes». Se encuentran solos, por la fecha y el lugar de las fotos |
 | Quitar algo que no es un viaje | «Viajes», ábrelo, botón de los tres puntos, «No es un viaje» |
+| Cambiar el nombre de un viaje | «Viajes», ábrelo, «Cambiar el nombre» |
 | Recuperar un viaje que quitaste | «Viajes», abajo, «Los que quitaste» |
 | Que en la tele solo salga un viaje | Ábrelo en «Viajes», botón de los tres puntos. O «Salvapantallas», «Viajes» |
 | Encender el salvapantallas | «Salvapantallas», «Encender». Hasta entonces no sale nada más |
@@ -59,6 +60,7 @@ ordenador: sigue donde lo dejó.
 | Cambiar el nombre de la casa, o salir de ella | «Biblioteca», junto a los otros ordenadores |
 | Poner en la tele las fotos de este ordenador | «Salvapantallas», «Ponerlas desde este» |
 | Que la tele funcione sin el ordenador | «Biblioteca», «Disco para la tele» |
+| Elegir la calidad del disco de la tele | «Biblioteca», «Disco para la tele». Pone lo que ocuparía cada una |
 | Compartirlo todo con otro ordenador | «Biblioteca», «Otros ordenadores de casa», «Emparejar» |
 | Leer cómo funciona todo | «Ajustes», «Cómo funciona» |
 | Buscar una versión nueva | «Ajustes», «Versión» |

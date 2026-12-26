@@ -48,7 +48,8 @@ WORDS = {
     "piscina", "pueblo", "flores", "barca", "montana", "carmen", "rosa", "victoria", "santiago",
     "granja", "playa", "puerto", "isla", "rio", "torre", "castillo", "fiesta", "cruz", "san juan",
     "colegio", "bautizo", "comunion", "familia", "amigos", "casa", "parque", "nieve", "fuentes",
-    "palmas", "reunion", "monas", "belen", "paz", "pilar", "mercedes", "dolores", "lourdes", "consuelo", "angeles", "trinidad",
+    "belen", "paz", "pilar", "mercedes", "dolores", "lourdes", "consuelo", "angeles", "trinidad",
+    "palmas", "reunion", "monas",
 }  # fmt: skip
 
 
@@ -133,11 +134,7 @@ def find_trips(con: sqlite3.Connection) -> list[Trip]:
     folders = _by_folder([shot for shot in left if shot.id not in taken], people)
     found += _far_ones(folders, shots)
     found = _join_halves(found)
-    trips = [
-        _describe(some)
-        for some in found
-        if len(some) >= LEAST_DAY or len({shot.taken for shot in some}) > 1
-    ]
+    trips = [_describe(some) for some in found]
     return sorted(trips, key=lambda trip: (trip.first, trip.last), reverse=True)
 
 
@@ -197,7 +194,11 @@ def _by_position(shots: list[_Shot]) -> list[list[_Shot]]:
         elif out is None and trip and day - last <= QUIET:
             trip += days[day]
     trips.append(trip)
-    return [some for some in map(_until_the_last_place, trips) if len(some) >= LEAST]
+    return [
+        some
+        for some in map(_until_the_last_place, trips)
+        if len(some) >= (LEAST if len({shot.taken for shot in some}) > 1 else LEAST_DAY)
+    ]
 
 
 def _until_the_last_place(trip: list[_Shot]) -> list[_Shot]:

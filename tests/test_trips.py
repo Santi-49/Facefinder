@@ -44,8 +44,8 @@ def lived(con):
 
 def test_finds_the_days_far_from_home(lived) -> None:
     con = lived
-    rome = shoot(con, "2018-08-10", ROME, 5) + shoot(con, "2018-08-11", None, 2)
-    rome += shoot(con, "2018-08-12", ROME, 5) + shoot(con, "2018-08-13", FLORENCE, 3)
+    rome = shoot(con, "2018-08-10", ROME, 6) + shoot(con, "2018-08-11", None, 2)
+    rome += shoot(con, "2018-08-12", ROME, 6) + shoot(con, "2018-08-13", FLORENCE, 3)
     shoot(con, "2018-08-14", None, 3)  # nobody knows where: they may be at home already
     shoot(con, "2018-08-13", HOME, 1)  # someone who did not go
     outing = shoot(con, "2018-10-20", SEGOVIA, 6)
@@ -67,7 +67,7 @@ def test_a_trip_at_the_turn_of_the_year(lived) -> None:
 
 def test_without_knowing_where_the_house_is_there_are_no_trips(con) -> None:
     assert find_trips(con) == []
-    shoot(con, "2018-08-10", ROME, 5)
+    shoot(con, "2018-08-10", ROME, 6)
     assert find_trips(con) == []
 
 
@@ -95,18 +95,18 @@ def test_the_name_of_the_folder_tells_where_the_old_photos_are(con) -> None:
 
 
 def test_the_folder_names_the_trip_and_completes_it(lived) -> None:
-    known = shoot(lived, "2018-08-10", ROME, 5, "2018/1808 VACACIONES EN ITALIA")
+    known = shoot(lived, "2018-08-10", ROME, 6, "2018/1808 VACACIONES EN ITALIA")
     more = shoot(lived, "2018-08", None, 2, "2018/1808 VACACIONES EN ITALIA")
     (trip,) = find_trips(lived)
     assert trip.title == "Vacaciones en Italia" and sorted(trip.photos) == known + more
 
 
 def test_a_trip_is_found_again_with_more_photos(lived) -> None:
-    shoot(lived, "2018-08-10", ROME, 5)
+    shoot(lived, "2018-08-10", ROME, 6)
     trips = Trips()
     (before,) = trips.list(lived)
     assert trips.list(lived) is not trips._found
-    extra = shoot(lived, "2018-08-12", ROME, 5)
+    extra = shoot(lived, "2018-08-12", ROME, 6)
     (now,) = trips.list(lived)
     assert now.key != before.key and find_again(before.key, [now]) is now
     assert set(extra) <= trips.photos(lived, [before.key])
@@ -218,7 +218,7 @@ def test_a_place_goes_on_after_opening_the_program_again(travelled) -> None:
 def test_an_impossible_date_stops_nothing(lived) -> None:
     assert folder_date("2018/20180230_120000.jpg") == "2018-02"
     assert written_date("2018:02:30 10:00:00") == "2018-02"
-    rome = shoot(lived, "2018-08-10", ROME, 5)
+    rome = shoot(lived, "2018-08-10", ROME, 6)
     shoot(lived, "2018-02-30", HOME, 1)  # as it was kept by older versions
     (trip,) = find_trips(lived)
     assert set(trip.photos) == set(rome)
@@ -258,3 +258,45 @@ def test_a_trip_keeps_the_name_that_it_is_given(monkeypatch, tmp_path):
     assert [t.title for t in module.Trips().list(con)] == ["Otro"]
     module.rename(con, now, "", [now])
     assert [t.title for t in module.Trips().list(con)] == ["Turquía"]
+
+
+def test_a_trip_says_who_went_only_if_it_means_something(lived) -> None:
+    import json
+
+    from facefinder.trips import with_whom
+
+    people = {}
+    with lived:
+        for name in ("Santi", "Elena Ruiz", "Ana", "Ben", "Carla", "Dani"):
+            people[name] = lived.execute("INSERT INTO people(name) VALUES (?)", (name,)).lastrowid
+        groups = [
+            {"name": "De casa", "people": [people["Santi"]], "home": True},
+            {"name": "Amigos Santi", "people": [people[n] for n in ("Ana", "Ben", "Carla")]},
+        ]
+        lived.execute(
+            "INSERT OR REPLACE INTO settings VALUES ('families', ?)", (json.dumps(groups),)
+        )
+
+    def title(*names, folder="movil"):
+        photos = shoot(lived, title.day, ROME, 10, folder)
+        with lived:
+            lived.executemany(
+                "INSERT INTO faces(photo_id, x, y, w, h, person_id) VALUES (?, 0, 0, 9, 9, ?)",
+                [(photo, people[name]) for photo in photos for name in names],
+            )
+        trips = with_whom(lived, find_trips(lived))
+        return next(trip.title for trip in trips if set(photos) <= set(trip.photos))
+
+    for year in (2019, 2022, 2025):
+        for month in range(1, 13):
+            shoot(lived, f"{year}-{month:02}-05", HOME, 2)
+    title.day = "2018-08-10"
+    assert title("Santi", "Elena Ruiz") == "Roma con Elena"
+    title.day = "2018-10-10"
+    assert title("Santi", "Ana", "Ben", "Carla") == "Roma con amigos de Santi"
+    title.day = "2019-08-10"
+    assert title("Santi") == "Roma"
+    title.day = "2022-08-10"
+    assert title("Elena Ruiz", "Dani", "Ana", "Ben") == "Roma"  # of everywhere
+    title.day = "2025-08-10"
+    assert title("Elena Ruiz", folder="2025/2508 ROMA ABUELOS") == "Roma Abuelos"
