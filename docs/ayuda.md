@@ -15,7 +15,8 @@ salvapantallas en la tele. Las fotos no se suben a internet, y nunca se mueven, 
 3. La primera vez descarga alrededor de 1 GB para reconocer las caras. Después no necesita internet, salvo para el mapa y las versiones nuevas.
 4. En «Personas», pon nombre a las caras. Con la familia y los amigos más cercanos basta.
 
-Mirar las fotos se hace una sola vez. Con muchas puede tardar horas. Se puede pausar o apagar el
+Mirar las fotos se hace una sola vez. Con muchas puede tardar horas, y mientras el ordenador va más
+cargado. Se puede usar lo que ya esté. Se puede pausar o apagar el
 ordenador: sigue donde lo dejó.
 
 ## Dónde está cada cosa
