@@ -49,6 +49,7 @@ SHARP = 30  # of the photos with nobody known. The good ones are nearly always o
 DARK = 25  # out of 255
 POOR = 17.5  # quality of a face too dark or blurred, measured when processing the photo
 APART = 6  # years between the two photos of 'then and now'
+ASKED_FOR = 20  # seconds that the photo there is waits for one that was asked for
 COMING = 30  # seconds that the television may take to change of computer
 # What chooses the photos of the disk, as it was when it was prepared. What is never shown is of now
 DISK_SHOW = ("years", "trips", "everything", "scenery", "videos")
@@ -911,6 +912,7 @@ class Saver:
         self._people_at = 0.0
         self._code_until = 0.0
         self._sent = 0  # how many photos were sent together to the television
+        self._awaited = 0, 0.0  # what was asked for and is not ready, and since when
         self._begins = False  # whether they have to come now, without waiting
         self._ended = 0.0  # when the last one ended
         self._called: dict[int, str] = {}  # of which trip each photo is
@@ -964,6 +966,8 @@ class Saver:
         if on and not any(thread.is_alive() for thread in self._threads):
             # Two, so that a damaged photo does not stop the others
             self._threads = [threading.Thread(target=self._prepare, daemon=True) for _ in "ab"]
+            # And one only for what somebody asked for, who is waiting for it
+            self._threads.append(threading.Thread(target=self._prepare, args=(True,), daemon=True))
             for thread in self._threads:
                 thread.start()
 
@@ -973,6 +977,8 @@ class Saver:
         with self._lock:
             if not self.settings.on or time.time() - self._watched > WATCHING:
                 return False
+            if self._is_preparing:
+                return True
             return sum(self._is_ready(slide) for slide in self._queue) < 5
 
     def change(self, **values) -> None:
@@ -1222,6 +1228,7 @@ class Saver:
                 self._leave_live()
             before = self._already()
             if before:
+                self._begins = False
                 while self._past.pop() is not before[-1]:
                     pass  # from before the guests came
                 if self._current:
@@ -1569,6 +1576,7 @@ class Saver:
                 "paused": self._paused,
                 "current": self._describe(self._current),
                 "playing": self._playing(),
+                "preparing": self._is_preparing,
                 "live": self._live[1] if self._live else "",
                 "next": slides,
                 "chosen": self._chosen(),
@@ -1728,12 +1736,17 @@ class Saver:
     def _is_ready(self, slide: Slide) -> bool:
         return all(photo.copy in self._ready for photo in slide.photos)
 
-    def _load(self, photo: Photo) -> bool:
+    @property
+    def _is_preparing(self) -> bool:
+        """Whether what somebody asked for is next, but it is still being read."""
+        return bool(self._queue and self._queue[0].asked and not self._is_ready(self._queue[0]))
+
+    def _load(self, photo: Photo, hurry: bool = False) -> bool:
         """Leave a copy on the system drive. Return whether it could be read."""
         if not photo.duration:
             if photo.nobody and not is_sharp(self._media.path("thumb", photo.id)):
                 return False
-            return self._media.get("preview", photo.id) is not None
+            return self._media.get("preview", photo.id, hurry) is not None
         if photo.whole:
             film = self._media.film(photo.id, lambda done: self.settings.on)
             if film:
@@ -1923,6 +1936,13 @@ class Saver:
                 self._start_again()
 
     def _advance(self) -> None:
+        if self._is_preparing:  # it comes as soon as it is ready, and not others instead
+            wanted, now = self._queue[0].photos[0].id, time.time()
+            if self._awaited[0] != wanted:
+                self._awaited = wanted, now
+            self._begins = True
+            if self._current and 0 <= now - self._awaited[1] < ASKED_FOR:
+                return
         following = next((slide for slide in self._queue if self._is_ready(slide)), None)
         if not following:
             return  # better the same photo than none
@@ -2422,8 +2442,10 @@ class Saver:
             self._save()
             self._start_again()
 
-    def _plan(self) -> Photo | None:
+    def _plan(self, asked: bool = False) -> Photo | None:
         """Choose what is missing, and return the next photo that has to be read."""
+        if asked:
+            return self._take_unread([slide for slide in self._queue if slide.asked])
         self._welcome()
         if self._wanted() != self._for or not self._loaded:
             self._queue.extend(filter(None, [self._choose()]))
@@ -2438,24 +2460,27 @@ class Saver:
                 slide = self._choose() or slide
             self._queue.append(slide)
         first = [self._first] if self._first else []
-        for slide in [*first, *self._queue]:
+        return self._take_unread([*first, *self._queue])
+
+    def _take_unread(self, slides: list[Slide]) -> Photo | None:
+        for slide in slides:
             for photo in slide.photos:
                 if photo.copy not in self._ready and photo.copy not in self._loading:
                     self._loading.add(photo.copy)
                     return photo
         return None
 
-    def _prepare(self) -> None:
+    def _prepare(self, asked: bool = False) -> None:
         """Leave the photos that come next on the system drive, before they are needed."""
         while self.settings.on:
             photo = None
             try:
                 with self._lock:
-                    photo = self._plan()
+                    photo = self._plan(asked)
                 if not photo:
                     time.sleep(0.5)
                     continue
-                read = self._load(photo)
+                read = self._load(photo, asked)
                 with self._lock:
                     if read:
                         self._ready.add(photo.copy)

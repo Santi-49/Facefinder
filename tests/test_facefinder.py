@@ -1568,7 +1568,7 @@ def test_other_screens_only_search_among_the_photos_of_the_guests(
     con, saver, tmp_path, monkeypatch
 ) -> None:
     (tmp_path / "copy.jpg").write_bytes(b"copy")
-    saver._media.get = lambda kind, item: tmp_path / "copy.jpg"
+    saver._media.get = lambda kind, item, hurry=False: tmp_path / "copy.jpg"
     ana, ben = saver.people()
     both, alone = add_photo(con, "both.jpg"), add_photo(con, "alone.jpg")
     for photo, person in (("both.jpg", ana), ("both.jpg", ben), ("alone.jpg", ana)):

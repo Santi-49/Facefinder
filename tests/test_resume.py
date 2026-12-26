@@ -253,7 +253,7 @@ def test_the_next_photo_is_not_followed_by_the_one_that_was_there(saver) -> None
     saver.settings.on = False
     get, opened = saver._media.get, threading.Event()
 
-    def slow(kind, item):
+    def slow(kind, item, hurry=False):
         if item == first:
             opened.wait(10)
         return get(kind, item)
@@ -280,7 +280,7 @@ def test_the_next_photo_is_not_followed_by_the_one_that_was_there(saver) -> None
 
 def test_the_photos_come_back_with_their_disk(con, saver) -> None:
     get = saver._media.get
-    saver._media.get = lambda kind, item: None
+    saver._media.get = lambda kind, item, hurry=False: None
     saver._ready.clear()
     saver.miss([Path("D:/"), Path("E:/")])
     saver.start_over()
@@ -298,7 +298,7 @@ def test_something_is_seen_if_the_photo_that_was_paused_is_gone(saver, reopen, m
     saver.pause(True)
     saver.keep_place()
     gone, get = saver._current.photos[0].id, saver._media.get
-    saver._media.get = lambda kind, item: None if item == gone else get(kind, item)
+    saver._media.get = lambda kind, item, hurry=False: None if item == gone else get(kind, item)
     new = reopen(saver)
     wait(lambda: new.watch()["slide"])
     assert new.watch()["paused"]

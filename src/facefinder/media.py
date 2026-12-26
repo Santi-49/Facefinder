@@ -1,5 +1,6 @@
 """Small copies of photos and faces, kept on the system drive so that browsing is instant."""
 
+import contextlib
 import logging
 import sqlite3
 import threading
@@ -81,11 +82,14 @@ class Media:
                 raise
         return path
 
-    def get(self, kind: str, item: int) -> Path | None:
-        """Return a copy, or None if the photo cannot be read."""
+    def get(self, kind: str, item: int, hurry: bool = False) -> Path | None:
+        """Return a copy, or None if the photo cannot be read.
+
+        In a hurry it does not wait for the others that are reading the disk.
+        """
         path = self.path(kind, item)
         if not path.exists():
-            self._create(kind, item)
+            self._create(kind, item, hurry)
         return path if path.exists() else None
 
     def original(self, photo: int) -> Path | None:
@@ -131,7 +135,7 @@ class Media:
             turned = image.getexif().get(274, 1) >= 5  # the camera was held upright
             return image.size[::-1] if turned else image.size
 
-    def _create(self, kind: str, item: int) -> None:
+    def _create(self, kind: str, item: int, hurry: bool = False) -> None:
         con = sqlite3.connect(self._database)
         try:
             photo = item
@@ -146,7 +150,7 @@ class Media:
             ).fetchall()
         finally:
             con.close()
-        with self._disk:
+        with contextlib.nullcontext() if hurry else self._disk:
             if self.path(kind, item).exists():  # made while waiting
                 return
             file = next((file for file in files if file.exists()), None)

@@ -169,7 +169,7 @@ def travelled(lived, tmp_path):
         )
     con.commit()
     media = type("M", (), {})()
-    media.get = lambda kind, item: tmp_path / "copy.jpg"
+    media.get = lambda kind, item, hurry=False: tmp_path / "copy.jpg"
     media.path = lambda kind, item: tmp_path / kind / f"{item}.jpg"
     made = Saver(tmp_path / "faces.db", media)
     yield made, trip, ana, ben

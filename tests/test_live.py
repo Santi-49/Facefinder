@@ -110,3 +110,35 @@ def test_a_photo_that_is_not_here_is_only_borrowed(saver):
     with pytest.raises(ValueError):
         here.hear("small", "Pequeño", message | {"picture": "aGVsbG8="})
     assert HERE == "here"
+
+
+def test_what_is_in_the_queue_comes_as_soon_as_it_is_ready_and_nothing_instead(saver):
+    saver.watch()
+    before, photo = saver.state()["current"], photos_of(saver)[-1]
+    with saver._lock:
+        saver._ready.discard(photo)
+        saver._loading.add(photo)  # as if the disk were slow
+        saver.queue([photo])
+    saver.next()
+    saver.next()
+    now = saver.state()
+    assert now["current"] == before and now["preparing"] and saver.hungry
+    with saver._lock:
+        saver._loading.discard(photo)
+        saver._ready.add(photo)
+    saver.watch()
+    now = saver.state()
+    assert now["current"]["photos"][0]["id"] == photo and not now["preparing"]
+
+
+def test_the_television_does_not_wait_for_ever_for_what_was_asked_for(saver, monkeypatch):
+    saver.watch()
+    photo = photos_of(saver)[-1]
+    monkeypatch.setattr(saver_module, "ASKED_FOR", 0)
+    with saver._lock:
+        saver._ready.discard(photo)
+        saver._loading.add(photo)
+        saver.queue([photo])
+        before = saver._current
+        saver.next()
+        assert saver._current is not before and saver._queue[0].photos[0].id == photo

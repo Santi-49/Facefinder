@@ -126,7 +126,7 @@ def saver(con, tmp_path):
         add_face(con, f"{i}.jpg", unit(1), person, "manual")
     con.commit()
     media = Media(tmp_path / "faces.db", tmp_path / "cache")
-    media.get = lambda kind, item: tmp_path / "copy.jpg"
+    media.get = lambda kind, item, hurry=False: tmp_path / "copy.jpg"
     made = Saver(tmp_path / "faces.db", media)
     made.turn_on(True)
     end = time.monotonic() + 10
