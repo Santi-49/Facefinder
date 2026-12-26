@@ -250,18 +250,27 @@ def html(content: str, tag: str = "div") -> ui.html:
 
 
 def tiles(
-    items: Iterable[tuple[object, list[str]]], kind: str, handler: Callable, always: bool
+    items: Iterable[tuple[object, list[str]]],
+    kind: str,
+    handler: Callable,
+    always: bool,
+    keys: dict[str, Callable[[list[int]], object]] | None = None,
 ) -> None:
-    """Show tiles in sections, usually one per year. app.js draws those near the view."""
+    """Show tiles in sections, usually one per year. app.js draws those near the view.
+
+    The keys do something with the photos chosen or, if there are none, the one pointed at.
+    """
     sections = "".join(
         f'<section id="y{name}" style="--count:{len(cells)}"><h2>{name or "Sin fecha"}</h2>'
         f'<div class="grid" data-cells="{escape(" ".join(cells))}"></div></section>'
         for name, cells in items
     )
     select = "always" if always else "check"
-    html(sections).classes(f"tiles {kind}").props(f"data-select={select}").on(
-        "click", handler, js_handler="(event) => tileClick(event, emit)"
-    )
+    shown = html(sections).classes(f"tiles {kind}").props(f"data-select={select}")
+    shown.on("click", handler, js_handler="(event) => tileClick(event, emit)")
+    for key, action in (keys or {}).items():
+        shown.on(f"key-{key}", lambda e, action=action: action(e.args),
+                 js_handler="(event) => emit(event.detail)")  # fmt: skip
 
 
 def photo_tile(photo: db.Photo, copies: int = 1) -> str:

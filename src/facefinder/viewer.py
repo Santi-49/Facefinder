@@ -9,7 +9,7 @@ from pathlib import Path
 from nicegui import background_tasks, run, ui
 from nicegui.events import KeyEventArguments
 
-from . import db, people
+from . import db, people, trip_move
 from .dates import write, write_age
 from .duplicates import set_main
 from .shell import Library, ask_person, button, face_url, html, label, tell, tell_change
@@ -39,8 +39,15 @@ def open_file(path: Path) -> None:
 class Viewer:
     """Shows one photo at a time from a list."""
 
-    def __init__(self, lib: Library, on_close: Callable | None = None) -> None:
-        self._lib = lib
+    def __init__(
+        self,
+        lib: Library,
+        on_close: Callable | None = None,
+        trip: str = "",
+        on_move: Callable[[list[int]], object] | None = None,
+    ) -> None:
+        """Prepare it. In the page of a trip, it has its key and is told what leaves it."""
+        self._lib, self._trip, self._on_move = lib, trip, on_move
         self._photos: list[int] = []
         self._index = 0
         self._moments: Mapping[int, float] = {}
@@ -76,6 +83,10 @@ class Viewer:
                 await self._step(-1)
             elif event.key.arrow_right:
                 await self._step(1)
+            elif event.key == "v":
+                await self._move()
+            elif event.key.delete and self._trip:
+                self._leave_trip()
 
     async def _step(self, by: int) -> None:
         if 0 <= self._index + by < len(self._photos):
@@ -160,8 +171,34 @@ class Viewer:
                         "Abrir con el reproductor", lambda: open_file(files[0]), "", "play"
                     ).style("margin-bottom:8px")
                 button("Mostrar en la carpeta", lambda: show_file(files[0]), "", "folder")
+                text = "Pasar a otro viaje" if self._trip else "Pasar a un viaje"
+                button(text, self._move, "", "trip").style("margin-top:8px")
+                if self._trip:
+                    button("Quitar del viaje", self._leave_trip).style("margin-top:8px")
             for item in self._photos[self._index + 1 : self._index + 2]:  # ready for the next step
                 html(f'<link rel="prefetch" as="image" href="/media/preview/{item}">')
+
+    async def _move(self) -> None:
+        with self._dialog:  # what was clicked may disappear
+            photo = self._photo
+            await trip_move.move(self._lib, [photo], lambda key: self._moved(photo), self._trip)
+
+    def _leave_trip(self) -> None:
+        with self._dialog:
+            photo = self._photo
+            trip_move.put(self._lib, [photo], trip_move.OUT, "", lambda key: self._moved(photo))
+
+    def _moved(self, photo: int) -> None:
+        """Go on with the next one, if this one is not of the trip any more."""
+        if not self._on_move:
+            return
+        self._on_move([photo])
+        self._photos.pop(self._index)
+        self._index = min(self._index, len(self._photos) - 1)
+        if self._photos:
+            background_tasks.create(self._show())
+        else:
+            self._dialog.close()
 
     def _play(self, video: int) -> None:
         """Show a video, at the moment that was searched."""

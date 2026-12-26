@@ -11,7 +11,7 @@ from urllib.parse import quote
 
 from nicegui import run, ui
 
-from . import db, people
+from . import db, people, trip_move
 from .dates import MONTHS
 from .labels import LABELS, count_labels, set_labels
 from .pages import copy_out, watch_photos
@@ -203,6 +203,8 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
                         chosen.days,
                         lambda value: update(days=value),
                     )
+                ui.element("span").classes("push")
+                button("Crear un viaje", create)
             filters()
             shown = _choose(lib, known, chosen)
             if not shown:
@@ -219,9 +221,13 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
                     f"<small>{escape(' · '.join(known.labels[trip.key]))}</small></a>"
                     for trip in some
                 )
-                years += f'<section style="--count:{len(some)}"><h2>{year}</h2><div>{cards}</div>'
-                years += "</section>"
+                years += f'<section style="--count:{len(some)}"><h2>{year or "Sin fecha"}</h2>'
+                years += f"<div>{cards}</div></section>"
             html(years).classes("journeys")
+
+        async def create() -> None:
+            if key := await trip_move.ask_new_trip(lib, [*trips, *removed]):
+                ui.navigate.to(f"/viaje?cual={quote(key, safe='')}")
 
         def recover(trip: Trip) -> None:
             lib.trips.recover(lib.con, trip)
@@ -257,6 +263,7 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
             " sitio.",
             "p",
         ).classes("mute lead")
+        button("Crear un viaje", create, "main")
         if lib.work.counts[db.PENDING]:
             html("Van saliendo mientras se procesan las fotos.", "p").classes("mute lead")
 
@@ -280,10 +287,26 @@ async def trip_page(lib: Library, key: str) -> None:
             return
         inside = set(trip.photos)
         photos = {photo.id: photo for photo in db.all_photos(lib.con) if photo.id in inside}
-        order = [photos[i] for i in trip.photos if i in photos]
-        shown = db.group_copies(order)
+        shown = db.group_copies([photos[i] for i in trip.photos if i in photos])
         picked: list[int] = []
-        viewer = Viewer(lib)
+
+        def left(some: list[int]) -> None:
+            """Take out of the page the photos that are not of this trip any more."""
+            shown[:] = [photo for photo in shown if photo.id not in set(some)]
+            if not shown:
+                ui.navigate.to("/viajes")
+                return
+            ui.run_javascript(f"dropTiles({json.dumps(some)})")
+            unselect()
+            heading.refresh()
+
+        async def move(some: list[int]) -> None:
+            await trip_move.move(lib, some, lambda key: left(some), trip.key)
+
+        def take_out(some: list[int]) -> None:
+            trip_move.put(lib, some, trip_move.OUT, "", lambda key: left(some))
+
+        viewer = Viewer(lib, None, trip.key, left)
 
         def forget() -> None:
             set_wrong(lib.con, trip.key)
@@ -347,10 +370,15 @@ async def trip_page(lib: Library, key: str) -> None:
             )
 
         with ui.element("div").classes("row head"):
-            with ui.element("div"):
+
+            @ui.refreshable
+            def heading() -> None:
                 html(escape(trip.title), "h1")
                 about = [trip.place, trip.when, count(len(shown), "foto", "fotos")]
                 html(" · ".join(part for part in about if part), "p").classes("mute")
+
+            with ui.element("div"):
+                heading()
             ui.element("span").classes("push")
 
             async def call() -> None:
@@ -381,6 +409,7 @@ async def trip_page(lib: Library, key: str) -> None:
             [(_day(day, trip), [photo_tile(p, sizes.get(p.stack, 1)) for p in some])
              for day, some in by_day],
             "photos", lambda e: clicked(e.args), always=False,
+            keys={"v": move, "delete": take_out},
         )  # fmt: skip
 
         async def clicked(args: dict) -> None:
@@ -404,6 +433,8 @@ async def trip_page(lib: Library, key: str) -> None:
                     if lib.television:
                         button("Ver en la tele", lambda: watch(some), "main", "tv")
                     button("Copiar a una carpeta", lambda: copy(some))
+                    button("Pasar a otro viaje", lambda: move(list(picked)))
+                    button("Quitar del viaje", lambda: take_out(list(picked)))
                     button("Cancelar", unselect, "plain")
 
         selection()

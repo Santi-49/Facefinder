@@ -15,7 +15,12 @@ from facefinder.trips import (
     Trips,
     find_again,
     find_trips,
+    free_photos,
     is_about_a_place,
+    make_trip,
+    put_back,
+    put_photos,
+    rename,
     set_wrong,
     who_went,
 )
@@ -381,3 +386,68 @@ def test_who_went_is_not_who_is_only_in_some_photo(lived) -> None:
     assert found(q="ruinas ROMA 2018 ana") == found(e="Ruinas", dias="si") == 1
     chosen = Filter("con espacio", "Ruinas", ana, True, False)
     assert "e=Ruinas" in chosen.address() and "dias=no" in chosen.address()
+
+
+def test_the_user_puts_photos_in_another_trip_or_in_none(lived) -> None:
+    con, kept = lived, Trips()
+    rome, outing = shoot(con, "2018-08-10", ROME, 6), shoot(con, "2018-10-20", SEGOVIA, 8)
+    old = shoot(con, "2011-01-01", None, 1)  # a camera with a wrong date
+    day, trip = kept.list(con)
+    near = shoot(con, "2018-08-20", HOME, 1)
+    before = put_photos(con, [*outing[:2], *old, *near], trip.key)
+    put_photos(con, outing[2:3], "")
+    now, more = kept.list(con)
+    assert now.key == day.key and more.key == trip.key
+    assert now.photos == tuple(outing[3:])
+    assert more.photos == (*old, *rome, *near, *outing[:2])
+    assert more.when == "10 al 20 de agosto de 2018"  # not since 2011, nor until October
+    assert find_again(trip.key, [now, more]) == more
+    rename(con, more, "Verano", [now, more])
+    shoot(con, "2018-08-11", ROME, 5)  # and there are more photos later
+    more = kept.list(con)[1]
+    assert more.title == "Verano" and len(more.photos) == 15
+    put_back(con, before)
+    now, more = kept.list(con)
+    assert len(now.photos) == 7 and len(more.photos) == 11
+    put_photos(con, now.photos, "")
+    assert [one.title for one in kept.list(con)] == ["Verano"]  # the other one is empty
+
+
+def test_those_almost_equal_go_together(lived) -> None:
+    rome = shoot(lived, "2018-08-10", ROME, 8)
+    lived.execute("UPDATE photos SET stack = ? WHERE id IN (?, ?)", (rome[0], *rome[:2]))
+    put_photos(lived, rome[:1], "")
+    assert Trips().list(lived)[0].photos == tuple(rome[2:])
+
+
+def test_a_trip_made_by_hand(lived) -> None:
+    con, kept = lived, Trips()
+    rome = shoot(con, "2018-08-10", ROME, 6)
+    home = shoot(con, "2018-04-02", HOME, 2) + shoot(con, "2018-04-03", HOME, 1)
+    unknown = shoot(con, "2018-04-02", HOME, 1)
+    con.execute("UPDATE photos SET taken = NULL, year = NULL WHERE id = ?", unknown)
+    con.commit()
+    trips = kept.list(con)
+    assert free_photos(con, trips, "2018-04-01", "2018-08-30") == [
+        photo for photo in free_photos(con, [], "2018-04-01", "2018-08-30") if photo not in rome
+    ]
+    key = make_trip(con, "  En  casa ")
+    assert len(kept.list(con)) == 1  # it has no photos yet
+    before = put_photos(con, [*home, rome[0]], key)
+    first, made = kept.list(con)
+    assert (made.title, made.photos, made.key) == ("En casa", (*home, rome[0]), key)
+    assert first.photos == tuple(rome[1:])
+    rename(con, made, "Obras", [first, made])
+    assert find_again(key, kept.list(con)).title == "Obras"
+    set_wrong(con, key)  # its photos are again where they were
+    assert [trip.photos for trip in kept.list(con)] == [tuple(rome)]
+    assert [trip.key for trip in kept.list(con, wrong=True)] == [key]
+    set_wrong(con, key, wrong=False)
+    put_back(con, before)
+    assert len(kept.list(con)) == 1 and db.read_setting(con, "trips_made", {}) == {}
+    # Nothing says when
+    put_photos(con, unknown, make_trip(con, "Antiguo"))
+    old = kept.list(con)[-1]
+    assert (old.title, old.when, old.year, old.is_day) == ("Antiguo", "Sin fecha", 0, False)
+    # Another trip that is not there any more is never taken for one of these
+    assert find_again("2018-04-02|2018-04-02|Roma", [old]) is None

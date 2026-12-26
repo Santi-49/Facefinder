@@ -236,6 +236,34 @@ def test_the_labels_of_the_trips_are_the_same_in_both(house):
     assert db.read_setting(house.two.con, "trip_labels", {}) == {}
 
 
+def test_the_photos_put_in_a_trip_are_shared(house):
+    from facefinder.trips import make_trip, put_back, put_photos
+
+    house.bring()
+
+    def photo(computer):
+        row = computer.con.execute("SELECT photo_id FROM files WHERE path LIKE '%b.png'")
+        return row.fetchone()[0]
+
+    def there(computer):
+        rows = computer.con.execute("SELECT photo_id, trip FROM trip_photos").fetchall()
+        return rows, db.read_setting(computer.con, "trips_made", {})
+
+    key = make_trip(house.one.con, "En casa")
+    before = put_photos(house.one.con, [photo(house.one)], key)
+    time.sleep(0.01)
+    house.two.sharing.round()
+    assert there(house.two) == ([(photo(house.two), key)], {key: "En casa"})
+    put_photos(house.two.con, [photo(house.two)], "")
+    time.sleep(0.01)
+    house.two.sharing.round()
+    assert there(house.one)[0] == [(photo(house.one), "")]
+    put_back(house.one.con, before)
+    time.sleep(0.01)
+    house.two.sharing.round()
+    assert there(house.two) == ([], {})
+
+
 def test_the_computers_see_each_other_with_the_screensaver_off(saver, tmp_path):
     from facefinder.nearby import Doors
     from facefinder.saver_web import House
