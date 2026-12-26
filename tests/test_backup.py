@@ -1,7 +1,9 @@
 """The backup: nothing is lost, repeated, replaced or deleted, and everything comes back."""
 
 import json
+import os
 import shutil
+from pathlib import Path
 
 import pytest
 
@@ -153,7 +155,7 @@ def test_everything_comes_back_to_a_new_computer(con, index, photos, drive, tmp_
     con.execute("UPDATE faces SET person_id = 77, source = 'manual'")
     con.execute("INSERT INTO settings VALUES ('pairs', '{\"secret\": 1}')")
     con.commit()
-    shutil.copyfile(photos / "2012" / "a.png", drive / "already here.png")
+    shutil.copy2(photos / "2012" / "a.png", drive / "already here.png")
     backup.fill(backup.look(con, drive), con)
     name = next((drive / FOLDER / backup.NAMES).glob("*.db"))
     assert b"secret" not in name.read_bytes()
@@ -192,3 +194,111 @@ def test_the_list_says_where_everything_is(con, index, drive):
     backup.fill(backup.look(con, drive), con)
     listed = json.loads((drive / FOLDER / backup.LIST).read_text("utf-8"))
     assert len(listed["files"]) == 3 and all(len(one[2]) == 64 for one in listed["files"].values())
+
+
+def spoil(path):
+    """Change what is inside without changing the size nor the date, as a bad disk does."""
+    stat = path.stat()
+    path.write_bytes(bytes(reversed(path.read_bytes())))
+    os.utime(path, (stat.st_atime, stat.st_mtime))
+
+
+@pytest.fixture
+def copied(con, index, photos, drive):
+    index()
+    backup.fill(backup.look(con, drive), con)
+    return drive / FOLDER / PHOTOS / photos.name / "2012"
+
+
+def full(con, drive, **more):
+    return backup.check(con, drive / FOLDER, lambda size: None, **more)
+
+
+def test_a_copy_that_is_well_says_so(con, copied, drive):
+    before = files(drive)
+    assert not backup.check(con, drive / FOLDER).problems
+    found = full(con, drive)
+    assert not found.problems and found.seen == 3 and not found.names and files(drive) == before
+    # A disk that keeps the dates with another clock has changed nothing
+    stat = (copied / "a.png").stat()
+    os.utime(copied / "a.png", (stat.st_atime, stat.st_mtime + 3601))
+    assert not full(con, drive).problems
+
+
+def test_what_is_missing_damaged_or_changed_is_found_and_repaired(con, copied, drive, photos):
+    originals = files(photos)
+    (copied / "a.png").unlink()
+    spoil(copied / "b.png")
+    (copied / "broken.jpg").write_bytes(b"edited by somebody")
+    os.utime(copied / "broken.jpg", (1, 1))
+    spoilt, edited = (copied / "b.png").read_bytes(), (copied / "broken.jpg").read_bytes()
+    quick = {Path(p.path).name: p.kind for p in backup.check(con, drive / FOLDER).problems}
+    assert quick == {"a.png": backup.MISSING, "broken.jpg": backup.CHANGED}
+    found = full(con, drive)
+    kinds = {Path(p.path).name: p.kind for p in found.problems}
+    assert kinds == quick | {"b.png": backup.DAMAGED} and len(found.fixable) == 3
+    assert backup.repair(found, con) == 0
+    assert files(copied.parent) == originals == files(photos)
+    aside = files(drive / FOLDER / backup.ASIDE)
+    assert sorted(aside.values()) == sorted([spoilt, edited])  # nothing is deleted
+    assert not full(con, drive).problems and not backup.look(con, drive).missing
+
+
+def test_what_is_ignored_is_not_told_until_it_changes_again(con, copied, drive, photos):
+    (copied / "a.png").unlink()
+    spoil(copied / "b.png")
+    backup.ignore(full(con, drive))
+    found = full(con, drive)
+    assert not found.problems and found.ignored == 2
+    assert not backup.look(con, drive).missing  # it was deleted on purpose
+    con.execute("UPDATE files SET state = ?", (db.PENDING,))  # even if its contents are not known
+    assert not backup.look(con, drive).missing
+    assert len(full(con, drive, again=True).problems) == 2
+    (copied / "b.png").write_bytes(b"and again")
+    os.utime(copied / "b.png", (1, 1))
+    assert [p.kind for p in full(con, drive).problems] == [backup.CHANGED]
+    assert backup.repair(full(con, drive, again=True), con) == 0
+    assert not full(con, drive).ignored and files(copied.parent) == files(photos)
+
+
+def test_a_bad_original_never_goes_over_the_copy(con, copied, drive, photos):
+    spoil(copied / "a.png")
+    spoil(copied / "b.png")
+    (photos / "2012" / "a.png").write_bytes(b"another picture")
+    (photos / "2012" / "b.png").unlink()
+    before = files(copied)
+    found = full(con, drive)
+    assert len(found.problems) == 2 and len(found.fixable) == 1
+    assert backup.repair(found, con) == 2
+    assert files(copied) == before and len(full(con, drive).problems) == 2
+
+
+def test_a_repair_that_is_cut_loses_nothing(con, copied, drive):
+    spoil(copied / "a.png")
+    before = files(copied)
+
+    def cut(size):
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        backup.repair(full(con, drive), con, cut)
+    assert files(copied) == before
+    (copied / "a.png.new").write_bytes(b"left by a power cut")
+    assert backup.repair(full(con, drive), con) == 0 and not full(con, drive).problems
+    assert not list(drive.rglob("*.new"))
+
+
+def test_damaged_names_are_made_again(con, copied, drive):
+    names = next((drive / FOLDER / backup.NAMES).glob("*.db"))
+    names.write_bytes(names.read_bytes()[:5000])
+    found = full(con, drive)
+    assert found.names == [names.name]
+    assert backup.repair(found, con) == 0 and not full(con, drive).names
+    assert (drive / FOLDER / backup.ASIDE / backup.NAMES / names.name).stat().st_size == 5000
+
+
+def test_a_copy_that_lost_its_list_is_noted_again(con, copied, drive):
+    (drive / FOLDER / backup.LIST).unlink()
+    assert full(con, drive).seen == 3
+    spoil(copied / "a.png")
+    assert [p.kind for p in full(con, drive).problems] == [backup.DAMAGED]

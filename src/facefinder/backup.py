@@ -1,8 +1,8 @@
 """Copy the photos of the user, and what is known of them, to another disk, and bring them back.
 
 Everything is in one folder of its own, with the same folders inside as the original, so that it can
-be used without this program. Nothing in it is ever deleted or replaced, and nothing out of it is
-touched.
+be used without this program. Nothing in it is ever deleted: what is repaired is put aside. And
+nothing out of it is touched.
 """
 
 import hashlib
@@ -33,6 +33,7 @@ NAMES = "Nombres y caras"
 LIST = "lista.json"
 README = "LEEME.txt"
 BACK = "Fotos recuperadas"
+ASIDE = "Apartadas"  # what was damaged or changed in the copy, once the good one is put back
 FREE = 200_000_000  # bytes left without using
 PIECE = 1 << 20
 SAMPLE = 1 << 16  # bytes compared at the beginning, the middle and the end
@@ -110,7 +111,7 @@ def _same(one: Path, other: Path) -> bool:
 
 def _read_list(folder: Path) -> dict:
     """Return what is known of a copy. Without it, the files are compared again."""
-    empty = {"roots": {}, "files": {}, "outside": {}}
+    empty = {"roots": {}, "files": {}, "outside": {}, "ignored": {}}
     try:
         found = json.loads((folder / LIST).read_text("utf-8"))
         return empty | {key: value for key, value in found.items() if isinstance(value, dict)}
@@ -199,6 +200,9 @@ def look(
     plan = Plan(folder, roots=dict(listed["roots"]))
     copied = list_files(folder / PHOTOS)[0] if (folder / PHOTOS).is_dir() else {}
     there = {path.casefold(): (path, size) for path, (size, _) in copied.items()}
+    for path, state in listed["ignored"].items():  # the user does not want them back
+        if state == MISSING and path in listed["files"]:
+            there.setdefault(path.casefold(), (path, listed["files"][path][0]))
     known = {
         entry[2]: path
         for path, entry in listed["files"].items()
@@ -330,16 +334,21 @@ def _explain(folder: Path) -> None:
     (folder / README).write_text(
         "Copia de seguridad hecha con Facefinder.\n\n"
         f"- «{PHOTOS}»: las fotos y los vídeos originales, en sus mismas carpetas.\n"
-        f"- «{NAMES}»: quién sale en cada una. No tiene contraseña.\n\n"
+        f"- «{NAMES}»: quién sale en cada una. No tiene contraseña.\n"
+        f"- «{ASIDE}»: las que estaban dañadas o cambiadas, si has arreglado alguna.\n\n"
         "Para recuperarlo todo, instala Facefinder y elige «Recuperar una copia».\n"
         "Las fotos también se pueden abrir y copiar sin él.\n",
         "utf-8",
     )
 
 
+def _names_file(con: sqlite3.Connection, folder: Path) -> Path:
+    return folder / NAMES / f"{clean_name(computer_name(con))}.db"
+
+
 def _copy_names(con: sqlite3.Connection, folder: Path) -> None:
     """Copy the names, the faces and all that the user decided, without the keys of this one."""
-    target = folder / NAMES / f"{clean_name(computer_name(con))}.db"
+    target = _names_file(con, folder)
     target.parent.mkdir(exist_ok=True)
     partial = target.with_suffix(".part")
     partial.unlink(missing_ok=True)
@@ -354,6 +363,213 @@ def _copy_names(con: sqlite3.Connection, folder: Path) -> None:
     finally:
         copy.close()
     partial.replace(target)
+
+
+# To see whether the copy is still well, and to repair it
+
+MISSING, DAMAGED, CHANGED = "missing", "damaged", "changed"
+
+
+@dataclass
+class Problem:
+    """A photo of the copy that is not as it was left."""
+
+    path: str  # relative to the folder of the photos
+    kind: str
+    state: str  # how it is now, to know later whether it is still the same
+    sources: list[Path]  # where the same photo may be in this computer
+
+
+@dataclass
+class Check:
+    """How a copy is."""
+
+    folder: Path
+    problems: list[Problem] = field(default_factory=list)
+    seen: int = 0
+    ignored: int = 0  # they are not well, but the user does not mind
+    outside: int = 0  # they were out of the copy, in the same disk, and are no longer there
+    names: list[str] = field(default_factory=list)  # the files with the names that are damaged
+
+    def of(self, kind: str) -> list[Problem]:
+        return [problem for problem in self.problems if problem.kind == kind]
+
+    @property
+    def fixable(self) -> list[Problem]:
+        return [problem for problem in self.problems if problem.sources]
+
+
+def _digest(path: Path, going: Going) -> str:
+    digest = hashlib.sha256()
+    with _long(path).open("rb") as file:
+        while piece := file.read(PIECE):
+            digest.update(piece)
+            going(len(piece))
+    return digest.hexdigest()
+
+
+def _is_other_day(one: int, other: int) -> bool:
+    """Tell whether a file was written again. Some disks change the date by whole hours."""
+    apart = abs(one - other) % 3600
+    return min(apart, 3600 - apart) > 2
+
+
+def weigh(folder: Path) -> int:
+    """Return how many bytes have to be read to check a copy."""
+    return sum(size for size, _ in list_files(folder / PHOTOS)[0].values())
+
+
+def check(
+    con: sqlite3.Connection, folder: Path, going: Going | None = None, again: bool = False
+) -> Check:
+    """Compare the copy with what was left in it. Nothing is written in the photos.
+
+    Without 'going' it is quick, and only sees what is missing or has another size. With it, each
+    photo is read whole, and those that were not in the list are noted. What the user ignored is
+    only told again if it has changed since then.
+    """
+    listed = _read_list(folder)
+    found = Check(folder)
+    sources = _find_sources(con, listed)
+    there = list_files(folder / PHOTOS)[0] if (folder / PHOTOS).is_dir() else {}
+    if listed["files"] and not folder.is_dir():
+        raise BackupError("El disco se ha desconectado. Conéctalo y vuelve a empezar.")
+    for path, (size, modified, digest) in listed["files"].items():
+        found.seen += 1
+        now, at = there.get(path, (None, 0))
+        kind, state = "", f"{now}:{at}"
+        if now is None:
+            kind = state = MISSING
+        elif now != size:
+            kind = CHANGED if _is_other_day(at, modified) else DAMAGED
+        elif going and digest:
+            try:
+                same = _digest(folder / PHOTOS / path, going) == digest
+            except OSError as error:
+                if not folder.is_dir():
+                    raise BackupError(
+                        "El disco se ha desconectado. Conéctalo y vuelve a empezar."
+                    ) from error
+                log.warning("Damaged in the backup: %s, %s", path, error)
+                same = False
+            if not same:
+                kind = CHANGED if _is_other_day(at, modified) else DAMAGED
+        if not kind:
+            continue
+        if listed["ignored"].get(path) == state and not again:
+            found.ignored += 1
+            continue
+        good = [*sources.get(digest, ()), *sources.get(path, ())] if digest else []
+        good = [source for source in dict.fromkeys(good) if source.is_file()]
+        found.problems.append(Problem(path, kind, state, good))
+    found.outside = sum(not (folder.parent / path).is_file() for path in listed["outside"].values())
+    if going:
+        for path in there.keys() - listed["files"].keys():  # the list was lost, so it begins again
+            try:
+                listed["files"][path] = [*there[path], _digest(folder / PHOTOS / path, going)]
+                found.seen += 1
+            except OSError as error:
+                log.warning("Not read in the backup: %s, %s", path, error)
+        if folder.is_dir():
+            _write_list(folder, listed)
+        for names in sorted((folder / NAMES).glob("*.db")):
+            if not _is_sound(names):
+                found.names.append(names.name)
+    return found
+
+
+def _find_sources(con: sqlite3.Connection, listed: dict) -> dict[str, list[Path]]:
+    """Return where each photo is in this computer, by its contents and by its name there."""
+    found: dict[str, list[Path]] = defaultdict(list)
+    for group in _find_files(con, None, None):
+        for file in group:
+            path = Path(file.root, file.path)
+            if file.hash:
+                found[file.hash].append(path)
+            if root := listed["roots"].get(file.root):
+                found[PurePosixPath(root, file.path).as_posix()].append(path)
+    return found
+
+
+def _is_sound(path: Path) -> bool:
+    """Tell whether a file with the names can be read whole."""
+    try:
+        con = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro&immutable=1", uri=True)
+        try:
+            return con.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return False
+
+
+def repair(found: Check, con: sqlite3.Connection, going: Going = lambda size: None) -> int:
+    """Put back the good photos, and set the others aside. Return how many could not be."""
+    folder = found.folder
+    listed = _read_list(folder)
+    failed = 0
+    try:
+        for problem in found.problems:
+            if _put_back(folder, problem, listed["files"][problem.path], going):
+                listed["ignored"].pop(problem.path, None)
+            else:
+                failed += 1
+        mine = _names_file(con, folder)
+        if mine.name in found.names:
+            aside = _aside(folder, f"{NAMES}/{mine.name}")
+            mine.rename(aside)
+            _copy_names(con, folder)
+        failed += sum(name != mine.name for name in found.names)
+    except OSError as error:
+        log.warning("The backup could not be repaired: %s", error)
+        raise BackupError(
+            "No se puede escribir en ese disco. Comprueba que está conectado."
+        ) from error
+    finally:
+        if folder.is_dir():
+            _write_list(folder, listed)
+    return failed
+
+
+def _aside(folder: Path, path: str) -> Path:
+    """Return a free place for something that is set aside."""
+    first = _long(folder / ASIDE / path)
+    first.parent.mkdir(parents=True, exist_ok=True)
+    tries = (first if n == 1 else first.with_stem(f"{first.stem} ({n})") for n in count(1))
+    return next(one for one in tries if not one.exists())
+
+
+def _put_back(folder: Path, problem: Problem, entry: list, going: Going) -> bool:
+    """Copy one photo again, and only then set aside the one there was."""
+    target = _long(folder / PHOTOS / problem.path)
+    new = target.with_name(f"{target.name}.new")
+    for source in problem.sources:
+        if shutil.disk_usage(folder).free < entry[0] + FREE:
+            raise BackupError("No queda sitio en el disco para arreglarlas todas.")
+        new.unlink(missing_ok=True)  # left when it was cut
+        try:
+            stat, digest = _copy(source, new, going)
+        except OSError as error:
+            if not folder.is_dir():
+                raise
+            log.warning("Not copied to the backup: %s, %s", source, error)
+            continue
+        if digest != entry[2]:  # the one of this computer is not the same any more
+            new.unlink()
+            continue
+        if target.exists():
+            target.rename(_aside(folder, problem.path))
+        new.rename(target)
+        entry[:2] = [stat.st_size, int(stat.st_mtime)]
+        return True
+    return False
+
+
+def ignore(found: Check) -> None:
+    """Do not tell these again while they stay as they are."""
+    listed = _read_list(found.folder)
+    listed["ignored"] |= {problem.path: problem.state for problem in found.problems}
+    _write_list(found.folder, listed)
 
 
 def find_copy(place: Path) -> Path | None:
