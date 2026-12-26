@@ -75,6 +75,7 @@ ordenador: sigue donde lo dejó.
 | Elegir qué fotos van en el disco de la tele | «Biblioteca», «Disco para la tele», «Qué fotos»: por personas, años y lugar, como en una búsqueda. Debajo se eligen las carpetas. Después solo se añaden las fotos nuevas que lo cumplan |
 | Elegir quién puede ser invitado con el ordenador apagado | En el mismo sitio, «Quién podrá ser invitado sin el ordenador»: abre un grupo y toca las caras |
 | Hacer una copia de seguridad de las fotos | «Biblioteca», «Copia de seguridad», «Hacer una copia» |
+| Ver si la copia sigue bien, y arreglarla | «Biblioteca», «Copia de seguridad», elige el disco, «Revisar la copia» |
 | Copiar solo a alguien, unos años o un viaje | Búscalo en «Fotos» o ábrelo en «Viajes», botón de los tres puntos, «Copia de seguridad» |
 | Recuperar las fotos de una copia | En la primera pantalla, «Recuperar una copia». O en «Biblioteca», «Copia de seguridad», abajo |
 | Compartirlo todo con otro ordenador | «Biblioteca», «Otros ordenadores de casa», «Emparejar» |
@@ -111,6 +112,8 @@ Guarda en otro disco las fotos y los vídeos originales, con los nombres y las c
 - Solo copia lo que falta. Si una foto ya está en otra carpeta de ese disco, no la repite: si la borras de ahí, se pierde. Con «Copia completa» se copia todo.
 - Nunca borra nada. Si borras una foto del ordenador, sigue en la copia. Si la cambias, se guardan las dos.
 - No se hace sola: conecta el disco de vez en cuando y vuelve a copiar.
+- Para saber si sigue bien, elige el disco y pulsa «Revisar la copia». Lee todas las fotos y dice cuáles faltan, están dañadas o han cambiado. Con muchas tarda, y se puede parar.
+- «Arreglar» vuelve a copiar las que están mal, si la original está en este ordenador. Las que estaban mal no se borran: pasan a la carpeta «Apartadas» de la copia. «Ignorar» las deja como están y no avisa más, salvo que cambien otra vez.
 - Los nombres y las caras van sin contraseña. Quien tenga el disco puede verlos.
 - Si se corta o se desconecta el disco, vuelve a empezar: sigue por donde iba.
 

@@ -20,6 +20,7 @@ from .update import restart
 
 log = logging.getLogger(__name__)
 
+MOST = 100  # names of photos that are told, of those that are not well
 LAST = "backup"  # in the settings, where the last copy is and when it was finished
 
 
@@ -34,6 +35,8 @@ class Copier:
         self.text = ""  # how it ended
         self.where: Path | None = None  # what was brought back
         self.opens_again = False  # the names wait for that
+        self.found: backup.Check | None = None  # how the copy is
+        self.doing = "Copiando"
 
     @property
     def running(self) -> bool:
@@ -43,6 +46,28 @@ class Copier:
         """Copy what is missing."""
         self._start(lambda con: self._copy(con, plan, everything), plan.needed)
 
+    def check(self, folder: Path, again: bool = False) -> None:
+        """Read the copy whole, to see whether it is well."""
+
+        def work(con) -> None:
+            self.total = backup.weigh(folder)
+            self.found = backup.check(con, folder, self._going, again)
+
+        self._start(work, 0, "Revisando")
+
+    def repair(self, found: backup.Check) -> None:
+        """Put back what is not well in the copy."""
+
+        def work(con) -> None:
+            failed = backup.repair(found, con, self._going)
+            fixed = len(found.problems) + len(found.names) - failed
+            self.text = f"{count(fixed, 'arreglada', 'arregladas')}."
+            if failed:
+                self.text += f" {count(failed, 'sigue', 'siguen')} igual: aquí no está la original."
+
+        needed = sum(p.sources[0].stat().st_size for p in found.fixable if p.sources[0].exists())
+        self._start(work, needed, "Arreglando")
+
     def bring_back(self, plan: backup.Return) -> None:
         """Bring back all that there is in a copy."""
         self._start(lambda con: self._bring_back(con, plan), plan.needed)
@@ -51,9 +76,10 @@ class Copier:
         """Stop. What is copied stays."""
         self._stop = True
 
-    def _start(self, work: Callable, total: int) -> None:
+    def _start(self, work: Callable, total: int, doing: str = "Copiando") -> None:
         if self.running:
             return
+        self.doing, self.found = doing, None
         self.done, self.total, self.text = 0, total, ""
         self._stop, self.where, self.opens_again = False, None, False
         self._thread = threading.Thread(target=self._run, args=(work,), daemon=True)
@@ -70,6 +96,8 @@ class Copier:
             work(con)
         except KeyboardInterrupt:
             self.text = "Parado. Lo copiado se queda, y si vuelves a empezar sigue por donde iba."
+            if self.doing == "Revisando":
+                self.text = "Parado. No se ha terminado de revisar."
         except BackupError as error:
             self.text = str(error)
         except Exception:
@@ -135,31 +163,33 @@ def backup_page(lib: Library, chosen: tuple[str, list[int]] | None = None) -> No
     disks: list[tuple[Path, str]] = []
     place: Path | None = None
     plan: backup.Plan | None = None
+    quick: backup.Check | None = None  # what is seen of the copy without reading it whole
     problem = ""
 
     async def choose(path: Path) -> None:
         """See what is missing in a disk."""
-        nonlocal place, plan, looking, problem
+        nonlocal place, plan, quick, looking, problem
         place, plan, looking, problem = path, None, True, ""
         section.refresh()
         asked = path, set(used), whole, chosen
 
-        def look() -> backup.Plan:
+        def look() -> tuple[backup.Plan, backup.Check | None]:
             con = db.connect(lib.database)
             try:
                 only = None if len(used) == len(places) else sorted(used)
-                return backup.look(con, path, only, chosen and chosen[1], whole)
+                plan = backup.look(con, path, only, chosen and chosen[1], whole)
+                return plan, backup.check(con, plan.folder) if backup.find_copy(path) else None
             finally:
                 con.close()
 
         try:
-            found = await run.io_bound(look)
+            found, state = await run.io_bound(look)
         except (BackupError, OSError) as error:
-            found = None
+            found = state = None
             said = str(error) if isinstance(error, BackupError) else "No se puede leer ese disco."
         if asked != (place, used, whole, chosen):  # it was changed meanwhile
             return
-        plan, looking, problem = found, False, "" if found else said
+        plan, quick, looking, problem = found, state, False, "" if found else said
         section.refresh()
 
     async def again() -> None:
@@ -285,12 +315,107 @@ def backup_page(lib: Library, chosen: tuple[str, list[int]] | None = None) -> No
         text = "Copiar" if plan.missing else "Poner al día"
         button(text if plan.fits else "Copiar lo que quepa", begin,
                "main" if plan.fits else "").style("margin-top:18px")  # fmt: skip
+        if quick:
+            health(quick)
+
+    def health(found: backup.Check) -> None:
+        """Say how the copy that there was is, and offer to read it whole."""
+        html("La copia que ya tenías" + info(
+            "Un disco puede estropear una foto sin avisar. «Revisar la copia» las lee todas y las"
+            " compara con las que copiaste. Con muchas tarda, y se puede parar."
+        ), "h2").classes("gap")  # fmt: skip
+        many = len(found.problems)
+        text = f"{count(many, 'foto falta o ha cambiado', 'fotos faltan o han cambiado')}."
+        html(text if many else "A simple vista no falta nada.", "p").classes("mute").style(
+            "margin:4px 0 14px"
+        )
+        with ui.element("div").classes("row"):
+            if many:
+                button("Ver qué ha pasado", lambda: show(found))
+            button("Revisar la copia", lambda: revise(found.folder), "plain" if many else "")
+
+    def show(found: backup.Check) -> None:
+        copier.found = found
+        section.refresh()
+
+    def revise(folder: Path, again: bool = False) -> None:
+        copier.check(folder, again)
+        section.refresh()
+
+    def checked(found: backup.Check) -> None:
+        """Say what is not well in the copy, and ask what to do."""
+        problems, outside = found.problems, found.outside
+        bad = len(problems) + len(found.names)
+        seen = count(found.seen, "foto o vídeo", "fotos y vídeos")
+        html("La copia tiene algo que mirar" if bad else "La copia está bien", "h2").classes("gap")
+        if not bad:
+            html(f"{seen}, como los dejaste.", "p").classes("mute").props("role=status")
+        for kind, one, more, why in (
+            (backup.MISSING, "falta", "faltan", "Se han borrado de la copia."),
+            (backup.DAMAGED, "está dañada", "están dañadas",
+             "El disco ya no devuelve lo que se copió. Si pasa más veces, cambia de disco."),
+            (backup.CHANGED, "ha cambiado", "han cambiado", "Alguien las ha modificado ahí."),
+        ):  # fmt: skip
+            if some := found.of(kind):
+                with ui.element("div").classes("place"):
+                    html(f"<b>{count(len(some), one, more)}</b><small>{why}</small>")
+                with ui.element("details").classes("tip").style("margin:0 0 10px"):
+                    html("Cuáles son", "summary")
+                    names = "<br>".join(escape(problem.path) for problem in some[:MOST])
+                    rest = len(some) - MOST
+                    html(names + (f"<br>Y {number(rest)} más" if rest > 0 else ""), "p")
+        if found.names:
+            html("Los nombres y las caras de la copia están dañados.", "p").style("margin-top:14px")
+        if outside:
+            text = count(outside, "foto que estaba", "fotos que estaban")
+            html(f"{text} en otra carpeta de ese disco ya no está ahí. Pulsa «Copiar» para tenerla"
+                 " en la copia." if outside == 1 else
+                 f"{text} en otras carpetas de ese disco ya no están ahí. Pulsa «Copiar» para"
+                 " tenerlas en la copia.", "p").style("margin-top:14px")  # fmt: skip
+        if found.ignored:
+            with ui.element("div").classes("row").style("margin-top:14px"):
+                text = count(found.ignored, "que ignoraste sigue", "que ignoraste siguen")
+                html(f"{text} igual.", "span").classes("mute")
+                button("Verlas", lambda: revise(found.folder, True), "plain")
+        lost = len(problems) - len(found.fixable)
+        if bad:
+            html("«Arreglar» vuelve a copiar las de este ordenador. No borra nada: las que están"
+                 f" mal pasan a la carpeta «{backup.ASIDE}» de la copia.", "p").classes(
+                "mute").style("margin-top:14px")  # fmt: skip
+        if lost:
+            html(f"{count(lost, 'no se puede', 'no se pueden')} arreglar ahora: la foto original no"
+                 " está en este ordenador, o su disco no está conectado.", "p").classes(
+                "mute")  # fmt: skip
+        with ui.element("div").classes("row").style("margin-top:18px"):
+            if found.fixable or found.names:
+                button("Arreglar", lambda: mend(found), "main")
+            if problems:
+                button("Ignorar", lambda: leave(found))
+            button("Ahora no" if bad else "Vale", back, "plain" if bad else "main")
+
+    def mend(found: backup.Check) -> None:
+        copier.repair(found)
+        section.refresh()
+
+    async def leave(found: backup.Check) -> None:
+        try:
+            await run.io_bound(backup.ignore, found)
+        except OSError:
+            tell("No se puede escribir en ese disco. Comprueba que está conectado.")
+            return
+        tell("No se te volverá a avisar, salvo que cambien otra vez.")
+        await back()
+
+    async def back() -> None:
+        copier.found = None
+        section.refresh()
+        await again()
 
     def going() -> None:
         share = copier.done / copier.total if copier.total else 0
         text = f"{write_size(copier.done)} de {write_size(copier.total)}"
         with ui.element("div").classes("place gap"):
-            html(f"<b>Copiando</b><small role=status>{text}</small>")
+            html(f"<b>{copier.doing}</b><small role=status>{text}</small>")
             button("Parar", copier.stop)
         html(f'<i style="width:{100 * share:.1f}%"></i>').classes("meter")
         html("Puedes seguir usando Facefinder. No desconectes el disco.", "p").classes("mute")
@@ -307,6 +432,7 @@ def backup_page(lib: Library, chosen: tuple[str, list[int]] | None = None) -> No
 
     def forget() -> None:
         nonlocal place, plan, looking
+        copier.found = None
         copier.text, place, plan, looking = "", None, None, False
         section.refresh()
 
@@ -326,6 +452,8 @@ def backup_page(lib: Library, chosen: tuple[str, list[int]] | None = None) -> No
             going()
         elif copier.text:
             ended()
+        elif copier.found:
+            checked(copier.found)
         elif places:
             what()
             where()
