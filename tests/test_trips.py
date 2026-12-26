@@ -190,6 +190,12 @@ def test_the_guests_only_see_photos_of_theirs_also_in_a_trip(travelled) -> None:
     saver.settings.guests = [ben]  # Ben was not there: any of the photos of Ben
     assert _usable(saver) and not saver._chooser.places
     assert all(p.who == {ben} for p in saver._chooser.photos.values())
+    # The landscapes come too if they are wanted, but only where the guests were
+    saver.change(guest_scenery=True)
+    assert _usable(saver) and not saver._chooser.places
+    assert all(p.who == {ben} for p in saver._chooser.photos.values())
+    saver.settings.guests = [ana]
+    assert _usable(saver) == set(trip[:3]) and saver._chooser.places == set(trip[4:])
 
 
 def test_the_screens_and_papers_of_a_trip_are_not_shown(travelled) -> None:

@@ -188,7 +188,11 @@ def disk_section(lib: Library) -> None:
 
     def amount() -> None:
         with ui.element("div").classes("row").style("margin:14px 0"):
-            html("Cuántas fotos", "span")
+            html("Cuántas fotos" + info(
+                "Lleva las que salen ahora en la tele sin invitados: esas personas y esos años. Si"
+                " luego cambias el salvapantallas, el disco sigue igual hasta que lo guardes aquí"
+                " otra vez. Cualquier ordenador de la casa le añade las suyas."
+            ), "span")  # fmt: skip
             switch(SOME, most, set_most)
         with ui.element("div").classes("row").style("margin:14px 0"):
             html("Calidad" + info(

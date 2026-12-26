@@ -50,7 +50,7 @@ MORE = (
 CHOICES = (
     "years", "trips", "everything", "seconds", "memory", "calm", "pairs", "pairs_every",
     "birthdays", "birthdays_every", "place", "date", "clock", "scenery", "videos", "volume",
-    "all_photos", "screens_control", "usual_asked", "pin",
+    "guest_scenery", "all_photos", "screens_control", "usual_asked", "pin",
 )  # fmt: skip
 CHOSEN = ("family", "avoid")  # the same, with people
 TELEVISION = ("tv_ip", "cast_id", "house")  # in the settings of the program

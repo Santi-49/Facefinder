@@ -78,7 +78,15 @@ SECRET = (
     "screen_key",
     "pin",
 )  # only the computer changes them
-AGAIN = {"years", "trips", "scenery", "hidden", "avoid", "memory"}  # other photos come
+AGAIN = {
+    "years",
+    "trips",
+    "scenery",
+    "guest_scenery",
+    "hidden",
+    "avoid",
+    "memory",
+}  # other photos come
 OF_THE_GUESTS = ("guests", "since", "until", "later")  # they change together
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS shown (photo_id INTEGER PRIMARY KEY, at REAL NOT NULL);
@@ -118,6 +126,7 @@ class Settings:
     date: bool = True
     clock: bool = False
     scenery: bool = True  # between the photos of a trip, some of the places
+    guest_scenery: bool = False  # the same with guests, of the trips where they were
     videos: bool = False
     volume: int = 0  # percentage
     all_photos: bool = False  # whether the guests can look for all theirs, not only those kept
@@ -1719,7 +1728,7 @@ class Saver:
         return (
             tuple(self._chosen()), tuple(self._visiting()), self._guests() and show.until,
             show.everything,
-            tuple(show.years), tuple(show.trips), show.scenery,
+            tuple(show.years), tuple(show.trips), show.scenery, show.guest_scenery,
             tuple(show.hidden), tuple(show.avoid), tuple(self._away()),
             show.videos, show.calm, show.seconds,
             show.pairs and show.pairs_every, show.birthdays and show.birthdays_every,
@@ -2048,7 +2057,7 @@ class Saver:
         done += [(s.birthday, s.photos[0].year) for s in self._queue if s.birthday]
         alone = not self._guests()
         usable, scenery = self._load_usable(
-            self._con, people, show, self._away(), alone, self._lost
+            self._con, people, show, self._away(), alone, self._lost, self._visiting()
         )
         looks = load_looks(self._con, usable.keys() | shown.keys())
         self._chooser = Chooser(
@@ -2083,27 +2092,36 @@ class Saver:
         away: list[int],
         alone: bool,
         lost: Iterable[int] = (),
+        guests: Iterable[int] = (),
     ) -> tuple[dict[int, Photo], list[list[Photo]]]:
         """Return the photos that can be shown, and those of the landscapes of each trip."""
-        nobody = alone and (show.everything or show.scenery or bool(show.trips))
-        photos = load_photos(con, people, show.videos, show.hidden, show.avoid + away, nobody)
+        visit = not alone and show.guest_scenery and set(guests)
+        nobody = visit or alone and (show.everything or show.scenery or bool(show.trips))
+        photos = load_photos(con, people, show.videos, show.hidden, show.avoid + away, bool(nobody))
         photos = {i: photo for i, photo in photos.items() if i not in lost}
-        photos = self._chosen_ones(con, photos, show)
+        photos = self._chosen_ones(con, photos, show, bool(visit))
         # With only some trips, everything good in them is shown
         travelling = show.trips and photos.keys() <= self._trips.photos(con, show.trips)
+        if visit:  # nothing of a trip of the house alone
+            scenery = [t for t in self._scenery(con, photos) if any(p.who & visit for p in t)]
+            return {i: photo for i, photo in photos.items() if not photo.nobody}, scenery
         if not alone or show.everything or travelling:
             return photos, []
         scenery = self._scenery(con, photos) if show.scenery else []
         return {i: photo for i, photo in photos.items() if not photo.nobody}, scenery
 
-    def _chosen_ones(self, con, photos: dict[int, Photo], show: Settings) -> dict[int, Photo]:
+    def _chosen_ones(
+        self, con, photos: dict[int, Photo], show: Settings, visit: bool = False
+    ) -> dict[int, Photo]:
         """Leave only the photos of the years and the trips that the user wants."""
         if show.years:
             photos = {i: photo for i, photo in photos.items() if photo.year in show.years}
         if show.trips:
             inside = self._trips.photos(con, show.trips)
             # The guests may not have been there: then, any of theirs
-            photos = {i: photo for i, photo in photos.items() if i in inside} or photos
+            some = {i: photo for i, photo in photos.items() if i in inside}
+            theirs = some if not visit else [p for p in some.values() if not p.nobody]
+            photos = some if theirs else photos
         return photos
 
     def _scenery(self, con: sqlite3.Connection, photos: dict[int, Photo]) -> list[list[Photo]]:

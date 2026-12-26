@@ -47,8 +47,7 @@ ordenador: sigue donde lo dejó.
 | Que alguien no salga nunca | «Salvapantallas», «Quién sale»: botón derecho en su cara, o déjala pulsada en el móvil. Otra vez para que vuelva |
 | Recuperar una foto que quitaste de la tele | «Salvapantallas», «Ajustes avanzados», «Fotos que quitaste» |
 | Ver la tele o descargar fotos desde el móvil | «Salvapantallas», «Móviles y otras pantallas» |
-| Que salgan también fotos sin nadie de casa | «Salvapantallas», «Ajustes avanzados», «Cuando no hay invitados» |
-| Que salgan o no los paisajes de un viaje | «Salvapantallas», «Ajustes avanzados», «Paisajes de los viajes» |
+| Que salgan solo fotos con personas, también paisajes, o todas | «Salvapantallas», «Qué sale». Se elige aparte para cuando hay invitados, y también en «Preparar invitados» |
 | Que vuelvan a salir las fotos vistas hace poco | «Salvapantallas», «Ajustes avanzados», «Recordar las vistas» |
 | Preparar una visita | «Salvapantallas», «Preparar invitados» |
 | Poner un PIN | «Salvapantallas», «La tele y los móviles», «PIN para el móvil» |
