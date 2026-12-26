@@ -130,7 +130,7 @@ def saver(con, tmp_path):
     made = Saver(tmp_path / "faces.db", media)
     made.turn_on(True)
     end = time.monotonic() + 10
-    while not made.state()["next"] and time.monotonic() < end:
+    while not any(map(made._is_ready, list(made._queue))) and time.monotonic() < end:
         time.sleep(0.02)
     yield made
     made.turn_on(False)
