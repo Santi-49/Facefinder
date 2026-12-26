@@ -282,6 +282,7 @@ class Sharing:
         self.saw: Callable[[], None] = lambda: None  # something was seen in another television
         self._seen: dict[str, tuple[list, list, float]] = {}  # what each one knew the last time
         self.page: Callable[[], str] = lambda: ""  # what a television opens here
+        self._folders: dict[str, list] = {}  # what each one shares: their ids and names
         self._pages: dict[str, str] = {}  # the same of each one, for the disk of the television
         self.port = 0  # where this one answers the others
         self._places: dict[str, tuple[str, int]] = {}  # from where the others call
@@ -412,7 +413,10 @@ class Sharing:
                         "INSERT OR REPLACE INTO settings VALUES (?, ?)", (MET, json.dumps(met))
                     )
             parted = db.read_setting(con, PARTED, {})
-            return {"members": members, "parted": parted, "page": self.page()}
+            return {
+                "members": members, "parted": parted, "page": self.page(),
+                "folders": self._list_folders(con),
+            }  # fmt: skip
         finally:
             con.close()
 
@@ -609,9 +613,11 @@ class Sharing:
             members: Annotated[list[dict], Body(max_length=50)],
             parted: Annotated[dict[str, float], Body()],
             page: Annotated[str, Body(max_length=200)] = "",
+            folders: Annotated[list | None, Body()] = None,
             computer: str = Depends(check),
         ) -> dict:
             self._hear_page(computer, page, request.client.host)
+            self._hear_folders(computer, folders or [])
             told = self._tell_house(computer)
             self._hear_house(members, parted)
             return told
@@ -744,6 +750,24 @@ class Sharing:
         return photo and _text(_read(self._media.path("thumb", photo[0])))
 
     # The television, which only one of them has at a time
+
+    def _list_folders(self, con: sqlite3.Connection) -> list:
+        """Return the folders that are shared, to choose them from any computer."""
+        private = db.read_setting(con, sync.PRIVATE, [])
+        rows = con.execute("SELECT id, path FROM folders WHERE active ORDER BY id")
+        return [[one, Path(path).name or path] for one, path in rows if one not in private]
+
+    def folders(self) -> dict[str, tuple[str, list]]:
+        """Return the name of each of the other computers, and the folders that it shares."""
+        pairs = self.pairs()
+        return {
+            computer: (pairs[computer]["name"], some)
+            for computer, some in list(self._folders.items())
+            if computer in pairs and some
+        }
+
+    def _hear_folders(self, computer: str, told: list) -> None:
+        self._folders[computer] = [[int(one), str(name)[:100]] for one, name in told[:50]]
 
     def _hear_page(self, computer: str, page: str, ip: str) -> None:
         if there := _seen_from_here(page, ip):
@@ -1056,6 +1080,7 @@ class Sharing:
                     told = self._ask(pair, "house", self._tell_house(computer))
                     self._hear_house(told["members"], told["parted"])
                     self._hear_page(computer, str(told.get("page", "")), pair["ip"])
+                    self._hear_folders(computer, told.get("folders", []))
                 if self._has_news(con, computer, pair):
                     self.share()  # it is long, so it goes with the rest of the work
                     continue

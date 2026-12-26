@@ -416,3 +416,22 @@ def test_what_is_only_for_this_computer_does_not_go_to_the_disk(ready, con):
     with con:
         con.execute("INSERT OR REPLACE INTO settings VALUES ('private_folders', ?)", (folders,))
     assert not disk.list_wanted(saver)
+
+
+def test_only_the_folders_that_were_chosen_go(ready, con):
+    _, saver, _ = ready
+    paths = [path for (path,) in con.execute("SELECT path FROM files WHERE path LIKE '%.png'")]
+    folder = con.execute("SELECT id FROM folders").fetchone()[0]
+    top = paths[0].split("/")[0]
+    assert all(path.startswith(f"{top}/") for path in paths)
+
+    def many(**ours):
+        return len(disk.list_wanted(saver, 0, [], {"first": ours} if ours else {}))
+
+    every = {"in": [folder], "out": []}
+    assert many() == many(**every) == 2
+    assert many(**every | {"in": []}) == many(**every | {"out": [f"{folder}/{top}"]}) == 0
+    assert many(**every | {"out": [f"{folder}/{top[:-1]}"]}) == 2  # only that begins the same
+    before = saver.disk_mark
+    saver.choose_disk_folders({"first": every | {"in": []}, "another": every})
+    assert not disk.list_wanted(saver) and saver.disk_mark != before

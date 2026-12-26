@@ -72,6 +72,7 @@ ordenador: sigue donde lo dejó.
 | Poner en la tele las fotos de este ordenador | «Salvapantallas», «Ponerlas desde este» |
 | Que la tele funcione sin el ordenador | «Biblioteca», «Disco para la tele» |
 | Elegir la calidad del disco de la tele | «Biblioteca», «Disco para la tele». Pone lo que ocuparía cada una |
+| Elegir qué carpetas y qué personas van en el disco de la tele | «Biblioteca», «Disco para la tele». En las carpetas, «Elegir dentro». En las personas, abre un grupo y toca las caras |
 | Hacer una copia de seguridad de las fotos | «Biblioteca», «Copia de seguridad», «Hacer una copia» |
 | Copiar solo a alguien, unos años o un viaje | Búscalo en «Fotos» o ábrelo en «Viajes», botón de los tres puntos, «Copia de seguridad» |
 | Recuperar las fotos de una copia | En la primera pantalla, «Recuperar una copia». O en «Biblioteca», «Copia de seguridad», abajo |

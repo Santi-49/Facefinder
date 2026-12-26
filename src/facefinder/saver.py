@@ -1041,6 +1041,19 @@ class Saver:
                 "INSERT OR REPLACE INTO settings VALUES ('disk_people', ?)", (json.dumps(people),)
             )
 
+    @property
+    def disk_folders(self) -> dict[str, dict]:
+        """The folders of each computer that go to the disk: see disk.py. All, if it is not said."""
+        with self._lock:
+            return read_setting(self._con, "disk_folders", {})
+
+    def choose_disk_folders(self, folders: dict[str, dict]) -> None:
+        """Say which folders go to the disk."""
+        with self._lock, self._con:
+            self._con.execute(
+                "INSERT OR REPLACE INTO settings VALUES ('disk_folders', ?)", (json.dumps(folders),)
+            )
+
     def photos_of(self, people: list[int]) -> list[Photo]:
         """Return the photos that some people would see as guests."""
         with self._lock:
@@ -1700,7 +1713,9 @@ class Saver:
     def disk_mark(self) -> str:
         """What the photos of the disk are chosen with, to know if it changes."""
         with self._lock:
-            show = f"{self._saved('disk_show')} {self._saved('disk_family')}"
+            show = " ".join(
+                str(self._saved(name)) for name in ("disk_show", "disk_family", "disk_folders")
+            )
         return f"{self.disk_most} {self.disk_original} {self.disk_people} {show}"
 
     def limit_disk(self, most: int, original: bool = False) -> None:

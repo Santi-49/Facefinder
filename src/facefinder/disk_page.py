@@ -1,6 +1,7 @@
 """Prepare the disk of the television from the library, wherever it is connected."""
 
 import ctypes
+import json
 import logging
 import os
 import shutil
@@ -11,14 +12,16 @@ from pathlib import Path
 
 from nicegui import run, ui
 
-from . import disk
+from . import db, disk
+from .folders import list_folders, list_subfolders
 from .media import Media
 from .saver import Saver
-from .shell import Library, button, count, html, info, number, switch, tell
+from .shell import Library, button, count, face_url, html, info, number, switch, tell
 
 log = logging.getLogger(__name__)
 
 REMOVABLE, FIXED = 2, 3  # what GetDriveTypeW calls them
+CLOUD = ("Google Drive", "OneDrive", "Dropbox", "iCloud")  # they are not really disks
 SOME = {"500": 500, "2.000": 2000, "Todas": 0}
 
 
@@ -43,7 +46,8 @@ def list_disks() -> list[tuple[Path, str]]:
         if system or kernel.GetDriveTypeW(path) not in (REMOVABLE, FIXED):
             continue
         name = ctypes.create_unicode_buffer(261)
-        if kernel.GetVolumeInformationW(path, name, 261, None, None, None, None, 0):
+        known = kernel.GetVolumeInformationW(path, name, 261, None, None, None, None, 0)
+        if known and name.value not in CLOUD:
             found.append((Path(path), name.value or "Disco"))
     return found
 
@@ -114,6 +118,19 @@ def disk_section(lib: Library) -> None:
     original, who = False, set(saver.disk_people)  # nothing changes until it is saved
     weight: tuple[int, int, int] | None = None  # how many photos, and their two sizes
 
+    me = db.library(lib.con) or "first"
+    unfolded = ""  # the group whose faces are seen
+    inside = 0  # the folder whose folders are seen
+    sources: dict[str, dict] = {}
+
+    def read_sources() -> dict[str, dict]:
+        """Return the folders that go now. Those that nobody has left out, all of them."""
+        kept = saver.disk_folders
+        every = {me: [folder.id for folder in list_folders(lib.con)]}
+        others = lib.sharing.folders() if lib.sharing else {}
+        every |= {computer: [one for one, _ in some] for computer, (_, some) in others.items()}
+        return kept | {one: {"in": ids, "out": []} for one, ids in every.items() if one not in kept}
+
     def told() -> dict | None:
         return saver.state()["disk"]
 
@@ -176,14 +193,15 @@ def disk_section(lib: Library) -> None:
             button("Dejar de usarlo", leave, "plain")
 
     async def edit() -> None:
-        nonlocal opened, most, original, who
+        nonlocal opened, most, original, who, sources
         opened, most, original = True, saver.disk_most, saver.disk_original
-        who = set(saver.disk_people)
+        who, sources = set(saver.disk_people), read_sources()
         await measure()
 
     def change() -> None:
         """Choose again how many photos and who, with the disk where it is."""
         amount()
+        origins()
         guests()
         button("Guardar", use, "main")
 
@@ -222,9 +240,9 @@ def disk_section(lib: Library) -> None:
         nonlocal weight
         weight = None
         section.refresh()
-        asked = most, sorted(who)
-        found = await run.io_bound(disk.weigh, saver, *asked)
-        if asked == (most, sorted(who)):  # it may have been changed meanwhile
+        asked = most, sorted(who), json.dumps(sources)
+        found = await run.io_bound(disk.weigh, saver, *asked[:2], json.loads(asked[2]))
+        if asked == (most, sorted(who), json.dumps(sources)):  # it may have been changed meanwhile
             weight = found
             section.refresh()
 
@@ -232,6 +250,7 @@ def disk_section(lib: Library) -> None:
         html("Sirve uno que ya tenga cosas: no se tocan. Quien lo tenga puede ver esas fotos.",
              "p").classes("mute")  # fmt: skip
         amount()
+        origins()
         guests()
         if there and there["there"]:
             with ui.element("div").classes("place"):
@@ -250,18 +269,42 @@ def disk_section(lib: Library) -> None:
 
     def guests() -> None:
         """Let the user choose who can be a guest without the computer, by groups."""
-        _, families = saver.list_people()
-        groups = [family for family in families if not family["home"]]
+        everyone, families = saver.list_people()
+        named = {person["id"]: person for person in everyone}
+        groups = [
+            (family["name"], [i for i in family["people"] if i in named])
+            for family in families if not family["home"]
+        ]  # fmt: skip
+        grouped = {person for family in families for person in family["people"]}
+        groups.append(("Los demás", [person for person in named if person not in grouped]))
+        groups = [(name, some) for name, some in groups if some]
         if not groups:
             return
         chosen = who
         html("Quién podrá ser invitado sin el ordenador", "p").style("margin:18px 0 8px")
         with ui.element("div").classes("row"):
-            for group in groups:
-                on = set(group["people"]) <= chosen
-                button(f"{group['name']} ({len(group['people'])})",
-                       lambda g=group, on=on: turn(g["people"], not on),
-                       "main" if on else "").props(f"aria-pressed={str(on).lower()}")  # fmt: skip
+            for name, some in groups:
+                on = len(chosen & set(some))
+                kind = "main" if on == len(some) else "some" if on else ""
+                fold = button(name, lambda name=name: show_group(name), f"fold {kind}")
+                part = f"{on} de " if 0 < on < len(some) else ""
+                fold.props(f'data-amount="{part}{len(some)}"')
+                fold.props(f"aria-expanded={str(name == unfolded).lower()}")
+        for name, some in groups:
+            if name == unfolded:
+                whole = set(some) <= chosen
+                button("Quitar a todos" if whole else "Elegir a todos",
+                       lambda some=some, on=not whole: turn(some, on)
+                       ).style("margin:14px 0")  # fmt: skip
+                with ui.element("div").classes("strip").style("margin-bottom:14px"):
+                    for person in some:
+                        on = person in chosen
+                        face = ui.element("button").classes("who on" if on else "who")
+                        face.props(f"aria-pressed={str(on).lower()}")
+                        with face.on("click", lambda _, i=person, on=on: turn([i], not on)):
+                            html(f'<img src="{face_url(named[person]["face"])}" alt="">'
+                                 f"<b>{escape(named[person]['name'])}</b>"
+                                 ).style("display:contents")  # fmt: skip
         text = "Los de casa salen siempre. "
         text += (
             "El disco guarda el nombre y la cara de estas personas."
@@ -269,14 +312,74 @@ def disk_section(lib: Library) -> None:
         )  # fmt: skip
         html(text, "p").classes("mute").style("margin:8px 0 14px")
 
+    def show_group(name: str) -> None:
+        nonlocal unfolded
+        unfolded = "" if name == unfolded else name
+        section.refresh()
+
+    def tick_box(text: str, on: bool, change) -> None:
+        box = ui.element("button").classes("tick").on("click", change)
+        box.props(f'role=checkbox aria-checked={str(on).lower()} aria-label="{escape(text)}"')
+
+    def origins() -> None:
+        """Let the user choose the folders, also those that the other computers share."""
+        html("De qué carpetas" + info(
+            "Las de otros ordenadores de casa las lleva cada uno al disco, por la red, cuando está"
+            " encendido y el disco está en la tele. Las nuevas de estas carpetas llegan solas."
+        ), "p").style("margin:18px 0 8px")  # fmt: skip
+        for folder in list_folders(lib.con):
+            on = folder.id in sources[me]["in"]
+            with ui.element("div").classes("place"):
+                html(
+                    f"<b>{escape(str(folder.path))}</b>"
+                    f"<small>{count(folder.photos, 'foto o vídeo', 'fotos y vídeos')}</small>"
+                )
+                if on:
+                    here = folder.id == inside
+                    button("Cerrar" if here else "Elegir dentro",
+                           lambda i=folder.id: show_inside(i))  # fmt: skip
+                tick_box(str(folder.path), on, lambda _, i=folder.id: change_folder(me, i))
+            if on and folder.id == inside:
+                with ui.element("div").classes("branches"):
+                    for one in list_subfolders(lib.con, folder.id):
+                        key, name = f"{folder.id}/{one.path}", one.path
+                        used = key not in sources[me]["out"]
+                        with ui.element("div").classes("branch" if used else "branch out"):
+                            detail = count(one.photos, "foto o vídeo", "fotos y vídeos")
+                            html(f"<b>{escape(name)}</b><small>{detail}</small>")
+                            tick_box(name, used, lambda _, key=key: change_inside(key))
+        for computer, (name, some) in (lib.sharing.folders() if lib.sharing else {}).items():
+            for one, called in some:
+                with ui.element("div").classes("place"):
+                    html(f"<b>{escape(called)}</b><small>En {escape(name)}</small>")
+                    tick_box(called, one in sources.get(computer, {"in": [one]})["in"],
+                             lambda _, c=computer, i=one: change_folder(c, i))  # fmt: skip
+
+    def show_inside(folder: int) -> None:
+        nonlocal inside
+        inside = 0 if folder == inside else folder
+        section.refresh()
+
+    async def change_folder(computer: str, folder: int) -> None:
+        if computer not in sources:  # it has just been turned on
+            every = [one for one, _ in lib.sharing.folders()[computer][1]]
+            sources[computer] = {"in": every, "out": []}
+        some = set(sources[computer]["in"]) ^ {folder}
+        sources[computer] = sources[computer] | {"in": sorted(some)}
+        await measure()
+
+    async def change_inside(key: str) -> None:
+        sources[me] = sources[me] | {"out": sorted(set(sources[me]["out"]) ^ {key})}
+        await measure()
+
     async def turn(people: list[int], on: bool) -> None:
         nonlocal who
         who = who | set(people) if on else who - set(people)
         await measure()
 
     async def unfold() -> None:
-        nonlocal opened, disks
-        opened = not opened
+        nonlocal opened, disks, sources
+        opened, sources = not opened, read_sources()
         filler.text = ""
         disks = await run.io_bound(list_disks) if opened else []
         await measure() if opened else section.refresh()
@@ -295,6 +398,7 @@ def disk_section(lib: Library) -> None:
         nonlocal opened
         opened = False
         saver.choose_disk_people(sorted(who))
+        saver.choose_disk_folders(sources)
         filler.start(path, most, original)
         section.refresh()
 
@@ -302,6 +406,7 @@ def disk_section(lib: Library) -> None:
         nonlocal opened
         opened = False
         saver.choose_disk_people(sorted(who))
+        saver.choose_disk_folders(sources)
         saver.use_disk(True, most, original)
         section.refresh()
 

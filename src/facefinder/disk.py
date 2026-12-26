@@ -24,7 +24,7 @@ from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
 from . import sync
-from .db import files_of
+from .db import MISSING, files_of, library
 from .engine import decode
 from .media import PREVIEW_SIDE, Media, shrink, to_jpeg
 from .saver import Photo, Saver, write_date
@@ -78,8 +78,33 @@ def name_copy(photo: Photo, digest: bytes, original: bool = False) -> str:
     return text[:24] + ".jpg"
 
 
+def _choose_from(con: sqlite3.Connection, folders: dict[str, dict]) -> set[int] | None:
+    """Return the photos in the folders of this computer that were chosen, or None for all.
+
+    For each computer: 'in', the folders by their id, and 'out', those inside that do not go.
+    """
+    ours = folders.get(library(con) or "first")
+    if not ours:
+        return None
+    chosen, out = set(ours.get("in", [])), {}
+    for one in ours.get("out", []):
+        folder, _, path = one.partition("/")
+        out.setdefault(int(folder), []).append(f"{path}/")
+    outside = {folder: tuple(paths) for folder, paths in out.items()}
+    return {
+        photo
+        for photo, folder, path in con.execute(
+            "SELECT photo_id, folder_id, path FROM files WHERE state != ?", (MISSING,)
+        )
+        if folder in chosen and not path.startswith(outside.get(folder, ("\0",)))
+    }
+
+
 def list_wanted(
-    saver: Saver, most: int | None = None, guests: list[int] | None = None
+    saver: Saver,
+    most: int | None = None,
+    guests: list[int] | None = None,
+    folders: dict[str, dict] | None = None,
 ) -> dict[str, Photo]:
     """Return the photos for when there are no guests, and those of whoever can be one.
 
@@ -90,7 +115,12 @@ def list_wanted(
         hashes = dict(con.execute("SELECT id, hash FROM photos WHERE hash IS NOT NULL"))
         # The disk is of all the house: what is kept for this computer does not go there
         private = sync.find_private(con)[0] if sync.is_on(con) else set()
-        hashes = {photo: one for photo, one in hashes.items() if one.hex() not in private}
+        there = _choose_from(con, saver.disk_folders if folders is None else folders)
+        hashes = {
+            photo: one
+            for photo, one in hashes.items()
+            if one.hex() not in private and (there is None or photo in there)
+        }
     finally:
         con.close()
 
@@ -119,10 +149,13 @@ def list_wanted(
 
 
 def weigh(
-    saver: Saver, most: int | None = None, guests: list[int] | None = None
+    saver: Saver,
+    most: int | None = None,
+    guests: list[int] | None = None,
+    folders: dict[str, dict] | None = None,
 ) -> tuple[int, int, int]:
     """Return how many photos would go to the disk, and their bytes for a television and whole."""
-    wanted = list_wanted(saver, most, guests)
+    wanted = list_wanted(saver, most, guests, folders)
     con = sqlite3.connect(saver.database, timeout=30)
     try:
         sizes = dict(con.execute("SELECT photo_id, MAX(size) FROM files GROUP BY photo_id"))
