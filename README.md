@@ -138,10 +138,12 @@ src/facefinder/
 ├── index.py  engine.py  look.py  video.py      Look at the photos and videos
 ├── identify.py  group.py  absorb.py  suggest.py  Decide who is who
 ├── db.py  people.py  families.py  folders.py   What is known, and correcting it
-├── search.py  dates.py  places.py              Find it again
-├── app.py  shell.py  pages.py  viewer.py       The program
+├── search.py  dates.py  places.py  trips.py    Find it again
+├── app.py  shell.py  pages.py  viewer.py       The program, and its window in window.py
 ├── saver.py  saver_web.py  explore.py          The screensaver, the phones and the guests
 ├── television.py  update.py                    Set up the television, and new versions
+├── agents.py  cli.py                           The commands, also for AI agents
+├── disk.py  sync.py                            To be tried: a disk for the television, sharing names
 └── static/                                     Pages, styles and icons
 tv/       The app for the television
 tools/    The Windows installer
