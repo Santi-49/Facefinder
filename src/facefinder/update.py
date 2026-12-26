@@ -102,7 +102,7 @@ class Updater:
         if self.ready:
             return f"La {self.ready[0]} está lista para instalar."
         if self.coming:
-            return f"Descargando la {self.coming[0]}, {self.coming[1]:.0%}."
+            return f"Descargando la {self.coming[0]}, {self.coming[1] * 100:.0f} %."
         if self.looking:
             return "Buscando una versión nueva…"
         if self.soon:

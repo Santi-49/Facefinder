@@ -1381,6 +1381,14 @@ class Saver:
                 "nothing": bool(
                     self._chooser and not self._chooser.photos and not self._chooser.videos
                 ),
+                "starting": self._con.execute("SELECT 1 FROM files WHERE state = 0").fetchone()
+                is not None,
+                "unwanted": [
+                    photo
+                    for (photo,) in self._con.execute(
+                        "SELECT photo_id FROM unwanted ORDER BY photo_id DESC"
+                    )
+                ],
                 "all_years": self._years(),
                 "kept": list(self.kept()),
                 "folders": [{"id": f.id, "name": f.path.name} for f in list_folders(self._con)],
@@ -1944,6 +1952,11 @@ class Saver:
             slide = self._choose()
             if not slide:
                 break
+            before = self._queue[-1] if self._queue else self._first or self._current
+            for _ in range(TRIES):  # with few photos, the same one could come twice in a row
+                if not before or slide.photos != before.photos:
+                    break
+                slide = self._choose() or slide
             self._queue.append(slide)
         first = [self._first] if self._first else []
         for slide in [*first, *self._queue]:

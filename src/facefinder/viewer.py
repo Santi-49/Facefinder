@@ -183,7 +183,7 @@ class Viewer:
             )  # fmt: skip
             clock = ui.timer(
                 0.4,
-                lambda: waiting.set_content(f"<p>Preparando el vídeo, {done:.0%}</p>"),
+                lambda: waiting.set_content(f"<p>Preparando el vídeo, {done * 100:.0f} %</p>"),
                 immediate=False,
             )
         ready = await run.io_bound(self._lib.media.film, video, going)

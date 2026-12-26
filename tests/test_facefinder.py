@@ -2570,7 +2570,7 @@ def test_going_back_to_a_video_plays_it_whole(saver, monkeypatch, tmp_path) -> N
 
 def test_tells_how_much_of_the_models_is_missing(tmp_path, monkeypatch) -> None:
     fetcher = Fetcher(tmp_path)
-    assert fetcher.share == 0 and "0%" in fetcher.text
+    assert fetcher.share == 0 and "0 %" in fetcher.text
     monkeypatch.setitem(fetch.arrived, engine.ARCHIVE, 0.5)
     assert 0.1 < fetcher.share < 0.2
     for kept, *_ in fetch.FILES:
@@ -2929,3 +2929,25 @@ def test_an_installer_that_is_gone_is_looked_for_again(tmp_path, monkeypatch) ->
     monkeypatch.setattr(updater, "start", lambda: started.append(1))
     updater.install(lambda: pytest.fail("it closes and nothing opens"))
     assert started and updater.ready is None
+
+
+def test_reads_dates_with_the_name_of_the_month():
+    assert dates.parse("5 de mayo de 1980") == "1980-05-05"
+    assert dates.parse("Mayo de 1980") == "1980-05" and dates.parse("de mayo") is None
+
+
+def test_a_photo_taken_out_can_be_found_again(saver):
+    saver.reject(3)
+    assert saver.state()["unwanted"] == [3]
+    saver.reject(3, unwanted=False)
+    assert saver.state()["unwanted"] == []
+
+
+def test_with_few_photos_none_comes_twice_in_a_row(saver):
+    wait_for_photos(saver)
+    with saver._lock:
+        for _ in range(20):
+            saver._queue.clear()
+            saver._plan()
+            shown = [[photo.id for photo in slide.photos] for slide in saver._queue]
+            assert all(one != other for one, other in zip(shown, shown[1:], strict=False))

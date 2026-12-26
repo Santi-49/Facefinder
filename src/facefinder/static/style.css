@@ -199,6 +199,7 @@ input.title-field { border: 0; background: none; font-size: 34px; font-weight: 6
 .bar .btn:hover { background: rgb(128 140 134 / .5); }
 .bar .btn.plain { background: none; }
 .bar + .bar, .bar.note { z-index: 7000; }
+body:has(.bar:not(.note)) .bar.note { bottom: 98px; } /* above the one with what is chosen */
 
 /* Enlarged photo */
 .viewer { background: #101412; color: #eef2f0; width: 100%; height: 100%; display: flex; }
@@ -378,6 +379,7 @@ a.who { color: inherit; text-decoration: none; }
 .shot { position: relative; flex: 1 1 0; min-width: 0; }
 .shot img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .saver-next .shot img { object-fit: cover; }
+button.shot { padding: 0; border: 0; background: none; cursor: pointer; } button.shot:hover img { filter: brightness(1.06); }
 .clip::after {
   content: "Vídeo"; position: absolute; left: 8px; bottom: 8px; padding: 2px 9px; border-radius: 6px;
   background: rgb(14 18 16 / .72); color: #fff; font-size: 14px; font-weight: 600;

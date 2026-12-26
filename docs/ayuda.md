@@ -24,18 +24,28 @@ ordenador: sigue donde lo dejó.
 |---|---|
 | Buscar a alguien, un lugar o algo que se ve | «Fotos», en el buscador de arriba |
 | Ver todas las fotos, o cambiar el orden | «Fotos», sin elegir a nadie. El orden está junto a los filtros |
-| Filtrar por año, mes, edad o solo vídeos | «Fotos», botón de filtros |
+| Elegir unos años | «Fotos», las barras de encima de las fotos |
+| Filtrar por mes, edad o solo vídeos | «Fotos», botón de filtros. La edad sale al elegir a alguien con fecha de nacimiento |
+| Buscar con una foto | «Fotos», el botón de la cámara |
+| Ver dónde se hicieron las fotos | «Mapa» |
 | Poner nombre, juntar o separar personas | «Personas» |
 | Decir que dos personas son la misma | «Personas», abre a una, botón de los tres puntos |
 | Agrupar a la gente | «Personas», botón de los tres puntos |
 | Cambiar a alguien de grupo | «Personas», ábrelo, botón de los tres puntos. O botón derecho en su cara |
 | Quitar caras que no son de alguien | «Personas», ábrelo y toca esas caras |
+| Poner el cumpleaños de alguien | «Personas», ábrelo, «Añadir fecha de nacimiento» |
 | Recuperar a alguien oculto | «Personas», abajo, «Ver los ocultos» |
 | Copiar fotos a una carpeta, o verlas en el mapa | «Fotos», busca, botón de los tres puntos de los resultados |
 | Ver un viaje o una salida | «Viajes». Se encuentran solos, por la fecha y el lugar de las fotos |
 | Quitar algo que no es un viaje | «Viajes», ábrelo, botón de los tres puntos, «No es un viaje» |
+| Recuperar un viaje que quitaste | «Viajes», abajo, «Los que quitaste» |
 | Que en la tele solo salga un viaje | Ábrelo en «Viajes», botón de los tres puntos. O «Salvapantallas», «Viajes» |
-| Elegir quién sale en la tele | «Salvapantallas», «Quién sale» |
+| Encender el salvapantallas | «Salvapantallas», «Encender». Hasta entonces no sale nada más |
+| Elegir a los invitados | «Salvapantallas», «Quién sale» |
+| Elegir quién sale sin invitados | «Salvapantallas», «Ajustes avanzados», «Quién sale sin invitados» |
+| Que alguien no salga nunca | «Salvapantallas», «Quién sale»: botón derecho en su cara, o déjala pulsada en el móvil. Otra vez para que vuelva |
+| Recuperar una foto que quitaste de la tele | «Salvapantallas», «Ajustes avanzados», «Fotos que quitaste» |
+| Ver la tele o descargar fotos desde el móvil | «Salvapantallas», «Móviles y otras pantallas» |
 | Que salgan también fotos sin nadie de casa | «Salvapantallas», «Ajustes avanzados», «Cuando no hay invitados» |
 | Que salgan o no los paisajes de un viaje | «Salvapantallas», «Ajustes avanzados», «Paisajes de los viajes» |
 | Que vuelvan a salir las fotos vistas hace poco | «Salvapantallas», «Ajustes avanzados», «Recordar las vistas» |
@@ -53,7 +63,7 @@ Sirve cualquiera con Android TV o Google TV. Las Samsung y las LG usan otro sist
 aparato con Google TV conectado al HDMI. La tele y el ordenador tienen que estar en el mismo wifi, y
 el ordenador encendido con Facefinder abierto.
 
-Se prepara en «Salvapantallas», «Preparar la tele». La guía enseña cada paso.
+Se prepara en «Salvapantallas»: pulsa «Encender» y luego «Preparar la tele». La guía enseña cada paso.
 
 | Botón del mando | Qué hace |
 |---|---|
@@ -86,7 +96,8 @@ en otro sitio» en «Biblioteca». No se pierde nada de lo hecho.
 **Alguien sale con el nombre de otro.** En esa foto, pulsa su cara y corrígelo. A los veinte segundos
 sin corregir nada, Facefinder vuelve a repasar el resto.
 
-**Va muy lento.** Sin tarjeta gráfica tarda bastante más. En «Procesar» pone cuál está usando.
+**Va muy lento.** Sin tarjeta gráfica tarda bastante más. Pulsa el estado, arriba a la derecha: ahí pone
+cuál está usando.
 
 **Al abrirlo otra vez aparece el de antes.** Es a propósito: solo puede haber uno. Si no contesta,
 avisa de que ya está abierto: búscalo en la barra de tareas.

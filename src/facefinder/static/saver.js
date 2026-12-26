@@ -11,7 +11,7 @@
   const MEMORY = [[1, '1 día'], [7, '1 semana'], [30, '1 mes'], [365, '1 año'], [0, 'Siempre']];
   const VOLUMES = [[-1, 'No'], [0, 'Mudo'], [20, 'Bajo'], [50, 'Medio'], [100, 'Alto']];
   const ORDER = [[true, 'Poco a poco'], [false, 'Mezclado']];
-  const USUALLY = [[false, 'Con los de siempre'], [true, 'Todas las fotos']];
+  const USUALLY = [[false, 'Los que elijas'], [true, 'Todas las fotos']];
   const TAKE = [[false, 'Solo las guardadas'], [true, 'Todas las suyas']];
   const SCREENS = [[false, 'Solo ver'], [true, 'Ver y controlar']];
   const WORDS = [['place', 'Lugar'], ['date', 'Fecha'], ['clock', 'Hora']];
@@ -48,7 +48,13 @@
   function put(name, content) {
     if (drawn[name] === content || (document.activeElement.matches('input') && $(name).contains(document.activeElement))) return;
     drawn[name] = content;
+    // Who uses the keyboard goes on from the same button
+    const { do: action, value } = $(name).contains(document.activeElement) ? document.activeElement.dataset : {};
     $(name).innerHTML = content;
+    if (!action) return;
+    const same = [...$(name).querySelectorAll(`[data-do="${action}"]`)];
+    const again = same.find((one) => one.dataset.value === value) || (same.length === 1 && same[0]);
+    if (again) again.focus({ preventScroll: true });
   }
 
   const caption = (photo) => [photo.place, photo.date].filter(Boolean).join(', ');
@@ -130,8 +136,8 @@
   function askUsual() {
     const known = state.families.find((family) => family.home);
     homely = known ? known.people.slice() : [];
-    $('first').innerHTML = `<dialog class="saver-plan" aria-label="Los de siempre"><h1>¿Quiénes vivís en casa?</h1>
-      <p>Cuando no hay invitados, en la tele salen fotos vuestras. Lo puedes cambiar luego en Ajustes avanzados, Los de siempre.</p>
+    $('first').innerHTML = `<dialog class="saver-plan" aria-label="Quiénes viven en casa"><h1>¿Quiénes vivís en casa?</h1>
+      <p>Cuando no hay invitados, en la tele salen fotos vuestras. Lo puedes cambiar luego en Ajustes avanzados, Quién sale sin invitados.</p>
       <div class="strip saver-people" data-part="homely"></div>
       <div class="row saver-apply"><button class="btn push" data-do="usual-all">Que salga todo el mundo</button><button class="btn main" data-do="usual-done">Guardar</button></div></dialog>`;
     const dialog = $('first').firstChild;
@@ -332,7 +338,7 @@
       ${round('next', 'next', 'Siguiente')}</div>`}
       ${away && current ? `<button class="btn main saver-stop" ${state.tv_ip ? 'data-do="now">Poner en la tele' : 'data-do="guide" data-value="television">Preparar la tele'}</button>` : ''}
       ${state.playing ? '<button class="btn saver-stop" data-do="stop">Quitar lo que enviaste</button>' : ''}`);
-    put('next', state.next.map((item) => slide(item, 'thumb')).join('') || `<p class="mute">${state.absent ? 'No se encuentran las fotos. ¿Está conectado su disco?' : state.nothing ? 'No hay fotos con estos ajustes.' : 'Preparando las fotos…'}</p>`);
+    put('next', state.next.map((item) => slide(item, 'thumb')).join('') || `<p class="mute">${state.absent ? 'No se encuentran las fotos. ¿Está conectado su disco?' : state.nothing ? (state.starting ? 'Todavía se están mirando tus fotos. Irán saliendo aquí.' : 'No hay fotos con estos ajustes.') : 'Preparando las fotos…'}</p>`);
     put('who', who());
     const on = shown();
     put('find', finder('person', ''));
@@ -357,6 +363,7 @@
   const opened = Date.now() - 3600000;
   const local = (time) => new Date(time - new Date(time).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   let forgotten = '';
+  let sure = false;  // whether it has been asked before forgetting everything
   async function forget(hours) {
     const from = hours ? Date.now() - hours * 3600000 : new Date(root.querySelector('[data-forget]').value).getTime();
     if (!(from < Date.now())) { forgotten = 'Elige un momento que ya haya pasado.'; draw(); return; }
@@ -378,7 +385,6 @@
     const year = (value, text, on) => `<button class="btn ${on ? 'main' : ''}" data-do="year" data-value="${value}" aria-pressed="${on}">${text}</button>`;
     const loud = state.videos ? state.volume : -1;
     const words = WORDS.filter(([key]) => state[key]).map(([, name]) => name);
-    // The two that move once they are done: the television installed and the number written
     const pin = home ? line('pin', 'PIN para el móvil', state.pin ? 'Puesto' : 'No', () => `<p>Quien abra los ajustes desde el móvil lo escribe una vez, y ese móvil ya lo recuerda. No cambia hasta que tú lo cambies aquí.</p>
         <div class="row"><input class="field" data-pin inputmode="numeric" autocomplete="off" maxlength="8" placeholder="${state.pin ? 'PIN nuevo' : 'De 4 a 8 números'}" aria-label="PIN">
         <button class="btn main" data-do="pin">Guardar</button>${state.pin ? '<button class="btn" data-do="pin" data-value="none">Quitar</button>' : ''}</div>
@@ -399,7 +405,7 @@
         `<button class="btn ${state[key] ? 'main' : ''}" data-do="option" data-value="${key}" aria-pressed="${state[key]}">${name}</button>`).join('')}</div>
         <p>El lugar solo sale si la foto guarda la ubicación.</p>`),
       '<h2>La tele y los móviles</h2>',
-      state.tv_ip ? '' : television,
+      television,
       line('screens', 'Móviles y otras pantallas', named(SCREENS, state.screens_control), () => `<p>Ven lo que sale en la tele, vuelven a fotos anteriores y descargan las que quieran.</p>
         <button class="btn" data-do="code">${coded ? 'Ya está en la tele' : 'Mostrar el código en la tele'}</button>
         <p>Sale diez segundos en la tele. Se escanea con el wifi de casa y sirve hasta las 6:00. También sale pulsando OK dos veces en el mando.</p>
@@ -415,19 +421,21 @@
         <div class="saver-next">${state.kept.map((id) => `<div class="shot"><img src="${media}/thumb/${id}" alt="">
           <button class="away" data-do="unkeep" data-value="${id}" title="Quitar" aria-label="Quitar">${CROSS}</button></div>`).join('')}</div>
         <button class="btn" data-do="empty">Vaciar las guardadas</button>`) : '',
-      state.pin ? '' : pin,
+      pin,
     ];
     const rest = [
       '<h2>Qué fotos salen</h2>',
       line('everything', 'Cuando no hay invitados', named(USUALLY, state.everything), () => `${choices('everything', USUALLY, state.everything)}
-        <p>${state.everything ? 'Salen todas las fotos, también las de paisajes o de nadie conocido. Se saltan las borrosas, las oscuras, las capturas y los papeles.' : 'En todas sale alguien de Los de siempre.'} Con invitados no cambia nada.</p>`),
-      state.everything ? '' : line('family', 'Los de siempre', state.family.length ? names(state.family) : 'Todos', () => `<p>Los que salen cuando no hay invitados. Si no eliges a nadie, salen fotos de todos.</p>
+        <p>${state.everything ? 'Salen todas las fotos, también las de paisajes o de nadie conocido. Se saltan las borrosas, las oscuras, las capturas y los papeles.' : 'En todas sale alguien de los que elijas justo debajo.'} Con invitados no cambia nada.</p>`),
+      state.everything ? '' : line('family', 'Quién sale sin invitados', state.family.length ? names(state.family) : 'Todos', () => `<p>Toca a los que quieras. Si no eliges a nadie, salen fotos de todos.</p>
         ${finder('usual', usual)}<div class="strip saver-people" data-usual>${usualFaces()}</div>`),
       state.everything ? '' : line('scenery', 'Paisajes de los viajes', state.scenery ? 'Sí' : 'No', () => `${choices('scenery', [[true, 'Sí'], [false, 'No']], state.scenery)}
         <p>Entre las fotos vuestras de un viaje, alguna del sitio. Con invitados, no.</p>`),
       home ? line('folders', 'Carpetas', folders.length === state.folders.length ? 'Todas' : folders.map((f) => safe(f.name)).join(', ') || 'Ninguna', () => `<div class="row">${
         state.folders.map((f) => `<button class="btn ${folders.includes(f) ? 'main' : ''}" data-do="folder" data-value="${f.id}" aria-pressed="${folders.includes(f)}">${safe(f.name)}</button>`).join('')}</div>
         <p>Solo cambia lo que sale en la tele.</p>`) : '',
+      state.unwanted.length ? line('unwanted', 'Fotos que quitaste', String(state.unwanted.length), () => `<p>No salen en la tele. Toca una para que pueda volver a salir.</p>
+        <div class="saver-next">${state.unwanted.slice(0, 60).map((id) => `<button class="shot" data-do="accept" data-value="${id}" title="Que vuelva a salir" aria-label="Que vuelva a salir"><img src="${media}/thumb/${id}" alt="" loading="lazy"></button>`).join('')}</div>`) : '',
       '<h2>En qué orden</h2>',
       line('calm', 'Orden', named(ORDER, state.calm), () => `${choices('calm', ORDER, state.calm)}
         <p>Poco a poco: dos o tres fotos de cada momento y después otro cercano en el tiempo. Mezclado: salta de un año a otro.</p>`),
@@ -436,14 +444,13 @@
         <div class="choice">Olvidar solo lo último<div class="row"><button class="btn" data-do="forget" data-value="1">Última hora</button><button class="btn" data-do="forget" data-value="24">Último día</button></div></div>
         <label class="row">Desde <input class="field" type="datetime-local" data-forget value="${local(opened)}"> hasta ahora <button class="btn" data-do="forget">Olvidar</button></label>
         <p role="status">${forgotten}</p>
-        <button class="btn" data-do="again">Olvidar las vistas y empezar de cero</button>`),
+        ${sure ? '<p>Se olvidan todas las que han salido, y pueden volver desde el principio. No se puede deshacer.</p><div class="row"><button class="btn main" data-do="again">Olvidarlas todas</button><button class="btn" data-do="again-ask">No</button></div>'
+    : '<button class="btn" data-do="again-ask">Empezar de cero…</button>'}`),
       line('pairs', 'Antes y ahora', every('pairs'), () => `${choices('pairs', EVERY, often('pairs'))}
         <p>Las mismas personas en dos fotos con años de diferencia.</p>`),
       line('birthdays', 'Cumpleaños', every('birthdays'), () => `${choices('birthdays', EVERY, often('birthdays'))}
         <p>El día de su cumpleaños, una foto suya de cada año, sin repetir.</p>`),
-      home && (state.pin || state.tv_ip) ? '<h2>La tele y los móviles</h2>' : '',
-      state.tv_ip ? television : '',
-      state.pin ? pin : '',
+      home && state.tv_ip ? '<h2>En pruebas</h2>' : '',
       home && state.tv_ip ? line('cast', 'Google Cast', state.cast_id ? 'En pruebas' : 'No', cast) : '',
     ];
     return `${main.join('')}<button class="btn plain saver-advanced" data-do="advanced" aria-expanded="${advanced}">Ajustes avanzados ${ARROW}</button>
@@ -577,7 +584,7 @@
     const { do: action, value } = button.dataset;
     if (action === 'person') {
       if (held) { held = false; return; }
-      if (state.avoid.includes(Number(value))) { avoid(button); held = false; return; }
+      if (state.avoid.includes(Number(value))) { avoid(Number(value)); held = false; return; }
       pick([Number(value)]);
     } else if (action === 'family') pick(state.families[value].people);
     else if (action === 'copy') {
@@ -646,6 +653,9 @@
     else if (action === 'reject') { call('reject', Number(value)); tell(value); }
     else if (action === 'stop') call('stop');
     else if (action === 'forget') forget(Number(value));
+    else if (action === 'again-ask') { sure = !sure; draw(); }
+    else if (action === 'again') { sure = false; forgotten = 'Hecho. Pueden volver a salir todas.'; call('again'); }
+    else if (action === 'avoid') avoid(Number(value));
     else if (action === 'unask') call('unask', Number(value));
     else if (action === 'accept') { call('accept', Number(value)); put('note', ''); }
     else if (action === 'on' || action === 'pause') call(action, value === 'true');
@@ -691,16 +701,15 @@
 
   // Holding a face, or the right button, is for whoever must not appear at all
   let holding, held = false;
-  function avoid(button) {
+  function avoid(id) {
     if (plan) return;
-    const id = Number(button.dataset.value);
     const never = !state.avoid.includes(id);
     held = true;
     state.avoid = never ? [...state.avoid, id] : state.avoid.filter((other) => other !== id);
     draw();
     call('change', { avoid: state.avoid });
     const name = safe((state.people.find((p) => p.id === id) || {}).name);
-    put('note', `<div class="bar note" role="status"><span>${never ? `No saldrá ninguna foto con ${name}.` : `${name} puede volver a salir.`}</span></div>`);
+    put('note', `<div class="bar note" role="status"><span>${never ? `No saldrá ninguna foto con ${name}.` : `${name} puede volver a salir.`}</span><button class="btn" data-do="avoid" data-value="${id}">Deshacer</button></div>`);
     clearTimeout(undo);
     undo = setTimeout(() => put('note', ''), 6000);
   }
@@ -708,7 +717,7 @@
     const button = event.target.closest('[data-do="person"]');
     held = false;
     clearTimeout(holding);
-    if (button && event.button === 0) holding = setTimeout(() => avoid(button), 650);
+    if (button && event.button === 0) holding = setTimeout(() => avoid(Number(button.dataset.value)), 650);
   });
   ['pointerup', 'pointercancel', 'pointermove'].forEach((name) => root.addEventListener(name, (event) => {
     if (name !== 'pointermove' || Math.hypot(event.movementX, event.movementY) > 6) clearTimeout(holding);
@@ -718,7 +727,7 @@
     if (!button) return;
     event.preventDefault();
     clearTimeout(holding);
-    if (!held) avoid(button);
+    if (!held) avoid(Number(button.dataset.value));
   });
 
   async function refresh() {

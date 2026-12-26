@@ -305,8 +305,8 @@ class Trips:
         self._version: tuple = ()
         self._found: list[Trip] = []
 
-    def list(self, con: sqlite3.Connection) -> list[Trip]:
-        """Return the trips, without those that the user says that are not."""
+    def list(self, con: sqlite3.Connection, wrong: bool = False) -> list[Trip]:
+        """Return the trips, or those that the user says that are not."""
         version = con.execute(
             "SELECT COUNT(*), SUM(state), SUM(photo_id), (SELECT COUNT(*) FROM people),"
             " (SELECT SUM(id) FROM folders WHERE active) FROM files"
@@ -315,8 +315,15 @@ class Trips:
             if version != self._version:
                 self._found, self._version = find_trips(con), version
             found = self._found
-        wrong = {trip.key for key in _wrong(con) if (trip := find_again(key, found))}
-        return [trip for trip in found if trip.key not in wrong]
+        not_trips = {trip.key for key in _wrong(con) if (trip := find_again(key, found))}
+        return [trip for trip in found if (trip.key in not_trips) == wrong]
+
+    def recover(self, con: sqlite3.Connection, trip: Trip) -> None:
+        """Say that it is a trip after all, although it may have changed since then."""
+        trips = [*self.list(con), *self.list(con, wrong=True)]
+        for key in _wrong(con):
+            if find_again(key, trips) == trip:
+                set_wrong(con, key, wrong=False)
 
     def photos(self, con: sqlite3.Connection, keys: Iterable[str]) -> set[int]:
         """Return the photos of some trips, and those almost equal to them."""
