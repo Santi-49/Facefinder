@@ -1,5 +1,42 @@
 # Changelog
 
+## [1.9.0](https://github.com/Santi-49/Facefinder/compare/v1.8.0...v1.9.0) (2026-12-26)
+
+
+### Features
+
+* a calmer interface: what is seldom used in menus, and it says when the disk of the photos is missing ([48ca251](https://github.com/Santi-49/Facefinder/commit/48ca251b0a936de267a5695010a1d7d7827e190b))
+* a careful first page, and the bar of the window in the colours of the program ([7c1c03f](https://github.com/Santi-49/Facefinder/commit/7c1c03f05b4cb856e482c7d2c47f22e4e9c4e599))
+* clearer words for correcting faces, groups in the page of each person, and fewer settings in the television ([3112f84](https://github.com/Santi-49/Facefinder/commit/3112f848db56ac5b71f556bfb364ddf41973dc1b))
+* commands for AI agents to search, name and copy photos, with a rehearsal first ([1094369](https://github.com/Santi-49/Facefinder/commit/1094369c3ce0139d02450b4b54183a66230d2688))
+* leave the photos in a disk for the television, to be tried from the command line ([10894c7](https://github.com/Santi-49/Facefinder/commit/10894c78c691136d4aceaa76f625508ffedbd8bf))
+* share the names among several computers, to be tried from the command line ([1f93645](https://github.com/Santi-49/Facefinder/commit/1f93645bb801fcb9318adb3323402b82170187a3))
+* the trips and days out, found by date and place, with their own tab and for the screensaver ([149bf18](https://github.com/Santi-49/Facefinder/commit/149bf18ff7f9f11a7a40ce3f786b7b4130884bdc))
+* undo what was joined, a group, a trip or a photo taken out, and clearer first steps ([df51d74](https://github.com/Santi-49/Facefinder/commit/df51d74274dbdced5b2ed197636458a590167502))
+
+
+### Bug Fixes
+
+* a photo with an impossible date no longer stops the screensaver, and what was lost with its disk comes back ([1c9c525](https://github.com/Santi-49/Facefinder/commit/1c9c525f1ffe2c7bb0ca48ba8284f4c6dced42c3))
+* never write among the photos of the user, nor on top of another file ([52a78cd](https://github.com/Santi-49/Facefinder/commit/52a78cdc329c34319ce3a3de3b0d2feb0194fbb8))
+* odd cases that left the program stuck or lost what was written ([d5673e1](https://github.com/Santi-49/Facefinder/commit/d5673e1e0af0d6f8edc7e42fc5a6d50b7c095ed9))
+* opening it twice shows the open window, and the updates always say what happens ([25166fa](https://github.com/Santi-49/Facefinder/commit/25166fa550d404d2fb0d84292448740681d44a61))
+* sharing names keeps the groups of each computer, and does not mix people whose id is used again ([01895a7](https://github.com/Santi-49/Facefinder/commit/01895a7b7674fa811b2a449571c9e9b8b264cc94))
+* tell Google Cast how long each photo stays, and say what is missing for the notice ([440e162](https://github.com/Santi-49/Facefinder/commit/440e16244a158572239aac78a93869a8519e5961))
+* the disk for the television is a whole one, has what is seen without guests, and tells no names ([9a630d9](https://github.com/Santi-49/Facefinder/commit/9a630d90c1fdc1f782db1e8fdb78b4e05ec1a30c))
+* the same photo goes on after closing, opening or updating, and waits for a television ([1228806](https://github.com/Santi-49/Facefinder/commit/1228806a85c7a4714504ab4662a0e38f9dc182a8))
+* what a second round of review found ([b2fce4b](https://github.com/Santi-49/Facefinder/commit/b2fce4b3cfd1b481315834d3a2aca83960e672cc))
+
+
+### Performance Improvements
+
+* recognise about a fifth faster without a graphics card ([97bfbc2](https://github.com/Santi-49/Facefinder/commit/97bfbc26ceb6a2f41847e4ba75b39f5d5750971e))
+
+
+### Documentation
+
+* the new first page ([a54654d](https://github.com/Santi-49/Facefinder/commit/a54654d83276a55045feb6f9dd044cd48eac957f))
+
 ## [1.8.0](https://github.com/Santi-49/Facefinder/compare/v1.7.1...v1.8.0) (2026-12-25)
 
 
