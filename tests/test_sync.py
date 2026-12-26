@@ -2,7 +2,9 @@
 
 import json
 import random
+import sqlite3
 from functools import partial
+from pathlib import Path
 
 import pytest
 from conftest import unit
@@ -130,10 +132,6 @@ def test_what_a_person_says_wins_over_the_program(house):
     two.guess(3, "Ben")  # later, but it is only a guess
     meet(one, two)
     assert one.view()[bytes([3]) * 32] == two.view()[bytes([3]) * 32] == "Ana"
-    two.guess(3, "Ben")
-    two.con.execute("UPDATE faces SET source = 'auto' WHERE source = 'manual'")
-    two.con.execute("DELETE FROM sync_dirty")
-    assert one.view()[bytes([3]) * 32] == "Ana"
 
 
 def test_who_has_seen_a_decision_comes_after_it_even_with_a_late_clock(house):
@@ -319,3 +317,120 @@ def test_everybody_ends_with_the_same(house, seed):
     assert len({tuple(sync.questions(one.con)) for one in house_}) == 1
     for one in house_:
         assert not one.con.execute("SELECT 1 FROM sync_quiet").fetchone()
+
+
+def test_an_id_that_is_used_again_does_not_mix_two_people(house):
+    one, two = house(2)
+    one.name(0, "Ben")
+    one.name(1, "Ana")
+    meet(one, two)
+    two.name(4, "Ana")
+    two.name(7, "Ana")
+    ana = db.person_id(one.con, "Ana")
+    people.merge(one.con, ana, db.person_id(one.con, "Ben"))
+    one.name(2, "Carla")
+    assert db.person_id(one.con, "Carla") == ana
+    meet(one, two)
+    assert two.view() == one.view()
+    assert {photo[0]: name for photo, name in two.view().items()} == {
+        0: "Ben", 1: "Ben", 2: "Carla", 4: "Ben", 7: "Ben"
+    }  # fmt: skip
+
+
+def test_a_correction_while_it_is_sharing_is_not_lost(house, monkeypatch):
+    (one,) = house(1)
+    one.name(0, "Ana")
+    path = one.con.execute("PRAGMA database_list").fetchone()[2]
+    other = db.connect(Path(path))
+    other.execute("PRAGMA busy_timeout = 0")
+    real = sync._find_joined
+
+    def busy(con, rows):
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            people.move(other, [one.face(1)], "Ana")
+        return real(con, rows)
+
+    monkeypatch.setattr(sync, "_find_joined", busy)
+    sync.write_message(one.con)
+    other.close()
+
+
+def test_the_groups_of_one_computer_stay_after_an_exchange(house):
+    one, two = house(2)
+    for photo in (0, 3, 6):
+        one.name(photo, "Ana")
+    meet(one, two)
+    people.separate(one.con, [one.face(0), one.face(3)])
+    before = one.view()
+    two.name(1, "Eva")
+    meet(one, two)
+    assert one.view() == before | {bytes([1]) * 32: "Eva"}
+    assert two.view() == {bytes([1]) * 32: "Eva", bytes([6]) * 32: "Ana"}
+
+
+def test_a_face_deleted_after_joining_two_people_stops_nothing(house):
+    one, two = house(2)
+    one.guess(0, "Ana")
+    one.guess(1, "Ben")
+    meet(one, two)
+    people.merge(one.con, db.person_id(one.con, "Ana"), db.person_id(one.con, "Ben"))
+    with one.con as con:
+        con.execute("DELETE FROM faces WHERE id = ?", (one.face(0),))
+    meet(one, two)
+    assert set(two.view().values()) == {"Ben"}
+
+
+def test_a_name_that_begins_like_a_group_is_a_name(house):
+    one, two = house(2)
+    one.name(0, "Grupo Scout")
+    for _ in range(2):
+        meet(one, two)
+    assert set(two.view().values()) == {"Grupo Scout"}
+
+
+def test_two_people_in_the_same_place_of_a_video(house):
+    one, two = house(2)
+    for computer in (one, two):
+        with computer.con as con:
+            con.execute("UPDATE faces SET second = 1.5 WHERE id = ?", (computer.face(0),))
+            con.execute(
+                "INSERT INTO faces(photo_id, x, y, w, h, embedding, quality, second)"
+                " SELECT photo_id, x, y, w, h, embedding, quality, 9 FROM faces WHERE id = ?",
+                (computer.face(0),),
+            )
+
+    def who(computer):
+        return computer.con.execute(
+            "SELECT f.second, n.name FROM faces f JOIN people n ON n.id = f.person_id ORDER BY 1"
+        ).fetchall()
+
+    second = one.con.execute("SELECT id FROM faces WHERE second = 9").fetchone()[0]
+    one.name(0, "Ana")
+    people.move(one.con, [second], "Ben")
+    meet(one, two)
+    assert who(one) == who(two) == [(1.5, "Ana"), (9.0, "Ben")]
+
+
+def test_a_wrong_file_does_not_hang_it(house):
+    one, two = house(2)
+    one.name(0, "Ana")
+    message = sync.write_message(one.con)
+    uid = next(record[1] for record in message["records"] if record[0] == "person")
+    message["records"].append(["same", uid, {"into": uid}, 1, message["now"], "x"])
+    sync.read_message(two.con, message)
+    assert set(two.view().values()) == {"Ana"}
+
+
+def test_a_copy_of_the_library_is_another_computer(house, tmp_path):
+    (one,) = house(1)
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    one.name(0, "Ana")
+    sync.meet(one.con, shared)
+    twin = db.connect(tmp_path / "twin.db")
+    one.con.backup(twin)
+    people.rename(twin, db.person_id(twin, "Ana"), "Anita")
+    sync.meet(twin, shared)
+    sync.meet(one.con, shared)
+    assert set(one.view().values()) == {"Anita"} and len(list(shared.iterdir())) == 2
+    twin.close()

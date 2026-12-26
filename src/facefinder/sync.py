@@ -27,6 +27,7 @@ from typing import NamedTuple
 import numpy as np
 
 from .db import from_blobs, to_blob
+from .folders import is_theirs
 from .people import is_named
 from .places import fold
 
@@ -75,7 +76,14 @@ CREATE TRIGGER IF NOT EXISTS sync_new_person AFTER INSERT ON people WHEN {QUIET}
     INSERT OR REPLACE INTO sync_dirty VALUES ('person', NEW.id, 1, {NOW}, {SEEN}, NULL);
 END;
 CREATE TRIGGER IF NOT EXISTS sync_gone AFTER DELETE ON people WHEN {QUIET} BEGIN
-    INSERT OR REPLACE INTO sync_dirty VALUES ('person', OLD.id, 1, {NOW}, {SEEN}, NULL);
+    -- The id may be given again to another person, so who is gone keeps a negative one
+    DELETE FROM sync_dirty WHERE kind = 'person' AND id = OLD.id;
+    INSERT INTO sync_dirty SELECT 'person', MIN(0, COALESCE(MIN(id), 0)) - 1, 1, {NOW}, {SEEN}, NULL
+        FROM sync_dirty WHERE kind = 'person';
+    UPDATE sync_dirty SET before = (SELECT MIN(id) FROM sync_dirty WHERE kind = 'person')
+        WHERE kind = 'face' AND before = OLD.id;
+    UPDATE sync_people SET person_id = (SELECT MIN(id) FROM sync_dirty WHERE kind = 'person')
+        WHERE person_id = OLD.id;
 END;
 """
 TRIGGERS = ("sync_face", "sync_new_face", "sync_person", "sync_new_person", "sync_gone")
@@ -125,14 +133,23 @@ def turn_on(con: sqlite3.Connection) -> None:
         )
 
 
-def turn_off(con: sqlite3.Connection) -> None:
-    """Forget everything about the other computers. What they decided stays."""
+def turn_off(con: sqlite3.Connection) -> str:
+    """Forget everything about the other computers. What they decided stays.
+
+    Return the name of the file that this one left in the shared folder.
+    """
+    file = _name_file(con)
     with con:
         for name in TRIGGERS:
             con.execute(f"DROP TRIGGER IF EXISTS {name}")
         for name in ("people", "records", "dirty", "quiet", "undo", "asks", "looks"):
             con.execute(f"DROP TABLE IF EXISTS sync_{name}")
-        con.execute("DELETE FROM settings WHERE key IN ('sync_id', 'sync_seen')")
+        con.execute("DELETE FROM settings WHERE key IN ('sync_id', 'sync_seen', 'sync_left')")
+    return file
+
+
+def _name_file(con: sqlite3.Connection) -> str:
+    return f"{NAME}{_get(con, 'sync_id', '')}.json"
 
 
 def is_on(con: sqlite3.Connection) -> bool:
@@ -145,6 +162,7 @@ def write_message(con: sqlite3.Connection) -> dict:
     if not is_on(con):
         raise SyncError("Primero hay que encender la sincronización.")
     with con:
+        con.execute("BEGIN IMMEDIATE")  # the open program may be writing too
         _collect(con)
     rows = con.execute("SELECT kind, key, value, manual, stamp, origin FROM sync_records")
     records = [[kind, key, json.loads(value), *more] for kind, key, value, *more in rows]
@@ -172,6 +190,7 @@ def read_message(con: sqlite3.Connection, message: dict, now: float | None = Non
     if message["now"] - now > MOST_LATE:  # the other way round, the other computer will notice
         raise SyncError("Los relojes no coinciden. Pon en hora los dos ordenadores.")
     with con:
+        con.execute("BEGIN IMMEDIATE")  # the open program may be writing too
         _collect(con)
         batch = con.execute("SELECT COALESCE(MAX(batch), 0) + 1 FROM sync_undo").fetchone()[0]
         news = [Record(*record) for record in message["records"]]
@@ -197,11 +216,17 @@ def meet(con: sqlite3.Connection, folder: Path) -> tuple[int, list[str]]:
     folder = folder.expanduser().resolve()
     if not folder.is_dir():
         raise SyncError(f"No se encuentra {folder}.")
-    for (path,) in con.execute("SELECT path FROM folders"):
-        if folder.is_relative_to(Path(path).resolve()):
-            raise SyncError("Esa carpeta es de tus fotos, y ahí no se escribe nada. Elige otra.")
-    ours = folder / f"{NAME}{_get(con, 'sync_id', '')}.json"
+    if is_theirs(con, folder):
+        raise SyncError("Esa carpeta es de tus fotos, y ahí no se escribe nada. Elige otra.")
+    ours = folder / _name_file(con)
     changes, wrong = 0, []
+    try:  # a copy of this database in another computer would write in the same file
+        if json.loads(ours.read_text("utf-8")).get("left") != _get(con, "sync_left", None):
+            with con:
+                _set(con, "sync_id", uuid.uuid4().hex)
+            ours = folder / _name_file(con)
+    except (OSError, ValueError, AttributeError):
+        pass  # there is none yet, or it was cut
     for path in sorted(folder.glob(f"{NAME}*.json")):
         if path == ours:
             continue
@@ -213,9 +238,12 @@ def meet(con: sqlite3.Connection, folder: Path) -> tuple[int, list[str]]:
             log.warning("%s cannot be read: %s", path, error)
             wrong.append(f"{path.name} no se puede leer. Se intentará la próxima vez.")
     part = ours.with_suffix(".part")
+    message = write_message(con) | {"left": uuid.uuid4().hex}
     try:
-        part.write_text(json.dumps(write_message(con), ensure_ascii=False), "utf-8")
+        part.write_text(json.dumps(message, ensure_ascii=False), "utf-8")
         os.replace(part, ours)
+        with con:
+            _set(con, "sync_left", message["left"])
     except OSError as error:
         raise SyncError(f"No se puede escribir en {folder}: {error.strerror}.") from None
     return changes, wrong
@@ -224,6 +252,7 @@ def meet(con: sqlite3.Connection, folder: Path) -> tuple[int, list[str]]:
 def undo(con: sqlite3.Connection) -> int:
     """Put back what the last exchange changed here. The others will know when they meet again."""
     with con:
+        con.execute("BEGIN IMMEDIATE")  # the open program may be writing too
         _collect(con)
         row = con.execute("SELECT MAX(batch) FROM sync_undo").fetchone()
         if not row[0]:
@@ -257,6 +286,7 @@ def answer(con: sqlite3.Connection, uid: str, same: bool, name: str = "") -> Non
     other, person = row
     if same:
         with con:
+            con.execute("BEGIN IMMEDIATE")
             _collect(con)
             _join(con, uid, other)
             _show(con)
@@ -317,7 +347,7 @@ def _collect(con: sqlite3.Connection) -> None:
     con.execute("DELETE FROM sync_dirty")
     con.execute(
         "DELETE FROM sync_people WHERE person_id NOT IN (SELECT id FROM people) OR person_id IN"
-        " (SELECT id FROM people WHERE name LIKE 'Grupo %')"
+        " (SELECT id FROM people WHERE name GLOB 'Grupo [0-9]*')"
     )
     _set(con, "sync_seen", newest)
     if again:
@@ -331,9 +361,8 @@ def _find_joined(con: sqlite3.Connection, rows: list[tuple]) -> dict[int, tuple[
     became: dict[int, set] = {person: set() for person in left}
     for kind, face, *_, before in rows:
         if kind == "face" and before in left:
-            became[before].add(
-                con.execute("SELECT person_id FROM faces WHERE id = ?", (face,)).fetchone()[0]
-            )
+            row = con.execute("SELECT person_id FROM faces WHERE id = ?", (face,)).fetchone()
+            became[before] |= set(row or ())  # it may have been deleted since then
     found = {}
     for person, others in became.items():
         if len(others) == 1 and None not in others:
@@ -362,8 +391,9 @@ def _read_person(con: sqlite3.Connection, person: int) -> tuple[str, dict | None
 
 def _read_face(con: sqlite3.Connection, face: int) -> tuple[str, dict | None]:
     row = con.execute(
-        "SELECT p.hash, f.x, f.y, f.w, f.h, s.uid FROM faces f JOIN photos p ON p.id = f.photo_id"
-        " LEFT JOIN people n ON n.id = f.person_id AND n.name NOT LIKE 'Grupo %'"
+        "SELECT p.hash, f.x, f.y, f.w, f.h, f.second, s.uid"
+        " FROM faces f JOIN photos p ON p.id = f.photo_id"
+        " LEFT JOIN people n ON n.id = f.person_id AND n.name NOT GLOB 'Grupo [0-9]*'"
         " LEFT JOIN sync_people s ON s.person_id = n.id"
         " WHERE f.id = ? AND p.hash NOTNULL AND f.w > 0 ORDER BY s.uid",
         (face,),
@@ -371,7 +401,7 @@ def _read_face(con: sqlite3.Connection, face: int) -> tuple[str, dict | None]:
     if not row:
         return "", None
     digest, *box, uid = row
-    key = f"{digest.hex()}:{','.join(map(str, box))}"
+    key = f"{digest.hex()}:{','.join(map(str, _place(box)))}"
     return key, {"person": uid} if uid else None
 
 
@@ -405,11 +435,16 @@ def _find_roots(con: sqlite3.Connection) -> Callable[[str], str]:
     into = {r.key: r.value["into"] for r in _records(con, "same") if r.value}
 
     def find(uid: str) -> str:
-        while uid in into:  # it always goes to a smaller one, so it ends
+        while into.get(uid, uid) < uid:  # always to a smaller one, so that it ends
             uid = into[uid]
         return uid
 
     return find
+
+
+def _place(box: Iterable) -> list[int]:
+    """Return where a face is, and in a video also when: two people may be in the same place."""
+    return [round(part) for part in box if part is not None]
 
 
 def _box(key: str) -> list[int]:
@@ -544,7 +579,8 @@ def _show_faces(con: sqlite3.Connection, root: dict[str, str], here: dict[str, i
     """Give each face to whom its record says. Those of photos that are not here wait."""
     there: dict[str, list[tuple]] = {}
     for digest, *face in con.execute(
-        "SELECT p.hash, f.id, f.person_id, f.source, f.x, f.y, f.w, f.h FROM faces f"
+        "SELECT p.hash, f.id, f.person_id, f.source, f.x, f.y, f.w, f.h, f.second"
+        " FROM faces f"
         " JOIN photos p ON p.id = f.photo_id WHERE p.hash NOTNULL AND f.w > 0"
     ):
         there.setdefault(digest.hex(), []).append(tuple(face))
@@ -555,13 +591,16 @@ def _show_faces(con: sqlite3.Connection, root: dict[str, str], here: dict[str, i
             continue  # a guess of somebody who is not there any more
         box = _box(record.key)
         faces = there.get(record.key.partition(":")[0], ())
-        found = max(faces, key=lambda face: _overlap(face[3:], box), default=None)
-        if found and _overlap(found[3:], box) >= OVERLAP:
+        found = max(faces, key=lambda face: _overlap(_place(face[3:]), box), default=None)
+        if found and _overlap(_place(found[3:]), box) >= OVERLAP:
             best[found] = max(best.get(found, record), record, key=lambda record: record.rank)
+    named = set(here.values())
     for (face, person, source, *_), record in best.items():
         uid = record.value["person"] if record.value else None
         wanted = here.get(root.get(uid, uid))
         new = None if wanted is None else "manual" if record.manual else "auto"
+        if wanted is None and person not in named:
+            continue  # taken out of somebody, and since then in a group of only this computer
         if wanted == person and (new == "manual") == (source == "manual"):
             continue
         if record.manual and person is not None and wanted != person:
@@ -574,7 +613,9 @@ def _show_faces(con: sqlite3.Connection, root: dict[str, str], here: dict[str, i
 
 
 def _overlap(one: Iterable[int], other: Iterable[int]) -> float:
-    (x, y, w, h), (a, b, c, d) = one, other
+    (x, y, w, h, *moment), (a, b, c, d, *other_moment) = one, other
+    if moment != other_moment:
+        return 0.0
     both = max(0, min(x + w, a + c) - max(x, a)) * max(0, min(y + h, b + d) - max(y, b))
     return both / max(1, w * h + c * d - both)
 
