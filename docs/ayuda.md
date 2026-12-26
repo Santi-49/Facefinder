@@ -40,6 +40,10 @@ ordenador: sigue donde lo dejó.
 | Buscar un viaje | «Viajes», el buscador: un sitio, un año, un nombre o una etiqueta |
 | Ver los viajes a los que fue alguien | «Viajes», «Quién fue». Con «Sale en alguna foto» salen también los demás donde aparece |
 | Ver solo los viajes de nieve, de mar… | «Viajes», las etiquetas de arriba. Otro toque lo quita |
+| Pasar fotos a otro viaje, o a uno nuevo | «Fotos» o «Viajes»: elige las fotos, «Pasar a un viaje». O apunta una con el ratón y pulsa la tecla V |
+| Quitar de un viaje las fotos que sobran | «Viajes», ábrelo, elige las fotos, «Quitar del viaje». O apunta una con el ratón y pulsa Supr. Siguen en «Fotos» |
+| Elegir varias fotos deprisa | Ctrl y clic en cada una. Con Mayúsculas y clic, todas las que haya entre dos |
+| Crear un viaje | «Viajes», «Crear un viaje»: un nombre y los días. O elige las fotos en «Fotos», «Pasar a un viaje», y escribe el nombre |
 | Cambiar las etiquetas de un viaje, o poner una tuya | «Viajes», ábrelo, «Cambiar etiquetas» |
 | Quitar algo que no es un viaje | «Viajes», ábrelo, botón de los tres puntos, «No es un viaje» |
 | Cambiar el nombre de un viaje | «Viajes», ábrelo, «Cambiar el nombre» |
