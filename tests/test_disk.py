@@ -2,12 +2,12 @@
 
 import json
 import shutil
-import threading
 
 import pytest
 from fastapi.testclient import TestClient
 
 from facefinder import disk
+from facefinder.index import list_files
 from facefinder.saver import Saver
 from facefinder.saver_web import network_app
 
@@ -22,6 +22,7 @@ def ready(con, index, photos, tmp_path, monkeypatch):
     made = Saver(tmp_path / "faces.db", index.media)
     made.change(everything=True)
     monkeypatch.setattr(disk, "FREE", 0)
+    monkeypatch.setattr(disk.Path, "is_mount", lambda path: path.name == "drive")
     assert len(made.usual_photos()) == 2
     return drive, made, index.media
 
@@ -44,11 +45,14 @@ def test_looking_writes_nothing_and_filling_only_in_its_folder(ready):
     assert not again.missing and not again.old
 
 
-def test_it_goes_on_after_being_cut(ready, monkeypatch):
+def test_it_goes_on_after_being_cut(ready):
     drive, saver, media = ready
-    stop = threading.Event()
-    plan = disk.look(drive, saver)
-    disk.fill(plan, saver, media, stop, lambda done, total: done and stop.set())
+
+    def cut(done):
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        disk.fill(disk.look(drive, saver), saver, media, cut)
     folder = drive / disk.OURS
     assert len(json.loads((folder / disk.LIST).read_text("utf-8"))["photos"]) == 1
     kept = next(folder.glob("photos/*/*.jpg"))
@@ -103,8 +107,8 @@ def test_it_complains_instead_of_spoiling(ready, monkeypatch):
     assert not (drive / "Android").exists()
     monkeypatch.setattr(disk, "FREE", 0)
 
-    def unplug(done, total):
-        if done:
+    def unplug(done):
+        if (drive / disk.OURS).parent.is_dir():
             shutil.rmtree(drive / disk.OURS)
             (drive / disk.OURS).parent.rmdir()
             (drive / disk.OURS).parent.write_text("nothing can be made here")
@@ -117,3 +121,32 @@ def test_it_complains_instead_of_spoiling(ready, monkeypatch):
     (other / "thesis.doc").write_text("mine")
     with pytest.raises(disk.DiskError, match="no son de Facefinder"):
         disk.look(drive, saver)
+
+
+def test_only_a_whole_disk_is_filled_and_its_copies_are_not_new_photos(ready):
+    drive, saver, media = ready
+    with pytest.raises(disk.DiskError, match="disco entero"):
+        disk.look(drive / "mine", saver)
+    before = list_files(drive)
+    disk.fill(disk.look(drive, saver), saver, media)
+    assert list_files(drive) == before
+
+
+def test_a_full_disk_can_still_be_tidied(ready, monkeypatch):
+    drive, saver, media = ready
+    disk.fill(disk.look(drive, saver), saver, media)
+    saver.reject(1)
+    monkeypatch.setattr(disk, "FREE", 1 << 62)
+    disk.fill(disk.look(drive, saver), saver, media)
+    listed = json.loads((drive / disk.OURS / disk.LIST).read_text("utf-8"))["photos"]
+    assert len(listed) == 1 == len(list((drive / disk.OURS).glob("photos/*/*.jpg")))
+
+
+def test_the_disk_has_what_is_seen_without_guests_and_tells_nothing_else(con, saver):
+    con.execute("UPDATE photos SET year = 2000, taken = '2000' WHERE id <= 6")
+    con.commit()
+    saver.change(years=[2000])
+    photos = saver.usual_photos()
+    assert photos and all(photo.year == 2000 for photo in photos)
+    told = disk.describe({f"{photo.id:024x}.jpg": photo for photo in photos}, saver)
+    assert all(isinstance(one["event"], int) and "year" not in one for one in told["photos"])
