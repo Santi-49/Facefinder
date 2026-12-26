@@ -58,6 +58,17 @@ def find_town(text: str) -> tuple[float, float] | None:
     return None
 
 
+def locate(towns: set[str]) -> dict[str, tuple[float, float]]:
+    """Return where some towns are, by their simplified names: the largest one of each."""
+    wanted = {SAME.get(town, town): town for town in towns}
+    found: dict[str, tuple[float, float]] = {}
+    points, names = _towns()
+    for index, (town, *_) in enumerate(names):
+        if (name := wanted.get(fold(town))) and name not in found:
+            found[name] = float(points[index, 0]), float(points[index, 1])
+    return found
+
+
 def matches(text: str, words: list[str]) -> bool:
     """Tell whether a text has all the words. Long ones may be incomplete."""
     folded = fold(text)

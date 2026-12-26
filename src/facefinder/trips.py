@@ -19,8 +19,9 @@ import numpy as np
 
 from .dates import MONTHS, without_impossible_day
 from .db import read_setting
+from .families import list_families
 from .names import event_name, is_screenshot
-from .places import fold, town_names
+from .places import fold, locate, town_names
 
 CELL = 0.2  # degrees, some 20 km: places so close are the same one
 FAR = 30  # kilometres from the house
@@ -28,8 +29,11 @@ HOME_MONTHS = 3  # with photos in a place, at least, for someone to live there
 USUAL = 0.25  # of all the months: another house, or the one of the grandparents
 HERE = "España"  # where most of the trips are
 QUIET = 3  # days without photos that do not end a trip
-LEAST = 4  # photos of a day out
+LEAST = 4  # photos of a trip
+LEAST_DAY = 6  # the same, of only one day
 LEAST_NAMED = 5  # photos in a folder with the name of a place
+PRESENT = 0.12  # of the photos with somebody, to say that they went
+ENOUGH = 8  # photos with somebody, to say who went
 WORLD = 6000  # cities abroad that a folder may be about: the smaller ones are called anything
 # Places that are not in the list of towns, or are called otherwise
 OTHERS = {
@@ -44,7 +48,7 @@ WORDS = {
     "piscina", "pueblo", "flores", "barca", "montana", "carmen", "rosa", "victoria", "santiago",
     "granja", "playa", "puerto", "isla", "rio", "torre", "castillo", "fiesta", "cruz", "san juan",
     "colegio", "bautizo", "comunion", "familia", "amigos", "casa", "parque", "nieve", "fuentes",
-    "belen", "paz", "pilar", "mercedes", "dolores", "lourdes", "consuelo", "angeles", "trinidad",
+    "palmas", "reunion", "monas", "belen", "paz", "pilar", "mercedes", "dolores", "lourdes", "consuelo", "angeles", "trinidad",
 }  # fmt: skip
 
 
@@ -126,9 +130,14 @@ def find_trips(con: sqlite3.Connection) -> list[Trip]:
     left = [shot for shot in shots if shot.id not in taken]
     found = _join_folders(found, left)
     taken = {shot.id for some in found for shot in some}
-    found += _by_folder([shot for shot in left if shot.id not in taken], people)
+    folders = _by_folder([shot for shot in left if shot.id not in taken], people)
+    found += _far_ones(folders, shots)
     found = _join_halves(found)
-    trips = [_describe(some) for some in found]
+    trips = [
+        _describe(some)
+        for some in found
+        if len(some) >= LEAST_DAY or len({shot.taken for shot in some}) > 1
+    ]
     return sorted(trips, key=lambda trip: (trip.first, trip.last), reverse=True)
 
 
@@ -272,6 +281,33 @@ def _by_folder(shots: list[_Shot], people: set[str]) -> list[list[_Shot]]:
     return [trip for trip in found if len(trip) >= LEAST_NAMED]
 
 
+def _far_ones(trips: list[list[_Shot]], shots: list[_Shot]) -> list[list[_Shot]]:
+    """Leave out what the folders say that was in the towns around the house."""
+    homes = _homes([shot for shot in shots if shot.lat is not None and len(shot.taken) == 10])
+    if not any(homes.values()):
+        return trips
+    about = [{word for word in _words(trip) if word in _town_words()} for trip in trips]
+    where = locate(set().union(*about))
+
+    def is_far(trip: list[_Shot], towns: set[str]) -> bool:
+        year = int(trip[0].taken[:4])
+        near = homes[min((other for other in homes if homes[other]), key=lambda o: abs(o - year))]
+        known = [_Shot(0, "", *where[town], "", "") for town in towns if town in where]
+        others = _words(trip) - towns  # a country, or a region
+        return others or not known or any(
+            all(_distance(town, home) > FAR for home in near) for town in known
+        )  # fmt: skip
+
+    return [trip for trip, towns in zip(trips, about, strict=True) if is_far(trip, towns)]
+
+
+@cache
+def _town_words() -> frozenset[str]:
+    """Return the names that are of a town and not of something larger."""
+    larger = {fold(name) for _, region, country in town_names() for name in (region, country)}
+    return frozenset(fold(town) for town, *_ in town_names()) - larger - OTHERS
+
+
 def _months(taken: str) -> int:
     return int(taken[:4]) * 12 + int(taken[5:7])
 
@@ -306,6 +342,24 @@ def _common(values: list[str], share: float) -> str:
     return value if times >= share * len(values) else ""
 
 
+@cache
+def _spelling() -> dict[str, str]:
+    """Return how each place is written, as the folders have no accents."""
+    known, written = _known_places(), {}
+    for names in town_names():
+        for name in names:
+            if (plain := fold(name)) in known:
+                written.setdefault(plain, name)
+    return written
+
+
+def _subject(shots: list[_Shot]) -> str:
+    """Return the place that is in most of the names of its folders, whatever else they say."""
+    times = Counter(word for shot in shots for word in _words([shot]))
+    word, most = max(times.items(), key=lambda one: (one[1], len(one[0])), default=("", 0))
+    return _spelling().get(word, word.capitalize()) if most >= 0.5 * len(shots) else ""
+
+
 def _describe(shots: list[_Shot]) -> Trip:
     shots = sorted(shots, key=lambda shot: (shot.taken, shot.id))
     places = [shot.place.split(", ") for shot in shots if shot.place]
@@ -314,7 +368,8 @@ def _describe(shots: list[_Shot]) -> Trip:
     lands = Counter(place[-1] for place in places).most_common()
     lands = [land for land, times in lands if times >= 0.15 * len(places)]
     where = town or region or " y ".join(lands[:2])
-    title = _common([shot.name for shot in shots], 0.5) or where or "Lugar sin nombre"
+    title = _common([shot.name for shot in shots], 0.5) or where or _subject(shots)
+    title = _spelling().get(fold(title), title) or "Lugar sin nombre"
     abroad = len(lands) == 1 and lands != [HERE]
     place = "" if not lands else lands[0] if abroad else region or where
     known = fold(title)
@@ -344,6 +399,52 @@ def find_again(key: str, trips: Iterable[Trip]) -> Trip | None:
     return best
 
 
+def with_whom(con: sqlite3.Connection, trips: list[Trip]) -> list[Trip]:
+    """Add who went to the trips that are only called as a place: 'Madeira con Elena'.
+
+    Only what says something: a couple of people, or a group that is most of those who went.
+    """
+    names = dict(con.execute("SELECT id, name FROM people WHERE name NOT GLOB 'Grupo [0-9]*'"))
+    seen: dict[int, set[int]] = defaultdict(set)
+    for photo, person in con.execute(
+        "SELECT DISTINCT photo_id, person_id FROM faces WHERE person_id NOTNULL"
+    ):
+        if person in names:
+            seen[photo].add(person)
+    families = list_families(con)
+    home = {person for family in families if family.home for person in family.people}
+    places = _known_places()
+
+    def company(trip: Trip) -> str:
+        photos = [seen[photo] for photo in trip.photos if photo in seen]
+        times = Counter(person for some in photos for person in some if person not in home)
+        there = {p for p, many in times.items() if many >= max(3, PRESENT * len(photos))}
+        if len(photos) < ENOUGH or not there:
+            return ""
+        if len(there) <= 2:
+            some = sorted(there, key=lambda person: -times[person])
+            return " y ".join(names[person].split()[0] for person in some)
+        best = max(
+            (family for family in families if not family.home),
+            key=lambda family: len(there & set(family.people)), default=None,
+        )  # fmt: skip
+        if not best or len(there & set(best.people)) < 0.6 * len(there):
+            return ""
+        first, _, rest = best.name.partition(" ")
+        if fold(first) == "familia" and rest:
+            return f"la familia {rest}"
+        if fold(first) in ("amigos", "amigas", "primos", "primas") and rest:
+            return f"{first.lower()} {rest if rest.startswith('de ') else 'de ' + rest}"
+        return best.name
+
+    return [
+        replace(trip, title=f"{trip.title} con {who}", found=trip.title)
+        if all(fold(part) in places for part in trip.title.split(" y ")) and (who := company(trip))
+        else trip
+        for trip in trips
+    ]
+
+
 class Trips:
     """Keeps the trips found until there are other photos."""
 
@@ -356,11 +457,12 @@ class Trips:
         """Return the trips, or those that the user says that are not."""
         version = con.execute(
             "SELECT COUNT(*), SUM(state), SUM(photo_id), (SELECT COUNT(*) FROM people),"
-            " (SELECT SUM(id) FROM folders WHERE active) FROM files"
+            " (SELECT SUM(id) FROM folders WHERE active),"
+            " (SELECT value FROM settings WHERE key = 'families') FROM files"
         ).fetchone()
         with self._lock:
             if version != self._version:
-                self._found, self._version = find_trips(con), version
+                self._found, self._version = with_whom(con, find_trips(con)), version
             found = self._found
         if names := _names(con):
             called = {}
@@ -368,7 +470,7 @@ class Trips:
                 if trip := find_again(key, found):
                     called[trip.key] = name
             found = [
-                replace(trip, title=called[trip.key], found=trip.title)
+                replace(trip, title=called[trip.key], found=trip.found or trip.title)
                 if trip.key in called else trip
                 for trip in found
             ]  # fmt: skip
