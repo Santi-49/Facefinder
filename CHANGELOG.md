@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.26.0](https://github.com/Santi-49/Facefinder/compare/v1.25.0...v1.26.0) (2026-12-26)
+
+
+### Features
+
+* order the trips by importance and choose the photo of each one ([#41](https://github.com/Santi-49/Facefinder/issues/41)) ([ef19023](https://github.com/Santi-49/Facefinder/commit/ef19023b66092276ac27931ab0776b7509349d77))
+* see whether the backup is still well, and repair it ([#39](https://github.com/Santi-49/Facefinder/issues/39)) ([abde1e0](https://github.com/Santi-49/Facefinder/commit/abde1e031b568d7595f38910aacc8cb6b8fa2351))
+* show mostly photos with people on the first page ([#42](https://github.com/Santi-49/Facefinder/issues/42)) ([69481b4](https://github.com/Santi-49/Facefinder/commit/69481b4c31326f684258ebf3d9348f16c534262f))
+
+
+### Bug Fixes
+
+* recognise whoever the other computers of the house know ([#40](https://github.com/Santi-49/Facefinder/issues/40)) ([c2eb3b3](https://github.com/Santi-49/Facefinder/commit/c2eb3b3d0fbc40cb31927a1ac6fd00f548df94c2))
+
 ## [1.25.0](https://github.com/Santi-49/Facefinder/compare/v1.24.0...v1.25.0) (2026-12-26)
 
 
