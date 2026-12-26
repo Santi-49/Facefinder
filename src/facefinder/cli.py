@@ -67,7 +67,9 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("ip", help="its address, such as 192.168.1.20")
     command.add_argument("--remove", action="store_true", help="put back the one it had")
 
-    command = commands.add_parser("agent", help="for AI agents: search, name and copy, in JSON")
+    command = commands.add_parser(
+        "agent", help="for AI agents: search, name, copy and trips, in JSON"
+    )
     command.add_argument("--out", type=Path, help="write the answer in a file")
     agents.add_commands(command)
 
