@@ -608,7 +608,7 @@
     }).then((answer) => answer.json()).catch(() => ({ problem: 'No se ha podido. Vuelve a intentarlo.' }));
     starting = '';
     said = told.problem ? '' : 'Añadida. Las fotos tienen que aparecer ahora en la tele.';
-    if (told.problem) guide('television', { ip, pair: Boolean(told.pair), from: 2 });
+    if (told.problem) guide('television', { ip, pair: Boolean(told.pair), from: 2, old: Boolean(((around || []).find((one) => one.ip === ip) || {}).old) });
     askTeles();
     draw();
   }

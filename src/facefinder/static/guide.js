@@ -68,6 +68,31 @@ const PAIR = {
   text: 'El código no sale solo: ábrelo en la tele. Ajustes, Sistema, Opciones para desarrolladores. Pulsa OK sobre el nombre de Depuración inalámbrica para entrar, y elige Vincular dispositivo con código. Deja esa pantalla abierta y escribe aquí las seis cifras. Solo se hace una vez.',
 };
 
+// The menus of those with Android 11 or less, by the title that the step has in the others
+const OLD = {
+  'Entra en Sistema': {
+    title: 'Entra en Preferencias del dispositivo',
+    screen: list('Ajustes', ['Red e Internet', 'Cuentas', 'Aplicaciones', 'Preferencias del dispositivo'], 3),
+    text: 'Suele estar al final de la lista.',
+  },
+  'Entra en Información': { screen: list('Preferencias del dispositivo', ['Información', 'Fecha y hora', 'Idioma', 'Sonido'], 0) },
+  'Pulsa OK siete veces sobre Número de compilación': {
+    title: 'Pulsa OK siete veces sobre Compilación',
+    screen: list('Información', ['Nombre del dispositivo', 'Versión', 'Compilación'], 2, '<em class="g-seven"></em>')
+      + '<div class="g-toast">Ya eres desarrollador</div>',
+  },
+  'Vuelve atrás y entra en Opciones para desarrolladores': {
+    screen: list('Preferencias del dispositivo', ['Información', 'Fecha y hora', 'Idioma', 'Opciones para desarrolladores'], 3),
+  },
+  'Activa la depuración': {
+    screen: list('Opciones para desarrolladores', ['Permanecer activo', 'Depuración ADB'], 1, '<em class="g-on"></em>'),
+    text: 'Se llama Depuración ADB o Depuración USB. Permite que este ordenador instale las fotos. Si la tele pide confirmarlo, acepta.',
+  },
+  'Instala y acepta en la tele': {
+    text: 'Pulsa Instalar aquí y mira la tele: pregunta si confía en este ordenador. Marca Permitir siempre y acepta con el mando.',
+  },
+};
+
 const VISITS = [
   {
     title: 'Antes de que lleguen', key: '',
@@ -154,7 +179,7 @@ const REMOTE = `<div class="g-remote" aria-hidden="true"><i data-key="gear"><svg
   <div><i data-key="arrows">&#9650;</i><i data-key="arrows">&#9664;</i><i data-key="ok">OK</i><i data-key="arrows">&#9654;</i><i data-key="arrows">&#9660;</i></div>
   <i data-key="back">Atrás</i></div>`;
 
-export function openGuide(name, { api = '', ip = '', cast = '', pair = false, from = 0, onDone = () => {} } = {}) {
+export function openGuide(name, { api = '', ip = '', cast = '', pair = false, from = 0, old = false, onDone = () => {} } = {}) {
   const steps = { television: TELEVISION, cast: CAST }[name] || VISITS;
   const box = document.body.appendChild(document.createElement('dialog'));
   box.className = 'guide';
@@ -235,7 +260,9 @@ export function openGuide(name, { api = '', ip = '', cast = '', pair = false, fr
     <input class="field" data-port value="${safe(port)}" placeholder="37123" maxlength="5" inputmode="numeric" autocomplete="off" aria-label="Puerto de la tele"></details></div>`;
 
   function draw() {
-    const step = pairing && steps[at].install ? PAIR : steps[at], last = at === steps.length - 1;
+    const isOld = old || (found || []).some((one) => one.ip === address && one.old);
+    const own = isOld && steps === TELEVISION ? { ...steps[at], ...OLD[steps[at].title] } : steps[at];
+    const step = pairing && steps[at].install ? PAIR : own, last = at === steps.length - 1;
     const waits = (step.find && !address) || step.pair || (step.install && !installed);
     box.innerHTML = `<header><span>${at + 1} de ${steps.length}</span><button class="btn plain" data-go="close">Cerrar</button></header>
       <div class="g-body">${step.find ? '' : `<div class="g-scene"><div class="g-tv"><div class="g-screen">${step.screen}</div></div>${step.key ? REMOTE : ''}</div>`}

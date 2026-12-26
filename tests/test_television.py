@@ -1,5 +1,6 @@
 """Televisions that let the computer in with a code, and a computer that goes to another home."""
 
+import io
 import json
 
 import pytest
@@ -172,3 +173,15 @@ def test_only_one_of_several_televisions_leads(saver, monkeypatch):
     assert saver.hear("b") and not saver.hear("a")
     clock[0] += 60
     assert saver.list_showing() == {}
+
+
+@pytest.mark.parametrize(
+    ("build", "old"),
+    [("PTT1.190515.001.S54", True), ("QTG3.200305", True), ("UTTA.260813.002", False),
+     ("AP3A.1", False), ("", None)],
+)  # fmt: skip
+def test_the_guide_shows_the_menus_of_each_television(monkeypatch, build, old):
+    told = {"build_info": {"system_build_number": build}} if build else {}
+    answer = io.BytesIO(json.dumps(told).encode())
+    monkeypatch.setattr(television.urllib.request, "urlopen", lambda *_, **more: answer)
+    assert television.is_old(IP) is old

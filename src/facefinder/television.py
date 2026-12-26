@@ -10,6 +10,7 @@ import re
 import shutil
 import socket
 import sqlite3
+import ssl
 import subprocess
 import time
 import urllib.request
@@ -66,10 +67,26 @@ def ask_name(ip: str) -> tuple[str, str]:
         return "", ""
 
 
+def is_old(ip: str) -> bool | None:
+    """Tell whether a television has Android 11 or less, whose menus are others. None if unknown."""
+    trust = ssl.create_default_context()  # it signs itself, and nothing secret is told or believed
+    trust.check_hostname, trust.verify_mode = False, ssl.CERT_NONE
+    address = f"https://{ip}:8443/setup/eureka_info?params=build_info"
+    try:
+        with urllib.request.urlopen(address, timeout=3, context=trust) as answer:
+            build = json.load(answer)["build_info"]["system_build_number"]
+        return "L" <= build[:1].upper() <= "R"  # the letter of each version, which began again in A
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
 def list_televisions(address: str) -> list[dict]:
     """Return the Android televisions of the network, although debugging is off in them."""
     found = {*find_televisions(address, REMOTE), *find_televisions(address)}
-    return [{"ip": ip, "name": ask_name(ip)[1]} for ip in sorted(found, key=ipaddress.ip_address)]
+    return [
+        {"ip": ip, "name": ask_name(ip)[1], "old": is_old(ip)}
+        for ip in sorted(found, key=ipaddress.ip_address)
+    ]
 
 
 def find_ports(ip: str, ports: Iterable[int] = PORTS) -> Iterator[int]:
