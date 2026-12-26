@@ -129,6 +129,8 @@ def controls(saver: Saver) -> APIRouter:
             "until": lambda: saver.stay_until(float(value)),
             "family": lambda: saver.set_usual(value),
             "change": lambda: saver.change(**value),
+            "disk": lambda: saver.hear_disk(dict(value)),
+            "use-disk": lambda: saver.use_disk(bool(value)),
         }
         if action not in actions:
             raise HTTPException(404)
@@ -338,6 +340,7 @@ def network_app(
         return saver.watch() | {
             "page": page,
             "cast": saver.state()["cast_id"],
+            "disk": saver.disk_wish,
             "allowed": saver.settings.screens_control,
         }
 

@@ -359,6 +359,23 @@
       ${here ? `<div class="more">${content()}</div>` : ''}</div>`;
   }
 
+  // The television goes on without this computer, with the photos of a disk connected to it
+  function disk() {
+    const now = state.disk, big = (bytes) => `${Math.round(bytes / 1e9)} GB`;
+    const on = state.disk_on;
+    const off = '<button class="btn" data-do="disk" data-value="off">Dejar de usarlo</button><p>Se borran solo las copias que hizo Facefinder.</p>';
+    if (!now) return `<p>${on ? 'La tele tiene copias en su disco. Pon las fotos en la tele para ver cómo va.' : 'Conecta un disco o un USB a la tele, pon las fotos y vuelve aquí.'}</p>`;
+    if (!now.there) return '<p>Conecta un disco o un USB a la tele. Sirve uno que ya tenga cosas: no se tocan.</p>';
+    if (!on) return `<p>La tele guarda en el disco que tiene conectado una copia más pequeña de cada foto, y sigue cuando apagas el ordenador. Quedan ${big(now.free)} libres y no se toca nada de lo que tenga.</p>
+      <p>Quien tenga el disco puede ver esas fotos.</p><button class="btn main" data-do="disk" data-value="on">Guardar las fotos en el disco</button>`;
+    if (now.problem) return `<p role="status">${now.problem === 'full' ? `El disco está lleno. Hay ${amount(now.copied)} de ${amount(now.total)} fotos, y esas sirven.` : 'La tele no puede escribir en ese disco. Prueba con otro.'}</p>${off}`;
+    if (!now.total) return `<p role="status">Preparando las fotos…</p>${off}`;
+    if (now.copied < now.total && now.busy) return `<p role="status">${amount(now.copied)} de ${amount(now.total)} fotos. Deja el ordenador encendido y las fotos en la tele. Si se corta, sigue por donde iba.</p>
+      <div class="meter"><i style="width:${(100 * now.copied / now.total).toFixed(1)}%"></i></div>${off}`;
+    return `<p>Listo: ${amount(now.copied)} fotos. Ya puedes apagar el ordenador. Las nuevas llegan solas cuando lo enciendas.</p>${off}`;
+  }
+  const amount = (number) => number.toLocaleString('es-ES');
+
   // To forget what has been seen from a moment on, as this browser writes the hours
   const opened = Date.now() - 3600000;
   const local = (time) => new Date(time - new Date(time).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -406,6 +423,7 @@
         <p>El lugar solo sale si la foto guarda la ubicación.</p>`),
       '<h2>La tele y los móviles</h2>',
       television,
+      home && (state.disk || state.disk_on) ? line('disk', 'Sin el ordenador', state.disk_on ? (state.disk && state.disk.busy && state.disk.total ? `${Math.floor(100 * state.disk.copied / state.disk.total)} %` : 'Sí') : 'No', disk) : '',
       line('screens', 'Móviles y otras pantallas', named(SCREENS, state.screens_control), () => `<p>Ven lo que sale en la tele, vuelven a fotos anteriores y descargan las que quieran.</p>
         <button class="btn" data-do="code">${coded ? 'Ya está en la tele' : 'Mostrar el código en la tele'}</button>
         <p>Sale diez segundos en la tele. Se escanea con el wifi de casa y sirve hasta las 6:00. También sale pulsando OK dos veces en el mando.</p>
@@ -655,6 +673,7 @@
     else if (action === 'forget') forget(Number(value));
     else if (action === 'again-ask') { sure = !sure; draw(); }
     else if (action === 'again') { sure = false; forgotten = 'Hecho. Pueden volver a salir todas.'; call('again'); }
+    else if (action === 'disk') call('use-disk', value === 'on');
     else if (action === 'avoid') avoid(Number(value));
     else if (action === 'unask') call('unask', Number(value));
     else if (action === 'accept') { call('accept', Number(value)); put('note', ''); }

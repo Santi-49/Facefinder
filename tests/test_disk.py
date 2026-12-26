@@ -179,3 +179,20 @@ def test_what_is_not_wanted_leaves_room_and_what_was_copied_is_of_use(ready, mon
         disk.fill(disk.look(drive, saver), saver, media)
     assert not old.exists()
     assert len(json.loads((folder / disk.LIST).read_text("utf-8"))["photos"]) == 1
+
+
+def test_the_television_is_asked_to_use_its_disk_and_tells_how_it_goes(ready):
+    _, saver, media = ready
+    web = TestClient(saver_web.network_app(saver, media, None))
+    place = f"/{saver.settings.key}"
+    assert web.get(f"{place}/tv/state").json()["disk"] == ""
+    assert web.get(f"{place}/tv/disk").status_code == 404
+    web.post(f"{place}/saver/use-disk", json={"value": True})
+    assert web.get(f"{place}/tv/state").json()["disk"] == "on"
+    assert len(web.get(f"{place}/tv/disk").json()["photos"]) == 2
+    told = {"there": True, "used": True, "busy": True, "copied": 1, "total": 2}
+    state = web.post(f"{place}/saver/disk", json={"value": told}).json()
+    assert state["disk"] == told and state["disk_on"]
+    web.post(f"{place}/saver/use-disk", json={"value": False})
+    assert web.get(f"{place}/tv/state").json()["disk"] == "off"
+    assert web.get(f"{place}/tv/disk").status_code == 404

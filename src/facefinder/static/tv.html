@@ -358,6 +358,7 @@ async function ask() {
     const now = !mirror && playing();
     const state = await get('tv/state' + (now ? '?video=' + slideNow().photos[0].id + '&second=' + now.currentTime.toFixed(1) : ''));
     heard = Date.now();
+    minded(state.disk);
     if (Boolean(state.allowed) !== allowed) { allowed = !allowed; tell(); }
     if (window.Television && state.cast !== undefined && state.cast !== cast) { cast = state.cast; window.Television.register(cast); setTimeout(tell, 1000); }
     pace = state.pace || pace;
@@ -389,6 +390,17 @@ async function ask() {
   }
   // The next photo, as soon as it has to come. The other screens also look for what the remote does
   setTimeout(ask, Math.max(400, Math.min(mirror ? 800 : 2000, due - Date.now() + (mirror ? 250 : 50))));
+}
+
+// The disk of the television, which only the app can use. The computer tells the user about it
+let minding = 0;
+function minded(wish) {
+  if (mirror || !window.Disk || !window.Disk.status || Date.now() - minding < 5000) return;
+  minding = Date.now();
+  const now = JSON.parse(window.Disk.status());
+  if (wish === 'on' && !now.used) window.Disk.use();
+  if (wish === 'off' && now.used) window.Disk.leave();
+  act('disk', now).catch(() => {});
 }
 
 const act = (action, value) => get('saver/' + action, {

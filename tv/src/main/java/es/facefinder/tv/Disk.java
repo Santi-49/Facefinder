@@ -1,6 +1,7 @@
 package es.facefinder.tv;
 
 import android.content.Context;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -19,25 +20,33 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
  * The photos that the computer left in a disk connected to the television, for when it is off. Without
- * such a disk nothing here does anything. See disk.py, which writes the first copy.
+ * such a disk nothing here does anything. The computer can write the first copy (see disk.py), or ask
+ * the television to bring them all through the network.
  */
 public final class Disk {
     static final String PAGE = "https://disk.facefinder/";
     private static final String TAG = "Facefinder";
     private static final String LIST = "list.json";
+    private static final String MARK = "facefinder.json";
+    private static final int LISTED = 100; // copies between one list and the next
     private static final String NAME = "photos/[0-9a-f]{2}/[0-9a-f]{24}\\.(jpg|mp4)";
     private static final long FREE = 500_000_000;
     private static final int RETRY = 60_000;
     private static final int REFRESH = 6 * 3600_000;
     private static final AtomicBoolean busy = new AtomicBoolean();
+    private static volatile int copied;
+    private static volatile int total;
+    private static volatile String problem = "";
 
     private final WebView view;
     private final Context context;
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable again = this::refresh;
     private volatile boolean closed;
 
     /** Has to be made in the main thread, before the page is opened. */
@@ -45,7 +54,7 @@ public final class Disk {
         this.view = view;
         context = view.getContext().getApplicationContext();
         view.addJavascriptInterface(this, "Disk");
-        main.postDelayed(this::refresh, RETRY);
+        main.postDelayed(again, RETRY);
     }
 
     void close() {
@@ -61,6 +70,70 @@ public final class Disk {
         }
         main.post(this::show);
         return true;
+    }
+
+    /** Start to use the first disk that is connected, or go on. The page calls it when asked to. */
+    @JavascriptInterface
+    public void use() {
+        File folder = ours(context);
+        if (folder == null) {
+            File disk = removable(context);
+            if (disk == null) {
+                return;
+            }
+            folder = new File(disk, "Facefinder");
+            try {
+                write(new File(folder, MARK), text("{\"facefinder\": 1}"));
+                new File(folder, ".nomedia").createNewFile();
+            } catch (IOException error) {
+                Log.w(TAG, "The disk cannot be used", error);
+                problem = "write";
+                return;
+            }
+        }
+        problem = "";
+        main.post(this::refresh);
+    }
+
+    /** Delete our copies, and nothing else. */
+    @JavascriptInterface
+    public void leave() {
+        File folder = ours(context);
+        if (folder == null || !busy.compareAndSet(false, true)) {
+            return;
+        }
+        new Thread(() -> {
+            try {
+                for (String name : new String[] {LIST, MARK, ".nomedia"}) {
+                    new File(folder, name).delete();
+                }
+                tidy(folder, new HashSet<>());
+                folder.delete();
+                copied = total = 0;
+            } finally {
+                busy.set(false);
+            }
+        }).start();
+    }
+
+    /** What the computer tells the user about the disk. */
+    @JavascriptInterface
+    public String status() {
+        File folder = ours(context);
+        File place = folder != null ? folder : removable(context);
+        try {
+            return new JSONObject()
+                    .put("there", place != null)
+                    .put("used", folder != null)
+                    .put("busy", busy.get())
+                    .put("copied", copied)
+                    .put("total", total)
+                    .put("free", place == null ? 0 : place.getUsableSpace())
+                    .put("problem", problem)
+                    .toString();
+        } catch (JSONException error) {
+            return "{}";
+        }
     }
 
     /** Show the photos of the disk, and look for the computer from time to time. */
@@ -125,10 +198,33 @@ public final class Disk {
         return null;
     }
 
+    /** The folder of the app in a disk, once it is used, although it has no photos yet. */
+    private static File ours(Context context) {
+        for (File place : context.getExternalFilesDirs(null)) {
+            File folder = place == null ? null : new File(place, "Facefinder");
+            if (folder != null && (new File(folder, MARK).exists() || new File(folder, LIST).exists())) {
+                return folder;
+            }
+        }
+        return null;
+    }
+
+    /** The folder of the app in the disk with more room, never in the television itself. */
+    private static File removable(Context context) {
+        File best = null;
+        for (File place : context.getExternalFilesDirs(null)) {
+            if (place != null && Environment.isExternalStorageRemovable(place)
+                    && (best == null || place.getUsableSpace() > best.getUsableSpace())) {
+                best = place;
+            }
+        }
+        return best;
+    }
+
     /** Bring the new photos from the computer, one at a time and one thread at most. */
     private void refresh() {
         String address = Photos.address(context);
-        File folder = folder(context);
+        File folder = ours(context);
         if (folder != null && address != null && busy.compareAndSet(false, true)) {
             new Thread(() -> {
                 try {
@@ -140,13 +236,19 @@ public final class Disk {
                 }
             }).start();
         }
-        main.postDelayed(this::refresh, REFRESH);
+        main.removeCallbacks(again);
+        main.postDelayed(again, REFRESH);
     }
 
     private void bring(String address, File folder) throws Exception {
         byte[] text = read(connect(address + "/disk"));
-        JSONArray photos = new JSONObject(new String(text, StandardCharsets.UTF_8)).getJSONArray("photos");
+        JSONObject all = new JSONObject(new String(text, StandardCharsets.UTF_8));
+        JSONArray photos = all.getJSONArray("photos");
         Set<String> wanted = new HashSet<>();
+        JSONArray here = new JSONArray(); // those that can already be shown
+        boolean first = !new File(folder, LIST).exists();
+        total = photos.length();
+        copied = 0;
         for (int i = 0; i < photos.length(); i++) {
             String name = photos.getJSONObject(i).getString("file");
             if (!name.matches(NAME)) {
@@ -155,13 +257,27 @@ public final class Disk {
             wanted.add(name);
             File target = new File(folder, name);
             if (target.length() > 0) {
+                here.put(photos.getJSONObject(i));
+                copied++;
                 continue;
             }
-            if (closed || folder.getUsableSpace() < FREE) {
-                return; // the list stays as it was, and the next time it goes on from here
+            boolean full = folder.getUsableSpace() < FREE;
+            if (full) {
+                problem = "full";
+            }
+            if (closed || full) {
+                if (first) {
+                    list(folder, all, here);
+                }
+                return; // the next time it goes on from here
             }
             try {
                 write(target, connect(address + "/disk/" + name).getInputStream());
+                here.put(photos.getJSONObject(i));
+                copied++;
+                if (first && here.length() % LISTED == 0) {
+                    list(folder, all, here); // it can already be used without the computer
+                }
             } catch (IOException error) {
                 if (!folder.isDirectory()) {
                     throw error;
@@ -172,8 +288,22 @@ public final class Disk {
         if (wanted.isEmpty()) {
             return; // something is wrong in the computer: better what there is than nothing
         }
-        // A photo that could not be brought is passed over by the page
-        write(new File(folder, LIST), new java.io.ByteArrayInputStream(text));
+        list(folder, all, here);
+        tidy(folder, wanted);
+    }
+
+    /** Write what there is, never what is missing. */
+    private static void list(File folder, JSONObject all, JSONArray here) throws IOException, JSONException {
+        JSONObject some = new JSONObject().put("seconds", all.optInt("seconds", 60)).put("photos", here);
+        write(new File(folder, LIST), text(some.toString()));
+    }
+
+    private static InputStream text(String text) {
+        return new java.io.ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Delete the copies that are not wanted. */
+    private static void tidy(File folder, Set<String> wanted) {
         File[] places = new File(folder, "photos").listFiles();
         for (File place : places == null ? new File[0] : places) {
             String[] names = place.list();

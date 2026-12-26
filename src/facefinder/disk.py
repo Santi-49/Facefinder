@@ -241,7 +241,9 @@ def serve(saver: Saver, media: Media) -> APIRouter:
     def everything() -> dict:
         con = sqlite3.connect(saver.database, timeout=30)
         try:
-            if not con.execute("SELECT 1 FROM settings WHERE key = ?", (USED,)).fetchone():
+            if not con.execute(
+                "SELECT 1 FROM settings WHERE key = ? AND CAST(value AS INTEGER) = 1", (USED,)
+            ).fetchone():
                 raise HTTPException(404)
         finally:
             con.close()

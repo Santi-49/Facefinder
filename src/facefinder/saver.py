@@ -43,6 +43,7 @@ SHARP = 30  # of the photos with nobody known. The good ones are nearly always o
 DARK = 25  # out of 255
 POOR = 17.5  # quality of a face too dark or blurred, measured when processing the photo
 APART = 6  # years between the two photos of 'then and now'
+DISK_FRESH = 30  # seconds that count what the television said about its disk
 EVERY_VIDEO = 7  # one slide in so many
 LEAST, STEP = 45, 240  # days between an event and the next one, when going little by little
 WALK = 3 * 365  # days that it goes in one direction, at least
@@ -856,6 +857,8 @@ class Saver:
         self._sent = 0  # how many photos were sent together to the television
         self._begins = False  # whether they have to come now, without waiting
         self._ended = 0.0  # when the last one ended
+        self._disk: dict = {}  # what the television says about its disk
+        self._disk_at = 0.0
         self._whole: dict[int, Path] = {}  # the files of the videos that are played whole
         self._planned = 0  # slides chosen since the screensaver was turned on
         self._threads: list[threading.Thread] = []
@@ -1400,6 +1403,8 @@ class Saver:
                 "people": self._people(),
                 "families": self._families(),
                 "away": self._away(),
+                "disk": self._tell_disk(),
+                "disk_on": str(self._saved("disk")) == "1",
             }
 
     # Inside
@@ -1534,6 +1539,26 @@ class Saver:
             with self._lock:
                 self._ready.discard(int(old.stem))
         return True
+
+    @property
+    def disk_wish(self) -> str:
+        """What the television has to do with its disk: use it, leave it, or nothing."""
+        with self._lock:
+            return {"1": "on", "0": "off"}.get(str(self._saved("disk")), "")
+
+    def use_disk(self, on: bool) -> None:
+        """Ask the television to keep the photos in its disk, or to delete those copies."""
+        with self._lock, self._con:
+            self._con.execute("INSERT OR REPLACE INTO settings VALUES ('disk', ?)", (int(on),))
+
+    def hear_disk(self, told: dict) -> None:
+        """Remember what the television says about its disk."""
+        self._disk, self._disk_at = told, time.time()
+
+    def _tell_disk(self) -> dict | None:
+        """Return what is known now about the disk of the television, if it can have one."""
+        fresh = self.is_watched and time.time() - self._disk_at < DISK_FRESH
+        return self._disk if fresh else None
 
     def _saved(self, key: str) -> str:
         row = self._con.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
