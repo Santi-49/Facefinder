@@ -19,7 +19,7 @@ ordenador tiene las suyas, en la carpeta que quiera. Los «Grupo 1» sin nombre 
 | Para | Escribe |
 | --- | --- |
 | Deshacer el último intercambio | `faces sync --undo` |
-| Dejar de compartir, sin perder nada | `faces sync --off` |
+| Dejar de compartir, sin perder nada | `faces sync --off`, y borra el archivo que dice |
 
 - No manda ningún ordenador. Lo que dice una persona gana a lo que reconoce el programa. Entre dos
   personas gana lo último.
