@@ -1,6 +1,7 @@
 """The photo that is seen goes on when the program is closed, opened or updated."""
 
 import json
+import threading
 import time
 from collections import deque
 
@@ -111,6 +112,7 @@ def test_a_whole_video_goes_on_where_it_was(con, saver, reopen, monkeypatch, tmp
     state = saver.watch()
     assert ids(state) == [film] and state["slide"]["photos"][0]["whole"]
     assert 1790 < state["gone"] < 1820
+    assert saver._read_place()["second"] > 1790  # already, in case the computer goes off now
     assert saver.film_path(film)
 
 
@@ -157,6 +159,12 @@ def test_a_photo_that_is_not_wanted_any_more_does_not_go_on(con, saver, reopen) 
     con.commit()
     saver = reopen(saver)
     assert not set(ids(saver.watch())) & set(shown)
+
+
+def test_the_television_knows_that_there_are_guests(con, saver) -> None:
+    assert not saver.watch()["guests"]
+    saver.show_people([db.person_id(con, "Ana")])
+    assert saver.watch()["guests"]
 
 
 def test_the_guests_do_not_find_the_photo_of_before_when_the_television_is_back(saver) -> None:
@@ -235,3 +243,44 @@ def test_another_screen_does_not_start_them_the_first_time(saver) -> None:
     assert state["slide"] is None and state["paused"]
     saver.pause(False)
     assert saver.watch(only_look=True)["slide"]
+
+
+def test_the_next_photo_is_not_followed_by_the_one_that_was_there(saver) -> None:
+    wait_for_photos(saver)
+    first = ids(saver.watch())[0]
+    saver.keep_place()
+    saver.settings.on = False
+    get, opened = saver._media.get, threading.Event()
+
+    def slow(kind, item):
+        if item == first:
+            opened.wait(10)
+        return get(kind, item)
+
+    saver._media.get = slow
+    new = Saver(saver.database, saver._media)
+    new.turn_on(True)
+    try:
+        wait(lambda: new._first and new._queue and new._is_ready(new._queue[0]))
+        new.watch()
+        new.next()
+        shown = ids(new.watch())
+        opened.set()
+        wait(lambda: first in new._ready)
+        assert ids(new.watch()) == shown != [first]
+    finally:
+        opened.set()
+        new.turn_on(False)
+
+
+def test_the_photos_come_back_with_their_disk(con, saver) -> None:
+    get = saver._media.get
+    saver._media.get = lambda kind, item: None
+    saver._ready.clear()
+    saver.miss(True)
+    saver.start_over()
+    wait(lambda: len(saver._lost) > 5)
+    saver._media.get = get
+    saver.miss(False)
+    wait_for_photos(saver)
+    assert not saver._lost and saver.watch()["slide"]
