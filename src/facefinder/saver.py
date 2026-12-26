@@ -24,6 +24,7 @@ from .db import read_setting
 from .families import in_order, list_families
 from .folders import list_folders
 from .kept import Kept, is_from_before
+from .labels import Labels
 from .media import Media
 from .names import event_name, is_screenshot
 from .trips import Trips, choose_covers, find_again
@@ -871,6 +872,7 @@ class Saver:
         self._sent = 0  # how many photos were sent together to the television
         self._begins = False  # whether they have to come now, without waiting
         self._ended = 0.0  # when the last one ended
+        self.labels: Labels | None = None  # what tells each trip from the others
         self._disk: dict = {}  # what the television says about its disk
         self._disk_at = 0.0
         self._whole: dict[int, Path] = {}  # the files of the videos that are played whole
@@ -2163,10 +2165,12 @@ class Saver:
             trips = self._trips.list(self._con)
             chosen = {trip.key for key in self.settings.trips if (trip := find_again(key, trips))}
             covers = choose_covers(self._con, trips)
+            labels = self.labels.of(self._con, trips) if self.labels else {}
         return [
             {
                 "key": t.key, "title": t.title, "when": t.when.removesuffix(f" de {t.year}"),
                 "year": t.year, "cover": covers[t.key], "on": t.key in chosen,
+                "labels": labels.get(t.key, []),
             }
             for t in trips
         ]  # fmt: skip

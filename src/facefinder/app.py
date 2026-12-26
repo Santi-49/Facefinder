@@ -557,7 +557,7 @@ def _launch(native: bool, hidden: bool) -> None:
     lib.trips.calm = True
     threading.Thread(target=_find_trips, args=(lib.trips,), daemon=True).start()
     saver = Saver(config.DB_PATH, media, lib.trips)
-    lib.saver = saver
+    lib.saver, saver.labels = saver, lib.labels
     work.give_way = lambda: saver.hungry
     lib.doors, lib.nearby = Doors(config.DB_PATH), Nearby(config.DB_PATH, house=HOUSE_PORT)
     app.include_router(lib.nearby.window())
