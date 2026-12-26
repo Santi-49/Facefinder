@@ -69,7 +69,7 @@ async def ask_trip(trips: list[Trip], many: int, taken: str, inside: bool) -> tu
             found = [
                 trip
                 for trip in near
-                if all(word in fold(f"{trip.title} {trip.place} {trip.when}") for word in wanted)
+                if all(word in fold(f"{trip.name} {trip.place} {trip.when}") for word in wanted)
             ]
             with ui.element("div").classes("options"):
                 if written:
@@ -78,9 +78,9 @@ async def ask_trip(trips: list[Trip], many: int, taken: str, inside: bool) -> tu
                     option("De ninguno", (OUT, ""))
                 for trip in found[:SHOWN]:
                     option(
-                        f'<img src="/media/thumb/{trip.photos[0]}" alt="">{escape(trip.title)}'
+                        f'<img src="/media/thumb/{trip.photos[0]}" alt="">{escape(trip.name)}'
                         f"<small>{escape(trip.when)}</small>",
-                        (trip.key, trip.title),
+                        (trip.key, trip.name),
                     )
 
         def write(event) -> None:

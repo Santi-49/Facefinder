@@ -183,7 +183,7 @@ def test_the_screensaver_can_show_only_a_trip(travelled) -> None:
     assert not _usable(saver) & set(trip[3:])
     assert saver._chooser.places == set(trip[4:])  # not the one with a stranger
     (known,) = saver.list_trips()
-    assert known["title"] == "Roma" and not known["on"]
+    assert known["title"] == "Escapada a Roma" and not known["on"]
     saver.change(trips=[known["key"]])
     assert saver.list_trips()[0]["on"]
     assert _usable(saver) == set(trip)
@@ -346,7 +346,7 @@ def test_the_labels_say_what_tells_a_trip_from_others(lived) -> None:
     see(con, segovia)
     trips, made = find_trips(con), labels.Labels()
     day, trip = trips
-    assert made.of(con, trips) == {trip.key: ["Ruinas"], day.key: []}
+    assert made.of(con, trips) == {trip.key: ["Escapada", "Ruinas"], day.key: ["Escapada"]}
     labels.set_labels(con, day, ["Con los primos"], trips)
     labels.set_labels(con, trip, [], trips)
     assert made.of(con, trips) == {trip.key: [], day.key: ["Con los primos"]}
@@ -356,10 +356,10 @@ def test_the_labels_say_what_tells_a_trip_from_others(lived) -> None:
     trips = find_trips(con)
     assert made.of(con, trips)[trips[0].key] == ["Con los primos"]
     labels.set_labels(con, trips[1], None, trips)
-    assert made.of(con, trips)[trips[1].key] == ["Ruinas"]
+    assert made.of(con, trips)[trips[1].key] == ["Escapada", "Ruinas"]
 
 
-def test_who_went_is_not_who_is_only_in_some_photo(lived) -> None:
+def test_who_is_in_a_single_photo_also_went(lived) -> None:
     con = lived
     ana, ben = (db.person_id(con, name, create=True) for name in ("Ana", "Ben"))
     rome = shoot(con, "2018-08-10", ROME, 30)
@@ -370,7 +370,7 @@ def test_who_went_is_not_who_is_only_in_some_photo(lived) -> None:
     con.commit()
     trips = find_trips(con)
     went = who_went(con, trips)
-    assert went == {trips[0].key: ([ana], {ana, ben})}
+    assert went == {trips[0].key: [ana, ben]}
 
     class Lib:
         def people(self):
@@ -381,10 +381,10 @@ def test_who_went_is_not_who_is_only_in_some_photo(lived) -> None:
     def found(**query) -> int:
         return len(_choose(Lib(), known, Filter.read(Lib(), query)))
 
-    assert found() == found(p=str(ana)) == found(p=str(ben), alguna="1") == 1
-    assert found(p=str(ben)) == found(e="Nieve") == found(dias="no") == found(q="roma nieve") == 0
+    assert found() == found(p=str(ana)) == found(p=str(ben)) == 1
+    assert found(e="Nieve") == found(dias="no") == found(q="roma nieve") == 0
     assert found(q="ruinas ROMA 2018 ana") == found(e="Ruinas", dias="si") == 1
-    chosen = Filter("con espacio", "Ruinas", ana, True, False)
+    chosen = Filter("con espacio", "Ruinas", ana, False)
     assert "e=Ruinas" in chosen.address() and "dias=no" in chosen.address()
 
 
@@ -470,8 +470,39 @@ def test_nobody_waits_for_the_trips_to_be_found_again(lived) -> None:
     trips.calm = True
     assert trips.list(lived) == []  # the first time there is nothing else to show
     shoot(lived, "2018-08-10", ROME, 6)
-    assert trips.list(lived) == []
+    trips.list(lived)  # those that there were, unless they have already been found
     end = time.monotonic() + 10
     while not trips.list(lived) and time.monotonic() < end:
         time.sleep(0.05)
     assert [trip.title for trip in trips.list(lived)] == ["Roma"]
+
+
+def test_the_trip_is_said_over_its_photos_without_repeating_the_place(travelled) -> None:
+    from facefinder.saver import rest_of_place
+
+    saver, trip, ana, _ = travelled
+    _usable(saver)
+    assert saver.tell_place(saver._known(trip[0])) == {"trip": "Roma", "place": ""}
+    assert rest_of_place("Funchal, Portugal", "Madeira") == "Funchal, Portugal"
+    assert rest_of_place("Nueva York, Estados Unidos", "Estados Unidos") == "Nueva York"
+    assert rest_of_place("Roma, Italia", "Roma") == ""
+    assert rest_of_place("Roma, Italia", "") == "Roma, Italia"
+    saver.settings.guests, saver.settings.since = [ana], time.time() - 1
+    saver.settings.until = time.time() + 3600
+    (known,) = saver.list_trips()
+    assert known["guests"] and known["title"] == "Escapada a Roma"
+
+
+def test_a_label_can_be_called_in_another_way(lived) -> None:
+    con = lived
+    shoot(con, "2018-08-10", ROME, 9)
+    shoot(con, "2018-08-12", ROME, 9)
+    shoot(con, "2018-10-20", SEGOVIA, 9)
+    trips, made = find_trips(con), labels.Labels()
+    assert [made.of(con, trips)[trip.key] for trip in trips] == [["Escapada"], ["Viaje"]]
+    labels.set_labels(con, trips[1], ["Viaje", "Con amigos", "Sol", "Vino"], trips)
+    labels.rename_label(con, "Escapada", "Excursión")
+    labels.rename_label(con, "Con amigos", "Amigos")
+    labels.rename_label(con, "Excursión", "Salida")
+    now = made.of(con, trips)
+    assert [now[trip.key] for trip in trips] == [["Salida"], ["Viaje", "Amigos", "Sol", "Vino"]]

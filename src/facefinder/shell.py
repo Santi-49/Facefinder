@@ -420,7 +420,8 @@ def page(lib: Library, here: str) -> ui.element:
         total = done + pending
         share = done / total * 100 if total else 100
         if work.running and work.state == "sharing":
-            text = "Buscando en los otros ordenadores"
+            share = (lib.sharing.going.share if lib.sharing and lib.sharing.going else 0) * 100
+            text = f"Sincronizando, {share:.0f} %"
         elif work.running and work.state in ("starting", "indexing"):
             text = f"Procesando, {percent(done, total)}"
         elif work.running and work.state == "recognising":

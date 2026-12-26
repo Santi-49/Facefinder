@@ -49,6 +49,7 @@ ordenador: sigue donde lo dejó.
 | Cambiar las etiquetas de un viaje, o poner una tuya | «Viajes», ábrelo, «Cambiar etiquetas» |
 | Quitar algo que no es un viaje | «Viajes», ábrelo, botón de los tres puntos, «No es un viaje» |
 | Cambiar el nombre de un viaje | «Viajes», ábrelo, «Cambiar el nombre» |
+| Cambiar cómo se llama una etiqueta | «Viajes», pulsa la etiqueta, «Cambiar el nombre de la etiqueta» |
 | Recuperar un viaje que quitaste | «Viajes», abajo, «Los que quitaste» |
 | Que en la tele solo salga un viaje | Ábrelo en «Viajes», botón de los tres puntos. O «Salvapantallas», «Viajes». Cuando se hayan visto todas sus fotos, vuelven a salir las de siempre |
 | Encender el salvapantallas | «Salvapantallas», «Encender». Hasta entonces no sale nada más |

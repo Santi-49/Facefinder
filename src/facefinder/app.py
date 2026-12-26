@@ -582,7 +582,7 @@ def _launch(native: bool, hidden: bool) -> None:
         house.open()
     lib.sharing.port = saver_web.HOUSE_PORT
     lib.sharing.showing = lambda: saver.is_watched
-    lib.sharing.hand = saver.hand_over
+    lib.sharing.hand, lib.sharing.saw = saver.hand_over, saver.was_seen_elsewhere
     lib.sharing.page = lambda: television_address(saver)
     saver.elsewhere = lib.sharing.elsewhere
 

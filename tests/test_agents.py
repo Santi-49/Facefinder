@@ -144,7 +144,7 @@ def test_an_agent_arranges_the_trips(con, ask, tmp_path) -> None:
     rome = shoot(con, "2018-08-10", ROME, 6) + shoot(con, "2018-08-12", ROME, 5)
     outing = shoot(con, "2018-10-20", SEGOVIA, 7)
     day, trip = ask("trips")["trips"]
-    assert (trip["photos"], day["photos"], trip["labels"]) == (11, 7, [])
+    assert (trip["photos"], day["photos"], trip["labels"]) == (11, 7, ["Viaje"])
 
     def titles() -> list[tuple[str, int]]:
         return [(one["title"], one["photos"]) for one in ask("trips")["trips"]]

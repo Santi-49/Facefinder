@@ -25,7 +25,6 @@ from .shell import (
     count,
     html,
     info,
-    number,
     page,
     switch,
     tell,
@@ -225,9 +224,9 @@ def library_page(lib: Library) -> None:
             for computer, pair in pairs.items():
                 with ui.element("div").classes("place"):
                     now = lib.sharing.said.get(computer, "Buscándolo…")
-                    if going := lib.sharing.going:
-                        now = f"Trayendo caras y datos: {number(going[0])} de {number(going[1])}"
-                        now += ". Las fotos no se copian"
+                    going = lib.sharing.going
+                    if going and going.name == pair["name"]:
+                        now = f"Sincronizando, {going.share:.0%}".replace("%", " %")
                     which = lib.sharing.versions.get(computer, "")
                     if which and which != version("facefinder"):
                         now = (
@@ -351,6 +350,7 @@ def library_page(lib: Library) -> None:
             nonlocal ran, said
             if lib.sharing:
                 now = dict(lib.sharing.said), lib.sharing.going, len(lib.sharing.pairs())
+                now = (now[0], now[1] and (now[1].name, round(now[1].share, 2)), now[2])
                 if now != said:
                     said = now
                     others.refresh()

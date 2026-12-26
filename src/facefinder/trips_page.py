@@ -13,7 +13,7 @@ from nicegui import run, ui
 
 from . import db, off_television, people, trip_move
 from .dates import MONTHS
-from .labels import LABELS, count_labels, set_labels
+from .labels import KINDS, LABELS, count_labels, rename_label, set_labels
 from .pages import back_up, copy_out, watch_photos
 from .places import fold
 from .shell import (
@@ -48,7 +48,6 @@ class Filter:
     text: str = ""
     label: str = ""
     person: int = 0
-    seen: bool = False  # also where that person is only in some photo
     days: bool | None = None  # only the days out, or only the rest
 
     @classmethod
@@ -59,7 +58,6 @@ class Filter:
             query.get("q", "").strip(),
             query.get("e", ""),
             person if any(one.id == person for one in lib.people()) else 0,
-            "alguna" in query,
             {"si": True, "no": False}.get(query.get("dias", "")),
         )
 
@@ -69,7 +67,6 @@ class Filter:
             "q": quote(self.text),
             "e": quote(self.label),
             "p": str(self.person or ""),
-            "alguna": "1" if self.person and self.seen else "",
             "dias": {True: "si", False: "no"}.get(self.days, ""),
         }
         return "/viajes?" + "&".join(f"{key}={value}" for key, value in parts.items() if value)
@@ -83,7 +80,7 @@ class _All:
     covers: dict[str, int]
     removed: list[Trip]  # those that the user took out
     labels: dict[str, list[str]]
-    went: dict[str, tuple[list[int], set[int]]]  # who went, and who is in any photo
+    went: dict[str, list[int]]
 
 
 def _read(lib: Library) -> tuple[list[Trip], dict[str, list[str]]]:
@@ -117,14 +114,14 @@ def _choose(lib: Library, known: _All, chosen: Filter) -> list[Trip]:
     names = {person.id: person.name for person in lib.people()}
 
     def fits(trip: Trip) -> bool:
-        labels, (went, seen) = known.labels[trip.key], known.went[trip.key]
+        labels, went = known.labels[trip.key], known.went[trip.key]
         if chosen.days is not None and trip.is_day != chosen.days:
             return False
         if chosen.label and chosen.label not in labels:
             return False
-        if chosen.person and chosen.person not in (seen if chosen.seen else went):
+        if chosen.person and chosen.person not in went:
             return False
-        about = [trip.title, trip.place, trip.when, *labels, *(names.get(i, "") for i in went)]
+        about = [trip.name, trip.place, trip.when, *labels, *(names.get(i, "") for i in went)]
         about = fold(" ".join(about))
         return all(word in about for word in fold(chosen.text).split())
 
@@ -146,7 +143,15 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
         name = await ask_person(lib, "¿Quién fue?")
         person = next((one.id for one in lib.people() if one.name == name), 0)
         if person:
-            update(person=person, seen=False)
+            update(person=person)
+
+    async def call_label() -> None:
+        name = await ask_text("¿Cómo se llama esta etiqueta?", chosen.label)
+        name = " ".join((name or "").split())[:30]
+        if name and name != chosen.label:
+            rename_label(lib.con, chosen.label, name)
+            chosen.label = name
+            ui.navigate.to(chosen.address())
 
     def filters() -> None:
         """Show the labels there are, and who was chosen."""
@@ -164,8 +169,6 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
                 with chip.on("click", lambda: update(person=0)):
                     html(f'<img src="{face_url(who.cover)}" alt="">{escape(who.name)}'
                          + icon("close"), "span")  # fmt: skip
-                switch({"Fue": False, "Sale en alguna foto": True}, chosen.seen,
-                       lambda value: update(seen=value))  # fmt: skip
             else:
                 button("Quién fue", ask_who)
             for one in used:
@@ -174,6 +177,8 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
                 chip.props(f"aria-pressed={str(on).lower()}")
                 with chip.on("click", lambda _, one=one, on=on: update(label="" if on else one)):
                     html(escape(one) + (icon("close") if on else ""), "span")
+            if chosen.label:
+                button("Cambiar el nombre de la etiqueta", call_label, "plain")
 
     with page(lib, "Viajes"):
 
@@ -187,7 +192,7 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
                 ), "h1")  # fmt: skip
                 if len({trip.is_day for trip in trips}) > 1:
                     switch(
-                        {"Todos": None, "Viajes": False, "Salidas de un día": True},
+                        {"Todos": None, "Viajes": False, "Escapadas": True},
                         chosen.days,
                         lambda value: update(days=value),
                     )
@@ -205,7 +210,7 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
                 some = list(group)
                 cards = "".join(
                     f'<a href="{_link(trip)}"><img src="/media/thumb/{covers[trip.key]}" alt=""'
-                    f' loading="lazy"><b>{escape(trip.title)}</b><small>{_short(trip)}</small>'
+                    f' loading="lazy"><b>{escape(trip.name)}</b><small>{_short(trip)}</small>'
                     f"<small>{escape(' · '.join(known.labels[trip.key]))}</small></a>"
                     for trip in some
                 )
@@ -227,7 +232,7 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
                 html(f"Los que quitaste ({len(removed)})", "summary")
                 for trip in removed:
                     with ui.element("div").classes("place"):
-                        html(f"<b>{escape(trip.title)}</b><small>{escape(trip.when)}</small>")
+                        html(f"<b>{escape(trip.name)}</b><small>{escape(trip.when)}</small>")
                         button("Volver a ponerlo", lambda trip=trip: recover(trip))
 
         if trips:
@@ -308,10 +313,10 @@ async def trip_page(lib: Library, key: str) -> None:
                 set_wrong(lib.con, trip.key, wrong=False)
                 ui.navigate.to(_link(trip))
 
-            tell(f"{trip.title} ya no sale en Viajes.", "Deshacer", undo)
+            tell(f"{trip.name} ya no sale en Viajes.", "Deshacer", undo)
 
         async def change_labels() -> None:
-            used = [*count_labels(labels), *LABELS]
+            used = [*count_labels(labels), *KINDS, *LABELS]
             wanted = await _ask_labels(labels[trip.key], list(dict.fromkeys(used)))
             if wanted is not None and wanted != labels[trip.key]:
                 set_labels(lib.con, trip, wanted, trips)
@@ -333,7 +338,7 @@ async def trip_page(lib: Library, key: str) -> None:
                 button(text, change_labels, "plain")
 
         async def copy(some: list[db.Photo]) -> None:
-            await copy_out(lib, f"{trip.title} {trip.when}", some)
+            await copy_out(lib, f"{trip.name} {trip.when}", some)
             unselect()
 
         async def take_off(photos: list[int]) -> None:
@@ -355,9 +360,9 @@ async def trip_page(lib: Library, key: str) -> None:
             lib.saver.change(trips=[trip.key] if on else others)
             actions.refresh()
             if on:
-                text = f"En la tele solo saldrán fotos de {trip.title}."
+                text = f"En la tele solo saldrán fotos de {trip.name}."
             elif others:
-                text = f"{trip.title} ya no sale en la tele."
+                text = f"{trip.name} ya no sale en la tele."
             else:
                 text = "En la tele vuelven a salir todas."
             tell(
@@ -370,7 +375,7 @@ async def trip_page(lib: Library, key: str) -> None:
 
             @ui.refreshable
             def heading() -> None:
-                html(escape(trip.title), "h1")
+                html(escape(trip.name), "h1")
                 about = [trip.place, trip.when, count(len(shown), "foto", "fotos")]
                 html(" · ".join(part for part in about if part), "p").classes("mute")
 
@@ -379,8 +384,8 @@ async def trip_page(lib: Library, key: str) -> None:
             ui.element("span").classes("push")
 
             async def call() -> None:
-                name = await ask_text("¿Cómo se llama este viaje?", trip.title)
-                if name and name != trip.title:
+                name = await ask_text("¿Cómo se llama este viaje?", trip.name)
+                if name and name != trip.name:
                     rename(lib.con, trip, name, trips)
                     ui.navigate.to(_link(trip))
 
@@ -506,7 +511,7 @@ async def _ask_labels(now: list[str], known: list[str]) -> list[str] | None:
 def _who_went(lib: Library, trip: Trip) -> None:
     """Show who is in the photos. Each one leads to their page."""
     known = {p.id: p for p in lib.people() if people.is_named(p.name) and not p.hidden}
-    went, _ = who_went(lib.con, [trip])[trip.key]
+    went = who_went(lib.con, [trip])[trip.key]
     there = [person for person in went if person in known][:SHOWN]
     if there:
         faces = "".join(

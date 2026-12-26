@@ -576,3 +576,43 @@ def test_it_asks_the_others_although_it_was_recognising(tmp_path):
     end.set()
     assert asked.wait(10)
     work.wait()
+
+
+def test_what_was_seen_is_the_same_in_both_until_it_is_forgotten(house):
+    from facefinder import seen
+    from facefinder.saver import Saver
+
+    house.bring()
+    one, two = house.one, house.two
+    for computer in (one, two):  # it makes its tables
+        Saver(computer.sharing._database, computer.media)
+    told = []
+    two.sharing.saw = lambda: told.append(1)
+
+    def show(computer, name, at):
+        photo = "SELECT photo_id FROM files WHERE path LIKE ?"
+        photo = computer.con.execute(photo, (f"%{name}",)).fetchone()[0]
+        with computer.con as con:
+            con.execute("INSERT OR REPLACE INTO shown VALUES (?, ?)", (photo, at))
+
+    def shown(computer):
+        rows = "SELECT DISTINCT f.path, s.at FROM shown s JOIN files f ON f.photo_id = s.photo_id"
+        return dict(computer.con.execute(rows))
+
+    now = time.time()
+    show(one, "a.png", now - 9000)
+    show(two, "b.png", now - 50)
+    two.sharing.round()
+    both = {"2012/a.png": now - 9000, "2012/b.png": now - 50}
+    assert shown(one) == shown(two) == both and told
+    two.sharing.round()
+    house.asked.clear()
+    two.sharing.round()
+    assert "seen" not in house.asked
+    with one.con as con:
+        seen.forget(con, now - 100)  # only the last hour
+    two.sharing.round()
+    assert shown(one) == shown(two) == {"2012/a.png": now - 9000}
+    show(two, "b.png", time.time())  # and from then on, as always
+    two.sharing.round()
+    assert shown(one) == shown(two) and len(shown(one)) == 2

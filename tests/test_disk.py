@@ -404,3 +404,15 @@ def test_the_program_knows_which_app_it_brings():
 
     build = (Path(__file__).parents[1] / "tv" / "build.sh").read_text("utf-8")
     assert f"--version-code {VERSION} " in build
+
+
+def test_what_is_only_for_this_computer_does_not_go_to_the_disk(ready, con):
+    from facefinder import sync
+
+    _, saver, _ = ready
+    assert len(disk.list_wanted(saver)) == 2
+    sync.turn_on(con)
+    folders = json.dumps([folder for (folder,) in con.execute("SELECT id FROM folders")])
+    with con:
+        con.execute("INSERT OR REPLACE INTO settings VALUES ('private_folders', ?)", (folders,))
+    assert not disk.list_wanted(saver)

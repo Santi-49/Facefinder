@@ -56,6 +56,7 @@ LABELS = {
     "Cueva": ("a cave with stalactites", "una cueva con estalactitas"),
     "Viñedos": ("a vineyard", "viñedos"),
 }
+KINDS = ("Viaje", "Escapada", "Quedada familiar")  # what it was: see Trip.kind
 # What is in any trip. A photo that is more like these has no label
 ORDINARY = (
     "people posing for a photo", "a portrait of a man", "a portrait of a woman",
@@ -65,12 +66,13 @@ ORDINARY = (
 )  # fmt: skip
 CLEAR = 2.4  # how much more than usual a photo is like a label. Measured with other photos
 BEST = 2  # labels that a photo can have
-MOST = 3  # labels of a trip
+MOST = 3  # labels of a trip, one of them what it was. The user can give it more
 SHARE = 0.08  # of the photos of a trip
 LEAST = 3  # photos
 LIFT = 2  # times more than in the rest of the library: else, it does not tell it from others
 PIECE = 4000  # vectors read at once
 KEPT = "trip_labels"  # in the settings, those that the user has changed
+NAMES = "label_names"  # the same: how the user calls some of ours
 
 
 def _recognise(vectors: np.ndarray) -> np.ndarray:
@@ -117,8 +119,13 @@ class Labels:
                 if many >= max(LEAST, SHARE * len(seen))
                 and (lift := many / len(seen) / (every[label] / len(photos))) >= LIFT
             }
-            best = sorted(worth, key=lambda label: -worth[label])[:MOST]
-            labels[trip.key] = [names[label] for label in best]
+            best = sorted(worth, key=lambda label: -worth[label])[: MOST - 1]
+            labels[trip.key] = [trip.kind, *(names[label] for label in best)]
+        called = read_setting(con, NAMES, {})
+        labels = {
+            key: list(dict.fromkeys(str(called.get(label, label)) for label in some))
+            for key, some in labels.items()
+        }
         for key, chosen in read_setting(con, KEPT, {}).items():
             if trip := find_again(key, trips):
                 labels[trip.key] = [str(label) for label in chosen]
@@ -135,6 +142,25 @@ def set_labels(
         kept[trip.key] = labels
     with con:
         con.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (KEPT, json.dumps(kept)))
+
+
+def rename_label(con: sqlite3.Connection, old: str, new: str) -> None:
+    """Call a label in another way in all the trips. With the name of another one, they are one."""
+    called = {
+        ours: new if name == old else name for ours, name in read_setting(con, NAMES, {}).items()
+    }
+    if old in LABELS or old in KINDS:
+        called.setdefault(old, new)
+    called = {ours: name for ours, name in called.items() if ours != name}
+    kept = {
+        key: list(dict.fromkeys(new if label == old else label for label in some))
+        for key, some in read_setting(con, KEPT, {}).items()
+    }
+    with con:
+        con.executemany(
+            "INSERT OR REPLACE INTO settings VALUES (?, ?)",
+            [(NAMES, json.dumps(called)), (KEPT, json.dumps(kept))],
+        )
 
 
 def count_labels(labels: dict[str, list[str]]) -> list[str]:

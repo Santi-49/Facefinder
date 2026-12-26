@@ -23,7 +23,7 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 .slide.off .text { opacity: 0; transition: opacity .15s; }
 /* What the buttons of the remote do does not cover the place and the date */
 .text, #clock { transition: opacity .4s ease .5s, transform .35s ease; } .helped .text, .helped #clock { transform: translateY(-4.4vw); }
-.text b { display: block; font-size: 1.35em; font-weight: 600; letter-spacing: -.01em; }
+.text span { display: block; } .text b { display: block; font-size: 1.35em; font-weight: 600; letter-spacing: -.01em; }
 #clock { position: absolute; right: 5vw; bottom: 3vw; font-size: 1.5em; font-weight: 600; text-shadow: 0 0 .5vw rgba(0,0,0,.6); }
 #note { z-index: 6; position: absolute; top: 3vw; left: 50%; transform: translateX(-50%); background: rgba(14,18,16,.88); padding: 1vw 1.8vw; border-radius: 1vw; font-size: .85em; white-space: nowrap; }
 #panel { z-index: 5; position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 2.4vw 5vw; background: #141a17; font-size: 1.85vw; }
@@ -248,7 +248,7 @@ function dark(on) {
 
 function half(photo, image) {
   const box = document.createElement('div');
-  box.className = 'half' + (photo.place || photo.date ? '' : ' bare');
+  box.className = 'half' + (photo.trip || photo.place || photo.date ? '' : ' bare');
   const back = document.createElement('img');
   back.className = 'back';
   back.src = place('thumb', photo.id);
@@ -256,13 +256,15 @@ function half(photo, image) {
   front.className = 'photo';
   const text = document.createElement('div');
   text.className = 'text';
-  if (photo.place) text.appendChild(document.createElement('b')).textContent = photo.place;
+  // The trip first and, below, the exact place. Without a trip, the place is the first
+  if (photo.trip || photo.place) text.appendChild(document.createElement('b')).textContent = photo.trip || photo.place;
+  if (photo.trip && photo.place) text.appendChild(document.createElement('span')).textContent = photo.place;
   text.appendChild(document.createTextNode(photo.date));
   box.append(back, front, text);
   return box;
 }
 
-const nameOf = (slide) => slide.photos.map((photo) => photo.id + photo.place + photo.date).join();
+const nameOf = (slide) => slide.photos.map((photo) => photo.id + (photo.trip || '') + photo.place + photo.date).join();
 
 async function show(slide) {
   const name = nameOf(slide);

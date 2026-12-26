@@ -59,7 +59,7 @@
     if (again) again.focus({ preventScroll: true });
   }
 
-  const caption = (photo) => [photo.place, photo.date].filter(Boolean).join(', ');
+  const caption = (photo) => [photo.trip, photo.place, photo.date].filter(Boolean).join(', ');
   // What someone asked for is taken out of the queue; the rest, for ever
   const picture = (photo, kind, asked) => {
     const [action, text] = asked && kind === 'thumb' ? ['unask', 'Quitar de la cola'] : ['reject', 'No mostrar más'];
@@ -497,8 +497,12 @@
     const words = plain(sought).split(/\s+/).filter(Boolean);
     const some = journeys.filter((one) => (!tag || one.labels.includes(tag)) && words.every((word) => plain(`${one.title} ${one.when} ${one.year} ${one.labels.join(' ')}`).includes(word)));
     const years = [...new Set(some.map((one) => one.year))];
-    return years.map((year) => `<section><h2>${year}</h2><div>${some.filter((one) => one.year === year).map((one) => `<button role="checkbox" aria-checked="${one.on}" data-do="trip" data-value="${safe(one.key)}">
-      <img src="${media}/thumb/${one.cover}" alt="" loading="lazy"><i></i><b>${safe(one.title)}</b><small>${safe(one.when)}</small></button>`).join('')}</div></section>`).join('') || '<p class="mute">No hay ningún viaje así.</p>';
+    const cards = (all) => all.map((one) => `<button role="checkbox" aria-checked="${one.on}" data-do="trip" data-value="${safe(one.key)}">
+      <img src="${media}/thumb/${one.cover}" alt="" loading="lazy"><i></i><b>${safe(one.title)}</b><small>${safe(one.when)}</small></button>`).join('');
+    const theirs = some.filter((one) => one.guests);
+    const group = (name, all) => `<section><h2>${name}</h2><div>${cards(all)}</div></section>`;
+    return (theirs.length ? group('Donde salen los invitados', theirs) : '')
+      + years.map((year) => group(year || 'Sin fecha', some.filter((one) => one.year === year))).join('') || '<p class="mute">No hay ningún viaje así.</p>';
   }
 
   async function askJourneys() {

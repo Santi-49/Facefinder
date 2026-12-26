@@ -1666,6 +1666,9 @@ def processing_page(lib: Library) -> None:
             broken, total = work.counts[db.UNREADABLE], sum(work.counts.values())
             share = done / total * 100 if total else 0
             indexing = work.running and work.state in ("sharing", "starting", "indexing")
+            if work.running and work.state == "sharing":
+                synchronising()
+                return
             if not total:
                 title = "Buscando tus fotos…" if work.running else "Añade una carpeta con fotos"
             elif pending:
@@ -1724,11 +1727,35 @@ def processing_page(lib: Library) -> None:
             if broken:
                 unreadable(broken)
 
+        def synchronising() -> None:
+            """Show how it goes with another computer, which is not to process anything."""
+            going = lib.sharing and lib.sharing.going
+            done = going.share * 100 if going else 0
+            left = going and going.seconds_left
+            with ui.element("div").classes("row wheel"):
+                html(f'<span class="ring" style="--done:{done:.1f}"></span><b>{done:.0f} %</b>')
+                with ui.element("div"):
+                    title = f"Sincronizando con {going.name}" if going else "Sincronizando"
+                    html(escape(title), "h1")
+                    text = (
+                        "Calculando cuánto queda…"
+                        if left is None
+                        else (
+                            "Queda menos de un minuto."
+                            if left < 60
+                            else f"Quedan {duration(left)}."
+                        )
+                    )
+                    html(text, "p").props("role=status")
+            html("Trae lo que ya se ha mirado allí: quién sale, qué se ve y dónde. Las fotos no se"
+                 " copian. Lo que nadie haya mirado se procesa después.", "p"
+                 ).classes("mute")  # fmt: skip
+            with ui.element("div").classes("row").style("margin-top:22px"):
+                button("Parando…" if work.stopping else "Pausar", work.stop)
+
         def remaining(pending: int) -> str:
             if work.state == "scanning":
                 return "Buscando fotos nuevas…"
-            if work.state == "sharing":
-                return "Buscando si otro ordenador de casa ya las tiene…"
             if work.state == "recognising":
                 return "Reconociendo las caras…"
             if work.state == "starting":
@@ -1799,6 +1826,7 @@ def processing_page(lib: Library) -> None:
                 tuple(work.counts.values()),
                 work.error,
                 lib.fetcher and lib.fetcher.text,
+                lib.sharing and lib.sharing.going and round(lib.sharing.going.share, 2),
             )
             if now != seen:
                 seen = now

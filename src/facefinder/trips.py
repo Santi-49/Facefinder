@@ -40,6 +40,8 @@ LEAST_DAY = 6  # the same, of only one day
 LEAST_NAMED = 5  # photos in a folder with the name of a place
 PRESENT = 0.12  # of the photos with somebody, to say that they went
 ENOUGH = 8  # photos with somebody, to say who went
+GATHERED = 5  # relatives who do not live here that make a family gathering, if it is short
+SHORT = 3  # days
 WORLD = 6000  # cities abroad that a folder may be about: the smaller ones are called anything
 # Places that are not in the list of towns, or are called otherwise
 OTHERS = {
@@ -72,6 +74,8 @@ class Trip:
     origin: str = (
         ""  # its key before the user put photos in it or took them out, or if they made it
     )
+    plain: bool = False  # whether its title is only where, and with whom
+    family: bool = False  # whether it was to be with the family
 
     @property
     def key(self) -> str:
@@ -82,6 +86,23 @@ class Trip:
     def is_day(self) -> bool:
         """Whether it was only one day."""
         return self.first == self.last and len(self.first) == 10
+
+    @property
+    def kind(self) -> str:
+        """Say what it was, in a word."""
+        return "Quedada familiar" if self.family else "Escapada" if self.is_day else "Viaje"
+
+    @property
+    def name(self) -> str:
+        """Write its title as it is said: 'Viaje a Madeira con Elena'."""
+        if not self.plain:
+            return self.title
+        return f"{self.kind} {'en' if self.family else 'a'} {self.title}"
+
+    @property
+    def where(self) -> str:
+        """Write only where it was, to be seen over its photos."""
+        return self.found if self.plain and self.found else self.title
 
     @property
     def year(self) -> int:
@@ -436,15 +457,14 @@ def _present(times: Counter, photos: int) -> list[int]:
     return [person for person, many in times.most_common() if many >= least]
 
 
-def who_went(
-    con: sqlite3.Connection, trips: Iterable[Trip]
-) -> dict[str, tuple[list[int], set[int]]]:
-    """Return for each trip who went, and everybody that is in any of its photos."""
+def who_went(con: sqlite3.Connection, trips: Iterable[Trip]) -> dict[str, list[int]]:
+    """Return who went to each trip, first those in more photos."""
     seen = _who_is_seen(con)
     found = {}
     for trip in trips:
-        times, photos = _times(trip, seen)
-        found[trip.key] = _present(times, photos), set(times)
+        times, _ = _times(trip, seen)
+        # In a single photo is enough: it may be who was taking all the others
+        found[trip.key] = [person for person, _ in times.most_common()]
     return found
 
 
@@ -480,12 +500,31 @@ def with_whom(con: sqlite3.Connection, trips: list[Trip]) -> list[Trip]:
             return f"{first.lower()} {rest if rest.startswith('de ') else 'de ' + rest}"
         return best.name
 
-    return [
-        replace(trip, title=f"{trip.title} con {who}", found=trip.title)
-        if all(fold(part) in places for part in trip.title.split(" y ")) and (who := company(trip))
-        else trip
-        for trip in trips
-    ]
+    relatives = {
+        person
+        for family in families
+        if not family.home and fold(family.name).split()[:1] in (["familia"], ["primos"])
+        for person in family.people
+    }
+
+    def describe(trip: Trip) -> Trip:
+        there = _present(*_times(trip, seen))
+        family = len(relatives & set(there)) >= GATHERED and _count_days(trip) <= SHORT
+        trip = replace(trip, family=family)
+        if not all(fold(part) in places for part in trip.title.split(" y ")):
+            return trip
+        who = company(trip)
+        if not who:
+            return replace(trip, plain=True)
+        return replace(trip, title=f"{trip.title} con {who}", found=trip.title, plain=True)
+
+    return [describe(trip) for trip in trips]
+
+
+def _count_days(trip: Trip) -> int:
+    if len(trip.first) < 10 or len(trip.last) < 10:
+        return 99  # nobody knows
+    return (date.fromisoformat(trip.last) - date.fromisoformat(trip.first)).days + 1
 
 
 def choose_covers(con: sqlite3.Connection, trips: Iterable[Trip]) -> dict[str, int]:
@@ -518,6 +557,11 @@ class Trips:
         self._changes: tuple = ()  # what the user has put where
         self._arranged: list[Trip] = []
 
+    @property
+    def version(self) -> tuple:
+        """Return something that changes when the trips do."""
+        return self._version, self._changes
+
     def _look(self, con: sqlite3.Connection, version: tuple) -> None:
         with self._lock:
             if version != self._version:
@@ -545,7 +589,9 @@ class Trips:
                 if trip := find_again(key, found):
                     called[trip.key] = name
             found = [
-                replace(trip, title=called[trip.key], found=trip.found or trip.title)
+                replace(
+                    trip, title=called[trip.key], found=trip.found or trip.title, plain=False
+                )
                 if trip.key in called else trip
                 for trip in found
             ]  # fmt: skip

@@ -18,7 +18,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from . import db
+from . import db, seen
 from .dates import MONTHS
 from .db import read_setting
 from .families import in_order, list_families
@@ -27,7 +27,8 @@ from .kept import Kept, is_from_before
 from .labels import Labels
 from .media import Media
 from .names import event_name, is_screenshot
-from .trips import Trips, choose_covers, find_again
+from .places import fold
+from .trips import Trips, choose_covers, find_again, who_went
 from .video import make_clip
 
 log = logging.getLogger(__name__)
@@ -202,6 +203,13 @@ def short_place(place: str | None) -> str:
     """Return the town, and the country when it is abroad."""
     town, *_, country = (place or "").split(", ") * 2
     return town if country in ("España", town) else f"{town}, {country}"
+
+
+def rest_of_place(place: str, trip: str) -> str:
+    """Leave out of a place what the name of its trip already says."""
+    said = f" {fold(trip)} "
+    parts = [part for part in place.split(", ") if part and f" {fold(part)} " not in said]
+    return ", ".join(parts) if not trip or place.split(", ")[0] in parts else ""
 
 
 def write_date(taken: str | None, year: int | None) -> str:
@@ -872,6 +880,8 @@ class Saver:
         self._sent = 0  # how many photos were sent together to the television
         self._begins = False  # whether they have to come now, without waiting
         self._ended = 0.0  # when the last one ended
+        self._called: dict[int, str] = {}  # of which trip each photo is
+        self._called_of: object = None
         self.labels: Labels | None = None  # what tells each trip from the others
         self._disk: dict = {}  # what the television says about its disk
         self._disk_at = 0.0
@@ -1076,7 +1086,7 @@ class Saver:
         with self._lock:
             self._seen.clear()
             with self._con:
-                self._con.execute("DELETE FROM shown")
+                seen.forget(self._con, 0)
                 self._con.execute("DELETE FROM birthdays")
             if self._guests():
                 self.settings.since = time.time()
@@ -1089,9 +1099,15 @@ class Saver:
             raise ValueError("wrong moment")
         with self._lock:
             with self._con:
-                self._con.execute("DELETE FROM shown WHERE at >= ?", (moment,))
+                seen.forget(self._con, moment)
             self._seen = set(_read_shown(self._con, self.settings.memory))
             self._start_again()
+
+    def was_seen_elsewhere(self) -> None:
+        """Know what another computer has shown, or that it has been forgotten there."""
+        with self._lock:
+            self._seen = set(_read_shown(self._con, self.settings.memory))
+            self._loaded = 0  # the next one is chosen with this
 
     def stay_until(self, moment: float) -> None:
         """Change when the guests leave."""
@@ -2024,6 +2040,19 @@ class Saver:
             slides.extend(kept)
         self._loaded = 0
 
+    def tell_place(self, photo: Photo) -> dict[str, str]:
+        """Say of which trip a photo is and where it was taken, without saying anything twice."""
+        if not self.settings.place:
+            return {"trip": "", "place": ""}
+        trip = self._trip_name(photo.id)
+        return {"trip": trip, "place": rest_of_place(photo.title, trip)}
+
+    def _trip_name(self, photo: int) -> str:
+        if self._trips.version != self._called_of:
+            self._called = {i: t.where for t in self._trips.list(self._con) for i in t.photos}
+            self._called_of = self._trips.version
+        return self._called.get(photo, "")
+
     def _describe(self, slide: Slide | None) -> dict | None:
         if not slide:
             return None
@@ -2034,7 +2063,7 @@ class Saver:
             photos.append(
                 {
                     "id": photo.id,
-                    "place": photo.title if show.place else "",
+                    **self.tell_place(photo),
                     "date": when if show.date else "",
                     "video": bool(photo.duration),
                     "whole": photo.whole,
@@ -2166,11 +2195,14 @@ class Saver:
             chosen = {trip.key for key in self.settings.trips if (trip := find_again(key, trips))}
             covers = choose_covers(self._con, trips)
             labels = self.labels.of(self._con, trips) if self.labels else {}
+            guests = set(self._visiting() or self.settings.guests) - set(self._home())
+            went = who_went(self._con, trips) if guests else {}
         return [
             {
-                "key": t.key, "title": t.title, "when": t.when.removesuffix(f" de {t.year}"),
+                "key": t.key, "title": t.name, "when": t.when.removesuffix(f" de {t.year}"),
                 "year": t.year, "cover": covers[t.key], "on": t.key in chosen,
                 "labels": labels.get(t.key, []),
+                "guests": not guests.isdisjoint(went.get(t.key, ())),
             }
             for t in trips
         ]  # fmt: skip

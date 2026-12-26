@@ -23,6 +23,7 @@ from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
+from . import sync
 from .db import files_of
 from .engine import decode
 from .media import PREVIEW_SIDE, Media, shrink, to_jpeg
@@ -87,6 +88,9 @@ def list_wanted(
     con = sqlite3.connect(saver.database, timeout=30)
     try:
         hashes = dict(con.execute("SELECT id, hash FROM photos WHERE hash IS NOT NULL"))
+        # The disk is of all the house: what is kept for this computer does not go there
+        private = sync.find_private(con)[0] if sync.is_on(con) else set()
+        hashes = {photo: one for photo, one in hashes.items() if one.hex() not in private}
     finally:
         con.close()
 
@@ -360,7 +364,7 @@ def describe(copies: dict[str, Photo], saver: Saver) -> dict:
             "id": ids[photo.id],
             "from": here,
             "event": f"{here} {events.setdefault(photo.event, len(events))}",
-            "place": photo.title if show.place else "",
+            **saver.tell_place(photo),
             "date": write_date(photo.taken, photo.year) if show.date else "",
             "who": who.get(photo.id, []),
             "usual": photo.id in usual,

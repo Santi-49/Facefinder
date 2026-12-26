@@ -178,7 +178,8 @@ function show() {
   media.src = where(photo);
   slide.appendChild(media);
   const text = document.createElement('p'), date = document.createElement('small');
-  text.textContent = photo.place;
+  text.textContent = photo.trip || photo.place;
+  if (photo.trip && photo.place) text.appendChild(document.createElement('small')).textContent = photo.place;
   date.textContent = photo.date;
   text.appendChild(date);
   slide.appendChild(text);

@@ -34,7 +34,7 @@ import numpy as np
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from PIL import Image
 
-from . import db, sync
+from . import db, seen, sync
 from .content import hash_file
 from .engine import Face
 from .index import Loaded, Seen, link_file, progress, store_photo
@@ -52,6 +52,7 @@ WHOLE = 100  # the same, with their pictures
 READ = 40  # the same, when they have to be read
 AHEAD = 3  # requests that are answered while others are being kept
 EVERY = 15  # seconds between two rounds
+OVERLAP = 3600  # seconds that are told twice, of what has been seen
 CALM = 300  # the same, to tell only what the program has recognised, which nobody waits for
 SEARCH = 180  # seconds between two searches of a computer that does not answer
 PATIENCE = 120  # seconds that an answer may take
@@ -229,6 +230,27 @@ def list_pending(con: sqlite3.Connection) -> list[tuple[int, str, int]]:
     ).fetchall()
 
 
+class Progress:
+    """How much is left to bring from another computer."""
+
+    def __init__(self, name: str, reads: bool) -> None:
+        self.name = name
+        self._names = 0.3 if reads else 1.0  # what takes to ask by the names, and then to read
+        self._began = time.monotonic()
+        self.share = 0.0
+
+    def step(self, done: int, total: int, reading: bool = False) -> None:
+        part = done / total if total else 1.0
+        share = self._names + (1 - self._names) * part if reading else self._names * part
+        self.share = max(self.share, share)
+
+    @property
+    def seconds_left(self) -> float | None:
+        """Estimate it from what it has taken until now, once there is enough to know."""
+        gone = time.monotonic() - self._began
+        return gone * (1 - self.share) / self.share if self.share > 0.03 and gone > 3 else None
+
+
 class Sharing:
     """The computers that this one is paired with, and what goes from one to another."""
 
@@ -257,13 +279,15 @@ class Sharing:
         self.recognise: Callable[[], None] = lambda: None
         self.showing: Callable[[], bool] = lambda: False  # whether a television shows our photos
         self.hand: Callable[[str], dict] = lambda address: {}  # sends the television there
+        self.saw: Callable[[], None] = lambda: None  # something was seen in another television
+        self._seen: dict[str, tuple[list, list, float]] = {}  # what each one knew the last time
         self.page: Callable[[], str] = lambda: ""  # what a television opens here
         self._pages: dict[str, str] = {}  # the same of each one, for the disk of the television
         self.port = 0  # where this one answers the others
         self._places: dict[str, tuple[str, int]] = {}  # from where the others call
         self._shown: dict[str, float] = {}  # when each one last had the television
         self.said: dict[str, str] = {}  # how it goes with each one
-        self.going: tuple[int, int] | None = None  # while it brings what is processed
+        self.going: Progress | None = None  # while it brings what is processed
 
     # Who
 
@@ -571,6 +595,7 @@ class Sharing:
                     "light": True,
                     "alike": True,
                     "contents": True,
+                    "seen": seen.mark(con),
                     "meets": True,
                     "version": version("facefinder"),
                     "watching": self.showing(),
@@ -621,6 +646,23 @@ class Sharing:
             con = self._open()
             try:
                 return {"photos": self._pack(con, files, alike=alike)}
+            finally:
+                con.close()
+
+        @router.post("/seen")
+        def look_at_seen(
+            message: Annotated[dict, Body(embed=True)],
+            since: Annotated[float, Body()] = 0,
+            _: str = Depends(check),
+        ) -> dict:
+            con = self._open()
+            try:
+                told = seen.write(con, since, self._ours(con).private)
+                if seen.read(con, message):
+                    self.saw()
+                return {"message": told}
+            except (KeyError, TypeError, ValueError):
+                raise HTTPException(400) from None
             finally:
                 con.close()
 
@@ -811,6 +853,7 @@ class Sharing:
         pending = list_pending(con)
         brought = done = 0
         calls = pair["calls"]
+        self.going = Progress(pair["name"], bool(pair.get("contents")))
         size, path = (AT_ONCE, "known") if pair.get("light") else (WHOLE, "photos")
         batches = [pending[i : i + size] for i in range(0, len(pending), size)]
 
@@ -824,7 +867,7 @@ class Sharing:
             asked.extend((some, pool.submit(ask, some)) for some in islice(left, AHEAD))
             while asked and not stop.is_set():
                 some, answer = asked.popleft()
-                self.going = done, len(pending)
+                self.going.step(done, len(pending))
                 told = answer.result()
                 asked.extend((some, pool.submit(ask, some)) for some in islice(left, 1))
                 brought += self._take(con, [(f[0], one) for f, one in zip(some, told, strict=True)])
@@ -863,7 +906,7 @@ class Sharing:
             for first in range(0, len(left), READ):
                 if stop.is_set():
                     break
-                self.going = first, len(left)
+                self.going.step(first, len(left), reading=True)
                 some = [file for file in left[first : first + READ] if file[0] in roots]
                 read = list(pool.map(lambda f: self._read_content(f[0], roots[f[0]] / f[1]), some))
                 there = [(file, one) for file, one in zip(some, read, strict=True) if one]
@@ -900,6 +943,22 @@ class Sharing:
         pending = len(list_pending(con))
         news = pending and self._tried.get(computer) != (pending, pair["done"])
         return bool(news) and (not self.busy() or self.waits())
+
+    def _tell_seen(self, con: sqlite3.Connection, computer: str, pair: dict) -> None:
+        """Have the same photos as seen in both."""
+        if "seen" not in pair:
+            return  # an older version
+        ours, theirs, at = self._seen.get(computer, ([], [], 0.0))
+        if [seen.mark(con), pair["seen"]] == [ours, theirs]:
+            return
+        now = time.time()
+        message = seen.write(con, at, self._ours(con).private)
+        answer = self._ask(pair, "seen", {"message": message, "since": at})["message"]
+        if seen.read(con, answer):
+            self.saw()
+        # A bit before, as their clocks may differ. It is known again how they are the next time
+        there = self._ask(pair, "mark")["seen"]
+        self._seen[computer] = seen.mark(con), there, now - OVERLAP
 
     def _give(self, con: sqlite3.Connection, pair: dict) -> None:
         """Tell the other one what it has not processed yet."""
@@ -1002,6 +1061,7 @@ class Sharing:
                     continue
                 if self._exchange(con, computer, pair):
                     self.recognise()
+                self._tell_seen(con, computer, pair)
                 self._give(con, pair)
                 self.said[computer] = "Al día"
                 if pair.get("light") and not self.busy():
