@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.15.0](https://github.com/Santi-49/Facefinder/compare/v1.14.0...v1.15.0) (2026-12-26)
+
+
+### Features
+
+* change what the disk of the television has, and share the guests chosen with the remote ([0a3144e](https://github.com/Santi-49/Facefinder/commit/0a3144ee305bb31e062214a81a89d737629b81fd))
+* explain in the settings everything that can be done and what needs what ([9711738](https://github.com/Santi-49/Facefinder/commit/971173870336e358f6dc2756d4f571877120f5c1))
+
+
+### Bug Fixes
+
+* show the photos of the disk at once when the computer is off ([aa1e47d](https://github.com/Santi-49/Facefinder/commit/aa1e47d404050c30568278183f8abef5c3d7e9f4))
+
 ## [1.14.0](https://github.com/Santi-49/Facefinder/compare/v1.13.0...v1.14.0) (2026-12-26)
 
 
