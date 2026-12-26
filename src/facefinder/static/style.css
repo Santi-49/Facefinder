@@ -265,6 +265,7 @@ body:has(.bar:not(.note)) .bar.note { bottom: 98px; } /* above the one with what
 .copies { position: absolute; right: 8px; bottom: 8px; min-width: 26px; padding: 1px 8px; border-radius: 13px; background: rgb(0 0 0 / .65); color: #fff; font-size: 14px; font-weight: 600; }
 .stage.with-copies { flex-direction: column; gap: 14px; }
 .with-copies .frame, .with-copies .frame > img { max-height: calc(100vh - 138px); }
+.off::before { content: ""; position: absolute; z-index: 1; left: 8px; bottom: 8px; width: 24px; height: 24px; border-radius: 50%; background: rgb(0 0 0 / .6) url("eye-off.svg") center / 16px no-repeat; }
 .copies-bar { display: flex; gap: 8px; align-items: center; max-width: 100%; overflow-x: auto; padding: 4px; }
 .copies-bar > button:not(.btn) { flex: none; width: 76px; height: 76px; border: 0; padding: 0; background: none; opacity: .55; }
 .copies-bar > button:hover, .copies-bar > button.on { opacity: 1; }

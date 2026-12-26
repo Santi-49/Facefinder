@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 from nicegui import run, ui
 
-from . import dates, db, families, folders, people, startup, trip_move
+from . import dates, db, families, folders, off_television, people, startup, trip_move
 from .absorb import Candidate, candidates
 from .family_menu import FamilyMenu
 from .folds import FEW, Folds
@@ -658,13 +658,14 @@ def photos_page(lib: Library, search: Search) -> None:
                     sections += [(name, list(some)) for name, some in groupby(photos, key=key)]
             shown = [p.id for _, photos in sections for p in photos]
             moments = {i: second for group in groups for i, second in group.moments.items()}
+            off = off_television.find(lib.con)
             tiles(
-                [(title, [photo_tile(p, sizes.get(p.stack, 1)) for p in photos])
+                [(title, [photo_tile(p, sizes.get(p.stack, 1), p.id in off) for p in photos])
                  for title, photos in sections],
                 "photos",
                 lambda e: clicked(e.args, shown, moments),
                 always=False,
-                keys={"v": to_trip},
+                keys={"t": take_off, "v": to_trip},
             )  # fmt: skip
 
         async def clicked(args: dict, shown: list[int], moments: dict[int, float]) -> None:
@@ -688,6 +689,8 @@ def photos_page(lib: Library, search: Search) -> None:
                     if lib.television:
                         button("Ver en la tele", lambda: watch(chosen), "main", "tv")
                     button("Copiar a una carpeta", lambda: copy_to(names, chosen))
+                    if lib.saver:
+                        button(off_television.text(lib, picked), lambda: take_off(list(picked)))
                     button("Pasar a un viaje", lambda: to_trip(list(picked)))
                     button("Cancelar", unselect, "plain")
 
@@ -695,6 +698,10 @@ def photos_page(lib: Library, search: Search) -> None:
             picked.clear()
             ui.run_javascript("clearTiles()")
             selection.refresh()
+
+        async def take_off(photos: list[int]) -> None:
+            await off_television.turn(lib, photos)
+            unselect()
 
         async def to_trip(photos: list[int]) -> None:
             await trip_move.move(lib, photos, lambda key: unselect())

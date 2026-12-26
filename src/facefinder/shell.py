@@ -282,13 +282,14 @@ def tiles(
                  js_handler="(event) => emit(event.detail)")  # fmt: skip
 
 
-def photo_tile(photo: db.Photo, copies: int = 1) -> str:
+def photo_tile(photo: db.Photo, copies: int = 1, off: bool = False) -> str:
     """Return what app.js needs to make a tile: all the photos are too many to send them whole.
 
-    '12x3' are three photos almost equal, and '14v2:05' is a video.
+    '12x3' are three photos almost equal, and '14v2:05' is a video. '-12' is not for the television.
     """
     pile = f"x{copies}" if copies > 1 else ""
-    return f"{photo.id}{pile}" + (f"v{write_time(photo.duration)}" if photo.duration else "")
+    mark = "-" if off else ""
+    return f"{mark}{photo.id}{pile}" + (f"v{write_time(photo.duration)}" if photo.duration else "")
 
 
 def tile(item: int, source: str, title: str, extra: str = "", copies: int = 1) -> str:

@@ -53,6 +53,7 @@ ordenador: sigue donde lo dejó.
 | Elegir a los invitados | «Salvapantallas», «Quién sale» |
 | Elegir quién sale sin invitados | «Salvapantallas», «Ajustes avanzados», «Quién sale sin invitados» |
 | Que alguien no salga nunca | «Salvapantallas», «Quién sale»: botón derecho en su cara, o déjala pulsada en el móvil. Otra vez para que vuelva |
+| Que una foto no salga en la tele | «Fotos» o «Viajes»: apúntala con el ratón y pulsa la tecla T. O elige varias, «No sacar en la tele». Lleva un ojo tachado. Con T otra vez, vuelve a salir |
 | Recuperar una foto que quitaste de la tele | «Salvapantallas», «Ajustes avanzados», «Fotos que quitaste» |
 | Ver la tele o descargar fotos desde el móvil | «Salvapantallas», «Móviles y otras pantallas» |
 | Que salgan solo fotos con personas, también paisajes, o todas | «Salvapantallas», «Qué sale». Se elige aparte para cuando hay invitados, y también en «Preparar invitados» |
