@@ -254,10 +254,7 @@ def build_door(lib: Library) -> None:
             return False  # it is in the browser
         if lib.open_window():
             return True
-        ours.maximize() if was_large else ours.restore()
-        ours.show()
-        ours.set_always_on_top(True)
-        ours.set_always_on_top(False)
+        window.bring_front()
         return True
 
 

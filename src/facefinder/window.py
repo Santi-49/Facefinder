@@ -76,6 +76,22 @@ def find_ours() -> list[int]:
     return found
 
 
+def bring_front() -> None:
+    """Leave the window in front of the others, as it was before being minimised.
+
+    From here and not from its own process: there, changing it from another thread waits for the
+    function that takes the bar away, which waits for that thread.
+    """
+    user = ctypes.windll.user32
+    for window in find_ours():
+        handle = ctypes.c_void_p(window)
+        if user.IsIconic(handle):
+            user.ShowWindowAsync(handle, 9)  # SW_RESTORE
+        for place in (-1, -2):  # over all of them, and then as one more
+            user.SetWindowPos(handle, ctypes.c_void_p(place), 0, 0, 0, 0, 0x4000 | 0x0001 | 0x0002)
+        user.SetForegroundWindow(handle)
+
+
 class Bar:
     """Keeps the bar of the window as the page, also when Windows goes from light to dark."""
 

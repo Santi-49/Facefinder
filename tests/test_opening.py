@@ -66,25 +66,19 @@ def test_says_it_is_open_without_a_traceback_if_it_does_not_answer(
     lock.close()
 
 
-def test_the_window_comes_back_as_large_as_it_was(monkeypatch) -> None:
-    done, told = [], {}
-    window = SimpleNamespace(
-        maximize=lambda: done.append("maximize"),
-        restore=lambda: done.append("restore"),
-        show=lambda: done.append("show"),
-        set_always_on_top=lambda on: done.append(on),
-    )
-    routes = {}
+def test_the_window_comes_to_the_front_or_opens_again(monkeypatch) -> None:
+    done, routes, shut = [], {}, False
     app = SimpleNamespace(
-        native=SimpleNamespace(main_window=window, on=told.__setitem__),
+        native=SimpleNamespace(main_window=object(), on=lambda *_: None),
         post=lambda path: lambda function: routes.setdefault(path, function),
     )
     monkeypatch.setattr(app_module, "app", app)
-    app_module.build_door(SimpleNamespace(own_bar=False, open_window=lambda: False))
+    monkeypatch.setattr(app_module.window, "bring_front", lambda: done.append("front"))
+    app_module.build_door(SimpleNamespace(own_bar=False, open_window=lambda: shut))
     come = routes["/facefinder/ven"]
-    assert come() and done == ["restore", "show", True, False]
-    told["maximized"]()
-    assert come() and done[4] == "maximize"
+    assert come() and done == ["front"]
+    shut = True  # it was only in the background
+    assert come() and done == ["front"]
     app.native.main_window = None
     assert come() is False
 
