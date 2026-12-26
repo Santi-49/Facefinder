@@ -6,7 +6,7 @@
 
 **Find anyone in your photos, and enjoy them on your television.**
 
-Everything runs on your own computer. No photo is ever uploaded.
+Everything runs on your own computer. No photo is ever uploaded, changed or moved.
 
 [![Release](https://img.shields.io/github/v/release/Santi-49/Facefinder?color=08734f&label=release)](https://github.com/Santi-49/Facefinder/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Santi-49/Facefinder/total?color=08734f)](https://github.com/Santi-49/Facefinder/releases)
@@ -15,23 +15,42 @@ Everything runs on your own computer. No photo is ever uploaded.
 ![Android TV](https://img.shields.io/badge/Android%20TV-Google%20TV-3ddc84)
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776ab)
 
-[Download](#get-started) &nbsp;·&nbsp; [What it does](#what-it-does) &nbsp;·&nbsp; [How it works](#how-it-works) &nbsp;·&nbsp; [Contributing](CONTRIBUTING.md)
+[Download](#get-started) &nbsp;·&nbsp; [What you get](#what-you-get) &nbsp;·&nbsp; [How it works](#how-it-works) &nbsp;·&nbsp; [Contributing](CONTRIBUTING.md)
 
-<img src="docs/welcome.png" width="760" alt="The first screen, with the three steps to begin">
+<img src="docs/people.jpg" width="820" alt="The photos of one person, found by their face, and who else is in them">
 
 </div>
 
-## What it does
+## What you get
 
-| | |
-|---|---|
-| **Find people** | Name a face once and see every photo of that person, from baby to today. |
-| **Search with words** | Snow, a cake, a town or a name. Filter by year, age, or who else is there. |
-| **Trips and days out** | Found on their own, by date and place. See one again, or put it on the television. |
-| **Photos on the TV** | A screensaver for Android TV and Google TV with the people you choose. |
-| **Made for visits** | Say who is coming and when. Their photos come up, without repeats, until they leave. |
-| **Take them home** | Guests scan a code on the television and download the photos they like. |
-| **Private** | Your photos are only read, never moved, changed or uploaded. |
+**Everyone, from baby to today.** Name a face once and see every photo of that person. Choose two
+people to see them together.
+
+**What you remember, in words.** Snow, a cake, a town or a name. Nobody has written it anywhere: it
+looks at the pictures.
+
+<div align="center">
+<img src="docs/search.jpg" width="760" alt="Looking for 'nieve', snow, finds the photos where there is snow">
+</div>
+
+**Your trips, already made.** It finds them on its own, by date and place, and says who went and what
+is seen. Join them, move photos from one to another or make your own.
+
+<div align="center">
+<img src="docs/trip.jpg" width="760" alt="A trip to Banff, day by day, with the labels mountain, forest and lake">
+</div>
+
+**Your photos on the television.** A screensaver for Android TV and Google TV with the people you
+choose. When somebody comes, it shows the photos they are in, and they take home the ones they like.
+
+## What it costs
+
+- **The first time takes a while.** It downloads about 1 GB and looks at every photo once. With tens
+  of thousands it takes hours, and the computer works harder meanwhile. You can pause it, or turn the
+  computer off, and use what is ready. A graphics card makes it much faster.
+- **You name the faces.** It puts together those of each person, and you say who they are.
+- **The computer has to be on** to show photos on the television, unless you leave them in
+  [a disk connected to it](docs/disco.md).
 
 The interface is in Spanish for now.
 
@@ -42,8 +61,9 @@ The interface is in Spanish for now.
 3. Let it look at them. It does it once, and you can pause or turn the computer off.
 4. Name the faces that appear most. With your family and closest friends, most of the work is done.
 
-The first time, it downloads the models that recognise the faces (about 1 GB). A graphics card
-makes it much faster, but it is not needed.
+<div align="center">
+<img src="docs/welcome.png" width="640" alt="The first screen, with one button to choose the folders">
+</div>
 
 > [!NOTE]
 > Windows may warn that it does not know the program, as it is not signed. Choose
@@ -169,6 +189,9 @@ change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md).
 [NiceGUI](https://nicegui.io) ·
 [Leaflet](https://leafletjs.com) ·
 [OpenStreetMap](https://www.openstreetmap.org/copyright)
+
+The photos of the pictures above are free ones from [Burst](https://burst.shopify.com). The names,
+the dates and the places are invented, and have nothing to do with the people in them.
 
 > [!IMPORTANT]
 > The face recognition model of InsightFace is for **non-commercial research purposes only**. It is

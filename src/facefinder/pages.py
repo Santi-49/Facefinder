@@ -1472,8 +1472,8 @@ def welcome_page(lib: Library, here: str) -> None:
     def places() -> None:
         if not chosen:
             html("Encuentra a cualquiera en tus fotos", "h1")
-            html("Y ponlas de salvapantallas en la tele. Todo se queda en este ordenador: nada se"
-                 " sube a internet.", "p").classes("mute")  # fmt: skip
+            html("Todo se queda en este ordenador. Ninguna foto se sube a internet, se cambia ni se"
+                 " mueve.", "p").classes("mute")  # fmt: skip
             with ui.element("div").classes("row"):
                 button("Elegir carpetas con fotos", add, "main")
             return
@@ -1595,14 +1595,19 @@ def welcome_page(lib: Library, here: str) -> None:
                 coming = html(lib.fetcher.text, "p").classes("mute gap")
                 ui.timer(2, lambda: coming.set_content(lib.fetcher.text))
         html((STATIC / "welcome.svg").read_text("utf-8")).classes("drawing")
-        html(
-            "<li><b>Di dónde están</b>Carpetas del ordenador, discos o USB. Tus fotos no se"
-            " cambian ni se mueven.</li>"
-            "<li><b>Deja que las mire</b>Solo una vez. Con muchas tarda horas, pero no hace falta"
-            " que esperes.</li>"
-            "<li><b>Pon nombre a las caras</b>Junta las de cada persona y tú dices quién es.</li>",
-            "ol",
-        )
+        gains = (
+            ("search", "A cada uno, desde pequeño", "Pones nombre a una cara y salen todas sus"
+             " fotos. También busca nieve, una tarta o un pueblo."),
+            ("trip", "Tus viajes, ya hechos", "Los encuentra solo, por la fecha y el lugar, y dice"
+             " quién fue."),
+            ("tv", "Tus fotos en la tele", "De salvapantallas, con quien tú elijas. Y si hay"
+             " visita, con las suyas."),
+        )  # fmt: skip
+        html("".join(f"<li>{icon(image)}<b>{title}</b>{text}</li>" for image, title, text in gains),
+             "ul")  # fmt: skip
+        html("<b>La primera vez cuesta.</b> Descarga 1 GB y mira cada foto una vez. Con muchas son"
+             " horas, y el ordenador va más cargado. Puedes pausarlo o apagarlo cuando quieras, y"
+             " usar mientras lo que ya esté.", "p").classes("mute cost")  # fmt: skip
 
 
 def processing_page(lib: Library) -> None:
