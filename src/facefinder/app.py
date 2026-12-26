@@ -164,9 +164,9 @@ def build(lib: Library) -> None:
         before = lib.absent
         lib.absent = await run.io_bound(find_absent, [Path(path) for (path,) in paths])
         if set(before) - set(lib.absent):
-            lib.work.check_folder()  # it may have new photos, or some that were being processed
+            lib.work.look_again()  # it may have new photos, or some that were being processed
         if lib.saver:
-            lib.saver.miss(bool(lib.absent))
+            lib.saver.miss(lib.absent)
 
     app.timer(DISKS_EVERY, look_for_disks)
 
@@ -303,7 +303,7 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
         return ""
 
     lib.television = play
-    lib.has_television = lambda: bool(saver.settings.tv_ip) or saver.is_watched
+    lib.has_television = lambda: bool(saver.state()["tv_ip"]) or saver.is_watched
 
     @app.post("/saver/cast/serial")
     def cast_serial() -> dict:

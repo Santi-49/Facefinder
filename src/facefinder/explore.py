@@ -40,6 +40,29 @@ class Known:
         return self.known
 
 
+class Pins:
+    """Checks the PIN that somebody writes, slowly, so that trying them all takes days."""
+
+    def __init__(self, saver: Saver) -> None:
+        self._saver, self._busy, self._wrong = saver, threading.Lock(), 0
+
+    def check(self, written: str) -> str:
+        """Return the PIN if it is the one written, and refuse it otherwise."""
+        pin = self._saver.settings.pin
+        # Only one at a time, and the others do not wait: they would stop the whole program
+        if not self._busy.acquire(blocking=False):
+            raise HTTPException(429)
+        try:
+            if not pin or not secrets.compare_digest(written.encode(), pin.encode()):
+                self._wrong += 1
+                time.sleep(1 if self._wrong < 10 else 10)
+                raise HTTPException(403)
+            self._wrong = 0
+        finally:
+            self._busy.release()
+        return pin
+
+
 def explore(
     saver: Saver,
     media: Media,
@@ -52,7 +75,7 @@ def explore(
     router = APIRouter(prefix="/fotos")
     one_film = threading.Lock()
     remembered: tuple = ()
-    one_by_one = threading.Lock()
+    pins = Pins(saver)
     asked_for: dict[str, tuple[float, list[int]]] = {}  # the photos of each zip, and until when
     opened: dict[tuple[str, str], float] = {}  # until when, by what the screen keeps and the PIN
 
@@ -89,11 +112,7 @@ def explore(
         value: Annotated[str, Body(embed=True)],
         keep: Annotated[bool, Body(embed=True)] = False,
     ) -> None:
-        pin = saver.settings.pin
-        with one_by_one:  # and slowly, so that trying them all takes hours
-            if not pin or not secrets.compare_digest(value.encode(), pin.encode()):
-                time.sleep(1)
-                raise HTTPException(403)
+        pin = pins.check(value)
         if keep:
             remember(response)
         now = time.time()

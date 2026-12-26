@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import disk
-from .explore import explore
+from .explore import Pins, explore
 from .media import Media
 from .nearby import PORT, Doors, door
 from .saver import Saver
@@ -189,7 +189,7 @@ def _is_ours(saver: Saver, request: Request) -> bool:
 def _phones(saver: Saver, media: Media) -> APIRouter:
     """Return the settings for the phones, which may ask for a number the first time."""
     router = APIRouter(prefix=f"/ajustes/{saver.settings.phone_key}")
-    one_by_one = threading.Lock()
+    pins = Pins(saver)
 
     def knows(request: Request) -> bool:
         return not saver.settings.pin or _is_ours(saver, request)
@@ -206,10 +206,7 @@ def _phones(saver: Saver, media: Media) -> APIRouter:
 
     @router.post("/pin")
     def enter(response: Response, value: Annotated[str, Body(embed=True)]) -> bool:
-        with one_by_one:  # and slowly, so that trying them all takes hours
-            if not secrets.compare_digest(value.encode(), saver.settings.pin.encode()):
-                time.sleep(1)
-                raise HTTPException(403)
+        pins.check(value)
         _remember(saver, response)
         return True
 
@@ -238,9 +235,9 @@ def _screens(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
         """Tell whether it is the link of some guests who have gone."""
         return saver.is_over and not is_same(key, saver.settings.screen_key)
 
-    def check(key: str, item: int | None = None) -> None:
-        # Not the rest of the photos
-        if item is not None and (is_late(key) or not saver.is_near(item)):
+    def check(key: str, item: int | None = None, kind: str = "") -> None:
+        # Not the rest of the photos, nor the faces: the number of one is not that of its photo
+        if kind == "face" or item is not None and (is_late(key) or not saver.is_near(item)):
             raise HTTPException(404)
 
     def may_control(key: str, request: Request) -> bool:

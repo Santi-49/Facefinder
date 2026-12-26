@@ -52,42 +52,61 @@ CREATE TABLE IF NOT EXISTS sync_records (
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS sync_dirty (  -- what was changed here since the last time
     kind TEXT, id INTEGER, manual INTEGER, time INTEGER, seen INTEGER,
-    before INTEGER,  -- of a face, who it was
     PRIMARY KEY (kind, id)
 ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS sync_joined (  -- who was joined to whom here: see people.merge
+    person INTEGER, into_ INTEGER, was INTEGER  -- was: the id before it was gone
+);
 CREATE TABLE IF NOT EXISTS sync_quiet (on_ INTEGER);  -- while what others did is written
 CREATE TABLE IF NOT EXISTS sync_undo (batch INTEGER, kind TEXT, key TEXT, value TEXT);
 CREATE TABLE IF NOT EXISTS sync_asks (uid TEXT PRIMARY KEY, other TEXT, name TEXT);
 CREATE TABLE IF NOT EXISTS sync_looks (uid TEXT PRIMARY KEY, look TEXT);
+-- Never 'OR REPLACE' here: the sentence that starts a trigger may say something else, and wins
 CREATE TRIGGER IF NOT EXISTS sync_face AFTER UPDATE OF person_id, source ON faces
 WHEN {QUIET} AND (OLD.person_id IS NOT NEW.person_id OR OLD.source IS NOT NEW.source) BEGIN
-    INSERT OR REPLACE INTO sync_dirty VALUES (
-        'face', NEW.id, NEW.source IS 'manual' OR OLD.source IS 'manual', {NOW}, {SEEN},
-        OLD.person_id);
+    DELETE FROM sync_dirty WHERE kind = 'face' AND id = NEW.id;
+    INSERT INTO sync_dirty VALUES (
+        'face', NEW.id, NEW.source IS 'manual' OR OLD.source IS 'manual', {NOW}, {SEEN});
 END;
 CREATE TRIGGER IF NOT EXISTS sync_new_face AFTER INSERT ON faces WHEN {QUIET} BEGIN
-    INSERT OR REPLACE INTO sync_dirty VALUES (
-        'face', NEW.id, NEW.source IS 'manual', {NOW}, {SEEN}, NULL);
+    DELETE FROM sync_dirty WHERE kind = 'face' AND id = NEW.id;
+    INSERT INTO sync_dirty VALUES ('face', NEW.id, NEW.source IS 'manual', {NOW}, {SEEN});
 END;
 CREATE TRIGGER IF NOT EXISTS sync_person AFTER UPDATE OF name, born, hidden ON people
 WHEN {QUIET} BEGIN
-    INSERT OR REPLACE INTO sync_dirty VALUES ('person', NEW.id, 1, {NOW}, {SEEN}, NULL);
+    DELETE FROM sync_dirty WHERE kind = 'person' AND id = NEW.id;
+    INSERT INTO sync_dirty VALUES ('person', NEW.id, 1, {NOW}, {SEEN});
+END;
+CREATE TRIGGER IF NOT EXISTS sync_named AFTER UPDATE OF name ON people
+WHEN {QUIET} AND OLD.name GLOB 'Grupo [0-9]*' BEGIN  -- nobody knew yet whose those faces are
+    INSERT INTO sync_dirty SELECT 'face', id, source IS 'manual', {NOW}, {SEEN} FROM faces
+        WHERE person_id = NEW.id AND id NOT IN (SELECT id FROM sync_dirty WHERE kind = 'face');
 END;
 CREATE TRIGGER IF NOT EXISTS sync_new_person AFTER INSERT ON people WHEN {QUIET} BEGIN
-    INSERT OR REPLACE INTO sync_dirty VALUES ('person', NEW.id, 1, {NOW}, {SEEN}, NULL);
+    DELETE FROM sync_dirty WHERE kind = 'person' AND id = NEW.id;
+    INSERT INTO sync_dirty VALUES ('person', NEW.id, 1, {NOW}, {SEEN});
 END;
 CREATE TRIGGER IF NOT EXISTS sync_gone AFTER DELETE ON people WHEN {QUIET} BEGIN
     -- The id may be given again to another person, so who is gone keeps a negative one
     DELETE FROM sync_dirty WHERE kind = 'person' AND id = OLD.id;
-    INSERT INTO sync_dirty SELECT 'person', MIN(0, COALESCE(MIN(id), 0)) - 1, 1, {NOW}, {SEEN}, NULL
+    INSERT INTO sync_dirty SELECT 'person', MIN(0, COALESCE(MIN(id), 0)) - 1, 1, {NOW}, {SEEN}
         FROM sync_dirty WHERE kind = 'person';
-    UPDATE sync_dirty SET before = (SELECT MIN(id) FROM sync_dirty WHERE kind = 'person')
-        WHERE kind = 'face' AND before = OLD.id;
+    UPDATE sync_joined SET person = (SELECT MIN(id) FROM sync_dirty WHERE kind = 'person')
+        WHERE person = OLD.id;
+    UPDATE sync_joined SET into_ = (SELECT MIN(id) FROM sync_dirty WHERE kind = 'person')
+        WHERE into_ = OLD.id;
     UPDATE sync_people SET person_id = (SELECT MIN(id) FROM sync_dirty WHERE kind = 'person')
         WHERE person_id = OLD.id;
 END;
 """
-TRIGGERS = ("sync_face", "sync_new_face", "sync_person", "sync_new_person", "sync_gone")
+TRIGGERS = (
+    "sync_face",
+    "sync_new_face",
+    "sync_person",
+    "sync_named",
+    "sync_new_person",
+    "sync_gone",
+)
 
 
 class SyncError(Exception):
@@ -125,11 +144,9 @@ def turn_on(con: sqlite3.Connection) -> None:
     con.executescript(TABLES)
     with con:
         _set(con, "sync_id", uuid.uuid4().hex)
+        con.execute("INSERT OR IGNORE INTO sync_dirty SELECT 'person', id, 1, 0, 0 FROM people")
         con.execute(
-            "INSERT OR IGNORE INTO sync_dirty SELECT 'person', id, 1, 0, 0, NULL FROM people"
-        )
-        con.execute(
-            "INSERT OR IGNORE INTO sync_dirty SELECT 'face', id, source IS 'manual', 0, 0, NULL"
+            "INSERT OR IGNORE INTO sync_dirty SELECT 'face', id, source IS 'manual', 0, 0"
             " FROM faces WHERE person_id IS NOT NULL OR source IS 'manual'"
         )
 
@@ -143,7 +160,7 @@ def turn_off(con: sqlite3.Connection) -> str:
     with con:
         for name in TRIGGERS:
             con.execute(f"DROP TRIGGER IF EXISTS {name}")
-        for name in ("people", "records", "dirty", "quiet", "undo", "asks", "looks"):
+        for name in ("people", "records", "dirty", "joined", "quiet", "undo", "asks", "looks"):
             con.execute(f"DROP TABLE IF EXISTS sync_{name}")
         con.execute("DELETE FROM settings WHERE key IN ('sync_id', 'sync_seen', 'sync_left')")
     return file
@@ -232,7 +249,10 @@ def meet(con: sqlite3.Connection, folder: Path) -> tuple[int, list[str]]:
         if path == ours:
             continue
         try:
-            changes += read_message(con, json.loads(path.read_text("utf-8")))
+            message = json.loads(path.read_text("utf-8"))
+            if message["from"] == _get(con, "sync_id", ""):
+                continue  # a second copy of ours, made by the program that shares the folder
+            changes += read_message(con, message)
         except SyncError as error:
             wrong.append(str(error))
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
@@ -278,6 +298,8 @@ def questions(con: sqlite3.Connection) -> list[Ask]:
 
 def answer(con: sqlite3.Connection, uid: str, same: bool, name: str = "") -> None:
     """Say that two people with the same name are one, or give another name to the second."""
+    if not is_on(con):
+        raise SyncError("Primero hay que encender la sincronización.")
     row = con.execute(
         "SELECT a.other, s.person_id FROM sync_asks a JOIN sync_people s ON s.uid = a.uid"
         " WHERE a.uid = ?", (uid,),
@@ -320,12 +342,12 @@ def _collect(con: sqlite3.Connection) -> None:
     """Write as records what was changed here, whoever did it."""
     me = _get(con, "sync_id", "")
     rows = con.execute(
-        "SELECT kind, id, manual, MAX(time, CASE WHEN time > 0 THEN seen + 1 ELSE 0 END), before"
+        "SELECT kind, id, manual, MAX(time, CASE WHEN time > 0 THEN seen + 1 ELSE 0 END)"
         " FROM sync_dirty ORDER BY kind DESC, id"  # the people first
     ).fetchall()
     newest, again = _get(con, "sync_seen", 0), False
-    went = _find_joined(con, rows)
-    for kind, item, manual, stamp, _ in rows:
+    went = _find_joined(con)
+    for kind, item, manual, stamp in rows:
         newest = max(newest, stamp)
         key, value = _read_person(con, item) if kind == "person" else _read_face(con, item)
         if not key:
@@ -334,7 +356,8 @@ def _collect(con: sqlite3.Connection) -> None:
         if kind == "person" and value is None and item in went:
             uid, value = went[item]
             _join(con, key, uid, stamp)
-            _store(con, Record("person", min(key, uid), value, True, stamp, me))  # its name stays
+            stays = _find_roots(con)(uid)
+            _store(con, Record("person", stays, value, True, stamp, me))  # with its name
             again = True
         elif old and old.value == value and (old.manual or not manual):
             continue
@@ -346,6 +369,7 @@ def _collect(con: sqlite3.Connection) -> None:
         else:
             again |= bool(old and old.value)
     con.execute("DELETE FROM sync_dirty")
+    con.execute("DELETE FROM sync_joined")
     con.execute(
         "DELETE FROM sync_people WHERE person_id NOT IN (SELECT id FROM people) OR person_id IN"
         " (SELECT id FROM people WHERE name GLOB 'Grupo [0-9]*')"
@@ -355,21 +379,17 @@ def _collect(con: sqlite3.Connection) -> None:
         _show(con)
 
 
-def _find_joined(con: sqlite3.Connection, rows: list[tuple]) -> dict[int, tuple[str, dict]]:
-    """Return who each person that is gone became, if all their faces went to the same one."""
-    left = {item for kind, item, *_ in rows if kind == "person"}
-    left -= {person for (person,) in con.execute("SELECT id FROM people")}
-    became: dict[int, set] = {person: set() for person in left}
-    for kind, face, *_, before in rows:
-        if kind == "face" and before in left:
-            row = con.execute("SELECT person_id FROM faces WHERE id = ?", (face,)).fetchone()
-            became[before] |= set(row or ())  # it may have been deleted since then
+def _find_joined(con: sqlite3.Connection) -> dict[int, tuple[str, dict]]:
+    """Return who each person that was joined to another is now."""
+    into = dict(con.execute("SELECT person, into_ FROM sync_joined"))
     found = {}
-    for person, others in became.items():
-        if len(others) == 1 and None not in others:
-            uid, value = _read_person(con, *others)
-            if uid and value:
-                found[person] = uid, value
+    for person in into:
+        last = person
+        while last in into:  # and that one, to another
+            last = into[last]
+        uid, value = _read_person(con, last)
+        if uid and value:
+            found[person] = uid, value
     return found
 
 
@@ -480,6 +500,8 @@ def _store(con: sqlite3.Connection, record: Record, batch: int = 0) -> bool:
 
 def _join(con: sqlite3.Connection, one: str, other: str, stamp: int = 0) -> None:
     """Note that two people are one. In every computer the same one of them stays."""
+    root = _find_roots(con)
+    one, other = root(one), root(other)
     if one != other:
         keep, lose = sorted((one, other))
         stamp = stamp or max(int(time.time() * 1000), _get(con, "sync_seen", 0) + 1)

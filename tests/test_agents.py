@@ -127,6 +127,11 @@ def test_the_copies_are_not_left_among_the_photos_even_if_they_are_in_pictures(
     pictures.mkdir()
     monkeypatch.setattr(folders, "EXPORT_DIR", pictures / "Facefinder")
     monkeypatch.setattr(folders.Path, "home", lambda: tmp_path)
-    assert folders.place_for_copies(con) == pictures / "Facefinder"
+    assert folders.place_for_copies(con, "Ana") == pictures / "Facefinder/Ana"
     folders.add_folder(con, pictures)
-    assert folders.place_for_copies(con) == tmp_path / "Facefinder"
+    assert folders.place_for_copies(con, "Ana") == tmp_path / "Facefinder/Ana"
+    (tmp_path / "Facefinder/Ana").mkdir(parents=True)  # an old copy, that is now of the user
+    folders.add_folder(con, tmp_path / "Facefinder/Ana")
+    with pytest.raises(ValueError, match="no se escribe"):
+        folders.place_for_copies(con, "Ana")
+    assert folders.clean_name("../a:b") == "ab" and folders.clean_name("..") == "Fotos"

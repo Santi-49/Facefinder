@@ -32,7 +32,7 @@ document.querySelector('form').onsubmit = async (event) => {
   button.disabled = false;
   field.value = '';
   field.focus();
-  document.querySelector('p').textContent = answer ? 'Ese no es el PIN.' : 'El ordenador no contesta.';
+  document.querySelector('p').textContent = answer ? answer.status === 429 ? 'Espera unos segundos y vuelve a probar.' : 'Ese no es el PIN.' : 'El ordenador no contesta.';
 };
 </script>
 </body>

@@ -2,6 +2,7 @@
 
 import json
 import shutil
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -150,3 +151,31 @@ def test_the_disk_has_what_is_seen_without_guests_and_tells_nothing_else(con, sa
     assert photos and all(photo.year == 2000 for photo in photos)
     told = disk.describe({f"{photo.id:024x}.jpg": photo for photo in photos}, saver)
     assert all(isinstance(one["event"], int) and "year" not in one for one in told["photos"])
+
+
+def test_a_link_to_another_place_is_not_followed(ready):
+    drive, saver, _ = ready
+    folder = drive / disk.OURS
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        folder.symlink_to(drive / "mine", target_is_directory=True)
+    except OSError:
+        pytest.skip("this Windows does not let programs make links")
+    with pytest.raises(disk.DiskError, match="otro sitio"):
+        disk.look(drive, saver)
+
+
+def test_what_is_not_wanted_leaves_room_and_what_was_copied_is_of_use(ready, monkeypatch):
+    drive, saver, media = ready
+    disk.fill(disk.look(drive, saver), saver, media)
+    folder = drive / disk.OURS
+    next(folder.glob("photos/*/*.jpg")).unlink()
+    old = folder / "photos/ab" / ("ab" * 12 + ".jpg")
+    old.parent.mkdir(parents=True, exist_ok=True)
+    old.write_bytes(b"old")
+    (folder / disk.LIST).unlink()
+    monkeypatch.setattr(disk.shutil, "disk_usage", lambda path: SimpleNamespace(free=-1))
+    with pytest.raises(disk.DiskError):
+        disk.fill(disk.look(drive, saver), saver, media)
+    assert not old.exists()
+    assert len(json.loads((folder / disk.LIST).read_text("utf-8"))["photos"]) == 1

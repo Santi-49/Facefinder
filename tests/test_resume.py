@@ -4,6 +4,7 @@ import json
 import threading
 import time
 from collections import deque
+from pathlib import Path
 
 import pytest
 from conftest import add_photo, wait_for_photos
@@ -261,7 +262,11 @@ def test_the_next_photo_is_not_followed_by_the_one_that_was_there(saver) -> None
     new = Saver(saver.database, saver._media)
     new.turn_on(True)
     try:
-        wait(lambda: new._first and new._queue and new._is_ready(new._queue[0]))
+        wait(lambda: new._first and new._queue)
+        with new._lock:  # with so few photos, it could also come next
+            others = [slide for slide in new._queue if slide.photos[0].id != first]
+            new._queue = deque(others)
+        wait(lambda: any(map(new._is_ready, list(new._queue))))
         new.watch()
         new.next()
         shown = ids(new.watch())
@@ -277,10 +282,23 @@ def test_the_photos_come_back_with_their_disk(con, saver) -> None:
     get = saver._media.get
     saver._media.get = lambda kind, item: None
     saver._ready.clear()
-    saver.miss(True)
+    saver.miss([Path("D:/"), Path("E:/")])
     saver.start_over()
     wait(lambda: len(saver._lost) > 5)
     saver._media.get = get
-    saver.miss(False)
+    saver.miss([Path("D:/")])  # the other one is never there
     wait_for_photos(saver)
     assert not saver._lost and saver.watch()["slide"]
+
+
+def test_something_is_seen_if_the_photo_that_was_paused_is_gone(saver, reopen, monkeypatch) -> None:
+    monkeypatch.setattr("facefinder.saver.PATIENCE", 0.5)
+    wait_for_photos(saver)
+    saver.watch()
+    saver.pause(True)
+    saver.keep_place()
+    gone, get = saver._current.photos[0].id, saver._media.get
+    saver._media.get = lambda kind, item: None if item == gone else get(kind, item)
+    new = reopen(saver)
+    wait(lambda: new.watch()["slide"])
+    assert new.watch()["paused"]

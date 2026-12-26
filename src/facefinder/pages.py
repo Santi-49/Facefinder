@@ -261,9 +261,11 @@ async def watch_photos(lib: Library, photos: list[db.Photo]) -> bool:
 
 async def copy_out(lib: Library, title: str, photos: list[db.Photo]) -> None:
     """Copy some photos to a folder with that name."""
-    folder = folders.place_for_copies(lib.con) / re.sub(r'[<>:"/\\|?*]', "", title)[:120].strip(
-        ". "
-    )
+    try:
+        folder = folders.place_for_copies(lib.con, folders.clean_name(title))
+    except ValueError as error:
+        tell(str(error))
+        return
     tell(f"Copiando {count(len(photos), 'foto', 'fotos')}…")
     failed = await run.io_bound(copy_photos, photos, folder)
     done = count(len(photos) - failed, "foto copiada", "fotos copiadas")

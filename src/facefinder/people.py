@@ -160,8 +160,16 @@ def merge(con: sqlite3.Connection, source: int, target: int) -> Change:
         )
         change.replaced = source, target
         change.places = families.replace(con, source, target)
+        if _is_shared(con):
+            con.execute("INSERT INTO sync_joined VALUES (?1, ?2, ?1)", (source, target))
         con.execute("DELETE FROM people WHERE id = ?", (source,))
     return change
+
+
+def _is_shared(con: sqlite3.Connection) -> bool:
+    """Tell whether the other computers have to know who was joined: see sync.py."""
+    query = "SELECT 1 FROM sqlite_master WHERE name = 'sync_joined'"
+    return con.execute(query).fetchone() is not None
 
 
 def same_name(con: sqlite3.Connection, person: int, name: str) -> int | None:
@@ -245,8 +253,22 @@ def undo(con: sqlite3.Connection, change: Change) -> None:
             " OR b IN (SELECT value FROM json_each(?1))", (people,),
         )  # fmt: skip
         con.executemany("INSERT OR IGNORE INTO different VALUES (?, ?)", change.different)
+        if change.replaced and _is_shared(con):
+            _part(con, *change.replaced)
         if change.places:
             families.put_back(con, *change.replaced, change.places)
+
+
+def _part(con: sqlite3.Connection, source: int, target: int) -> None:
+    """Forget that two people were joined, if the other computers do not know it yet."""
+    row = con.execute(
+        "SELECT person FROM sync_joined WHERE was = ? AND into_ = ? ORDER BY rowid DESC",
+        (source, target),
+    ).fetchone()
+    if row:
+        con.execute("UPDATE sync_people SET person_id = ? WHERE person_id = ?", (source, *row))
+        con.execute("DELETE FROM sync_dirty WHERE kind = 'person' AND id = ?", row)
+        con.execute("DELETE FROM sync_joined WHERE person = ?", row)
 
 
 def apply_corrections(con: sqlite3.Connection, path: Path) -> bool:

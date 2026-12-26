@@ -139,6 +139,10 @@ class Updater:
 
     def install(self, leave: Callable[[], None]) -> None:
         """Close the program and install the new version, which opens at the end."""
+        if not self.ready[1].exists():  # something has cleaned it: it has to come again
+            self.ready = None
+            self.start()
+            return
         options = f'/SILENT /SUPPRESSMSGBOXES /NORESTART "/DIR={ROOT}"'
         _leave_and_start(leave, str(self.ready[1]), options)
 

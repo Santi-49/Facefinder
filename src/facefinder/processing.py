@@ -12,7 +12,7 @@ from . import db
 from .absorb import absorb
 from .duplicates import stack_photos
 from .engine import Engine
-from .folders import find_absent, list_folders
+from .folders import find_absent
 from .group import group_unnamed
 from .identify import identify
 from .index import index_photos, pending_work, progress, scan_folders
@@ -51,6 +51,7 @@ class Processor:
         self._corrected = False
         self._recognised = -math.inf  # when, for the last time
         self.queued = False  # whether to process as soon as what it is doing ends
+        self._returned = False  # whether a disk came back while it was working
         self.recognitions = 0  # so that the pages know that there is something new
         self.finished_runs = 0  # lets pages know that there is something new to show
         con = db.connect(database)
@@ -83,6 +84,11 @@ class Processor:
 
     def check_folder(self) -> None:
         """Look for new photos without opening them."""
+        self._launch(self._scan)
+
+    def look_again(self) -> None:
+        """Look for the photos of a disk that is back, now or when the work ends."""
+        self._returned = self.running
         self._launch(self._scan)
 
     def start(self) -> None:
@@ -151,6 +157,9 @@ class Processor:
         if self.queued and not self._stop.is_set():
             self.queued = False
             self._run(self._index)
+        elif self._returned and not self._stop.is_set():
+            self._returned = False
+            self._run(self._scan)
         elif self._corrected and not self._stop.is_set():  # corrected while it was recognising
             self._run(self._recognise)
 
@@ -166,12 +175,22 @@ class Processor:
             )
         }
         self._refresh(con)
-        if "processing" in left or self.queued:  # it was closed without pausing
+        # It was closed without pausing, or a disk was unplugged
+        if self.queued or "processing" in left and self._can_read(con):
             self.queued = False
             self._corrected = "unrecognised" in left
             self._index(con)
         elif corrected or "unrecognised" in left or self._is_outdated(con):
             self._recognise(con)
+
+    def _can_read(self, con: sqlite3.Connection) -> bool:
+        """Tell whether some of what is pending is in a disk that is plugged in."""
+        rows = con.execute(
+            "SELECT DISTINCT d.path FROM files f JOIN folders d ON d.id = f.folder_id"
+            " AND d.active WHERE f.state = ?",
+            (db.PENDING,),
+        ).fetchall()
+        return len(find_absent([Path(path) for (path,) in rows])) < len(rows)
 
     def _is_outdated(self, con: sqlite3.Connection) -> bool:
         """Tell whether the faces were recognised by an older version of the program."""
@@ -204,9 +223,9 @@ class Processor:
         while self._go_through(con, engine, looker):
             log.info("There are new photos, and they go before the videos")
         self._remember(con, speed=self.speed, video_speed=self.video_speed)
-        # With its disk unplugged, what is left waits for it
-        absent = find_absent([folder.path for folder in list_folders(con)])
-        self._remember(con, processing=int(bool(absent and progress(con)[db.PENDING])))
+        # With its disk unplugged, what is left waits for it. If the user paused, for the user
+        waits = progress(con)[db.PENDING] and (self._returned or not self._can_read(con))
+        self._remember(con, processing=int(bool(waits and not self._stop.is_set())))
         self._recognise(con)
         self.finished_runs += 1
 

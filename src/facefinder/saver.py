@@ -813,7 +813,10 @@ class Saver:
             kind = type(getattr(usual, name, None))
             if isinstance(value, (int, float) if kind in (int, float) else kind):  # or damaged
                 setattr(self.settings, name, value)
+        # What the database says, to notice when somebody else changes it
         self._written = self._saved("saver")
+        self._were = {name: list(getattr(self.settings, name)) for name in CHOSEN}
+        self._missing: list[Path] = []
         self.absent = False  # whether the disk of the photos is not plugged in: see app.py
         self.settings.phone_key = self.settings.phone_key or secrets.token_urlsafe(6)
         # Someone may have to write it, so without letters that look like others
@@ -1032,10 +1035,13 @@ class Saver:
     def previous(self) -> None:
         """Go back to the slide before."""
         with self._lock:
-            if self._past:
+            before = self._already()
+            if before:
+                while self._past.pop() is not before[-1]:
+                    pass  # from before the guests came
                 if self._current:
                     self._queue.appendleft(self._current)
-                self._set_current(self._whole_again(self._past.pop()))
+                self._set_current(self._whole_again(before[-1]))
 
     def _whole_again(self, slide: Slide) -> Slide:
         """Return the whole video if only a piece was seen: who goes back to it wants to see it."""
@@ -1205,7 +1211,7 @@ class Saver:
     @property
     def is_watched(self) -> bool:
         """Whether a television is showing the photos."""
-        return time.time() - self._watched < WATCHING
+        return 0 <= time.time() - self._watched < WATCHING  # the clock may have been put back
 
     def _chosen(self) -> list[int]:
         if self._guests():
@@ -1219,7 +1225,7 @@ class Saver:
         """
         with self._lock:
             now = time.time()
-            follows = only_look and now - self._watched < WATCHING
+            follows = only_look and self.is_watched
             if not only_look:
                 briefly = now - (self._watched or self._closed_at)
                 briefly = briefly < (BRIEFLY if self._watched else REOPENED)
@@ -1283,6 +1289,8 @@ class Saver:
                 self.keep_place()  # with the moment where the video was
             elif now - self._loaded > PATIENCE:
                 self._first = None
+        elif self._resumed and not (self._current or self._left_alone):
+            self._advance()  # something has to be seen, even if it is paused
         elif not self._paused and self._resumed:
             if not self._current or now - self._since >= self._stay:
                 self._advance()
@@ -1356,6 +1364,9 @@ class Saver:
             for name in SECRET[1:]:
                 settings.pop(name)
             slides = [self._describe(slide) for slide in list(self._queue)[:SHOWN_NEXT]]
+            if self.settings.trips:  # without those whose photos are not here any more
+                trips = self._trips.list(self._con)
+                settings["trips"] = [key for key in settings["trips"] if find_again(key, trips)]
             return settings | {
                 "watching": self.is_watched,
                 "paused": self._paused,
@@ -1541,9 +1552,12 @@ class Saver:
 
     def _save(self) -> None:
         with self._lock:
-            self._follow()
-            self._written = json.dumps(asdict(self.settings))
             with self._con:
+                if not self._con.in_transaction:
+                    self._con.execute("BEGIN IMMEDIATE")  # two people may be being joined
+                self._follow()
+                self._written = json.dumps(asdict(self.settings))
+                self._were = {name: list(getattr(self.settings, name)) for name in CHOSEN}
                 self._con.execute(
                     "INSERT OR REPLACE INTO settings VALUES ('saver', ?)", (self._written,)
                 )
@@ -1552,9 +1566,11 @@ class Saver:
         """Take who is chosen from the database, where two people may have been joined."""
         text = self._saved("saver")
         if text and text != self._written:
-            known, self._written = db.read_setting(self._con, "saver", {}), text
+            known, before = db.read_setting(self._con, "saver", {}), self._were
+            self._written, self._were = text, {name: known.get(name) or [] for name in CHOSEN}
             for name in CHOSEN:
-                setattr(self.settings, name, known.get(name) or [])
+                if getattr(self.settings, name) == before[name]:  # or the user has just changed it
+                    setattr(self.settings, name, self._were[name])
 
     def _advance(self) -> None:
         following = next((slide for slide in self._queue if self._is_ready(slide)), None)
@@ -1647,6 +1663,8 @@ class Saver:
             self._first = slide
             self._gone = float(place.get("second") or 0)
             self._chooser.now = shown[0].day  # the next ones are of around those days
+            for photo in shown:
+                self._chooser.mark(photo.id)  # not again just after
 
     def _known(self, photo: int, whole: bool = False) -> Photo:
         """Return a photo as it was chosen or, if it was not, as when somebody asks for it."""
@@ -1719,13 +1737,14 @@ class Saver:
             whole=whole and bool(duration),
         )
 
-    def miss(self, absent: bool) -> None:
-        """Know whether the disk of the photos is missing. When it is back, try them all again."""
+    def miss(self, absent: list[Path]) -> None:
+        """Know which folders of photos are missing. When one is back, try them all again."""
         with self._lock:
-            if self.absent and not absent:
+            back, self._missing = set(self._missing) - set(absent), absent
+            if back:
                 self._lost.clear()
                 self._loaded = 0.0
-            self.absent = absent
+            self.absent = bool(absent)
 
     def play(self, photos: list[int]) -> None:
         """Show some photos now, one after another, and the videos whole. Then it goes on as before.
@@ -1837,7 +1856,9 @@ class Saver:
         ).fetchall()
         done += [(s.birthday, s.photos[0].year) for s in self._queue if s.birthday]
         alone = not self._guests()
-        usable, scenery = self._load_usable(self._con, people, show, self._away(), alone)
+        usable, scenery = self._load_usable(
+            self._con, people, show, self._away(), alone, self._lost
+        )
         looks = load_looks(self._con, usable.keys() | shown.keys())
         self._chooser = Chooser(
             usable,
@@ -1870,11 +1891,12 @@ class Saver:
         show: Settings,
         away: list[int],
         alone: bool,
+        lost: Iterable[int] = (),
     ) -> tuple[dict[int, Photo], list[list[Photo]]]:
         """Return the photos that can be shown, and those of the landscapes of each trip."""
         nobody = alone and (show.everything or show.scenery or bool(show.trips))
         photos = load_photos(con, people, show.videos, show.hidden, show.avoid + away, nobody)
-        photos = {i: photo for i, photo in photos.items() if i not in self._lost}
+        photos = {i: photo for i, photo in photos.items() if i not in lost}
         photos = self._chosen_ones(con, photos, show)
         # With only some trips, everything good in them is shown
         travelling = show.trips and photos.keys() <= self._trips.photos(con, show.trips)
