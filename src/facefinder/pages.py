@@ -277,6 +277,12 @@ async def copy_out(lib: Library, title: str, photos: list[db.Photo]) -> None:
     tell(text, "Abrir carpeta", lambda: show_file(folder))
 
 
+def back_up(lib: Library, title: str, photos: list[db.Photo]) -> None:
+    """Go to copy only some photos to another disk."""
+    lib.to_copy = title, [photo.id for photo in photos]
+    ui.navigate.to("/copia?solo=1")
+
+
 def photos_page(lib: Library, search: Search) -> None:
     """Find photos by choosing the people in them."""
     parts = lib.families()
@@ -409,6 +415,7 @@ def photos_page(lib: Library, search: Search) -> None:
                         button("Ver en la tele", lambda: watch(shown), "main", "tv")
                     with menu("Más opciones"):
                         button("Copiar a una carpeta", lambda: copy_to(names, shown), "plain")
+                        button("Copia de seguridad", lambda: back_up(lib, names, shown), "plain")
                         if any(p.lat is not None for p in shown) and not search.text:
                             there = search.address("/mapa")
                             button("Ver en el mapa", lambda: ui.navigate.to(there), "plain")
@@ -1471,6 +1478,7 @@ def welcome_page(lib: Library, here: str) -> None:
                  " sube a internet.", "p").classes("mute")  # fmt: skip
             with ui.element("div").classes("row"):
                 button("Elegir carpetas con fotos", add, "main")
+                button("Recuperar una copia", lambda: ui.navigate.to("/copia"), "plain")
             return
         html("¿Tienes fotos en algún otro sitio?", "h1")
         html("Otra carpeta, un disco duro, un USB o una carpeta de la red. Añádelos todos ahora,"

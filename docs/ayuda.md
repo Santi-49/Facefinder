@@ -61,6 +61,9 @@ ordenador: sigue donde lo dejó.
 | Poner en la tele las fotos de este ordenador | «Salvapantallas», «Ponerlas desde este» |
 | Que la tele funcione sin el ordenador | «Biblioteca», «Disco para la tele» |
 | Elegir la calidad del disco de la tele | «Biblioteca», «Disco para la tele». Pone lo que ocuparía cada una |
+| Hacer una copia de seguridad de las fotos | «Biblioteca», «Copia de seguridad», «Hacer una copia» |
+| Copiar solo a alguien, unos años o un viaje | Búscalo en «Fotos» o ábrelo en «Viajes», botón de los tres puntos, «Copia de seguridad» |
+| Recuperar las fotos de una copia | En la primera pantalla, «Recuperar una copia». O en «Biblioteca», «Copia de seguridad», abajo |
 | Compartirlo todo con otro ordenador | «Biblioteca», «Otros ordenadores de casa», «Emparejar» |
 | Leer cómo funciona todo | «Ajustes», «Cómo funciona» |
 | Buscar una versión nueva | «Ajustes», «Versión» |
@@ -86,6 +89,23 @@ Se prepara en «Salvapantallas»: pulsa «Encender» y luego «Preparar la tele�
 Al cerrar, abrir o actualizar el programa sigue la misma foto, también si estaba en pausa. Mientras no
 haya una tele puesta, las fotos esperan. Empiezan al conectarse la tele o al pulsar el botón de
 seguir en «Salvapantallas».
+
+## Copia de seguridad
+
+Guarda en otro disco las fotos y los vídeos originales, con los nombres y las caras.
+
+- Vale un disco que ya tenga cosas: no se tocan. Todo va en una carpeta, «Copia de Facefinder», con las mismas carpetas que en el ordenador. Las fotos se pueden abrir sin Facefinder.
+- Solo copia lo que falta. Si una foto ya está en otra carpeta de ese disco, no la repite: si la borras de ahí, se pierde. Con «Copia completa» se copia todo.
+- Nunca borra nada. Si borras una foto del ordenador, sigue en la copia. Si la cambias, se guardan las dos.
+- No se hace sola: conecta el disco de vez en cuando y vuelve a copiar.
+- Los nombres y las caras van sin contraseña. Quien tenga el disco puede verlos.
+- Si se corta o se desconecta el disco, vuelve a empezar: sigue por donde iba.
+
+Para recuperarla en un ordenador nuevo, instala Facefinder, conecta el disco, pulsa «Recuperar una
+copia» y elige dónde dejar las fotos. Vuelven con sus nombres. Si Facefinder ya tenía fotos, vuelven
+solo las fotos, en una carpeta aparte, y los nombres de ahora no cambian.
+
+El disco para la tele no sirve como copia de seguridad.
 
 ## Problemas
 

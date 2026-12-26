@@ -61,6 +61,8 @@ class Library:
     idle_since: float | None = None  # since when there are photos that nobody processes
     own_bar: bool = False  # whether the page has to do what the bar of the window did
     filler: object = None  # copies the photos to a disk for the television: see disk_page
+    copier: object = None  # makes the backup: see backup_page
+    to_copy: tuple[str, list[int]] | None = None  # the only photos that the user wants in it
     television: Callable[[list[int]], str] | None = None  # shows photos there, or says why not
     has_television: Callable[[], bool] = lambda: True  # noqa: RUF009
     trips: Trips = field(default_factory=Trips)

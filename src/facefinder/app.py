@@ -25,6 +25,7 @@ from nicegui.native import find_open_port
 from . import config, db, move, pages, saver_web, startup, window
 from .about import about_page
 from .atlas import map_page
+from .backup_page import backup_page
 from .cast import CastError, clean_id, explain_notice, is_ready, open_app
 from .fetch import Fetcher
 from .folders import find_absent, find_moved, list_folders
@@ -153,6 +154,10 @@ def build(lib: Library) -> None:
             pages.welcome_page(lib, "Biblioteca")
             return
         library_page(lib)
+
+    @ui.page("/copia", title="Copia de seguridad")
+    def copies(solo: bool = False) -> None:
+        backup_page(lib, lib.to_copy if solo else None)
 
     @ui.page("/otro/{computer}", title="Otra pantalla")
     def other_screen(computer: str) -> None:
@@ -515,8 +520,8 @@ def _launch(native: bool, hidden: bool) -> None:
             lib.updater.used_at = time.monotonic()
 
         def update_alone() -> None:
-            filling = lib.filler and lib.filler.running
-            if lib.updater.may_install(work.running or lib.saver.is_watched or bool(filling)):
+            copying = any(one and one.running for one in (lib.filler, lib.copier))
+            if lib.updater.may_install(work.running or lib.saver.is_watched or copying):
                 log.info("Nobody is using it: it updates by itself")
                 lib.updater.install(lib.leave, hidden=not lib.has_window())
 

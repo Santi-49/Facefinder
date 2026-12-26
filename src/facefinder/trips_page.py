@@ -9,7 +9,7 @@ from nicegui import run, ui
 
 from . import db, people
 from .dates import MONTHS
-from .pages import copy_out, watch_photos
+from .pages import back_up, copy_out, watch_photos
 from .shell import (
     Library,
     ask_text,
@@ -222,6 +222,7 @@ async def trip_page(lib: Library, key: str) -> None:
                         text = "Quitarlo del" if is_chosen() else "Dejar solo este viaje en el"
                         button(f"{text} salvapantallas", use, "plain")
                     button("Copiar a una carpeta", lambda: copy(shown), "plain")
+                    button("Copia de seguridad", lambda: back_up(lib, trip.title, order), "plain")
                     button("No es un viaje", forget, "plain")
 
             actions()
