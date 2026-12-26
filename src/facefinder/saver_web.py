@@ -22,6 +22,7 @@ from fastapi import APIRouter, Body, Depends, FastAPI, HTTPException, Request, R
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
+from . import disk
 from .explore import explore
 from .media import Media
 from .nearby import PORT, Doors, door
@@ -343,6 +344,7 @@ def network_app(
             "allowed": saver.settings.screens_control,
         }
 
+    inside.include_router(disk.serve(saver, media), prefix="/tv/disk")
     if doors:
         app.include_router(door(doors, lambda: saver.settings.screen_key, lambda: saver.is_watched))
     app.include_router(inside)

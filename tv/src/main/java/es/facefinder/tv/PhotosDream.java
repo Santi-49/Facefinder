@@ -58,7 +58,7 @@ public final class PhotosDream extends DreamService {
     public void onDetachedFromWindow() {
         unregisterReceiver(volume);
         cast.stop();
-        view.destroy();
+        Photos.close(view);
         super.onDetachedFromWindow();
     }
 }

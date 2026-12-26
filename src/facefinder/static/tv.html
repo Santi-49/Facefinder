@@ -217,7 +217,9 @@ function goAlone() {
 function watchOver() {
   if (own || Date.now() - heard < 6000 || Date.now() < due + 2000 || $('black').classList.contains('on')) return;
   // What was stopped stays, but not for hours: it would mark the screen
-  if (paused ? Date.now() - heard > 600000 : !goAlone()) dark(true);
+  if (!(paused ? Date.now() - heard > 600000 : !goAlone())) return;
+  if (window.Disk && window.Disk.open()) return;  // the app goes on with the photos of its disk
+  dark(true);
 }
 setInterval(watchOver, 1000);
 

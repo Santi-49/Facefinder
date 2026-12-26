@@ -70,6 +70,10 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--out", type=Path, help="write the answer in a file")
     agents.add_commands(command)
 
+    command = commands.add_parser("disk", help="leave the photos in a disk for the television")
+    command.add_argument("path", type=Path, help="the disk, such as E:\\")
+    command.add_argument("--apply", action="store_true", help="copy them, not only say how many")
+
     commands.add_parser("gallery", help="save one face per person and year in data/people")
     return parser
 
@@ -115,6 +119,28 @@ def set_television(con, ip: str, remove: bool) -> None:
         raise SystemExit(str(error)) from None
 
 
+def fill_disk(con, path: Path, apply: bool) -> None:
+    """Say what is missing in the disk of a television, and copy it if it is asked."""
+    from . import disk
+    from .saver import Saver
+
+    media = Media(config.DB_PATH, config.CACHE_DIR / db.library(con))
+    saver = Saver(config.DB_PATH, media)
+    try:
+        plan = disk.look(path, saver)
+        print(f"Carpeta: {plan.folder}")
+        print(f"Fotos: {len(plan.wanted)}. Faltan {len(plan.missing)}, sobran {len(plan.old)}.")
+        print(f"Ocupan unos {plan.needed / 1e9:.1f} GB. Libres: {plan.free / 1e9:.1f} GB.")
+        if not apply:
+            print("No se ha escrito nada. Repítelo con --apply para copiarlas.")
+            return
+        with tqdm(total=len(plan.missing), unit="foto") as bar:
+            failed = disk.fill(plan, saver, media, going=lambda done, _: bar.update(done - bar.n))
+        print("Listo." + (f" {failed} no se han podido leer." if failed else ""))
+    except disk.DiskError as error:
+        raise SystemExit(str(error)) from None
+
+
 def run(args: argparse.Namespace, con) -> None:
     """Dispatch a parsed command."""
     if args.command == "agent":
@@ -127,6 +153,8 @@ def run(args: argparse.Namespace, con) -> None:
             print(text)
     elif args.command == "tv":
         set_television(con, args.ip, args.remove)
+    elif args.command == "disk":
+        fill_disk(con, args.path, args.apply)
     elif args.command == "folder":
         add_folder(con, args.path)
     elif args.command == "index":

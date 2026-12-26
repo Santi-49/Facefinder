@@ -1,0 +1,264 @@
+"""Leave the photos in a disk for the television, which shows them with the computer off.
+
+Not in the interface yet: it has to be tried first with a real disk and a real television. It can be
+the disk with the photos of the user, so nothing is ever written, changed or deleted outside a
+folder of its own: the only one that the app of the television can use there.
+"""
+
+import ctypes
+import json
+import logging
+import re
+import shutil
+import sqlite3
+import sys
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
+
+from .db import files_of
+from .engine import decode
+from .media import PREVIEW_SIDE, Media, shrink, to_jpeg
+from .saver import Photo, Saver, write_date
+from .video import make_clip
+
+log = logging.getLogger(__name__)
+
+# Where Android lets the app write in a disk without asking for anything
+OURS = Path("Android", "data", "es.facefinder.tv", "files", "Facefinder")
+LIST = "list.json"
+MARK = "facefinder.json"  # says that the folder is ours, and of which library
+COPY = re.compile(r"[0-9a-f]{24}\.(jpg|mp4)")
+FREE = 500_000_000  # bytes that are always left in the disk
+USUAL = {"jpg": 600_000, "mp4": 6_000_000}  # bytes of a copy, until some of them are made
+VERSION = 1
+USED = "disk"  # in the settings, once there is a disk
+
+
+class DiskError(Exception):
+    """What went wrong, told to the user."""
+
+
+@dataclass
+class Plan:
+    """What is missing in the disk, and what is left over."""
+
+    folder: Path
+    wanted: dict[str, Photo]  # by the name of their copy
+    missing: list[str]
+    old: list[Path] = field(default_factory=list)
+    needed: int = 0  # bytes, more or less
+    free: int = 0
+
+    @property
+    def fits(self) -> bool:
+        """Whether everything that is missing has room."""
+        return self.needed + FREE <= self.free
+
+
+def name_copy(photo: Photo, digest: bytes) -> str:
+    """Name a copy after its contents, so that it is the same in any computer."""
+    return digest.hex()[:24] + (".mp4" if photo.duration else ".jpg")
+
+
+def list_wanted(saver: Saver) -> dict[str, Photo]:
+    """Return the photos of when there are no guests, by the name of their copies."""
+    con = sqlite3.connect(saver.database, timeout=30)
+    try:
+        hashes = dict(con.execute("SELECT id, hash FROM photos WHERE hash IS NOT NULL"))
+    finally:
+        con.close()
+    return {
+        name_copy(photo, hashes[photo.id]): photo
+        for photo in saver.usual_photos()
+        if photo.id in hashes
+    }
+
+
+def look(disk: Path, saver: Saver) -> Plan:
+    """Say what would be done in a disk, without writing anything."""
+    if not disk.is_dir():
+        raise DiskError("Ese disco no está conectado.")
+    folder = disk / OURS
+    if folder.exists() and any(folder.iterdir()) and not _is_ours(folder):
+        raise DiskError(f"En {folder} hay cosas que no son de Facefinder. No se toca nada.")
+    wanted = list_wanted(saver)
+    there = {  # an empty one is from when the power was cut
+        path.name: path
+        for path in folder.glob("photos/*/*")
+        if COPY.fullmatch(path.name) and path.stat().st_size
+    }
+    missing = [name for name in wanted if name not in there]
+    plan = Plan(folder, wanted, missing, [there[name] for name in there if name not in wanted])
+    for kind, usual in USUAL.items():
+        sizes = [path.stat().st_size for name, path in there.items() if name.endswith(kind)][:500]
+        each = sum(sizes) / len(sizes) if sizes else usual
+        plan.needed += int(each * sum(name.endswith(kind) for name in missing))
+    plan.free = shutil.disk_usage(disk).free
+    return plan
+
+
+def fill(
+    plan: Plan,
+    saver: Saver,
+    media: Media,
+    stop: threading.Event | None = None,
+    going: Callable[[int, int], None] = lambda done, total: None,
+) -> int:
+    """Copy what is missing. Return how many could not be read.
+
+    It can be stopped, or the disk taken out, at any moment: what is there is whole, and the next
+    time it goes on from there. The list goes last, so that it never talks about what is missing.
+    """
+    stop = stop or threading.Event()
+    if not plan.fits:
+        raise DiskError(
+            f"Hacen falta unos {plan.needed / 1e9:.1f} GB y quedan {plan.free / 1e9:.1f} GB libres."
+        )
+    failed = 0
+    con = sqlite3.connect(saver.database, timeout=30)
+    try:
+        _begin(plan.folder)
+        for number, name in enumerate(plan.missing):
+            going(number, len(plan.missing))
+            if stop.is_set():
+                break
+            if number % 50 == 0 and shutil.disk_usage(plan.folder).free < FREE:
+                raise DiskError("El disco se ha llenado. Lo copiado hasta ahora vale.")
+            try:
+                _copy(con, media, plan.wanted[name], _place(plan.folder, name))
+            except (OSError, ValueError, LookupError) as error:
+                if not _is_ours(plan.folder):
+                    raise DiskError(
+                        "El disco se ha desconectado. Conéctalo y vuelve a empezar: sigue por donde"
+                        " iba."
+                    ) from error
+                log.warning("Not copied to the disk: %s, %s", plan.wanted[name].id, error)
+                failed += 1
+        write_list(plan, saver)
+        with con:  # from now on, the television may ask for the new ones
+            con.execute("INSERT OR REPLACE INTO settings VALUES (?, 1)", (USED,))
+        if not stop.is_set():
+            for path in plan.old:  # after the list, which already does not name them
+                path.unlink(missing_ok=True)
+    except OSError as error:
+        raise DiskError(f"No se puede escribir en el disco: {error.strerror or error}") from error
+    finally:
+        con.close()
+    return failed
+
+
+def write_list(plan: Plan, saver: Saver) -> None:
+    """Write what the television needs to choose and show the copies that are there."""
+    there = {n: photo for n, photo in plan.wanted.items() if _place(plan.folder, n).exists()}
+    _write(plan.folder / LIST, json.dumps(describe(there, saver), ensure_ascii=False).encode())
+
+
+def describe(copies: dict[str, Photo], saver: Saver) -> dict:
+    """Return what the television needs to know about some copies."""
+    show = saver.settings
+    photos = [
+        {
+            "file": f"photos/{name[:2]}/{name}",
+            "year": photo.year,
+            "day": photo.day,
+            "event": photo.event,
+            "place": photo.title if show.place else "",
+            "date": write_date(photo.taken, photo.year) if show.date else "",
+        }
+        for name, photo in copies.items()
+    ]
+    return {"version": VERSION, "seconds": show.seconds or 60, "photos": photos}
+
+
+def _is_ours(folder: Path) -> bool:
+    try:
+        return "facefinder" in json.loads((folder / MARK).read_text("utf-8"))
+    except (OSError, ValueError):
+        return False
+
+
+def _begin(folder: Path) -> None:
+    """Make the folder. It is hidden, as the user has nothing to do there."""
+    folder.mkdir(parents=True, exist_ok=True)
+    _write(folder / MARK, json.dumps({"facefinder": VERSION}).encode())
+    (folder / ".nomedia").touch()  # otherwise the gallery of the television shows them too
+    for partial in folder.glob("photos/*/*.part"):  # of when it was cut short
+        partial.unlink(missing_ok=True)
+    if sys.platform == "win32":
+        ctypes.windll.kernel32.SetFileAttributesW(str(folder), 2)
+
+
+def _place(folder: Path, name: str) -> Path:
+    return folder / "photos" / name[:2] / name
+
+
+def _write(path: Path, data: bytes) -> None:
+    partial = path.with_name(path.name + ".part")
+    partial.write_bytes(data)
+    partial.replace(path)
+
+
+def _copy(con: sqlite3.Connection, media: Media, photo: Photo, target: Path) -> None:
+    """Make a copy that any television can show."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    made = media.path("preview", photo.id)
+    if not photo.duration and made.exists():
+        _write(target, made.read_bytes())
+        return
+    source = next((file for file in files_of(con, photo.id) if file.exists()), None)
+    if source is None:
+        raise ValueError("its disk is not connected")
+    if photo.duration:
+        partial = target.with_name(target.name + ".part")
+        make_clip(source, partial, *photo.clip)
+        partial.replace(target)
+        return
+    image = decode(source.read_bytes())
+    _write(target, to_jpeg(shrink(image, PREVIEW_SIDE / max(image.shape[:2])), 88))
+
+
+def serve(saver: Saver, media: Media) -> APIRouter:
+    """Give the television the photos that its disk does not have yet.
+
+    There is nothing here until somebody has filled a disk. It is only for the television, whose
+    key goes before in the address.
+    """
+    router = APIRouter()
+    wanted: dict[str, Photo] = {}
+
+    @router.get("")
+    def everything() -> dict:
+        con = sqlite3.connect(saver.database, timeout=30)
+        try:
+            if not con.execute("SELECT 1 FROM settings WHERE key = ?", (USED,)).fetchone():
+                raise HTTPException(404)
+        finally:
+            con.close()
+        found = list_wanted(saver)
+        wanted.clear()
+        wanted.update(found)
+        return describe(found, saver)
+
+    @router.get("/photos/{_}/{name}")
+    def copy(_: str, name: str) -> FileResponse:
+        photo = wanted.get(name)
+        if not photo:
+            raise HTTPException(404)
+        path = media.path("disk", photo.id).with_suffix(Path(name).suffix)
+        con = sqlite3.connect(saver.database, timeout=30)
+        try:
+            if not path.exists():
+                _copy(con, media, photo, path)
+        except (OSError, ValueError, LookupError):
+            raise HTTPException(404) from None
+        finally:
+            con.close()
+        return FileResponse(path, background=BackgroundTask(path.unlink, missing_ok=True))
+
+    return router

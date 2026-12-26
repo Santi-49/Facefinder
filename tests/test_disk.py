@@ -1,0 +1,119 @@
+"""The disk for the television: whole copies, only in a folder of its own, that can be resumed."""
+
+import json
+import shutil
+import threading
+
+import pytest
+from fastapi.testclient import TestClient
+
+from facefinder import disk
+from facefinder.saver import Saver
+from facefinder.saver_web import network_app
+
+
+@pytest.fixture
+def ready(con, index, photos, tmp_path, monkeypatch):
+    """Return a disk that has the photos of the user in it, and what is needed to fill it."""
+    drive = tmp_path / "drive"
+    drive.mkdir()
+    shutil.copytree(photos, drive / "mine")
+    index()
+    made = Saver(tmp_path / "faces.db", index.media)
+    made.change(everything=True)
+    monkeypatch.setattr(disk, "FREE", 0)
+    assert len(made.usual_photos()) == 2
+    return drive, made, index.media
+
+
+def files(folder):
+    return {p.relative_to(folder): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+
+
+def test_looking_writes_nothing_and_filling_only_in_its_folder(ready):
+    drive, saver, media = ready
+    before = files(drive)
+    plan = disk.look(drive, saver)
+    assert len(plan.missing) == 2 and plan.fits and files(drive) == before
+    assert disk.fill(plan, saver, media) == 0
+    after = files(drive)
+    assert {k: v for k, v in after.items() if not k.is_relative_to(disk.OURS)} == before
+    listed = json.loads(after[disk.OURS / disk.LIST])["photos"]
+    assert len(listed) == 2 and all(disk.OURS / one["file"] in after for one in listed)
+    again = disk.look(drive, saver)
+    assert not again.missing and not again.old
+
+
+def test_it_goes_on_after_being_cut(ready, monkeypatch):
+    drive, saver, media = ready
+    stop = threading.Event()
+    plan = disk.look(drive, saver)
+    disk.fill(plan, saver, media, stop, lambda done, total: done and stop.set())
+    folder = drive / disk.OURS
+    assert len(json.loads((folder / disk.LIST).read_text("utf-8"))["photos"]) == 1
+    kept = next(folder.glob("photos/*/*.jpg"))
+    (kept.parent / "half.jpg.part").write_bytes(b"ha")
+    moment = kept.stat().st_mtime_ns
+    plan = disk.look(drive, saver)
+    assert len(plan.missing) == 1
+    disk.fill(plan, saver, media)
+    assert kept.stat().st_mtime_ns == moment and not list(folder.rglob("*.part"))
+    assert not disk.look(drive, saver).missing
+
+
+def test_what_is_not_wanted_any_more_goes_and_the_rest_stays(ready):
+    drive, saver, media = ready
+    disk.fill(disk.look(drive, saver), saver, media)
+    folder = drive / disk.OURS
+    stranger = folder / "photos" / "holidays.jpg"
+    stranger.write_bytes(b"of the user")
+    with saver._con as con:
+        con.execute("UPDATE photos SET hash = NULL WHERE id = (SELECT MIN(id) FROM photos)")
+    plan = disk.look(drive, saver)
+    assert len(plan.old) == 1
+    disk.fill(plan, saver, media)
+    assert stranger.exists() and len(list(folder.glob("photos/*/*.jpg"))) == 1
+
+
+def test_the_television_brings_what_is_new_once_there_is_a_disk(ready):
+    drive, saver, media = ready
+    saver.settings.key, saver.settings.phone_key = "television", "phone"
+    web = TestClient(network_app(saver, media, None))
+    place = f"/{saver.settings.key}/tv/disk"
+    assert web.get(place).status_code == 404
+    disk.fill(disk.look(drive, saver), saver, media)
+    listed = web.get(place).json()
+    assert listed == json.loads((drive / disk.OURS / disk.LIST).read_text("utf-8"))
+    name = listed["photos"][0]["file"]
+    copy = web.get(f"{place}/{name}")
+    assert copy.content == (drive / disk.OURS / name).read_bytes()
+    assert not media.path("disk", 1).exists()
+    assert web.get(f"{place}/photos/aa/{'a' * 24}.jpg").status_code == 404
+    assert web.get("/another/tv/disk").status_code in (403, 404)
+
+
+def test_it_complains_instead_of_spoiling(ready, monkeypatch):
+    drive, saver, media = ready
+    with pytest.raises(disk.DiskError, match="conectado"):
+        disk.look(drive / "nothing", saver)
+    plan = disk.look(drive, saver)
+    monkeypatch.setattr(disk, "FREE", 1 << 62)
+    with pytest.raises(disk.DiskError, match="GB"):
+        disk.fill(plan, saver, media)
+    assert not (drive / "Android").exists()
+    monkeypatch.setattr(disk, "FREE", 0)
+
+    def unplug(done, total):
+        if done:
+            shutil.rmtree(drive / disk.OURS)
+            (drive / disk.OURS).parent.rmdir()
+            (drive / disk.OURS).parent.write_text("nothing can be made here")
+
+    with pytest.raises(disk.DiskError, match="desconectado"):
+        disk.fill(plan, saver, media, going=unplug)
+    (drive / disk.OURS).parent.unlink()
+    other = drive / disk.OURS
+    other.mkdir(parents=True)
+    (other / "thesis.doc").write_text("mine")
+    with pytest.raises(disk.DiskError, match="no son de Facefinder"):
+        disk.look(drive, saver)

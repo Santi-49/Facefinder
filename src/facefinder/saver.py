@@ -939,6 +939,21 @@ class Saver:
                           until=now + max(60.0, until - since), seconds=0, since=now)  # fmt: skip
         return chooser.count(chooser.shown) | {"seconds": chooser.seconds}
 
+    def usual_photos(self) -> list[Photo]:
+        """Return the photos of when there are no guests, for a television without the computer."""
+        with self._lock:
+            show, away = replace(self.settings), self._away()
+            people = [p["id"] for p in self._people()]
+        family = [] if show.everything else show.family
+        con = sqlite3.connect(self.database, timeout=30)  # it takes a while: without the lock
+        try:
+            photos = load_photos(
+                con, family or people, show.videos, show.hidden, show.avoid + away, show.everything
+            )
+        finally:
+            con.close()
+        return sorted(photos.values(), key=lambda photo: (photo.day, photo.id))
+
     def _welcome(self) -> None:
         """Change the settings that were left for when the guests came."""
         if self.settings.later and self._guests():

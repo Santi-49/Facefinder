@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<title>Facefinder</title>
+<style>
+body { margin: 0; height: 100vh; overflow: hidden; background: #000; color: #fff; font: 600 2.4vw sans-serif; }
+.slide { position: absolute; inset: 0; opacity: 0; transition: opacity 1.2s; } .slide.on { opacity: 1; }
+.slide img, .slide video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; }
+.slide .back { object-fit: cover; filter: blur(40px) brightness(.45); transform: scale(1.15); }
+.slide p { position: absolute; left: 4vw; bottom: 3.4vw; margin: 0; text-shadow: 0 0 .5vw rgba(0,0,0,.7), 0 0 2vw rgba(0,0,0,.6); } .slide small { display: block; font-weight: 400; font-size: .72em; }
+#paused { z-index: 1; position: absolute; right: 4vw; top: 3.4vw; width: 1vw; height: 3vw; border: solid #fff; border-width: 0 .8vw; } [hidden] { display: none; }
+#said { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #a3b0a9; font-weight: 400; }
+</style>
+<div id="said" hidden>No hay fotos en el disco.</div>
+<div id="paused" hidden></div>
+<script>
+// What is seen with the computer off: the photos that it left in a disk. See disk.py
+let list = null, order = [], at = 0, paused = false, timer = 0, failed = 0;
+
+const keep = (name, value) => { try { localStorage.setItem(name, JSON.stringify(value)); } catch (error) { /* it starts again */ } };
+const kept = (name) => { try { return JSON.parse(localStorage.getItem(name)); } catch (error) { return null; } };
+
+// Some photos of each event together, so that they tell something, and all of them before repeating
+function mix(photos) {
+  const events = {};
+  photos.forEach((photo, i) => (events[photo.event] = events[photo.event] || []).push(i));
+  const groups = [];
+  Object.keys(events).forEach((name) => {
+    const some = events[name];
+    for (let i = 0; i < some.length; i += 4) groups.push(some.slice(i, i + 4));
+  });
+  for (let i = groups.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [groups[i], groups[j]] = [groups[j], groups[i]];
+  }
+  return [].concat(...groups).map((i) => photos[i].file);
+}
+
+async function start() {
+  try { list = await fetch('list.json').then((answer) => answer.json()); } catch (error) { list = { photos: [] }; }
+  if (!list.photos.length) { document.getElementById('said').hidden = false; return; }
+  const there = {};
+  list.photos.forEach((photo) => { there[photo.file] = photo; });
+  // What was left to see goes on, and the new ones are put in between
+  const before = kept('disk') || { order: [], at: 0 };
+  order = before.order.slice(before.at).filter((file) => there[file]);
+  const known = {};
+  before.order.forEach((file) => { known[file] = true; });
+  mix(list.photos.filter((photo) => !known[photo.file])).forEach((file) => order.splice(Math.floor(Math.random() * (order.length + 1)), 0, file));
+  if (!order.length) order = mix(list.photos);
+  list.there = there;
+  keep('disk', { order, at: 0 });
+  show();
+}
+
+function show() {
+  clearTimeout(timer);
+  const photo = list.there[order[at]], slide = document.createElement('div');
+  const film = /mp4$/.test(photo.file), media = document.createElement(film ? 'video' : 'img');
+  const mine = order[at];
+  slide.className = 'slide';
+  const ready = () => {
+    if (order[at] !== mine || slide.parentNode) return;
+    failed = 0;
+    document.body.appendChild(slide);
+    slide.offsetWidth;
+    slide.classList.add('on');
+    document.querySelectorAll('.slide').forEach((old) => { if (old !== slide) setTimeout(() => old.remove(), 1300); });
+    keep('disk', { order, at });
+    if (film) media.play();
+    else wait();
+  };
+  // A disk taken out does not have to turn into a race
+  media.onerror = () => { if (order[at] === mine) timer = setTimeout(() => go(1), failed++ < 5 ? 300 : 20000); };
+  if (film) { media.muted = true; media.oncanplay = ready; media.onended = () => go(1); } else {
+    media.onload = ready;
+    const back = document.createElement('img');
+    back.className = 'back';
+    back.src = photo.file;
+    slide.appendChild(back);
+  }
+  media.src = photo.file;
+  slide.appendChild(media);
+  const text = document.createElement('p'), date = document.createElement('small');
+  text.textContent = photo.place;
+  date.textContent = photo.date;
+  text.appendChild(date);
+  slide.appendChild(text);
+}
+
+function wait() { clearTimeout(timer); if (!paused) timer = setTimeout(() => go(1), list.seconds * 1000); }
+
+function go(way) {
+  if (!order.length) return;
+  at += way;
+  if (at < 0) at = 0;
+  if (at >= order.length) { order = mix(list.photos); at = 0; }
+  show();
+}
+
+window.media = (button) => {
+  if (button === 'next' || button === 'previous') { go(button === 'next' ? 1 : -1); return; }
+  paused = button === 'toggle' ? !paused : button === 'pause';
+  document.getElementById('paused').hidden = !paused;
+  const film = document.querySelector('.slide.on video');
+  if (film) { if (paused) film.pause(); else film.play(); } else wait();
+};
+document.onkeydown = (event) => {
+  const button = { ArrowRight: 'next', ArrowLeft: 'previous', Enter: 'toggle' }[event.key];
+  if (button) { window.media(button); event.preventDefault(); }
+};
+start();
+</script>
+</html>
