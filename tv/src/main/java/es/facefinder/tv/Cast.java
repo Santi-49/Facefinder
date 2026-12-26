@@ -55,6 +55,12 @@ public final class Cast {
         });
     }
 
+    /** The same, as the computers with Facefinder 1.8 or before ask for it. */
+    @JavascriptInterface
+    public void show(String title, String subtitle, boolean paused, boolean allowed) {
+        play(title, subtitle, paused, allowed, 0, 0);
+    }
+
     /**
      * The page tells what is seen now, and whether the phones may change it. Cast does not say which
      * phone it is, so it is for all of them or for none.

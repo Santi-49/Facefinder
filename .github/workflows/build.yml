@@ -39,6 +39,7 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$(uv version --short)" tools/installer.iss
           if ($LASTEXITCODE -ne 0) { throw "The installer was not made" }
       - name: Check that it installs, and that updating keeps the data
+        timeout-minutes: 5
         run: |
           $setup = (Get-Item dist/Facefinder-Setup-*.exe).FullName
           $where = "$env:RUNNER_TEMP\installed"
