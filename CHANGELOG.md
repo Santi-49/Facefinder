@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.16.0](https://github.com/Santi-49/Facefinder/compare/v1.15.0...v1.16.0) (2026-12-26)
+
+
+### Features
+
+* explain what is not clear where it is, and show how it works on one page ([cb2fbf0](https://github.com/Santi-49/Facefinder/commit/cb2fbf0f16ea069a3f155e3729afbf2b9daaa490))
+* put the bar of the window inside the page ([c4a2518](https://github.com/Santi-49/Facefinder/commit/c4a25181936e1bb3ee26a9a5f87d99a079446649))
+
+
+### Bug Fixes
+
+* open the page again once the bar is gone ([cc42b1f](https://github.com/Santi-49/Facefinder/commit/cc42b1f5a83cce645b434bfb48b639502bc04283))
+* wait for the window before changing its bar ([06f49f4](https://github.com/Santi-49/Facefinder/commit/06f49f45094ddb81b6fc840588390e3f40551670))
+
 ## [1.15.0](https://github.com/Santi-49/Facefinder/compare/v1.14.0...v1.15.0) (2026-12-26)
 
 
