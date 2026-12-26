@@ -10,6 +10,7 @@ from pathlib import Path
 from nicegui import app, run, ui
 
 from . import config, folders, move, startup
+from .disk_page import disk_section
 from .export import export
 from .nearby import Computer, computer_name, set_computer_name
 from .pages import choose_folder
@@ -217,6 +218,7 @@ def library_page(lib: Library) -> None:
         opened: set[tuple[int, str]] = set()  # the folders whose inside is seen
         places()
         others()
+        disk_section(lib)
         html("Llevarlo a otro ordenador", "h2").classes("gap")
         html("Crea un archivo con el programa, los nombres y las caras, pero sin las fotos. En el "
              "otro, descomprímelo, abre Facefinder y di dónde están allí las carpetas.",

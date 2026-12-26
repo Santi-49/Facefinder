@@ -73,7 +73,12 @@ class Media:
         path.parent.mkdir(parents=True, exist_ok=True)
         partial = path.with_suffix(f".{threading.get_ident()}")
         partial.write_bytes(data)
-        partial.replace(path)  # never half a copy, even if the computer is switched off
+        try:
+            partial.replace(path)  # never half a copy, even if the computer is switched off
+        except PermissionError:  # Windows, while somebody is reading the one that there was
+            partial.unlink(missing_ok=True)
+            if not path.exists():
+                raise
         return path
 
     def get(self, kind: str, item: int) -> Path | None:

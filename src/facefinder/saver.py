@@ -1547,10 +1547,21 @@ class Saver:
             return {"1": "on", "0": "off"}.get(str(self._saved("disk")), "")
 
     @property
+    def has_disk(self) -> bool:
+        """Whether some disk was prepared, here (2) or by the television (1)."""
+        with self._lock:
+            return str(self._saved("disk")) in ("1", "2")
+
+    @property
     def disk_most(self) -> int:
         """How many photos the disk may have at most, or 0 for all of them."""
         with self._lock:
             return int(self._saved("disk_most") or 0)
+
+    def limit_disk(self, most: int) -> None:
+        """Say how many photos a disk connected to the computer has."""
+        with self._lock, self._con:
+            self._con.execute("INSERT OR REPLACE INTO settings VALUES ('disk_most', ?)", (most,))
 
     def use_disk(self, on: bool, most: int = 0) -> None:
         """Ask the television to keep the photos in its disk, or to delete those copies."""

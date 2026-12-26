@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from facefinder import disk
+from facefinder.disk_page import Filler
 from facefinder.index import list_files
 from facefinder.saver import Saver
 from facefinder.saver_web import network_app
@@ -199,3 +200,19 @@ def test_the_television_is_asked_to_use_its_disk_and_tells_how_it_goes(ready):
     web.post(f"{place}/saver/use-disk", json={"value": None})
     assert web.get(f"{place}/tv/state").json()["disk"] == "off"
     assert web.get(f"{place}/tv/disk").status_code == 404
+
+
+def test_a_disk_is_filled_in_the_background_and_can_be_stopped(ready):
+    drive, saver, media = ready
+    filler = Filler(saver, media)
+    filler.start(drive, 1)
+    filler.stop()
+    filler._thread.join()
+    assert "Parado" in filler.text or "Listo" in filler.text
+    filler.start(drive, 0)
+    filler._thread.join()
+    assert filler.text.startswith("Listo: 2 fotos") and filler.done == filler.total == 2
+    assert saver.has_disk and saver.disk_wish == ""  # the television does not take another disk
+    filler.start(drive / "nothing", 0)
+    filler._thread.join()
+    assert "conectado" in filler.text

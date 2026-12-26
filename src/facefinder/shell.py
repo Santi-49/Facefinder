@@ -49,6 +49,7 @@ class Library:
     nearby: Nearby | None = field(default=None)  # the other computers with Facefinder
     fetcher: Fetcher | None = field(default=None)  # downloads the models
     saver: Saver | None = field(default=None)
+    filler: object = None  # copies the photos to a disk for the television: see disk_page
     television: Callable[[list[int]], str] | None = None  # shows photos there, or says why not
     has_television: Callable[[], bool] = lambda: True  # noqa: RUF009
     trips: Trips = field(default_factory=Trips)

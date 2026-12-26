@@ -1,17 +1,13 @@
-# La tele sin ordenador: cómo probarlo
+# La tele sin ordenador
 
-1. Conecta un disco o un USB a la tele. Sirve uno que ya tenga cosas: Facefinder solo escribe en
-   `Android\data\es.facefinder.tv\files\Facefinder`.
-2. Con las fotos puestas en la tele, abre en el ordenador Salvapantallas, «Sin el ordenador».
-3. Elige cuántas fotos y pulsa «Guardar las fotos en el disco». La tele las trae por la red. Si se
-   corta, sigue por donde iba.
-4. Cuando ponga «Listo», ya puedes apagar el ordenador. En un minuto de volver a encenderlo, la tele
-   vuelve a él.
+1. Conecta un disco o un USB al ordenador, o a la tele con las fotos puestas. Sirve uno que ya tenga
+   cosas: Facefinder solo escribe en `Android\data\es.facefinder.tv\files\Facefinder`.
+2. En Biblioteca, «Disco para la tele», pulsa «Preparar un disco».
+3. Elige cuántas fotos y pulsa «Prepararlo» junto al disco. Si se corta, sigue por donde iba.
+4. Si estaba en el ordenador, conéctalo a la tele. Ya puedes apagar el ordenador.
 
-«Dejar de usarlo» borra solo esas copias. Hace falta la aplicación de la tele 1.10.
-
-También se puede llenar el disco conectado al ordenador, con `faces disk E:\` para ver cuánto
-ocuparía y `faces disk E:\ --apply` para copiarlo.
+Cuando lo enciendes, la tele vuelve a él en un minuto y se trae las fotos nuevas. «Dejar de usarlo»
+borra solo esas copias. Hace falta la aplicación de la tele 1.10.
 
 Salen las mismas fotos que cuando no hay invitados. En el disco no hay nombres, caras ni invitados:
 solo las copias, con su lugar y su fecha si se enseñan en la tele. Quien tenga el disco puede verlas.

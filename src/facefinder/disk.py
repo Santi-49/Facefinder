@@ -1,8 +1,8 @@
 """Leave the photos in a disk for the television, which shows them with the computer off.
 
-Not in the interface yet: it has to be tried first with a real disk and a real television. It can be
-the disk with the photos of the user, so nothing is ever written, changed or deleted outside a
-folder of its own: the only one that the app of the television can use there.
+See disk_page.py for what the user sees. It can be the disk with the photos of the user, so nothing
+is ever written, changed or deleted outside a folder of its own: the only one that the app of the
+television can use there.
 """
 
 import ctypes
@@ -150,7 +150,11 @@ def fill(
             going(1)
         write_list(plan, saver)
         with con:  # from now on, the television may ask for the new ones
-            con.execute("INSERT OR REPLACE INTO settings VALUES (?, 1)", (USED,))
+            con.execute(
+                "INSERT INTO settings VALUES (?, 2) ON CONFLICT(key) DO UPDATE SET value = 2"
+                " WHERE CAST(value AS INTEGER) != 1",
+                (USED,),
+            )
         for path in plan.old:  # after the list, which already does not name them
             path.unlink(missing_ok=True)
     except KeyboardInterrupt:
@@ -243,7 +247,7 @@ def serve(saver: Saver, media: Media) -> APIRouter:
 
     @router.get("")
     def everything() -> dict:
-        if saver.disk_wish != "on":
+        if not saver.has_disk:
             raise HTTPException(404)
         found = list_wanted(saver)
         wanted.clear()
