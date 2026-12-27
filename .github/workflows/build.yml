@@ -30,11 +30,16 @@ jobs:
           $done = Start-Process dist/Facefinder/Facefinder.exe people -Wait -PassThru
           if ($done.ExitCode -ne 0) { throw "It does not start" }
           Remove-Item dist/Facefinder/data -Recurse
+      - name: Show what takes most of the space
+        run: |
+          Get-ChildItem dist/Facefinder -Recurse -File | Sort-Object Length -Descending | Select-Object -First 25 |
+            ForEach-Object { "{0,7:N1} MB  {1}" -f ($_.Length / 1MB), $_.FullName.Substring($PWD.Path.Length) }
       - name: Make the installer
         run: |
           choco install innosetup --version=6.7.1 --no-progress -y
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$(uv version --short)" tools/installer.iss
           if ($LASTEXITCODE -ne 0) { throw "The installer was not made" }
+          Get-Item dist/Facefinder-Setup-*.exe | ForEach-Object { "{0:N1} MB" -f ($_.Length / 1MB) }
       - name: Check that it installs, and that updating keeps the data
         timeout-minutes: 5
         run: |

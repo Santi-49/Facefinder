@@ -13,8 +13,11 @@ found = Analysis(
         *copy_metadata("facefinder"),  # to know its version
         (str(STATIC), "facefinder/static"),
     ],
-    excludes=["tkinter", "matplotlib", "pytest"],
+    excludes=["tkinter", "matplotlib", "pytest", "PIL._avif"],
 )
+# What is never used: OpenCV only sees pictures here, as the videos are read with PyAV
+UNUSED = ("opencv_videoio_ffmpeg", "_avif.")
+found.binaries = [file for file in found.binaries if not any(name in file[0] for name in UNUSED)]
 program = EXE(
     PYZ(found.pure),
     found.scripts,
