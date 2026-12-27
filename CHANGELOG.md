@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.39.0](https://github.com/Santi-49/Facefinder/compare/v1.38.0...v1.39.0) (2026-12-27)
+
+
+### Features
+
+* a tutorial with every screen drawn and what each button does ([e589df7](https://github.com/Santi-49/Facefinder/commit/e589df75bf6ededc54597c9b6075559717977128))
+
 ## [1.38.0](https://github.com/Santi-49/Facefinder/compare/v1.37.0...v1.38.0) (2026-12-27)
 
 
