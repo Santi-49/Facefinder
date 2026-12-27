@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.44.0](https://github.com/Santi-49/Facefinder/compare/v1.43.0...v1.44.0) (2026-12-27)
+
+
+### Features
+
+* download the updates faster, in pieces, and go on if it is cut ([d943e8b](https://github.com/Santi-49/Facefinder/commit/d943e8be8eb7bced49dbee734b0f902d912fdf73))
+* show each external disk with its name, what is only there, and its photos while it is away ([c03a2c7](https://github.com/Santi-49/Facefinder/commit/c03a2c7ce6c9d4ee55080fd5d985968298ff729e))
+
+
+### Bug Fixes
+
+* do not carry each library twice in the installer, and check that they all work ([baf8a6d](https://github.com/Santi-49/Facefinder/commit/baf8a6dd2cc6661e2ed88dd02a1cc9746b17aefd))
+* make the installer smaller by leaving out what is never used ([a7b308f](https://github.com/Santi-49/Facefinder/commit/a7b308f5861424ff78d766aef9302a666398df59))
+
+
+### Performance Improvements
+
+* search and compare photos with much less memory ([626dc96](https://github.com/Santi-49/Facefinder/commit/626dc96537eba8e8da18c0513f3abc86b15b5bfe))
+* sort the people by company at once, and open without waiting for the screensaver ([3f1ae50](https://github.com/Santi-49/Facefinder/commit/3f1ae50efefbf38bc1224e6a27853c1537618a85))
+
+
+### Documentation
+
+* explain the disks in the help ([5feec65](https://github.com/Santi-49/Facefinder/commit/5feec65339f3637d4ba499361cf8a1e26770bd98))
+* tell in the README about the other computers and the disks ([cebf47d](https://github.com/Santi-49/Facefinder/commit/cebf47d00f67957b3343a79e3952c7cf2f90fccb))
+
 ## [1.43.0](https://github.com/Santi-49/Facefinder/compare/v1.42.0...v1.43.0) (2026-12-27)
 
 
