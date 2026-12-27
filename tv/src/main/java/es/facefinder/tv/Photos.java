@@ -28,6 +28,7 @@ final class Photos {
     private static final String OTHERS = "others";
     private static final String NOW_AT = "now_at";
     private static final int RETRY = 10_000;
+    private static final String CLOCK = "Reloj";
     private static final String VOLUME = "android.media.VOLUME_CHANGED_ACTION";
     private static final String STREAM = "android.media.EXTRA_VOLUME_STREAM_TYPE";
     private static final String NOW = "android.media.EXTRA_VOLUME_STREAM_VALUE";
@@ -201,8 +202,24 @@ final class Photos {
         view.destroy();
     }
 
+    /** Show the time while there are no photos. What is wrong is only said to who presses a button. */
     static void lost(WebView view) {
-        say(view, "No encuentro el ordenador. ¿Está encendido, con Facefinder abierto?");
+        if (CLOCK.equals(view.getTitle())) {
+            return; // it goes on, as to open it again would be seen
+        }
+        // It moves a little each minute, so as not to mark the screen
+        String page = "<title>" + CLOCK + "</title><meta charset=utf-8>"
+                + "<body style='margin:0;height:100vh;overflow:hidden;background:#000'>"
+                + "<div id=c style='position:absolute;left:4vw;bottom:3.4vw;color:#d5dbd8;"
+                + "font:600 5vw sans-serif'></div><div id=t style='position:absolute;right:4vw;"
+                + "bottom:4.4vw;color:#a3b0a9;font:1.7vw sans-serif' hidden>"
+                + "No encuentro el ordenador. ¿Está encendido, con Facefinder abierto?</div>"
+                + "<script>var h;function k(){var d=new Date(),m=d.getMinutes();"
+                + "c.textContent=d.getHours()+':'+(m<10?'0':'')+m;"
+                + "c.style.transform='translate('+(m%7)*.4+'vw,-'+(m%5)*.4+'vw)'}"
+                + "k();setInterval(k,1000);onkeydown=function(){t.hidden=false;clearTimeout(h);"
+                + "h=setTimeout(function(){t.hidden=true},8000)}</script>";
+        view.loadDataWithBaseURL(null, page, "text/html", "utf-8", null);
     }
 
     private static void say(WebView view, String text) {
