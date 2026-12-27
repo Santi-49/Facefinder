@@ -65,9 +65,12 @@ def pair(saver, tmp_path):
 
     def start(kind, port):
         house = kind(saver, doors, one, port)
-        house._start()
         open_ones.append(house)
-        assert answers(port)
+        for _ in range(3):  # as the program does: something else may have the port for a moment
+            house._start()
+            if answers(port):
+                return
+        raise AssertionError("it does not answer")
 
     start(House, port)
     yield SimpleNamespace(
