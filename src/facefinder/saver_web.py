@@ -122,6 +122,7 @@ def controls(saver: Saver) -> APIRouter:
             "family": lambda: saver.set_usual(value),
             "change": lambda: saver.change(**value),
             "take": lambda: saver.take(),
+            "alone": lambda: saver.leave_alone(),
             "disk": lambda: saver.hear_disk(dict(value)),
             "use-disk": lambda: saver.use_disk(value is not None, int(value or 0)),
         }
@@ -344,8 +345,13 @@ def network_app(
             "cast": saver.state()["cast_id"],
             "disk": saver.disk_wish,
             "disk_mark": saver.disk_mark,
+            "alone": saver.goes_alone,
             "allowed": saver.settings.screens_control,
         }
+
+    @inside.get("/tv/wants")
+    def wants(request: Request) -> bool:
+        return saver.wants(request.client.host)
 
     others = sharing.televisions if sharing else lambda: []
     inside.include_router(disk.serve(saver, media, others), prefix="/tv/disk")

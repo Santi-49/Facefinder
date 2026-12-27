@@ -38,7 +38,7 @@ final class Photos {
     /** Remember where the computer is. It is given once, when installing the app. */
     static void setAddress(Context context, String address) {
         if (address != null && address.startsWith("http://")) {
-            preferences(context).edit().putString(ADDRESS, address).remove(NOW_AT).apply();
+            preferences(context).edit().putString(ADDRESS, address).remove(NOW_AT).remove(Disk.ALONE).apply();
         }
     }
 

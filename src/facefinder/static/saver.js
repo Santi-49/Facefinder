@@ -334,16 +334,16 @@
     const current = state.current;
     put('now', current ? slide(current, 'preview') : '<div class="scene empty"><p>Las fotos aparecerán aquí al abrir el salvapantallas en la tele.</p></div>');
     const text = current ? current.photos.map(caption).filter(Boolean).map(safe).join(' y ') : '';
-    const where = state.coming ? 'Cambiando la tele a este ordenador…' : state.elsewhere ? `${safe(state.elsewhere)} está poniendo sus fotos en la tele` : !state.watching ? state.tv_ip || !home ? 'Ahora la tele no las está mostrando' : 'Falta preparar la tele, solo la primera vez' : state.live ? `En directo: ${safe(state.live)}` : state.preparing ? 'Preparando la foto de la cola, sale enseguida' : state.paused ? 'En pausa' : state.playing ? `${onTele()}, ${state.playing.at} de ${state.playing.of}` : onTele();
+    const where = state.coming ? 'Cambiando la tele a este ordenador…' : state.alone ? (state.watching ? 'Dejando la tele con su disco…' : 'La tele va sola, con las fotos de su disco') : state.elsewhere ? `${safe(state.elsewhere)} está poniendo sus fotos en la tele` : !state.watching ? state.tv_ip || !home ? 'Ahora la tele no las está mostrando' : 'Falta preparar la tele, solo la primera vez' : state.live ? `En directo: ${safe(state.live)}` : state.preparing ? 'Preparando la foto de la cola, sale enseguida' : state.paused ? 'En pausa' : state.playing ? `${onTele()}, ${state.playing.at} de ${state.playing.of}` : onTele();
     const saved = Boolean(current) && current.photos.every((p) => state.kept.includes(p.id));
     // The main button is what is missing: to put it on the television, or to go on
     const away = home && !state.watching && !state.coming;
     put('bar', `<div><b>${current ? text || 'Sin fecha' : ''}</b><small class="${state.watching ? 'live' : ''}">${where}</small></div>
-      ${state.elsewhere ? '<button class="btn main push" data-do="take">Tomar el control</button>' : away && !current ? (state.tv_ip ? '<button class="btn main push" data-do="now">Poner en la tele</button>' : '<button class="btn main push" data-do="guide" data-value="television">Preparar la tele</button>')
+      ${state.elsewhere ? '<button class="btn main push" data-do="take">Tomar el control</button>' : state.alone ? '<button class="btn main push" data-do="now">Tomar el control</button>' : away && !current ? (state.tv_ip ? '<button class="btn main push" data-do="now">Poner en la tele</button>' : '<button class="btn main push" data-do="guide" data-value="television">Preparar la tele</button>')
     : `<div class="player push">${round('keep', saved ? 'saved' : 'save', saved ? 'Quitar de las guardadas' : 'Guardar para llevar', `aria-pressed="${saved}" ${current ? '' : 'disabled'}`)}
       ${round('previous', 'previous', 'Anterior')}${round('pause', state.paused ? 'play' : 'pause', state.paused ? 'Seguir' : 'Pausar', `data-value="${!state.paused}"`, away && current ? 'large' : 'main large')}
       ${round('next', 'next', 'Siguiente')}</div>`}
-      ${away && current && !state.elsewhere ? `<button class="btn main saver-stop" ${state.tv_ip ? `data-do="now">Poner en la tele` : 'data-do="guide" data-value="television">Preparar la tele'}</button>` : ''}
+      ${away && current && !state.elsewhere && !state.alone ? `<button class="btn main saver-stop" ${state.tv_ip ? `data-do="now">Poner en la tele` : 'data-do="guide" data-value="television">Preparar la tele'}</button>` : ''}
       ${state.playing ? '<button class="btn saver-stop" data-do="stop">Quitar lo que enviaste</button>' : ''}`);
     put('next', state.next.map((item) => slide(item, 'thumb')).join('') || `<p class="mute">${state.absent ? 'No se encuentran las fotos. ¿Está conectado su disco?' : state.nothing ? (state.starting ? 'Todavía se están mirando tus fotos. Irán saliendo aquí.' : 'No hay fotos con estos ajustes.') : 'Preparando las fotos…'}</p>`);
     put('who', who());
@@ -579,6 +579,7 @@
       ${fresh.map((one) => `<div class="place"><div><b>${nameOf(one)}</b><small>${safe(one.ip)}</small></div>
         <button class="btn" data-do="tele-add" data-value="${safe(one.ip)}" ${starting ? 'disabled' : ''}>${starting === one.ip ? 'Conectando…' : 'Añadir'}</button></div>`).join('') || `<p>${around ? 'Ninguna más. Si falta alguna, enciéndela.' : 'Buscando…'}</p>`}
       <div class="row" style="margin-top:14px">${ready.length > 1 && ready.some((one) => !one.showing) ? `<button class="btn" data-do="tele-all" ${starting ? 'disabled' : ''}>Poner en todas</button>` : ''}
+      ${home && state.watching && !state.alone && state.disk && state.disk.used && state.disk.version >= 20 ? '<button class="btn" data-do="alone">Dejar la tele sola</button><i class="info" data-tip="Sigue con las fotos de su disco aunque haya ordenadores encendidos, hasta que alguien pulse «Tomar el control».">' + INFO + '</i>' : ''}
       <button class="btn ${state.tv_ip ? '' : 'main'}" data-do="guide" data-value="television">Ver cómo se añade una tele</button></div>
       <p class="saver-said" role="status">${safe(said) || (ready.length > 1 ? 'En todas salen las mismas fotos a la vez.' : '')}</p>`;
   }

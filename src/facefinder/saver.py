@@ -929,6 +929,8 @@ class Saver:
         self._threads: list[threading.Thread] = []
         self.elsewhere: Callable[[], tuple[str, str] | None] = lambda: None  # see share.py
         self.take: Callable[[], None] = lambda: None
+        self._goes_alone = 0.0  # when it was asked to go on with its disk
+        self._wants: tuple[float, list[str]] = 0.0, []  # when somebody asked for which ones
         self._taken = 0.0  # when the television was asked to come here
 
     # What the user does
@@ -1611,6 +1613,7 @@ class Saver:
                 "away": self._away(),
                 "disk": self._tell_disk(),
                 "disk_on": str(self._saved("disk")) == "1",
+                "alone": bool(self._saved("tv_alone")) and not self.elsewhere(),
             }
 
     # Inside
@@ -1832,6 +1835,9 @@ class Saver:
         with self._lock:
             now = time.time()
             self._televisions[television] = now, version
+            if not self.goes_alone and self._saved("tv_alone"):  # it is back, whoever asked for it
+                with self._con:
+                    self._con.execute("DELETE FROM settings WHERE key = 'tv_alone'")
             last = self._televisions.get(self._leader, (0, 0))[0]
             if self._leader != television and 0 <= now - last < LEADS:
                 return False
@@ -1843,6 +1849,28 @@ class Saver:
         with self._lock:
             now, some = time.time(), self._televisions.items()
             return {ip: version for ip, (at, version) in some if 0 <= now - at < WATCHING}
+
+    def leave_alone(self) -> None:
+        """Have the television go on with the photos of its disk, although this computer is on."""
+        with self._lock, self._con:
+            self._goes_alone = time.time()
+            self._con.execute("INSERT OR REPLACE INTO settings VALUES ('tv_alone', 1)")
+
+    def call_back(self, televisions: list[str] | None = None) -> None:
+        """Have some televisions here again, or all of them. They ask it every few seconds."""
+        with self._lock, self._con:
+            self._goes_alone, self._wants = 0.0, (time.time(), televisions or [])
+            self._con.execute("DELETE FROM settings WHERE key = 'tv_alone'")
+
+    @property
+    def goes_alone(self) -> bool:
+        """Whether the television has to leave this computer now."""
+        return time.time() - self._goes_alone < COMING
+
+    def wants(self, television: str) -> bool:
+        """Tell whether somebody has just asked for a television in this computer."""
+        at, which = self._wants
+        return time.time() - at < COMING and (not which or television in which)
 
     def use_disk(self, on: bool, most: int = 0, original: bool = False) -> None:
         """Ask the television to keep the photos in its disk, or to delete those copies."""

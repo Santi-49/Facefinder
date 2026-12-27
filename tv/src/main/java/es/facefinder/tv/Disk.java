@@ -47,6 +47,8 @@ public final class Disk {
     private static final int RETRY = 60_000;
     private static final int SOON = 4_000;
     private static final int AGAIN = 10_000;
+    private static final int ATTEND = 5_000;
+    static final String ALONE = "alone";
     private static final int REFRESH = 6 * 3600_000;
     private static final AtomicBoolean busy = new AtomicBoolean();
     private static volatile int copied;
@@ -194,6 +196,10 @@ public final class Disk {
      * off does not refuse: the page would wait for it two minutes, in black.
      */
     void start() {
+        if (isAlone() && folder(context) != null) {
+            show();
+            return;
+        }
         find(() -> {
             if (folder(context) != null) {
                 show();
@@ -243,12 +249,71 @@ public final class Disk {
     void show() {
         if (!closed) {
             view.loadUrl(PAGE);
-            main.postDelayed(this::look, RETRY);
+            main.postDelayed(this::look, isAlone() ? ATTEND : RETRY);
         }
     }
 
     private void look() {
-        find(() -> main.postDelayed(this::look, RETRY));
+        if (isAlone() && folder(context) != null) {
+            attend();
+        } else {
+            find(() -> main.postDelayed(this::look, RETRY));
+        }
+    }
+
+    private boolean isAlone() {
+        return Photos.preferences(context).getBoolean(ALONE, false);
+    }
+
+    /** Go on with the disk although there are computers, until somebody asks one of them for it. */
+    @JavascriptInterface
+    public boolean alone() {
+        if (folder(context) == null) {
+            return false;
+        }
+        Photos.preferences(context).edit().putBoolean(ALONE, true).apply();
+        main.post(() -> {
+            main.removeCallbacksAndMessages(null);
+            main.postDelayed(again, RETRY);
+            show();
+        });
+        return true;
+    }
+
+    /** Look for a computer that wants the television. */
+    private void attend() {
+        new Thread(() -> {
+            String found = null;
+            for (String address : Photos.computers(context)) {
+                if (found == null && address != null && wants(address)) {
+                    found = address;
+                }
+            }
+            String there = found;
+            main.post(() -> {
+                if (closed) {
+                    return;
+                }
+                if (there == null) {
+                    main.postDelayed(this::look, ATTEND);
+                    return;
+                }
+                Photos.preferences(context).edit().remove(ALONE).apply();
+                Photos.move(context, there);
+                view.loadUrl(there);
+            });
+        }).start();
+    }
+
+    private static boolean wants(String address) {
+        try {
+            HttpURLConnection line = connect(address + "/wants");
+            line.setConnectTimeout(SOON);
+            line.setReadTimeout(SOON);
+            return line.getResponseCode() == 200 && "true".equals(new String(read(line), "UTF-8").trim());
+        } catch (IOException | RuntimeException error) {
+            return false;
+        }
     }
 
     /** Give the page what it asks for: itself, or a file of the disk. */

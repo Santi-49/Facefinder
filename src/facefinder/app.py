@@ -443,7 +443,7 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
         """Put the photos on some televisions, by their addresses. Return how each one went."""
         if not saver.settings.on:
             network.set(True)
-        take_back()
+        take_back(value)
 
         def begin(ip: str) -> dict:
             try:
@@ -488,8 +488,9 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
             log.exception("The times of the television could not be read")
             return {"problem": f"No se ha podido: {error}"}
 
-    def take_back() -> None:
-        """Have the television open here, and not where another computer had it."""
+    def take_back(ips: list[str] | None = None) -> None:
+        """Have the television open here, and not where another computer had it, nor alone."""
+        saver.call_back(ips)
         if lib.sharing.pairs():
             with contextlib.suppress(ValueError):
                 saver.take()
@@ -548,7 +549,7 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
             network.set(True)
         if saver.is_watched:
             return ""
-        take_back()
+        take_back([ip])
         try:
             connect(ip).start()
         except TelevisionError as error:

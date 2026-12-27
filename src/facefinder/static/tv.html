@@ -369,6 +369,7 @@ async function ask() {
     leads = state.leads !== false;
     heard = Date.now();
     minded(state.disk, state.disk_mark);
+    if (state.alone && leads && !mirror && window.Disk && window.Disk.alone && window.Disk.alone()) return;
     if (Boolean(state.allowed) !== allowed) { allowed = !allowed; tell(); }
     // Not empty at first: a computer that has just taken it may not know it yet, and the phones lose it
     if (window.Television && state.cast !== undefined && state.cast !== cast && (state.cast || Date.now() - opened > 120000)) { cast = state.cast; window.Television.register(cast); setTimeout(tell, 1000); }

@@ -142,3 +142,18 @@ def test_the_television_does_not_wait_for_ever_for_what_was_asked_for(saver, mon
         before = saver._current
         saver.next()
         assert saver._current is not before and saver._queue[0].photos[0].id == photo
+
+
+def test_the_television_goes_on_with_its_disk_until_somebody_wants_it(saver):
+    assert saver.hear("192.0.2.9", 20) and not saver.goes_alone
+    saver.leave_alone()
+    assert saver.goes_alone and saver.state()["alone"] and not saver.wants("192.0.2.9")
+    saver.hear("192.0.2.9", 20)  # it still asks once or twice
+    assert saver.state()["alone"]
+    saver.call_back(["192.0.2.9"])
+    assert saver.wants("192.0.2.9") and not saver.wants("192.0.2.8")
+    assert not saver.goes_alone and not saver.state()["alone"]
+    saver.leave_alone()
+    saver._goes_alone -= 100
+    saver.hear("192.0.2.9", 20)  # another one put it here
+    assert not saver.state()["alone"]

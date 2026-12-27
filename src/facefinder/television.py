@@ -21,7 +21,7 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 
-VERSION = 19  # of the app that comes with this program: see tv/build.sh
+VERSION = 20  # of the app that comes with this program: see tv/build.sh
 APK = Path(__file__).parent / "static" / "fotos.apk"
 TOOLS = "https://dl.google.com/android/repository/platform-tools-latest-windows.zip"
 APP = "es.facefinder.tv"

@@ -21,8 +21,10 @@ tocan. Para esto hace falta la 1.17. La aplicación de la tele se actualiza sola
 En el disco están las copias, con su lugar y su fecha si se enseñan en la tele, y el nombre y la cara
 de quienes elijas como posibles invitados. Quien tenga el disco puede verlo.
 
-Si hay invitados y se apaga el ordenador, la tele se queda en negro en vez de enseñar las del disco.
-Pero si la tele se apaga y se enciende sin el ordenador, no sabe que los hay y las enseña.
+Con «Dejar la tele sola», en Salvapantallas, sigue con su disco aunque haya ordenadores encendidos,
+hasta que alguien pulse «Tomar el control». Para esto hace falta la 1.19.
+
+Si hay invitados y se apaga el ordenador, solo enseña las del disco en las que salen ellos.
 
 ## Qué hay que mirar en una tele de verdad
 
