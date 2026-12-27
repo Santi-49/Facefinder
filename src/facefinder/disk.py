@@ -23,7 +23,7 @@ from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
-from . import db, sync
+from . import backup, db, sync
 from .db import MISSING, files_of, library
 from .drives import is_folder, is_there, settle
 from .engine import decode
@@ -61,6 +61,7 @@ class Plan:
     free: int = 0
     left_out: int = 0  # how many had no room
     own: dict[str, str] = field(default_factory=dict)  # photos of the user already in the disk
+    copied: dict[int, Path] = field(default_factory=dict)  # those of a backup in the same disk
 
     @property
     def fits(self) -> bool:
@@ -203,14 +204,17 @@ def look(disk: Path, saver: Saver) -> Plan:
         for path in folder.glob("photos/*/*")
         if COPY.fullmatch(path.name) and path.stat().st_size
     }
-    own = _find_own(disk, wanted, saver) if saver.reads_originals else {}
+    copied = _find_copied(disk, saver)
+    # A new television has not said yet whether it can, and there everything would be twice
+    may = saver.reads_originals or bool(copied) and not saver.refuses_originals
+    own = _find_own(disk, wanted, saver, copied) if may else {}
     missing = [name for name in wanted if name not in there and name not in own]
     listed = _read_list(folder)
     kept = {
         Path(one["file"]).name for one in merge(listed, describe(wanted, saver), saver)["photos"]
     }
     old = [there[name] for name in there if name in own or name not in wanted.keys() | kept]
-    plan = Plan(folder, wanted, missing, old, own=own)
+    plan = Plan(folder, wanted, missing, old, own=own, copied=copied)
     kinds = dict(USUAL)
     if saver.disk_original and wanted:
         many, _, whole = weigh(saver)
@@ -253,7 +257,9 @@ def fill(
                 write_list(plan, saver)
                 raise DiskError("El disco se ha llenado. Lo copiado hasta ahora vale.")
             try:
-                _copy(con, media, plan.wanted[name], _place(plan.folder, name), saver.disk_original)
+                photo = plan.wanted[name]
+                spare = plan.copied.get(photo.id)
+                _copy(con, media, photo, _place(plan.folder, name), saver.disk_original, spare)
             except Exception as error:  # a damaged video fails in many ways
                 if not _is_ours(plan.folder):
                     raise DiskError(
@@ -304,13 +310,25 @@ def write_list(plan: Plan, saver: Saver) -> None:
     _write(plan.folder / LIST, json.dumps(told, ensure_ascii=False).encode())
 
 
-def _find_own(disk: Path, wanted: dict[str, Photo], saver: Saver) -> dict[str, str]:
+def _find_copied(disk: Path, saver: Saver) -> dict[int, Path]:
+    """Return where each photo is in the backup that the same disk has, if any."""
+    con = db.join(saver.database)
+    try:
+        return backup.find_copied(con, disk)
+    finally:
+        con.close()
+
+
+def _find_own(
+    disk: Path, wanted: dict[str, Photo], saver: Saver, copied: dict[int, Path]
+) -> dict[str, str]:
     """Return where the disk already has some photos, which then need no copy of ours."""
     found = {}
     con = db.join(saver.database)
     try:
         for name, photo in wanted.items():
-            for file in files_of(con, photo.id) if not photo.duration else ():
+            spare = [copied[photo.id]] if photo.id in copied else []
+            for file in [*files_of(con, photo.id), *spare] if not photo.duration else ():
                 if (
                     file.suffix.lower() in (".jpg", ".jpeg")  # what any television shows
                     and file.is_relative_to(disk)
@@ -514,15 +532,24 @@ def _write(path: Path, data: bytes) -> None:
 
 
 def _copy(
-    con: sqlite3.Connection, media: Media, photo: Photo, target: Path, original: bool = False
+    con: sqlite3.Connection,
+    media: Media,
+    photo: Photo,
+    target: Path,
+    original: bool = False,
+    spare: Path | None = None,
 ) -> None:
-    """Make a copy that any television can show, smaller unless all its quality is wanted."""
+    """Make a copy that any television can show, smaller unless all its quality is wanted.
+
+    If the original is not here, it is made from the one of a backup.
+    """
     target.parent.mkdir(parents=True, exist_ok=True)
     made = media.path("preview", photo.id)
     if not photo.duration and made.exists() and not original:
         _write(target, made.read_bytes())
         return
-    source = next((file for file in files_of(con, photo.id) if is_there(file)), None)
+    places = [*files_of(con, photo.id), *([spare] if spare else [])]
+    source = next((file for file in places if is_there(file)), None)
     if source is None:
         raise ValueError("its disk is not connected")
     if photo.duration:

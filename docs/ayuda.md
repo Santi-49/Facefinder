@@ -74,6 +74,7 @@ ordenador: sigue donde lo dejó.
 | Que salgan en la tele unas fotos concretas | Elígelas, o abre una, y pulsa «Poner en la cola». Salen cuando les toca |
 | Enseñar fotos en la tele mientras las miras | «En directo», arriba a la derecha. La foto que abres sale en la tele al momento, y no pasa sola. «Salir del directo» lo deja como estaba. Solo puede estar una persona a la vez |
 | Poner en la tele las fotos de este ordenador | «Salvapantallas», «Tomar el control» |
+| Desconectar un disco con tus fotos | «Biblioteca», «Expulsar el disco». Facefinder deja de usarlo al momento. Al volver a conectarlo, sigue solo |
 | Que la tele funcione sin el ordenador | «Biblioteca», «Disco para la tele» |
 | Elegir la calidad del disco de la tele | «Biblioteca», «Disco para la tele». Pone lo que ocuparía cada una |
 | Elegir qué fotos van en el disco de la tele | «Biblioteca», «Disco para la tele», «Qué fotos»: por personas, años y lugar, como en una búsqueda. Debajo se eligen las carpetas. Después solo se añaden las fotos nuevas que lo cumplan |
@@ -137,7 +138,17 @@ Para recuperarla en un ordenador nuevo, instala Facefinder, conecta el disco, pu
 copia» y elige dónde dejar las fotos. Vuelven con sus nombres. Si Facefinder ya tenía fotos, vuelven
 solo las fotos, en una carpeta aparte, y los nombres de ahora no cambian.
 
-El disco para la tele no sirve como copia de seguridad.
+### Un solo disco para la copia y para la tele
+
+1. Haz la copia de seguridad en el disco, con todo lo que quieras guardar.
+2. Al acabar, pulsa «Usarlo también en la tele». O en «Biblioteca», «Disco para la tele», «Preparar un disco».
+3. Elige qué puede enseñar la tele: por personas, años, lugar o carpetas. Pulsa «Prepararlo».
+
+La tele enseña las fotos de la propia copia, sin repetirlas, y solo las que cumplen tu búsqueda. Los
+vídeos y las fotos que no son JPG necesitan una copia pequeña para la tele. En el disco siguen estando
+todas: quien lo tenga puede abrirlas. Hazlo en un disco en exFAT, porque muchas teles no leen NTFS.
+
+El disco para la tele, sin una copia de seguridad, no sirve para recuperar tus fotos.
 
 ## Problemas
 

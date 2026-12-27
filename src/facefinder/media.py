@@ -13,7 +13,7 @@ from av import FFmpegError
 from PIL import Image
 
 from . import db
-from .drives import is_there
+from .drives import is_left, is_there
 from .engine import decode
 from .video import frame_at, is_video, make_film, plays_anywhere, read_info
 
@@ -132,6 +132,8 @@ class Media:
 
     def size(self, file: Path) -> tuple[int, int]:
         """Return the width and height of a photo as it is meant to be seen."""
+        if is_left(file):
+            raise FileNotFoundError(file)
         with Image.open(file) as image:
             turned = image.getexif().get(274, 1) >= 5  # the camera was held upright
             return image.size[::-1] if turned else image.size

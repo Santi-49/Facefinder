@@ -10,9 +10,10 @@ from pathlib import Path
 
 from nicegui import run, ui
 
-from . import config, db, folders, move, startup, sync
+from . import config, db, drives, folders, move, startup, sync
 from .backup_page import backup_section
 from .disk_page import disk_section
+from .eject import eject_button
 from .nearby import Computer, computer_name, set_computer_name
 from .pages import choose_folder
 from .pairing import pair_with
@@ -82,6 +83,8 @@ def library_page(lib: Library) -> None:
                         detail = count(folder.photos, "foto o vídeo", "fotos y vídeos")
                         if not folder.photos and not work.running:
                             detail = "No hay fotos dentro. Comprueba que es la carpeta correcta"
+                    elif drives.is_left(folder.path):
+                        detail = "Facefinder no usa este disco. Ya lo puedes expulsar"
                     else:
                         detail = "No la encuentro. Si está en un disco externo, conéctalo"
                     if sharing and folder.id in lib.sharing.private():
@@ -96,7 +99,11 @@ def library_page(lib: Library) -> None:
                         button(text, lambda here=here: unfold(here)).props(
                             f"aria-expanded={str(here in opened).lower()}"
                         )
-                    if not folder.found:
+                    if drives.is_left(folder.path):
+                        button("Volver a usarlo", lambda path=folder.path: use(path), "main")
+                    elif folder.found:
+                        eject_button(lib, folder.path, places.refresh)
+                    else:
                         button("Está en otro sitio", lambda i=folder.id: relocate(i), "main")
                     if sharing:
                         private = folder.id in lib.sharing.private()
@@ -176,6 +183,10 @@ def library_page(lib: Library) -> None:
             places.refresh()
             tell("Lo que ya sabía el otro ordenador se queda allí." if private else
                  "Se comparte a partir de ahora.")  # fmt: skip
+
+        def use(path: Path) -> None:
+            drives.use_again(path)
+            changed()
 
         def changed() -> None:
             places.refresh()

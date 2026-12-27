@@ -68,6 +68,7 @@ class Library:
     copier: object = None  # makes the backup: see backup_page
     to_copy: tuple[str, list[int]] | None = None  # the only photos that the user wants in it
     live: Live | None = None  # sends photos there
+    for_television: bool = False  # whether a backup is going to be used also by the television
     has_television: Callable[[], bool] = lambda: True  # noqa: RUF009
     trips: Trips = field(default_factory=Trips)
     labels: Labels = field(default_factory=Labels)

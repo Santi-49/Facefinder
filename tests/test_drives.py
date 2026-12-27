@@ -1,12 +1,16 @@
 """A drive that fails gives errors where one that is not connected only says no."""
 
+import sys
+import threading
+import time
 from pathlib import Path
 
 import pytest
 
-from facefinder import folders
+from facefinder import db, drives, folders
 from facefinder.disk import DiskError, look
 from facefinder.index import scan_folders
+from facefinder.processing import Processor
 
 
 @pytest.fixture
@@ -47,3 +51,56 @@ def test_nothing_is_written_in_a_broken_drive_either(con, broken, tmp_path):
 
 def states(con):
     return con.execute("SELECT id, state FROM files ORDER BY id").fetchall()
+
+
+def test_a_drive_that_is_left_is_like_an_unplugged_one_until_it_comes_back(
+    con, photos, index, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(drives, "_left", set())
+    index()
+    photo = con.execute("SELECT photo_id FROM files").fetchone()[0]
+    assert index.media.original(photo)
+    before = states(con)
+    drives.leave(photos)
+    (folder,) = folders.list_folders(con)
+    assert not folder.found and drives.is_left(photos / "a.jpg")
+    assert index.media.original(photo) is None
+    scan_folders(con)
+    with con:
+        con.execute("UPDATE files SET state = ?", (db.PENDING,))
+    index()
+    assert {state for _, state in states(con)} == {db.PENDING}  # they are not damaged
+    drives.look_for_unplugged()
+    assert drives.is_left(photos)  # it is still there
+    monkeypatch.setattr(Path, "exists", lambda path: False)
+    drives.look_for_unplugged()
+    monkeypatch.undo()
+    assert not drives.is_left(photos)
+    index()
+    assert states(con) == before
+
+
+def test_the_work_leaves_a_drive_and_goes_on_later(con, tmp_path, index):
+    work = Processor(tmp_path / "faces.db", tmp_path, index.media)
+    reading = threading.Event()
+
+    def read(own):
+        work.state = "indexing"
+        reading.set()
+        work._stop.wait(10)
+        work._remember(own, processing=0)
+        work.state = "recognising"
+        time.sleep(0.2)
+
+    work._launch(read)
+    reading.wait(5)
+    work.let_go()
+    assert work.running and not work.stopping  # it does not wait for what does not read
+    work.wait()
+    row = con.execute("SELECT value FROM settings WHERE key = 'processing'").fetchone()
+    assert int(row[0]) == 1
+
+
+def test_only_what_can_be_unplugged_is_ejected():
+    assert not drives.is_external(Path(sys.executable).parents[-1])
+    assert not drives.eject(Path("somewhere"))

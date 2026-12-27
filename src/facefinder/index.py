@@ -21,7 +21,7 @@ from . import video
 from .config import CACHE_DIR, EXPORT_DIR, ROOT
 from .dates import best_date, folder_date
 from .db import BACK, DONE, KNOWN, MISSING, PENDING, UNREADABLE, to_blob
-from .drives import is_folder, is_there
+from .drives import is_folder, is_left, is_there
 from .duplicates import fingerprint
 from .engine import Engine, Face, decode
 from .folders import list_ignored
@@ -225,6 +225,8 @@ class Reader:
         self._drives: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
 
     def read(self, path: Path) -> bytes:
+        if is_left(path):
+            raise FileNotFoundError(path)
         with self._drives[path.anchor]:
             if self.trouble.is_set():
                 raise Later
@@ -304,6 +306,8 @@ def load(
 ) -> Loaded | Later | None:
     """Read a file. Return None if it cannot be read, or Later if it should not be tried yet."""
     try:
+        if is_left(path):
+            raise FileNotFoundError(path)
         if video.is_video(path):
             return load_video(engine, path, known, reader.stop)
         return load_photo(engine, path, known, reader)
@@ -443,6 +447,8 @@ def store_photo(
 
 def _is_damaged(path: Path) -> bool:
     """Tell whether a file that cannot be read is a bad one, and not of an unplugged drive."""
+    if is_left(path):
+        return False
     try:
         return path.exists()
     except OSError:  # the disk is damaged there, and Windows does not even tell whether it exists

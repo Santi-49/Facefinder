@@ -36,6 +36,8 @@ class Copier:
         self.text = ""  # how it ended
         self.where: Path | None = None  # what was brought back
         self.opens_again = False  # the names wait for that
+        self.place: Path | None = None  # where it is copying or reading
+        self.whole_disk = False  # whether the copy is where a television could use it
         self.found: backup.Check | None = None  # how the copy is
         self.doing = "Copiando"
         self.ended = 0  # how many times, as one may begin and end before the page looks
@@ -46,10 +48,13 @@ class Copier:
 
     def copy(self, plan: backup.Plan, everything: bool) -> None:
         """Copy what is missing."""
+        self.place = plan.folder
         self._start(lambda con: self._copy(con, plan, everything), plan.needed)
 
     def check(self, folder: Path, again: bool = False) -> None:
         """Read the copy whole, to see whether it is well."""
+
+        self.place = folder
 
         def work(con) -> None:
             self.total = backup.weigh(folder)
@@ -59,6 +64,8 @@ class Copier:
 
     def repair(self, found: backup.Check) -> None:
         """Put back what is not well in the copy."""
+
+        self.place = found.folder
 
         def work(con) -> None:
             failed = backup.repair(found, con, self._going)
@@ -72,6 +79,7 @@ class Copier:
 
     def bring_back(self, plan: backup.Return) -> None:
         """Bring back all that there is in a copy."""
+        self.place = plan.folder
         self._start(lambda con: self._bring_back(con, plan), plan.needed)
 
     def stop(self) -> None:
@@ -84,6 +92,7 @@ class Copier:
         self.doing, self.found = doing, None
         self.done, self.total, self.text = 0, total, ""
         self._stop, self.where, self.opens_again = False, None, False
+        self.whole_disk = False
         self._thread = threading.Thread(target=self._run, args=(work,), daemon=True)
         self._thread.start()
 
@@ -111,6 +120,7 @@ class Copier:
 
     def _copy(self, con, plan: backup.Plan, everything: bool) -> None:
         failed = backup.fill(plan, con, self._going)
+        self.whole_disk = plan.folder.parent.is_mount()
         there = plan.there + len(plan.outside) + len(plan.missing) - failed
         self.text = f"Listo: {count(there, 'foto o vídeo', 'fotos y vídeos')} en ese disco."
         if failed:
@@ -432,6 +442,17 @@ def backup_page(lib: Library, chosen: tuple[str, list[int]] | None = None) -> No
                 button("Usar estas fotos", use, "main")
             else:
                 button("Vale", forget, "main")
+                if copier.whole_disk and lib.saver:
+                    button("Usarlo también en la tele", for_television)
+                    html(info(
+                        "Eliges con una búsqueda qué puede enseñar la tele de esta copia. Las fotos"
+                        " no se repiten."
+                    ), "span")  # fmt: skip
+
+    def for_television() -> None:
+        forget()
+        lib.for_television = True
+        ui.navigate.to("/biblioteca")
 
     def forget() -> None:
         nonlocal place, plan, looking

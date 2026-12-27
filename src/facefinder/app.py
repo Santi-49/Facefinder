@@ -24,7 +24,7 @@ from nicegui import app, core, run, ui
 from nicegui import native as native_window
 from nicegui.native import find_open_port
 
-from . import config, db, move, pages, saver_web, startup, televisions, window
+from . import config, db, drives, move, pages, saver_web, startup, televisions, window
 from .about import about_page
 from .atlas import map_page
 from .backup_page import backup_page
@@ -192,6 +192,7 @@ def build(lib: Library) -> None:
         """Notice that a disk is not plugged in. One of the network can take long to say so."""
         paths = lib.con.execute("SELECT path FROM folders WHERE active").fetchall()
         before = lib.absent
+        await run.io_bound(drives.look_for_unplugged)
         lib.absent = await run.io_bound(find_absent, [Path(path) for (path,) in paths])
         if set(before) - set(lib.absent):
             lib.work.look_again()  # it may have new photos, or some that were being processed

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from nicegui import run, ui
 
-from . import db, disk
+from . import backup, db, disk, drives
 from .folders import list_folders, list_subfolders
 from .media import Media
 from .saver import Saver, is_search
@@ -47,7 +47,7 @@ def list_disks() -> list[tuple[Path, str]]:
             continue
         name = ctypes.create_unicode_buffer(261)
         known = kernel.GetVolumeInformationW(path, name, 261, None, None, None, None, 0)
-        if known and name.value not in CLOUD:
+        if known and name.value not in CLOUD and not drives.is_left(Path(path)):
             found.append((Path(path), name.value or "Disco"))
     return found
 
@@ -95,6 +95,9 @@ class Filler:
             there = self.total - failed - plan.left_out
             self.text = f"Listo: {count(there, 'foto', 'fotos')}. Ya puedes"
             self.text += " expulsar el disco y conectarlo a la tele."
+            if plan.copied and plan.own:
+                self.text += f" {number(len(plan.own))} salen de tu copia de seguridad, sin"
+                self.text += " repetirlas."
             if plan.left_out:
                 self.text += f" No han cabido {number(plan.left_out)}: el disco está casi lleno."
         except KeyboardInterrupt:
@@ -146,8 +149,9 @@ def disk_section(lib: Library) -> None:
             "Lleva copias pequeñas de tus fotos, con los nombres. Vale un disco o un USB que ya"
             " tenga cosas: no se tocan, y las fotos que ya estén en él no se copian otra vez."
             " Si lo dejas en la tele, recibe las fotos nuevas solo, y no"
-            " hay que volver a desenchufarlo. No sirve como copia de seguridad."
-        ), "h2").classes("gap")  # fmt: skip
+            " hay que volver a desenchufarlo. Solo, no sirve como copia de seguridad, pero puede"
+            " estar en el mismo disco: la tele usa las fotos de la copia, sin repetirlas."
+        ), "h2").classes("gap").props("id=disco-tele")  # fmt: skip
         html("Con un disco o un USB preparado, la tele sigue poniendo fotos con el ordenador"
              " apagado.", "p").classes("mute").style("margin:4px 0 14px")  # fmt: skip
         if filler.running:
@@ -271,7 +275,14 @@ def disk_section(lib: Library) -> None:
                 button("Prepararlo", use, "main")
         for path, name in disks:
             with ui.element("div").classes("place"):
-                free = f"{room(shutil.disk_usage(path).free)}. Está en este ordenador"
+                try:
+                    free = shutil.disk_usage(path).free
+                except OSError:  # it has just been unplugged, or it is damaged
+                    continue
+                if backup.find_copy(path):
+                    free = f"{_size(free)} libres. La tele usará las fotos de tu copia de seguridad"
+                else:
+                    free = f"{room(free)}. Está en este ordenador"
                 html(f"<b>{escape(name)} ({path.drive})</b><small>{free}</small>")
                 button("Prepararlo", lambda path=path: begin(path), "main")
         if not disks and not (there and there["there"]):
@@ -507,4 +518,9 @@ def disk_section(lib: Library) -> None:
             section.refresh()
 
     section()
+    if lib.for_television:  # it comes from the page of the backup
+        lib.for_television = False
+        ui.timer(0.1, unfold, once=True)
+        ui.run_javascript("setTimeout(() => document.getElementById('disco-tele')"
+                          "?.scrollIntoView({ behavior: 'smooth' }), 600)")  # fmt: skip
     ui.timer(2, tick)

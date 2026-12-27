@@ -32,6 +32,7 @@ MOST_WAIT = 15  # seconds left to the screensaver between two batches
 REVIEW_EVERY = 5000  # photos between two rounds of recognition
 TRIES, BUSY = 5, 10  # times that it goes on if the database is busy, and seconds between them
 LEARN_EVERY = 900  # seconds between two rounds because of corrections, as each takes minutes
+READING = ("scanning", "sharing", "recalling", "starting", "indexing")  # it uses the disks
 LOOK_EVERY = 600  # seconds between two searches of new photos, while there are only videos left
 
 
@@ -146,6 +147,19 @@ class Processor:
         """Stop at once. Everything done is saved, except the few photos in progress."""
         self._stop.set()
         self._go_on(False)
+
+    def let_go(self) -> None:
+        """Leave what it is doing, as a drive is going to be unplugged. It goes on by itself after.
+
+        The user has not paused it: with the drive back, or with what there is in others, it works.
+        """
+        worked = self.running and self.state in READING
+        if worked:
+            self._stop.set()
+            while self.running and self.state in READING:
+                time.sleep(0.05)
+            self._go_on(True)
+            self._stop.clear()  # what it does now, if anything, does not read any photo
 
     def _go_on(self, value: bool) -> None:
         """Remember whether to go on by itself when the program is opened again."""

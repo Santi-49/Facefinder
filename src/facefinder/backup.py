@@ -579,6 +579,32 @@ def find_copy(place: Path) -> Path | None:
     return folder if is_folder(folder / PHOTOS) else None
 
 
+def find_copied(con: sqlite3.Connection, place: Path) -> dict[int, Path]:
+    """Return where each photo of this computer is in the copy that there is in a place.
+
+    They are told by their contents, so the original may be in a disk that is not connected.
+    """
+    folder = find_copy(place)
+    if not folder:
+        return {}
+    listed = _read_list(folder)
+    photos = {digest.hex(): photo for photo, digest in con.execute(
+        "SELECT id, hash FROM photos WHERE hash NOTNULL")}  # fmt: skip
+    found = {
+        photos[entry[2]]: folder / PHOTOS / path
+        for path, entry in listed["files"].items()
+        if entry[2] in photos and path not in listed["ignored"]
+    }
+    if listed["outside"]:  # those that were already in the disk only have their name
+        for photo, root, path in con.execute(
+            "SELECT f.photo_id, d.path, f.path FROM files f JOIN folders d ON d.id = f.folder_id"
+        ):
+            name = listed["roots"].get(root)
+            if photo not in found and name and (there := listed["outside"].get(f"{name}/{path}")):
+                found[photo] = folder.parent / there
+    return found
+
+
 @dataclass
 class Return:
     """What is going to be brought back from a copy."""

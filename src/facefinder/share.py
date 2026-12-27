@@ -36,6 +36,7 @@ from PIL import Image
 
 from . import db, seen, stock, sync
 from .content import hash_file
+from .drives import is_left
 from .engine import Face
 from .index import Loaded, Seen, link_file, progress, store_photo
 from .media import Media
@@ -526,6 +527,8 @@ class Sharing:
 
     def _read_content(self, path: Path) -> tuple[int, str, str] | None:
         """Return the size of a file and what identifies it and its picture. Read it only once."""
+        if is_left(path):
+            return None
         try:
             size = path.stat().st_size
             if (known := self._stock.find_read(path)) and known[0] == size:

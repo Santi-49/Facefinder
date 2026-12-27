@@ -1,8 +1,10 @@
 """The disk for the television: whole copies, only in a folder of its own, that can be resumed."""
 
+import hashlib
 import json
 import shutil
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -235,7 +237,7 @@ def test_the_disk_knows_who_can_be_a_guest_only_if_they_are_chosen(
     saver.change(family=[ben])
     (tmp_path / "copy.jpg").write_bytes(b"picture")
 
-    def write(con, media, photo, target, original):
+    def write(con, media, photo, target, original, spare=None):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(b"photo")
 
@@ -469,3 +471,57 @@ def test_the_disk_can_be_a_search_and_only_what_fits_it_goes_later(con, saver):
     with con:
         con.execute("UPDATE settings SET value = '[]' WHERE key = 'disk_who'")
     assert saver.usual_photos() == []
+
+
+def test_the_television_uses_the_photos_of_a_backup_in_the_same_disk(ready, con, monkeypatch):
+    import cv2
+    import numpy as np
+
+    from facefinder import backup
+
+    drive, saver, media = ready
+    monkeypatch.setattr(backup, "FREE", 0)
+    shutil.rmtree(drive / "mine")
+    folder = Path(con.execute("SELECT path FROM folders").fetchone()[0])
+    photo = saver.usual_photos()[0].id
+    path = con.execute("SELECT path FROM files WHERE photo_id = ?", (photo,)).fetchone()[0]
+    data = cv2.imencode(".jpg", np.full((40, 40, 3), 90, np.uint8))[1].tobytes()
+    (folder / path).unlink()
+    (folder / path).with_suffix(".jpg").write_bytes(data)
+    with con:
+        con.execute(
+            "UPDATE files SET path = ?, size = ? WHERE photo_id = ?",
+            (Path(path).with_suffix(".jpg").as_posix(), len(data), photo),
+        )
+        con.execute(
+            "UPDATE photos SET hash = ? WHERE id = ?", (hashlib.sha256(data).digest(), photo)
+        )
+    backup.fill(backup.look(con, drive), con)
+    copied = files(drive / backup.FOLDER)
+    # The photos of the computer are not there any more, as if they were in a disk that broke
+    shutil.rmtree(folder)
+    shutil.rmtree(media._cache, ignore_errors=True)
+    plan = disk.look(drive, saver)
+    assert len(plan.own) == 1 and len(plan.missing) == 1  # the other one is a PNG
+    assert next(iter(plan.own.values())).startswith(f"{backup.FOLDER}/{backup.PHOTOS}/")
+    assert disk.fill(plan, saver, media) == 0
+    listed = json.loads((drive / disk.OURS / disk.LIST).read_text("utf-8"))["photos"]
+    assert len(listed) == 2 and sum("original" in one for one in listed) == 1
+    assert files(drive / backup.FOLDER) == copied
+    saver.hear_disk({"originals": False, "version": 18})
+    assert not disk.look(drive, saver).own  # that television cannot
+
+
+def test_a_backup_does_not_rely_on_what_the_television_has(ready, con, monkeypatch):
+    from facefinder import backup
+
+    drive, saver, media = ready
+    monkeypatch.setattr(backup, "FREE", 0)
+    shutil.rmtree(drive / "mine")
+    folder, path = con.execute(
+        "SELECT d.path, f.path FROM files f JOIN folders d ON d.id = f.folder_id"
+    ).fetchone()
+    theirs = drive / disk.OURS / "photos" / "aa" / f"{'a' * 24}.jpg"
+    theirs.parent.mkdir(parents=True)
+    shutil.copy2(Path(folder, path), theirs)
+    assert not backup.look(con, drive).outside
