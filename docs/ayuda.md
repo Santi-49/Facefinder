@@ -127,6 +127,9 @@ ordenador la usa otra vez solo.
 | OK dos veces seguidas | Muestra diez segundos el código para verlas y descargarlas en el móvil |
 | Atrás | Vuelve a la tele |
 
+Mientras se descarga una versión nueva puedes pulsar «Actualizar al terminar». Si se corta la descarga,
+sigue por donde iba.
+
 Al cerrar, abrir o actualizar el programa sigue la misma foto, también si estaba en pausa. Mientras no
 haya una tele puesta, las fotos esperan. Empiezan al conectarse la tele o al pulsar el botón de
 seguir en «Salvapantallas».

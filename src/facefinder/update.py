@@ -52,18 +52,38 @@ def download_newer(
     path = folder / f"Facefinder-Setup-{name}.exe"
     digest = asset["digest"].removeprefix("sha256:")
     if not path.exists() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+        partial = path.with_suffix(".part")
         folder.mkdir(parents=True, exist_ok=True)
-        data = bytearray()
-        with urllib.request.urlopen(asset["browser_download_url"], timeout=60) as answer:
-            while piece := answer.read(PIECE):
-                data += piece
-                going(name, min(1.0, len(data) / asset["size"]))
-        if hashlib.sha256(data).hexdigest() != digest:
+        for old in (*folder.glob("*.exe"), *folder.glob("*.part")):
+            if old != partial:
+                old.unlink()
+        _go_on(partial, asset, lambda done: going(name, done))
+        if hashlib.sha256(partial.read_bytes()).hexdigest() != digest:
+            partial.unlink()
             raise ValueError("the installer did not arrive whole")
-        for old in folder.glob("*.exe"):
-            old.unlink()
-        path.write_bytes(data)
+        partial.replace(path)
     return name, path
+
+
+def _go_on(partial: Path, asset: dict, going: Callable[[float], None]) -> None:
+    """Download what is missing of a file. If it is cut, what has arrived is kept."""
+    size = asset["size"]
+    here = partial.stat().st_size if partial.exists() else 0
+    if here >= size:
+        return
+    request = urllib.request.Request(asset["browser_download_url"])
+    if here:
+        request.add_header("Range", f"bytes={here}-")
+    with urllib.request.urlopen(request, timeout=60) as answer:
+        if here and answer.status != 206:  # it gives it from the beginning
+            here = 0
+        with partial.open("ab" if here else "wb") as target:
+            while piece := answer.read(PIECE):
+                target.write(piece)
+                here += len(piece)
+                going(min(1.0, here / size))
+    if here < size:
+        raise ConnectionError(f"{here} of {size} bytes")
 
 
 def _moment(at: float) -> str:
@@ -86,6 +106,7 @@ class Updater:
         self.looked_at = 0.0  # when it could look for the last time
         self.failed = False
         self.soon = ""  # a version whose installer is not ready yet
+        self.at_end = False  # whether the user has asked to install it as soon as it is here
         self.hidden = False  # whether the user has closed the notice
         self.used_at = time.monotonic()  # when the user did something for the last time
 
@@ -104,7 +125,8 @@ class Updater:
         if self.ready:
             return f"La {self.ready[0]} está lista para instalar."
         if self.coming:
-            return f"Descargando la {self.coming[0]}, {self.coming[1] * 100:.0f} %."
+            end = " Se instalará al terminar." if self.at_end else ""
+            return f"Descargando la {self.coming[0]}, {self.coming[1] * 100:.0f} %.{end}"
         if self.looking:
             return "Buscando una versión nueva…"
         if self.soon:
