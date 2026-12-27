@@ -138,7 +138,11 @@ def saver(con, tmp_path):
 
 def wait_for_photos(saver) -> None:
     end = time.monotonic() + 10
-    while sum(map(saver._is_ready, list(saver._queue))) < 6 and time.monotonic() < end:
+    while time.monotonic() < end and (
+        sum(map(saver._is_ready, list(saver._queue))) < 6
+        or saver._first
+        and not saver._is_ready(saver._first)  # the one that goes on after opening
+    ):
         time.sleep(0.02)
 
 
