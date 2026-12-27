@@ -245,3 +245,12 @@ def test_offers_to_process_only_what_was_not_put_off(monkeypatch):
     assert lib.asks_to_process()
     work.running = True
     assert not lib.asks_to_process()
+
+
+def test_what_is_sent_is_asked_each_time_and_the_models_are_kept(tmp_path):
+    saver = SimpleNamespace(filling="")
+    lib = shell.Library(None, None, None, tmp_path, None, saver=saver)
+    assert lib.sending() == ""
+    saver.filling = "Enviando fotos a la tele"
+    assert lib.sending() == "Enviando fotos a la tele"  # the header says it as it changes
+    assert lib.engine is lib.engine

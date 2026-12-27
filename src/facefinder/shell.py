@@ -112,7 +112,6 @@ class Library:
         """The search with words."""
         return TextSearch(self.models)
 
-    @cached_property
     def sending(self) -> str:
         """Say what goes now from this computer to another one or to the television, if any."""
         others = self.sharing.sending() if self.sharing else []
@@ -121,6 +120,7 @@ class Library:
             return f"Enviando a {pairs[others[0]]['name']}" if others[0] in pairs else ""
         return self.saver.filling if self.saver else ""
 
+    @cached_property
     def engine(self) -> Engine:
         """The models, for the photos the user brings."""
         return Engine(self.models)
