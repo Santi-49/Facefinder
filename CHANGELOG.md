@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.42.0](https://github.com/Santi-49/Facefinder/compare/v1.41.0...v1.42.0) (2026-12-27)
+
+
+### Features
+
+* any computer brings the app of the televisions up to date as soon as they are on ([2036738](https://github.com/Santi-49/Facefinder/commit/20367383a068de187ff3d56ab38000253229f7d5))
+
 ## [1.41.0](https://github.com/Santi-49/Facefinder/compare/v1.40.0...v1.41.0) (2026-12-27)
 
 
