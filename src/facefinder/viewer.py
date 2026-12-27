@@ -160,6 +160,9 @@ class Viewer:
                     if away:
                         text = f"Está en {escape(away[0])}, que ahora no contesta. Enciéndelo para"
                         text += " verla."
+                    elif photo in self._lib.in_disks:
+                        name = escape(self._lib.in_disks[photo])
+                        text = f"Está en el disco {name}. Conéctalo para verla entera."
                     elif self._lib.absent:
                         text = "No se encuentra esta foto. Si está en un disco externo, conéctalo."
                     html(text, "p")

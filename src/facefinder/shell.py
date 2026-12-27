@@ -14,6 +14,7 @@ from nicegui import app, run, ui
 from . import db, people, remind
 from .cloud import computer_of
 from .engine import Engine
+from .externals import External
 from .families import Family, list_families, split
 from .fetch import Fetcher
 from .folders import Folder, list_folders
@@ -52,7 +53,9 @@ class Library:
     database: Path
     corrected: float | None = field(default=None)
     before: dict[int, int] = field(default_factory=dict)  # photos of each, before learning
-    absent: list[Path] = field(default_factory=list)  # folders of a disk that is not plugged in
+    absent: list[Path] = field(default_factory=list)  # folders that cannot be reached now
+    externals: list[External] = field(default_factory=list)  # the disks that come and go
+    in_disks: dict[int, str] = field(default_factory=dict)  # photos only in one that is not here
     updater: Updater | None = field(default=None)  # only in the installed program
     doors: Doors | None = field(default=None)  # who asks to see the photos of this computer
     nearby: Nearby | None = field(default=None)  # the other computers with Facefinder
@@ -127,6 +130,11 @@ class Library:
     def engine(self) -> Engine:
         """The models, for the photos the user brings."""
         return Engine(self.models)
+
+    def is_lost(self) -> bool:
+        """Whether some folder is not where it was, and not because its disk is unplugged."""
+        away = sum(len(disk.folders) for disk in self.externals if not disk.here)
+        return len(self.absent) > away
 
     def is_copying(self) -> bool:
         """Tell whether a disk is being filled now."""
@@ -315,14 +323,15 @@ def photo_tile(lib: Library, photo: db.Photo, copies: int = 1, off: bool = False
     """Return what app.js needs to make a tile: all the photos are too many to send them whole.
 
     '12x3' are three photos almost equal, and '14v2:05' is a video. '-12' is not for the television,
-    'c12' is in another computer of the house, and 'C12' in one that does not answer.
+    'c12' is in another computer of the house, 'C12' in one that does not answer, and 'd12' in a
+    disk that is not plugged in.
     """
     if photo.is_away:
         near = lib.sharing and lib.sharing.is_on(computer_of(photo.folder))
         mark = "c" if near else "C"
         return f"{mark}{photo.id}" + (f"v{write_time(photo.duration)}" if photo.duration else "")
     pile = f"x{copies}" if copies > 1 else ""
-    mark = "-" if off else ""
+    mark = ("-" if off else "") + ("d" if photo.id in lib.in_disks else "")
     return f"{mark}{photo.id}{pile}" + (f"v{write_time(photo.duration)}" if photo.duration else "")
 
 
@@ -522,7 +531,7 @@ def page(lib: Library, here: str) -> ui.element:
         else:
             text = "Buscando fotos" if work.running else "Sin fotos"
         mark = " here" if here == "Procesar" else ""
-        if lib.absent:
+        if lib.is_lost():
             status.set_content('<a href="/biblioteca" class="status problem"'
                                ' title="No se encuentran tus fotos"><span class="ring"></span>'
                                "<span>No se encuentran tus fotos</span></a>")  # fmt: skip

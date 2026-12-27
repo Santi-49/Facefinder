@@ -1066,6 +1066,12 @@ class Sharing:
         found = [(one, pairs[one]) for one in some if one in pairs]
         return sorted(found, key=lambda one: not self.is_on(one[0]))
 
+    def list_held(self) -> set[bytes]:
+        """Return all the photos that the other computers have, by their contents."""
+        if not self._stock.exists:
+            return set()
+        return {digest for one in self.pairs() for digest in self._stock.held_by(one)}
+
     def count_missing(self) -> dict[str, tuple[int, int]]:
         """Return how many photos each computer has that are not here, and how many only it has.
 

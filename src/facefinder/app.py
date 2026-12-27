@@ -29,6 +29,7 @@ from . import (
     config,
     db,
     drives,
+    externals,
     guard,
     idle,
     move,
@@ -228,8 +229,24 @@ def build(lib: Library) -> None:
             con.close()
 
     app.timer(5, lib.learn)
+    app.timer(60, lib.text.rest_if_unused)
     # What is already waiting to be sent or copied goes first
     app.timer(3, lambda: idle.look(lib.work, lib.con, not lib.absent and not lib.is_copying()))
+
+    def look_at_disks(database: Path) -> tuple[bool, list[externals.External], dict[int, str]]:
+        con = db.connect(database)
+        try:
+            connected = externals.list_connected()
+            changed = externals.look(con, connected)
+            disks = externals.list_disks(con, connected)
+            away = {
+                photo: disk.name
+                for disk in disks if not disk.here
+                for photo in externals.find_only_in(con, set(disk.folders))
+            }  # fmt: skip
+            return changed, disks, away
+        finally:
+            con.close()
 
     async def look_for_disks() -> None:
         """Notice that a disk is not plugged in. One of the network can take long to say so."""
@@ -237,10 +254,14 @@ def build(lib: Library) -> None:
         before = lib.absent
         await run.io_bound(drives.look_for_unplugged)
         lib.absent = await run.io_bound(find_absent, [Path(path) for (path,) in paths])
+        moved, lib.externals, lib.in_disks = await run.io_bound(look_at_disks, lib.database)
+        if moved:  # a folder may be under another letter
+            paths = lib.con.execute("SELECT path FROM folders WHERE active").fetchall()
+            lib.absent = await run.io_bound(find_absent, [Path(path) for (path,) in paths])
         if set(before) - set(lib.absent):
             lib.work.look_again()  # it may have new photos, or some that were being processed
         if lib.saver:
-            lib.saver.miss(lib.absent)
+            await run.io_bound(lib.saver.miss, lib.absent)  # it may be reading all the photos
         lib.reminder = await run.io_bound(find_reminder, lib.database)
 
     app.timer(DISKS_EVERY, look_for_disks)
@@ -607,7 +628,7 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
     live = lib.live = Live(saver, lib.sharing, lib.media, my_name, wake)
     lib.sharing.hear_live, lib.sharing.hear_queue = live.hear, live.hear_queue
     app.timer(LIVE_EVERY, lambda: run.io_bound(live.beat) if live.on else None)
-    lib.has_television = lambda: bool(saver.state()["tv_ip"]) or saver.is_watched
+    lib.has_television = lambda: saver.is_watched or bool(televisions.current(lib.con))
 
     @app.post("/saver/cast/serial")
     def cast_serial() -> dict:
@@ -709,7 +730,7 @@ def _launch(native: bool, hidden: bool) -> None:
     con = db.connect(config.DB_PATH)
     # The pages must not wait for a hard disk: they keep the database in memory, and leave
     # writing it down to the system. The background work still makes sure that it is.
-    con.execute("PRAGMA cache_size = -200000")  # KB
+    con.execute("PRAGMA cache_size = -32000")  # KB
     con.execute("PRAGMA synchronous = NORMAL")
     move.finish(con)
     if move.is_new(con):  # the cache may already have the copies of another one

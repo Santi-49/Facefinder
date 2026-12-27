@@ -39,6 +39,8 @@ def note(con: sqlite3.Connection, kind: str, place: str = "", last: int | None =
     last = last_file(con) if last is None else last
     before = db.read_setting(con, kind, {})
     told = {"place": place or before.get("place", ""), "at": time.time(), "file": last}
+    if before.get("disk") and told["place"] == before.get("place"):
+        told["disk"] = before["disk"]  # else it is noted when it is seen: see externals.py
     with con:
         con.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (kind, json.dumps(told)))
 

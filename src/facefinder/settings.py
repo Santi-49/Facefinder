@@ -11,7 +11,7 @@ from pathlib import Path
 
 from nicegui import run, ui
 
-from . import cloud, config, db, drives, folders, idle, move, startup, sync
+from . import cloud, config, db, drives, externals, folders, idle, move, startup, sync
 from .backup_page import backup_section
 from .disk_page import disk_section
 from .eject import eject_button
@@ -29,6 +29,7 @@ from .shell import (
     button,
     count,
     html,
+    icon,
     info,
     menu,
     number,
@@ -82,45 +83,97 @@ def library_page(lib: Library) -> None:
                 "Se miran estas carpetas y las que tengan dentro. Solo se miran: las fotos no se"
                 " mueven, no se cambian y no se suben a internet."
             ), "h1").style("margin-bottom:14px")  # fmt: skip
-            sharing = bool(lib.sharing and lib.sharing.pairs())
+            in_disks = {folder for disk in lib.externals for folder in disk.folders}
             for folder in folders.list_folders(lib.con):
-                with ui.element("div").classes("place"):
-                    if folder.found:
-                        detail = count(folder.photos, "foto o vídeo", "fotos y vídeos")
-                        if not folder.photos and not work.running:
-                            detail = "No hay fotos dentro. Comprueba que es la carpeta correcta"
-                    elif drives.is_left(folder.path):
-                        detail = "Facefinder no usa este disco. Ya lo puedes expulsar"
-                    else:
-                        detail = "No la encuentro. Si está en un disco externo, conéctalo"
-                    if sharing and (told := say_who(folder.id)):
-                        detail += f". {escape(told)}"
-                    left_out = folders.list_ignored(lib.con, folder.id)
-                    if left_out:
-                        detail += "<br>Menos estas: " + escape(", ".join(left_out))
-                    html(f"<b>{escape(str(folder.path))}</b><small>{detail}</small>")
-                    here = (folder.id, "")
-                    text = "Cerrar" if here in opened else "Elegir qué se usa"
-                    if folder.photos or left_out:
-                        button(text, lambda here=here: unfold(here)).props(
-                            f"aria-expanded={str(here in opened).lower()}"
-                        )
-                    if drives.is_left(folder.path):
-                        button("Volver a usarlo", lambda path=folder.path: use(path), "main")
-                    elif not folder.found:
-                        button("Está en otro sitio", lambda i=folder.id: relocate(i), "main")
-                    with menu(f"Más de {folder.path.name or folder.path}"):
-                        if sharing:
-                            button("Compartir", lambda f=folder: choose_who(f), "plain")
-                        if folder.found and not drives.is_left(folder.path):
-                            eject_button(lib, folder.path, places.refresh)
-                        button("Quitar", lambda i=folder.id: remove(i), "plain")
-                if here in opened:
-                    html("Quita la marca de lo que no quieras ver aquí. No se borra nada.",
-                         "p").classes("mute")  # fmt: skip
-                    with ui.element("div").classes("branches"):
-                        branches(folder.id, "")
+                if folder.id not in in_disks:
+                    show_folder(folder)
             button("Añadir otra carpeta", add).style("margin-top:10px")
+
+        def redraw() -> None:
+            places.refresh()
+            disks.refresh()
+
+        def show_folder(folder: folders.Folder, unplugged: bool = False) -> None:
+            """Show a folder and what can be done with it."""
+            sharing = bool(lib.sharing and lib.sharing.pairs())
+            with ui.element("div").classes("place"):
+                if folder.found:
+                    detail = count(folder.photos, "foto o vídeo", "fotos y vídeos")
+                    if not folder.photos and not work.running:
+                        detail = "No hay fotos dentro. Comprueba que es la carpeta correcta"
+                elif drives.is_left(folder.path):
+                    detail = "Facefinder no usa este disco. Ya lo puedes expulsar"
+                elif unplugged:
+                    detail = count(folder.photos, "foto o vídeo", "fotos y vídeos")
+                else:
+                    detail = "No la encuentro. Si está en un disco externo, conéctalo"
+                if sharing and (told := say_who(folder.id)):
+                    detail += f". {escape(told)}"
+                left_out = folders.list_ignored(lib.con, folder.id)
+                if left_out:
+                    detail += "<br>Menos estas: " + escape(", ".join(left_out))
+                html(f"<b>{escape(str(folder.path))}</b><small>{detail}</small>")
+                here = (folder.id, "")
+                text = "Cerrar" if here in opened else "Elegir qué se usa"
+                if folder.photos or left_out:
+                    button(text, lambda here=here: unfold(here)).props(
+                        f"aria-expanded={str(here in opened).lower()}"
+                    )
+                if drives.is_left(folder.path):
+                    button("Volver a usarlo", lambda path=folder.path: use(path), "main")
+                elif not folder.found and not unplugged:
+                    button("Está en otro sitio", lambda i=folder.id: relocate(i), "main")
+                with menu(f"Más de {folder.path.name or folder.path}"):
+                    if sharing:
+                        button("Compartir", lambda f=folder: choose_who(f), "plain")
+                    if folder.found and not drives.is_left(folder.path):
+                        eject_button(lib, folder.path, redraw)
+                    if unplugged:
+                        button("Está en otro sitio", lambda i=folder.id: relocate(i), "plain")
+                    button("Quitar", lambda i=folder.id: remove(i), "plain")
+            if here in opened:
+                html("Quita la marca de lo que no quieras ver aquí. No se borra nada.",
+                     "p").classes("mute")  # fmt: skip
+                with ui.element("div").classes("branches"):
+                    branches(folder.id, "")
+
+        @ui.refreshable
+        def disks() -> None:
+            """Show each disk that comes and goes, with what there is in it."""
+            backup_section(lib)
+            by_id = {folder.id: folder for folder in folders.list_folders(lib.con)}
+            for disk in lib.externals:
+                with ui.element("div").classes("place disk" + (" here" if disk.here else "")):
+                    html(icon("disk")).style("display:contents")
+                    html(f"<b>{escape(disk.name)}</b><small>{describe_disk(disk)}</small>")
+                    button("Cambiar el nombre", lambda disk=disk: rename_disk(disk), "plain")
+                with ui.element("div").classes("in-disk"):
+                    for folder in disk.folders:
+                        if folder in by_id:
+                            show_folder(by_id[folder], not disk.here)
+
+        def describe_disk(disk: externals.External) -> str:
+            text = "Conectado" if disk.here else "No está conectado"
+            if disk.folders and not disk.here:
+                text += ". Tus fotos se siguen viendo en pequeño"
+            if disk.copy:
+                text += ". Lleva una copia de seguridad"
+            many, alone = in_each.get(disk.id, (0, 0))
+            if alone:
+                text += (
+                    f"<br>{count(alone, 'foto o vídeo solo está', 'fotos y vídeos solo están')}"
+                    " en este disco. Haz una copia"
+                )
+            elif many:
+                text += "<br>Todo lo que tiene está también en otro sitio"
+            return text
+
+        async def rename_disk(disk: externals.External) -> None:
+            name = await ask_text("¿Cómo se llama este disco?", disk.name)
+            if name and name != disk.name:
+                externals.rename(lib.con, disk.id, name)
+                disk.name = name
+                disks.refresh()
 
         def branches(folder: int, path: str, used: bool = True) -> None:
             """Show the folders inside another one, and which are used."""
@@ -156,7 +209,7 @@ def library_page(lib: Library) -> None:
 
         def unfold(here: tuple[int, str]) -> None:
             opened.symmetric_difference_update({here})
-            places.refresh()
+            redraw()
 
         async def include(folder: int, path: str, used: bool) -> None:
             """Use a folder or not. The mark changes before, and the rest waits for the last."""
@@ -189,7 +242,7 @@ def library_page(lib: Library) -> None:
 
         async def choose_who(folder: folders.Folder) -> None:
             if await ask_who(lib, folder):
-                places.refresh()
+                redraw()
                 tell("Guardado. Lo que otro ordenador ya sabía se queda allí.")
 
         def use(path: Path) -> None:
@@ -197,7 +250,7 @@ def library_page(lib: Library) -> None:
             changed()
 
         def changed() -> None:
-            places.refresh()
+            redraw()
             work.look_again()  # also if it is already looking, as it may have passed by there
 
         async def pick(action: Callable[[Path], None]) -> None:
@@ -345,6 +398,12 @@ def library_page(lib: Library) -> None:
                 missing = await run.io_bound(lib.sharing.count_missing)
                 others.refresh()
 
+        async def count_disks() -> None:
+            nonlocal in_each
+            if lib.externals:
+                in_each = await run.io_bound(_count_disks, lib)
+                disks.refresh()
+
         async def join(other: Computer) -> None:
             def wait(number: str) -> None:
                 nonlocal asked, code
@@ -352,7 +411,7 @@ def library_page(lib: Library) -> None:
                 others.refresh()
 
             if await pair_with(lib, other, wait):
-                places.refresh()
+                redraw()
 
         async def part(computer: str) -> None:
             name = lib.sharing.pairs()[computer]["name"]
@@ -395,17 +454,22 @@ def library_page(lib: Library) -> None:
         looking, asked, code = False, "", ""
         missing: dict[str, tuple[int, int]] = {}
         said: tuple = ()
+        plugged = [(disk.id, disk.here) for disk in lib.externals]
         opened: set[tuple[int, str]] = set()  # the folders whose inside is seen
+        in_each: dict[str, tuple[int, int]] = {}  # how many photos of each disk, and only there
         places()
+        disks()
+        disk_section(lib)
         others()
         others_photos()
-        backup_section(lib)
-        disk_section(lib)
         ui.timer(0.1, search, once=True)
         ui.timer(0.1, count_theirs, once=True)
+        ui.timer(0.1, count_disks, once=True)
 
         def tick() -> None:
-            nonlocal ran, said
+            nonlocal ran, said, plugged
+            if plugged != (plugged := [(disk.id, disk.here) for disk in lib.externals]):
+                redraw()
             if lib.sharing:
                 now = dict(lib.sharing.said), lib.sharing.going, len(lib.sharing.pairs())
                 now = (now[0], now[1] and (now[1].name, round(now[1].share, 2)), now[2])
@@ -414,11 +478,21 @@ def library_page(lib: Library) -> None:
                     said = now
                     others.refresh()
             if ran and not work.running:
-                places.refresh()  # it has just counted them again
+                redraw()  # it has just counted them again
             ran = work.running
 
         ran = work.running
         ui.timer(1, tick)
+
+
+def _count_disks(lib: Library) -> dict[str, tuple[int, int]]:
+    """Return how many photos each disk has, and how many of them are nowhere else."""
+    con = db.connect(lib.database)
+    try:
+        others = lib.sharing.list_held() if lib.sharing else set()
+        return {disk.id: externals.count_alone(con, disk, others) for disk in lib.externals}
+    finally:
+        con.close()
 
 
 def say_missing(photos: int, only: int, computers: int) -> str:

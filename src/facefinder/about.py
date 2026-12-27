@@ -34,6 +34,8 @@ PARTS = (
         " a internet.",
         "Dile en «Biblioteca» en qué carpetas están. Pueden ser del ordenador, de un disco, de un"
         " USB o de la red. En «Elegir qué se usa» quitas las que no quieras, como las de papeles.",
+        "Los discos externos salen aparte, con su nombre. Aunque no estén conectados, sus fotos se"
+        " siguen viendo en pequeño, y te dice cuántas están solo ahí.",
         "Con muchas fotos tarda horas. Puedes seguir usando el programa, pausar o apagar: continúa"
         " por donde iba.",
     )),

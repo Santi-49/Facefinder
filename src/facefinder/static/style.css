@@ -588,7 +588,8 @@ html:has(.top.own) { &::-webkit-scrollbar { width: 14px; } &::-webkit-scrollbar-
 
 /* What only another computer of the house has */
 .tile .cloud { position: absolute; z-index: 2; right: 8px; bottom: 8px; box-sizing: border-box; width: 26px; height: 26px; padding: 4px; border-radius: 13px; background: rgb(0 0 0 / .6); color: #fff; }
-.tile.far:has(.lost)::after { content: "En otro ordenador"; }
+.tile.far:has(.lost)::after { content: "En otro ordenador"; } .tile.unplugged:has(.lost)::after { content: "En un disco"; }
+.place.disk { border-top: 1px solid var(--line); } .place.disk > .icon { flex: none; width: 26px; height: 26px; color: var(--mute); } .place.disk.here > .icon { color: var(--accent); } .in-disk { margin-left: 40px; } .place.disk > .btn { margin-left: auto; }
 .where { display: flex; align-items: center; gap: 8px; }
 h3.group { margin: 22px 0 8px; font-size: 17px; font-weight: 600; }
 

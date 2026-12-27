@@ -411,7 +411,9 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
         + _line("El del despacho", _btn("Quitar de la casa", 5, "plain"), 0, "Conectado")
         + _line("El portátil nuevo", _btn("Emparejar", 4, "main"), 0, "En el mismo wifi")
         + "<h2>Sus fotos, también aquí</h2>" + _switch("Verlas|No", 6)
-        + "<h2>Discos</h2>" + _btn("Preparar un disco", 7),
+        + "<h2>Discos</h2>"
+        + _line("El disco de las fotos", _btn("Cambiar el nombre", 8, "plain"), 0, "No está conectado. 1.200 fotos solo están en este disco")
+        + _btn("Preparar un disco", 7),
         (
             ("Elegir qué se usa", "Quita carpetas que no quieras ver, como las de papeles. No se borra nada."),
             ("Los tres puntos", "Compartir la carpeta con otros ordenadores, expulsar el disco o quitarla de aquí."),
@@ -420,6 +422,7 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
             ("Quitar de la casa", "Deja de compartir con ese ordenador."),
             ("Sus fotos, también aquí", "Las ves con una nube, sin que ocupen sitio."),
             ("Preparar un disco", "Para guardar tus fotos, para la tele o para las dos cosas."),
+            ("Cambiar el nombre", "Para saber qué disco es. Lo reconoce aunque cambie de letra."),
         ),
     ),
     (

@@ -122,13 +122,13 @@ document.addEventListener("error", ({ target }) => {
 }, true);
 document.addEventListener("load", ({ target }) => target.classList?.remove("waiting"), true);
 
-const CLOUDS = { c: 'Está en otro ordenador de casa', C: 'Está en otro ordenador, que ahora no contesta' };
+const CLOUDS = { c: ['cloud', 'Está en otro ordenador de casa'], C: ['cloud-off', 'Está en otro ordenador, que ahora no contesta'], d: ['disk', 'Está en un disco que no está conectado'] };
 
 // A photo or a video, from the little that is sent of each one: see photo_tile
 function tile(text) {
-  const [, off, cloud, id, copies, length] = text.match(/^(-?)([cC]?)(\d+)(?:x(\d+))?(?:v(.+))?$/);
-  return `<button class="tile${copies ? ' pile' : ''}${off ? ' off' : ''}${cloud === 'C' ? ' far' : ''}" data-id="${id}" aria-label="${length ? 'Vídeo' : 'Foto'}">
-    <img src="/media/thumb/${id}" loading="lazy" alt="">${cloud ? `<svg class="icon cloud" role="img" aria-label="${CLOUDS[cloud]}"><title>${CLOUDS[cloud]}</title><use href="/static/icons.svg#${cloud === 'c' ? 'cloud' : 'cloud-off'}"></use></svg>` : ''}${length ? `<span class="length">${length}</span>` : ''}
+  const [, off, cloud, id, copies, length] = text.match(/^(-?)([cCd]?)(\d+)(?:x(\d+))?(?:v(.+))?$/);
+  return `<button class="tile${copies ? ' pile' : ''}${off ? ' off' : ''}${cloud === 'C' ? ' far' : cloud === 'd' ? ' far unplugged' : ''}" data-id="${id}" aria-label="${length ? 'Vídeo' : 'Foto'}">
+    <img src="/media/thumb/${id}" loading="lazy" alt="">${cloud ? `<svg class="icon cloud" role="img" aria-label="${CLOUDS[cloud][1]}"><title>${CLOUDS[cloud][1]}</title><use href="/static/icons.svg#${CLOUDS[cloud][0]}"></use></svg>` : ''}${length ? `<span class="length">${length}</span>` : ''}
     ${copies ? `<span class="copies" title="${copies} casi iguales">${copies}</span>` : ''}<span class="check" data-check></span></button>`;
 }
 

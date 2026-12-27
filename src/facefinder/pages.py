@@ -1600,6 +1600,12 @@ def welcome_page(lib: Library, here: str) -> None:
                 button(
                     "Recuperar una copia de seguridad", lambda: ui.navigate.to("/copia"), "plain"
                 )
+            copies = [disk.name for disk in lib.externals if disk.here and disk.copy]
+            if copies:
+                with ui.element("div").classes("place"):
+                    html(f"<b>Hay una copia de seguridad en {escape(copies[0])}</b>"
+                         "<small>Vuelven las fotos con sus nombres</small>")  # fmt: skip
+                    button("Recuperarla", lambda: ui.navigate.to("/copia"))
             return
         html("¿Tienes fotos en algún otro sitio?", "h1")
         html("Otra carpeta, un disco duro, un USB o una carpeta de la red. Añádelos todos ahora,"
