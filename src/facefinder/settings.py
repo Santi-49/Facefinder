@@ -520,7 +520,8 @@ def settings_page(lib: Library) -> None:
         html("Si tienes una duda, pregúntasela a un asistente de IA: copia el texto y pégalo allí."
              " No lleva fotos ni nombres.", "p").classes("mute")  # fmt: skip
         with ui.element("div").classes("row").style("margin-top:14px"):
-            button("Cómo funciona", lambda: ui.navigate.to("/como-funciona"), "main")
+            button("Ver el tutorial", lambda: ui.navigate.to("/tutorial"), "main")
+            button("Cómo funciona", lambda: ui.navigate.to("/como-funciona"))
             button("Copiar para un asistente", copy_question)
             button("Guía en internet", lambda: ui.navigate.to(GUIDE, new_tab=True), "plain")
         html("Lo de la tele, los móviles y el PIN está en"

@@ -73,6 +73,7 @@ from .television import (
     list_televisions,
     set_up,
 )
+from .tour import tour_page
 from .trips import Trips
 from .trips_page import Filter, trip_page, trips_page
 from .update import Updater
@@ -209,6 +210,10 @@ def build(lib: Library) -> None:
     @ui.page("/como-funciona", title="Cómo funciona")
     def about() -> None:
         about_page(lib)
+
+    @ui.page("/tutorial", title="Tutorial")
+    def tutorial(en: int = 1) -> None:
+        tour_page(lib, en)
 
     @ui.page("/ajustes", title="Ajustes")
     def general() -> None:

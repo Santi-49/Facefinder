@@ -50,6 +50,7 @@ def first_steps(lib: Library) -> None:
             with ui.element("div").classes("row"):
                 html("Primeros pasos", "h2")
                 ui.element("span").classes("push")
+                button("Ver el tutorial", lambda: ui.navigate.to("/tutorial"), "plain")
                 button("Ocultar", lambda: (hide(), card.refresh()), "plain")
             html("".join(
                 f'<li class="{"done" if done else ""}"><a href="{place}">'

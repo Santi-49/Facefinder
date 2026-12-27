@@ -80,6 +80,7 @@ ordenador: sigue donde lo dejó.
 | Elegir la calidad del disco de la tele | Al prepararlo, «Elegir qué sale en la tele». Pone lo que ocuparía cada una. Después, «Biblioteca», «Cambiar» |
 | Elegir qué fotos van en el disco de la tele | Al prepararlo, «Elegir qué sale en la tele»: por personas, años y lugar, como en una búsqueda. Debajo se eligen las carpetas. Después solo se añaden las fotos nuevas que lo cumplan |
 | Elegir quién puede ser invitado con el ordenador apagado | En el mismo sitio, «Quién podrá ser invitado sin el ordenador»: abre un grupo y toca las caras |
+| Ver para qué sirve cada botón | La rueda, «Ver el tutorial». Enseña cada pantalla dibujada con sus botones numerados. Se puede volver a empezar cuando quieras |
 | Hacer una copia de seguridad de las fotos | «Biblioteca», «Preparar un disco», y marca «Guardar mis fotos» |
 | Saber cuándo toca ponerla al día | Avisa en una esquina al conectar el disco de la copia, o si pasa un mes y hay muchas fotos nuevas. Lo mismo con el disco de la tele |
 | Ver si la copia sigue bien, y arreglarla | «Biblioteca», «Copia de seguridad», elige el disco, «Revisar la copia» |
