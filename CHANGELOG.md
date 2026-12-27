@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.41.0](https://github.com/Santi-49/Facefinder/compare/v1.40.0...v1.41.0) (2026-12-27)
+
+
+### Features
+
+* the links change when a computer leaves the house, and new installations have a PIN ([aa4471f](https://github.com/Santi-49/Facefinder/commit/aa4471f6055bfd5fd5f4b42c6d8c89cf4af0aa3c))
+
 ## [1.40.0](https://github.com/Santi-49/Facefinder/compare/v1.39.0...v1.40.0) (2026-12-27)
 
 
