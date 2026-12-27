@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.35.0](https://github.com/Santi-49/Facefinder/compare/v1.34.0...v1.35.0) (2026-12-27)
+
+
+### Features
+
+* simpler words and clearer first steps in all the pages ([04f8bd0](https://github.com/Santi-49/Facefinder/commit/04f8bd00cf782388f7fc12895b0ed1013f2e9c99))
+* the paired computers talk so that nobody else in the network can listen or pretend to be one ([22bf837](https://github.com/Santi-49/Facefinder/commit/22bf8374c5b8c93145eccf14e18073cafebeb375))
+
+
+### Bug Fixes
+
+* ask before leaving the house or the disk of the television ([6269e57](https://github.com/Santi-49/Facefinder/commit/6269e5773d6fd1097d8cd0cc48908788dbd38c0d))
+* fit the fields of the guides in a phone ([03b4ea7](https://github.com/Santi-49/Facefinder/commit/03b4ea7b235ccbb9d8f4e49764e5468867301420))
+* fit the page of the guests and the controls in a small phone ([a4c85b4](https://github.com/Santi-49/Facefinder/commit/a4c85b4ca85b9c2c912771d87407b16e8b417e26))
+* keep the actions of the chosen photos in sight in a narrow window ([4c7e30b](https://github.com/Santi-49/Facefinder/commit/4c7e30b1cdfc79ac4ee77546232163ef5a53a454))
+* keep why another computer could not be reached ([940673f](https://github.com/Santi-49/Facefinder/commit/940673fab47928b2bb03fa1a3c87e765bbd1df36))
+* look for new photos also with the window open ([5da7a7a](https://github.com/Santi-49/Facefinder/commit/5da7a7a8e4507440f8a040b056a92eed04afee73))
+* make the names and the hints of the television easier to read ([6b0904e](https://github.com/Santi-49/Facefinder/commit/6b0904edb5846f81ef38f3b1b2b6ffc61d76c8e1))
+* say what to do when a folder or the television fails ([2f4212c](https://github.com/Santi-49/Facefinder/commit/2f4212c04b4e864809eef8161a07f1653ac84b2e))
+* the paired computers need no certificates in Windows either ([b262a5f](https://github.com/Santi-49/Facefinder/commit/b262a5f7883e59f23dd9ceb61fa7d488b427982d))
+* the television only goes to addresses of the house ([b077bbc](https://github.com/Santi-49/Facefinder/commit/b077bbcc97fb4126a5f0f96e5a920aad6d6c6f79))
+
+
+### Documentation
+
+* what leaves the house and what is protected ([d83a14f](https://github.com/Santi-49/Facefinder/commit/d83a14fecf0b2542f3370e91ba9748bd1e49cc83))
+
 ## [1.34.0](https://github.com/Santi-49/Facefinder/compare/v1.33.1...v1.34.0) (2026-12-27)
 
 
