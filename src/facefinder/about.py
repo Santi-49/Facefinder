@@ -70,7 +70,8 @@ PARTS = (
         " no vuelva a salir y arriba para los ajustes.",
     )),
     ("Cuando vienen invitados", (
-        "Toca sus caras en «Salvapantallas», o en «Preparar invitados» si vienen otro día.",
+        "En «Salvapantallas», pulsa «Invitados»: elige quién viene, y si ya están o vienen más"
+        " tarde.",
         "Mientras están, solo salen fotos donde aparece alguno de ellos. Las demás fotos de casa no"
         " se ven.",
         "Al irse, muestra el código en la tele: lo escanean con el móvil y se descargan las que"
@@ -82,7 +83,7 @@ PARTS = (
         "Si no quieres que cualquiera los cambie, pon un PIN.",
     )),
     ("La tele sin el ordenador", (
-        "Prepara un disco o un USB en «Biblioteca», «Disco para la tele». Puede estar conectado al"
+        "Prepara un disco o un USB en «Biblioteca», «Preparar un disco». Puede estar conectado al"
         " ordenador o a la propia tele. Lo que ya tenga no se toca.",
         "Elige cuántas fotos lleva y quién podrá ser invitado. Guarda copias pequeñas para verlas"
         " en la tele: no sirve como copia de seguridad.",

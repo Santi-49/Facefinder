@@ -2,9 +2,9 @@
 
 1. Conecta un disco o un USB al ordenador, o a la tele con las fotos puestas. Sirve uno que ya tenga
    cosas: Facefinder solo escribe en `Android\data\es.facefinder.tv\files\Facefinder`.
-2. En Biblioteca, «Disco para la tele», pulsa «Preparar un disco».
-3. Elige cuántas fotos y, si quieres, cuáles: por personas, años, lugar y carpetas. Pulsa
-   «Prepararlo» junto al disco. Si se corta, sigue por donde iba.
+2. En Biblioteca, pulsa «Preparar un disco», elígelo y marca «Ponerlas en la tele con el ordenador
+   apagado». Van las que salen en la tele sin invitados. Para otras, «Elegir qué sale en la tele».
+3. Pulsa «Preparar el disco». Si se corta, sigue por donde iba.
 4. Si estaba en el ordenador, conéctalo a la tele. Ya puedes apagar el ordenador.
 
 Cuando lo enciendes, la tele vuelve a él en un minuto y se trae las fotos nuevas. «Dejar de usarlo»

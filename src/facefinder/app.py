@@ -40,9 +40,10 @@ from . import (
 )
 from .about import about_page
 from .atlas import map_page
-from .backup_page import backup_page
+from .backup_page import LAST, backup_page
 from .cast import CastError, clean_id, explain_notice, is_ready, open_app
 from .db import read_setting
+from .drive_page import drive_page
 from .fetch import Fetcher
 from .folders import find_absent, find_moved, list_folders
 from .live import Live
@@ -194,8 +195,16 @@ def build(lib: Library) -> None:
         library_page(lib)
 
     @ui.page("/copia", title="Copia de seguridad")
-    def copies(solo: bool = False, ahora: bool = False) -> None:
-        backup_page(lib, lib.to_copy if solo else None, ahora)
+    def copies(solo: bool = False, ahora: bool = False, en: str = "") -> None:
+        place = db.read_setting(lib.con, LAST, {}).get("place") if ahora else en
+        backup_page(lib, lib.to_copy if solo else None, Path(place) if place else None)
+
+    @ui.page("/disco", title="Preparar un disco")
+    def drive(para: str = "") -> None:
+        if not list_folders(lib.con):
+            ui.navigate.to("/")
+            return
+        drive_page(lib, only_television=para == "tele")
 
     @ui.page("/como-funciona", title="Cómo funciona")
     def about() -> None:

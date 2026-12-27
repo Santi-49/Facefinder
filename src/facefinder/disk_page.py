@@ -4,15 +4,15 @@ import ctypes
 import json
 import logging
 import os
-import shutil
 import sys
 import threading
+from collections.abc import Callable
 from html import escape
 from pathlib import Path
 
 from nicegui import run, ui
 
-from . import backup, db, disk, drives, remind
+from . import db, disk, drives, remind
 from .folders import list_folders, list_subfolders
 from .media import Media
 from .saver import Saver, is_search
@@ -127,14 +127,23 @@ class Filler:
             self.text = "No se ha podido terminar. Vuelve a empezar: sigue por donde iba."
 
 
-def disk_section(lib: Library) -> None:
-    """Show what there is to have the television without the computer."""
+def has_exfat(path: Path) -> bool:
+    """Tell whether a television can read a drive: with NTFS, many of them cannot."""
+    if sys.platform != "win32":
+        return True
+    kind = ctypes.create_unicode_buffer(261)
+    root = path.anchor or str(path)
+    known = ctypes.windll.kernel32.GetVolumeInformationW(root, None, 0, None, None, None, kind, 261)
+    return not known or kind.value.upper() != "NTFS"
+
+
+def disk_section(lib: Library, on_chosen: Callable[[], None] | None = None) -> None:
+    """Show the disk of the television, or only what to choose for one that is being prepared."""
     saver = lib.saver
     if not saver:
         return
     lib.filler = lib.filler or Filler(saver, lib.media)
     filler = lib.filler
-    disks: list[tuple[Path, str]] = []
     most, opened, seen = 2000, False, None
     original, who = False, set(saver.disk_people)  # nothing changes until it is saved
     weight: tuple[int, int, int] | None = None  # how many photos, and their two sizes
@@ -171,8 +180,24 @@ def disk_section(lib: Library) -> None:
     def told() -> dict | None:
         return saver.state()["disk"]
 
+    def keep() -> None:
+        saver.choose_disk_people(sorted(who))
+        saver.choose_disk_folders(chosen_folders())
+        saver.choose_disk_search(search)
+
+    def chosen() -> None:
+        keep()
+        saver.limit_disk(most, original)
+        on_chosen()
+
     @ui.refreshable
     def section() -> None:
+        if on_chosen:
+            if opened:
+                change()
+            return
+        if saver.disk_wish != "on" and not filler.running and not filler.text:
+            return
         html("Disco para la tele" + info(
             "Lleva copias pequeñas de tus fotos, con los nombres. Vale un disco o un USB que ya"
             " tenga cosas: no se tocan, y las fotos que ya estén en él no se copian otra vez."
@@ -193,10 +218,11 @@ def disk_section(lib: Library) -> None:
             return
         if filler.text:
             html(escape(filler.text), "p").props("role=status").style("margin-bottom:14px")
-        if not opened:
-            button("Preparar un disco", unfold)
-            return
-        choose(there)
+        button("Vale", forget)
+
+    def forget() -> None:
+        filler.text = ""
+        section.refresh()
 
     def going(where: str, done: int, total: int, stop, label: str = "Parar") -> None:
         text = f"{number(done)} de {number(total)} fotos" if total else "Preparando las fotos…"
@@ -243,7 +269,7 @@ def disk_section(lib: Library) -> None:
         which()
         origins()
         guests()
-        button("Guardar", use, "main")
+        button("Guardar", chosen if on_chosen else use, "main")
 
     def amount() -> None:
         with ui.element("div").classes("row").style("margin:14px 0"):
@@ -265,15 +291,6 @@ def disk_section(lib: Library) -> None:
         else:
             html("Calculando cuánto ocupan…", "p").classes("mute")
 
-    def room(free: int) -> str:
-        """Say how much room there is, and if everything fits."""
-        text = f"{_size(free)} libres"
-        needed = weight and weight[2 if original else 1]
-        if needed and needed + disk.FREE > free:
-            fit = max(0, int(weight[0] * (free - disk.FREE) / needed))
-            text += f". Solo caben unas {number(fit)} fotos" if fit else ". Está lleno"
-        return text
-
     async def measure() -> None:
         """Calculate in the background what the chosen photos take up."""
         nonlocal weight
@@ -288,36 +305,6 @@ def disk_section(lib: Library) -> None:
         if asked == now():  # it may have been changed meanwhile
             weight = found
             section.refresh()
-
-    def choose(there: dict | None) -> None:
-        html("Sirve uno que ya tenga cosas: no se tocan. Quien lo tenga puede ver esas fotos.",
-             "p").classes("mute")  # fmt: skip
-        if not disks and not (there and there["there"]):
-            html("Conecta ahora un disco o un USB a este ordenador, o a la tele con las fotos"
-                 " puestas. Saldrá al final de esta página.", "p").style(
-                "margin-top:14px")  # fmt: skip
-        amount()
-        which()
-        origins()
-        guests()
-        if there and there["there"]:
-            with ui.element("div").classes("place"):
-                free = f"{room(there['free'])}. Las fotos llegan por la red"
-                html(f"<b>El que está en la tele</b><small>{free}</small>")
-                button("Prepararlo", use, "main")
-        for path, name in disks:
-            with ui.element("div").classes("place"):
-                try:
-                    free = shutil.disk_usage(path).free
-                except OSError:  # it has just been unplugged, or it is damaged
-                    continue
-                if backup.find_copy(path):
-                    free = f"{_size(free)} libres. La tele usará las fotos de tu copia de seguridad"
-                else:
-                    free = f"{room(free)}. Está en este ordenador"
-                html(f"<b>{escape(name)} ({path.drive})</b><small>{free}</small>")
-                button("Prepararlo", lambda path=path: begin(path), "main")
-        button("Cancelar", unfold, "plain").style("margin-top:10px")
 
     def pick(what: str, chosen: set[int], change, home: bool) -> bool:
         """Let the user choose people one by one, or by groups. Return whether there is anyone."""
@@ -485,14 +472,6 @@ def disk_section(lib: Library) -> None:
         who = who | set(people) if on else who - set(people)
         await measure()
 
-    async def unfold() -> None:
-        nonlocal opened, disks, sources
-        opened, sources = not opened, read_sources()
-        read_search()
-        filler.text = ""
-        disks = await run.io_bound(list_disks) if opened else []
-        await measure() if opened else section.refresh()
-
     async def set_most(value: int) -> None:
         nonlocal most
         most = value
@@ -503,21 +482,10 @@ def disk_section(lib: Library) -> None:
         original = value
         section.refresh()
 
-    def begin(path: Path) -> None:
-        nonlocal opened
-        opened = False
-        saver.choose_disk_people(sorted(who))
-        saver.choose_disk_folders(chosen_folders())
-        saver.choose_disk_search(search)
-        filler.start(path, most, original)
-        section.refresh()
-
     def use() -> None:
         nonlocal opened
         opened = False
-        saver.choose_disk_people(sorted(who))
-        saver.choose_disk_folders(chosen_folders())
-        saver.choose_disk_search(search)
+        keep()
         saver.use_disk(True, most, original)
         section.refresh()
 
@@ -541,21 +509,14 @@ def disk_section(lib: Library) -> None:
         tell("La tele borra solo las copias que hizo Facefinder.", "Deshacer", undo)
 
     async def tick() -> None:
-        nonlocal seen, disks
-        if opened:  # one may be connected now
-            found = await run.io_bound(list_disks)
-            if found != disks:
-                disks = found
-                section.refresh()
+        nonlocal seen
         now = filler.running, filler.done // 5, filler.text, saver.disk_wish, told()
         if now != seen:
             seen = now
             section.refresh()
 
     section()
-    if lib.for_television:  # it comes from the page of the backup
-        lib.for_television = False
-        ui.timer(0.1, unfold, once=True)
-        ui.run_javascript("setTimeout(() => document.getElementById('disco-tele')"
-                          "?.scrollIntoView({ behavior: 'smooth' }), 600)")  # fmt: skip
+    if on_chosen:
+        ui.timer(0.1, edit, once=True)
+        return
     ui.timer(2, tick)

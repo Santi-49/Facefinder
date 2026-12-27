@@ -55,15 +55,14 @@ ordenador: sigue donde lo dejó.
 | Recuperar un viaje que quitaste | «Viajes», abajo, «Los que quitaste» |
 | Que en la tele solo salga un viaje | Ábrelo en «Viajes», botón de los tres puntos. O «Salvapantallas», «Viajes». Cuando se hayan visto todas sus fotos, vuelven a salir las de siempre |
 | Encender el salvapantallas | «Salvapantallas», «Poner mis fotos en la tele». Sin tele, «Solo para los móviles» |
-| Elegir a los invitados | «Salvapantallas», «Quién sale» |
+| Elegir a los invitados | «Salvapantallas», «Invitados»: quién viene, y si ya están o vienen más tarde |
 | Elegir quién sale sin invitados | «Salvapantallas», «Los de casa». Es el mismo grupo que en «Personas» |
-| Que alguien no salga nunca | «Salvapantallas», «Quién sale»: botón derecho en su cara, o déjala pulsada en el móvil. Otra vez para que vuelva |
+| Que alguien no salga nunca | «Salvapantallas», «Ajustes avanzados», «Quién no sale nunca» |
 | Que una foto no salga en la tele | «Fotos» o «Viajes»: apúntala con el ratón y pulsa la tecla T. O elige varias, «No sacar en la tele». Lleva un ojo tachado. Con T otra vez, vuelve a salir |
 | Recuperar una foto que quitaste de la tele | «Salvapantallas», «Ajustes avanzados», «Fotos que quitaste» |
 | Ver la tele o descargar fotos desde el móvil | «Salvapantallas», «Móviles y otras pantallas» |
-| Que salgan solo fotos con personas, también paisajes, o todas | «Salvapantallas», «Qué sale». Se elige aparte para cuando hay invitados, y también en «Preparar invitados» |
+| Que salgan solo fotos con personas, también paisajes, o todas | «Salvapantallas», «Qué sale». Se elige aparte para cuando hay invitados, y también en «Invitados» |
 | Que vuelvan a salir las fotos vistas hace poco | «Salvapantallas», «Ajustes avanzados», «Recordar las vistas» |
-| Preparar una visita | «Salvapantallas», «Preparar invitados» |
 | Poner un PIN | «Salvapantallas», «La tele y los móviles», «PIN para el móvil» |
 | Añadir, quitar o mover una carpeta | «Biblioteca» |
 | Ver las fotos de otro ordenador de casa | «Biblioteca», «Otros ordenadores de casa» |
@@ -77,15 +76,15 @@ ordenador: sigue donde lo dejó.
 | Saber qué está haciendo | Arriba a la derecha: «Procesando», «Sincronizando» si recibe de otro ordenador, «Enviando a» si le da lo suyo a otro, y «Enviando fotos a la tele» si van a su disco |
 | Desconectar un disco con tus fotos | «Biblioteca», botón de los tres puntos de la carpeta, «Expulsar el disco». Facefinder deja de usarlo al momento. Al volver a conectarlo, sigue solo |
 | Que la tele siga sola con su disco, con ordenadores encendidos | «Salvapantallas», «Teles», «Dejar la tele sola». Vuelve al pulsar «Tomar el control» en cualquier ordenador de la casa. Hace falta un disco preparado en la tele |
-| Que la tele funcione sin el ordenador | «Biblioteca», «Disco para la tele» |
-| Elegir la calidad del disco de la tele | «Biblioteca», «Disco para la tele». Pone lo que ocuparía cada una |
-| Elegir qué fotos van en el disco de la tele | «Biblioteca», «Disco para la tele», «Qué fotos»: por personas, años y lugar, como en una búsqueda. Debajo se eligen las carpetas. Después solo se añaden las fotos nuevas que lo cumplan |
+| Que la tele funcione sin el ordenador | «Biblioteca», «Preparar un disco», y marca «Ponerlas en la tele con el ordenador apagado» |
+| Elegir la calidad del disco de la tele | Al prepararlo, «Elegir qué sale en la tele». Pone lo que ocuparía cada una. Después, «Biblioteca», «Cambiar» |
+| Elegir qué fotos van en el disco de la tele | Al prepararlo, «Elegir qué sale en la tele»: por personas, años y lugar, como en una búsqueda. Debajo se eligen las carpetas. Después solo se añaden las fotos nuevas que lo cumplan |
 | Elegir quién puede ser invitado con el ordenador apagado | En el mismo sitio, «Quién podrá ser invitado sin el ordenador»: abre un grupo y toca las caras |
-| Hacer una copia de seguridad de las fotos | «Biblioteca», «Copia de seguridad», «Hacer una copia» |
+| Hacer una copia de seguridad de las fotos | «Biblioteca», «Preparar un disco», y marca «Guardar mis fotos» |
 | Saber cuándo toca ponerla al día | Avisa en una esquina al conectar el disco de la copia, o si pasa un mes y hay muchas fotos nuevas. Lo mismo con el disco de la tele |
 | Ver si la copia sigue bien, y arreglarla | «Biblioteca», «Copia de seguridad», elige el disco, «Revisar la copia» |
 | Copiar solo a alguien, unos años o un viaje | Búscalo en «Fotos» o ábrelo en «Viajes», botón de los tres puntos, «Copia de seguridad» |
-| Recuperar las fotos de una copia | En la primera pantalla, «Recuperar una copia de seguridad». O en «Biblioteca», «Copia de seguridad», abajo |
+| Recuperar las fotos de una copia | En la primera pantalla, «Recuperar una copia de seguridad». O en «Biblioteca», «Preparar un disco», abajo |
 | Elegir con quién se comparte una carpeta | «Biblioteca», botón de los tres puntos de la carpeta, «Compartir»: toda la casa, algunos ordenadores o nadie |
 | Compartirlo todo con otro ordenador | «Biblioteca», «Otros ordenadores de casa», «Emparejar» |
 | Leer cómo funciona todo | «Ajustes», «Cómo funciona» |
@@ -149,9 +148,9 @@ solo las fotos, en una carpeta aparte, y los nombres de ahora no cambian.
 
 ### Un solo disco para la copia y para la tele
 
-1. Haz la copia de seguridad en el disco, con todo lo que quieras guardar.
-2. Al acabar, pulsa «Usarlo también en la tele». O en «Biblioteca», «Disco para la tele», «Preparar un disco».
-3. Elige qué puede enseñar la tele: por personas, años, lugar o carpetas. Pulsa «Prepararlo».
+1. En «Biblioteca», «Preparar un disco», elige el disco y deja marcadas las dos cosas.
+2. Si quieres, «Elegir qué sale en la tele»: por personas, años, lugar o carpetas.
+3. Pulsa «Preparar el disco». Primero guarda las fotos y después prepara las de la tele.
 
 La tele enseña las fotos de la propia copia, sin repetirlas, y solo las que cumplen tu búsqueda. Los
 vídeos y las fotos que no son JPG necesitan una copia pequeña para la tele. En el disco siguen estando

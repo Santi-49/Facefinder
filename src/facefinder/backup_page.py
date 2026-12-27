@@ -37,6 +37,7 @@ class Copier:
         self.opens_again = False  # the names wait for that
         self.place: Path | None = None  # where it is copying or reading
         self.whole_disk = False  # whether the copy is where a television could use it
+        self.after: Callable[[], None] | None = None  # what comes then, if it goes well
         self.bring = lambda kind, photo, to: None  # what only another computer has: see share.py
         self.found: backup.Check | None = None  # how the copy is
         self.doing = "Copiando"
@@ -114,7 +115,11 @@ class Copier:
         except Exception:
             log.exception("The backup could not be finished")
             self.text = "No se ha podido terminar. Vuelve a empezar: sigue por donde iba."
+        else:
+            if self.after:
+                self.after()
         finally:
+            self.after = None
             self.ended += 1
             con.close()
 
@@ -147,30 +152,36 @@ def _when(at: float) -> str:
     return "hoy" if days < 1 else "ayer" if days == 1 else f"hace {number(days)} días"
 
 
-def _copier(lib: Library) -> Copier:
+def copier_of(lib: Library) -> Copier:
+    """Return what makes the copies, which goes on without its page."""
     lib.copier = lib.copier or Copier(lib.database)
     return lib.copier
 
 
 def backup_section(lib: Library) -> None:
-    """Say in the library when the last copy was made."""
-    html("Copia de seguridad", "h2").classes("gap")
+    """Offer to prepare a disk, and say in the library when the last copy was made."""
+    html("Discos" + info(
+        "Un disco externo o un USB puede guardar tus fotos por si el ordenador se estropea, hacer"
+        " que la tele las ponga con el ordenador apagado, o las dos cosas. Vale uno que ya tenga"
+        " cosas: no se tocan."
+    ), "h2").classes("gap")  # fmt: skip
+    with ui.element("div").classes("row").style("margin:14px 0"):
+        button("Preparar un disco", lambda: ui.navigate.to("/disco"))
     last = db.read_setting(lib.con, LAST, {})
-    text = "Guarda tus fotos y los nombres en otro disco, por si este se estropea."
-    if last:
-        text = f"La última completa, {_when(last['at'])}, en {last['place']}."
-    if _copier(lib).running:
-        text = "Se está copiando."
-    html(escape(text), "p").classes("mute").style("margin:4px 0 14px")
-    button("Abrir" if last or _copier(lib).running else "Hacer una copia",
-           lambda: ui.navigate.to("/copia"))  # fmt: skip
+    if last or copier_of(lib).running:
+        text = f"La última completa, {_when(last['at'])}, en {last['place']}" if last else ""
+        if copier_of(lib).running:
+            text = "Se está copiando"
+        with ui.element("div").classes("place"):
+            html(f"<b>Copia de seguridad</b><small>{escape(text)}</small>")
+            button("Abrir", lambda: ui.navigate.to("/copia"))
 
 
 def backup_page(
-    lib: Library, chosen: tuple[str, list[int]] | None = None, now: bool = False
+    lib: Library, chosen: tuple[str, list[int]] | None = None, there: Path | None = None
 ) -> None:
-    """Copy everything, some folders, or the photos of a search. Now is in the last disk."""
-    copier = _copier(lib)
+    """Copy everything, some folders, or the photos of a search. The disk may be chosen already."""
+    copier = copier_of(lib)
     places = folders.list_folders(lib.con)
     theirs = cloud.list_house_folders(lib.con) if places else []
     used = {folder.id for folder in places}  # the folders that are copied
@@ -474,8 +485,7 @@ def backup_page(
 
     def for_television() -> None:
         forget()
-        lib.for_television = True
-        ui.navigate.to("/biblioteca")
+        ui.navigate.to("/disco?para=tele")
 
     def forget() -> None:
         nonlocal place, plan, looking
@@ -577,6 +587,5 @@ def backup_page(
                  " copia nunca borra nada.", "p").classes("mute lead")  # fmt: skip
         section()
         ui.timer(1, tick)
-        last = db.read_setting(lib.con, LAST, {}).get("place")
-        if now and last and not copier.running:
-            ui.timer(0.1, lambda: choose(Path(last)), once=True)
+        if there and not copier.running:
+            ui.timer(0.1, lambda: choose(there), once=True)
