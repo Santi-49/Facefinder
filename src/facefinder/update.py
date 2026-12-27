@@ -21,7 +21,7 @@ from .config import ROOT
 log = logging.getLogger(__name__)
 
 LATEST = "https://api.github.com/repos/Santi-49/Facefinder/releases/latest"
-EVERY = 300  # seconds. Only for now, while there are several versions a day: then, some hours
+EVERY = 3 * 3600  # seconds between searches. There is a button to look at once
 QUIET = 600  # seconds without using the program before it updates by itself
 SOON = (15, 60, 300, 600)  # if it could not look, or it is not ready: each time a bit later
 PIECE = 2 << 20
