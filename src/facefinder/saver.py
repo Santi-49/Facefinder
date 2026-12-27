@@ -13,6 +13,7 @@ from collections import Counter, deque
 from collections.abc import Callable, Container, Iterable
 from dataclasses import asdict, dataclass, field, replace
 from datetime import date
+from functools import cached_property
 from pathlib import Path
 
 import cv2
@@ -20,7 +21,7 @@ import numpy as np
 
 from . import db, remind, seen, televisions
 from .dates import MONTHS
-from .db import read_setting
+from .db import compare, read_setting
 from .families import HOME, Family, in_order, list_families, save_family
 from .folders import list_folders
 from .kept import Kept, is_from_before
@@ -73,6 +74,7 @@ FIRST = 0.3  # share of the photos of the guests that can come at once: the othe
 BRIEFLY = 60  # seconds that the television may be lost, as when the network fails
 REOPENED = 15 * 60  # the same when the program has been closed, as an update takes a while
 KEEP_EVERY = 10  # seconds between two notes of where it is, in case the computer goes off
+FAILURES = 8  # photos that cannot be read, one after another, before going slower
 LOOK_AGAIN = 120  # seconds between two looks at all the photos, if some cannot be read
 PATIENCE = 10  # seconds waiting for the photo that was there when it was closed
 CLIP = 25  # seconds of a video that are shown
@@ -175,7 +177,7 @@ class Photo:
         """Identify what the television needs: of a video, all of it or only a piece."""
         return -self.id if self.whole else self.id
 
-    @property
+    @cached_property
     def day(self) -> int:
         """Return its date as a number of days, even if it lacks the day or the month."""
         parts = [
@@ -392,12 +394,15 @@ def _read_shown(con, days: int = 0) -> dict[int, float]:
 def load_looks(con, photos: Iterable[int] | None = None) -> dict[int, np.ndarray]:
     """Return what is seen in some photos, or in all, as vectors that can be compared."""
     wanted = None if photos is None else set(photos)
-    rows = con.execute("SELECT photo_id, vector FROM looks WHERE second IS NULL")
-    return {
-        photo: np.frombuffer(v, np.float16)
-        for photo, v in rows
-        if wanted is None or photo in wanted
-    }
+    # All in one piece, which goes back whole to the system: thousands of small ones would not
+    most = con.execute("SELECT COUNT(*) FROM looks").fetchone()[0]
+    most = most if wanted is None else min(most, len(wanted))
+    vectors, found = np.empty((most, 768), np.float16), {}
+    for photo, vector in con.execute("SELECT photo_id, vector FROM looks WHERE second IS NULL"):
+        if (wanted is None or photo in wanted) and photo not in found and len(found) < most:
+            vectors[len(found)] = np.frombuffer(vector, np.float16)
+            found[photo] = vectors[len(found)]
+    return found
 
 
 class Chooser:
@@ -474,6 +479,8 @@ class Chooser:
         self._last: Photo | None = None
         if self.guests and until:
             self._spread(until - time.time(), seconds)
+        if self._looks is not None:  # from now on it is one photo at a time: half the memory
+            self._looks = self._looks.astype(np.float16)
 
     def _mark_what_looks_like_seen(self, looks: dict[int, np.ndarray]) -> None:
         """Mark the photos like those already seen, even if they were not here at that moment.
@@ -630,7 +637,7 @@ class Chooser:
         if photo not in self._row:  # not processed: any of the same event may be alike
             return {photo} | {p.id for p in self._unprocessed.get(self._event_of(photo), ())}
         row = self._row[photo]
-        likeness = self._looks @ self._looks[row]
+        likeness = compare(self._looks, self._looks[row])
         near = np.abs(self._days - self._days[row]) <= NEAR
         same = (likeness >= SAME_PHOTO) | near & (likeness >= SAME_SCENE)
         return {photo} | {self._ids[i] for i in np.flatnonzero(same)}
@@ -2665,6 +2672,7 @@ class Saver:
 
     def _prepare(self, asked: bool = False) -> None:
         """Leave the photos that come next on the system drive, before they are needed."""
+        failed = 0  # one after another
         while self.settings.on:
             photo = None
             try:
@@ -2680,6 +2688,9 @@ class Saver:
                     else:
                         self._lost.add(photo.id)
                         self._drop({photo.id})
+                failed = 0 if read else failed + 1
+                if failed > FAILURES and not asked:  # it is not only a photo: there is no hurry
+                    time.sleep(min(20, failed - FAILURES))
             except Exception:
                 log.exception("The screensaver could not prepare a photo")
                 time.sleep(5)

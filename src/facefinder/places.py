@@ -20,6 +20,8 @@ SAME = {
 def fold(text: str) -> str:
     """Simplify a text for comparing: 'NI@OS', which some old names have, is 'niños'."""
     plain = unicodedata.normalize("NFD", text.lower().replace("@", "n"))
+    if plain.isascii():
+        return plain
     return "".join(letter for letter in plain if not unicodedata.combining(letter))
 
 

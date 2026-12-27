@@ -362,7 +362,8 @@ def _far_ones(trips: list[list[_Shot]], shots: list[_Shot]) -> list[list[_Shot]]
 @cache
 def _town_words() -> frozenset[str]:
     """Return the names that are of a town and not of something larger."""
-    larger = {fold(name) for _, region, country in town_names() for name in (region, country)}
+    larger = {name for _, region, country in town_names() for name in (region, country)}
+    larger = {fold(name) for name in larger}
     return frozenset(fold(town) for town, *_ in town_names()) - larger - OTHERS
 
 
@@ -375,9 +376,9 @@ def _known_places() -> frozenset[str]:
     names = set(OTHERS)
     for order, (town, region, country) in enumerate(town_names()):
         if country == "España" or order < WORLD:
-            names |= {fold(town), fold(region)}
-        names.add(fold(country))
-    return frozenset(name for name in names - WORDS if len(name) > 3)
+            names |= {town, region}
+        names.add(country)
+    return frozenset(name for name in {fold(name) for name in names} - WORDS if len(name) > 3)
 
 
 def is_about_a_place(name: str, people: Iterable[str] = ()) -> bool:

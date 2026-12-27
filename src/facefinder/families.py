@@ -17,6 +17,8 @@ OLD_HOME = "De casa"  # how it was called before version 1.36
 CHOSEN = ("family", "guests", "avoid")  # the people in the settings of the screensaver
 IN = "in "  # before the name of a family
 
+AT_ONCE = 8192  # photos whose people are counted together
+
 
 @dataclass
 class Family:
@@ -177,33 +179,40 @@ def by_company(con: sqlite3.Connection, people: Iterable[int]) -> list[int]:
     people = list(people)
     if len(people) < 3:
         return people
+    rows = con.execute(
+        "SELECT DISTINCT photo_id, person_id FROM faces WHERE photo_id IS NOT NULL"
+        " AND person_id IN (SELECT value FROM json_each(?)) ORDER BY photo_id",
+        (json.dumps(people),),
+    ).fetchall()
     row = {person: i for i, person in enumerate(people)}
-    photos: dict[int, set[int]] = {}
-    marks = json.dumps(people)
-    for photo, person in con.execute(
-        "SELECT photo_id, person_id FROM faces WHERE photo_id IS NOT NULL"
-        " AND person_id IN (SELECT value FROM json_each(?))",
-        (marks,),
-    ):
-        photos.setdefault(photo, set()).add(row[person])
     together = np.zeros((len(people), len(people)))
-    for some in photos.values():
-        rows = list(some)
-        together[np.ix_(rows, rows)] += 1
+    if rows:
+        _, photo = np.unique([photo for photo, _ in rows], return_inverse=True)
+        who = np.array([row[person] for _, person in rows])
+        for start in range(0, photo[-1] + 1, AT_ONCE):
+            some = slice(*np.searchsorted(photo, (start, start + AT_ONCE)))
+            there = np.zeros((len(people), AT_ONCE), np.float32)
+            there[who[some], photo[some] - start] = 1
+            together += there @ there.T
     size = np.sqrt(np.maximum(np.diag(together), 1))
     close = together / size / size[:, None]
     # The two closest groups are joined, again and again, by the ends that are most alike
     groups = [[i] for i in range(len(people))]
+    between, sizes = close.copy(), np.ones(len(people))  # how close all of each two groups are
     while len(groups) > 1:
-        _, a, b = max(
-            (close[np.ix_(groups[a], groups[b])].mean(), -a, -b)
-            for a in range(len(groups))
-            for b in range(a + 1, len(groups))
-        )
-        second, first = groups.pop(-b), groups.pop(-a)
+        mean = np.where(np.tri(len(groups), dtype=bool), -1.0, between / sizes / sizes[:, None])
+        a, b = divmod(int(np.argmax(mean)), len(groups))
+        second, first = groups.pop(b), groups.pop(a)
         ways = [(x, y) for x in (first, first[::-1]) for y in (second, second[::-1])]
         x, y = max(ways, key=lambda way: close[way[0][-1], way[1][0]])
         groups.insert(0, x + y)
+        joined = between[a] + between[b]
+        joined[a] += joined[b]  # with itself, although nobody asks for it
+        rest = [i for i in range(len(sizes)) if i not in (a, b)]
+        order = [a, *rest]
+        between[a], between[:, a] = joined, joined
+        sizes[a] += sizes[b]
+        between, sizes = between[np.ix_(order, order)], sizes[order]
     return [people[i] for i in groups[0]]
 
 
