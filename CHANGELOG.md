@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.1](https://github.com/Santi-49/Facefinder/compare/v1.33.0...v1.33.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* open the pages again when there is nothing being processed ([239d9c5](https://github.com/Santi-49/Facefinder/commit/239d9c56278dd8b56cdc19b0cae1081ff189c00d))
+
 ## [1.33.0](https://github.com/Santi-49/Facefinder/compare/v1.32.0...v1.33.0) (2026-12-27)
 
 
