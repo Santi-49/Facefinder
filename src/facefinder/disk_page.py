@@ -176,7 +176,7 @@ def disk_section(lib: Library) -> None:
         if filler.text:
             html(escape(filler.text), "p").props("role=status").style("margin-bottom:14px")
         if not opened:
-            button("Preparar un disco", unfold, "" if filler.text else "main")
+            button("Preparar un disco", unfold)
             return
         choose(there)
 
@@ -274,6 +274,10 @@ def disk_section(lib: Library) -> None:
     def choose(there: dict | None) -> None:
         html("Sirve uno que ya tenga cosas: no se tocan. Quien lo tenga puede ver esas fotos.",
              "p").classes("mute")  # fmt: skip
+        if not disks and not (there and there["there"]):
+            html("Conecta ahora un disco o un USB a este ordenador, o a la tele con las fotos"
+                 " puestas. Saldrá al final de esta página.", "p").style(
+                "margin-top:14px")  # fmt: skip
         amount()
         which()
         origins()
@@ -295,9 +299,6 @@ def disk_section(lib: Library) -> None:
                     free = f"{room(free)}. Está en este ordenador"
                 html(f"<b>{escape(name)} ({path.drive})</b><small>{free}</small>")
                 button("Prepararlo", lambda path=path: begin(path), "main")
-        if not disks and not (there and there["there"]):
-            html("Conecta un disco o un USB a este ordenador, o a la tele con las fotos puestas.",
-                 "p")  # fmt: skip
         button("Cancelar", unfold, "plain").style("margin-top:10px")
 
     def pick(what: str, chosen: set[int], change, home: bool) -> bool:
@@ -425,7 +426,7 @@ def disk_section(lib: Library) -> None:
                 )
                 if on:
                     here = folder.id == inside
-                    button("Cerrar" if here else "Elegir dentro",
+                    button("Cerrar" if here else "Elegir qué se usa",
                            lambda i=folder.id: show_inside(i))  # fmt: skip
                 tick_box(str(folder.path), on, lambda _, i=folder.id: change_folder(me, i))
             if on and folder.id == inside:

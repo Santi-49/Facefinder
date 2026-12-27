@@ -165,7 +165,7 @@ class Viewer:
                 button("Cerrar", self._dialog.close, "only", "close").classes("shut")
                 html("Quién sale" if faces else "No se ha encontrado ninguna cara", "h2")
                 if faces:
-                    html("Pulsa una cara para corregirla.", "p").classes("mute")
+                    html("Pulsa una cara para decir quién es.", "p").classes("mute")
                 for face, *_, seconds, born, name in faces:
                     age = write_age(born, taken) if born and taken else ""
                     with ui.element("button").classes("face").props(f"data-face={face}") as item:
@@ -180,29 +180,23 @@ class Viewer:
                     html("Cuándo y dónde", "h2")
                     when = write(taken).removeprefix("el ").removeprefix("en ") if taken else ""
                     html("<br>".join(escape(t) for t in (when, place) if t), "p").classes("mute")
-                html("Archivo", "h2")
-                html("<br>".join(escape(str(file)) for file in files), "p").classes("mute")
-                ui.element("div").style("height:12px")
+                html("Este vídeo" if video else "Esta foto", "h2")
                 if video:
-                    button(
-                        "Abrir con el reproductor", lambda: open_file(files[0]), "", "play"
-                    ).style("margin-bottom:8px")
-                button("Mostrar en la carpeta", lambda: show_file(files[0]), "", "folder")
+                    button("Abrir con el reproductor", lambda: open_file(files[0]), "", "play")
                 if self._lib.live:
-                    button("Poner en la cola de la tele", self._queue, "", "queue").style(
-                        "margin-top:8px"
-                    )
+                    button("Poner en la cola de la tele", self._queue, "", "queue")
                 if self._lib.saver:
                     text = off_television.text(self._lib, [photo])
-                    button(text, self._take_off, "", "eye-off").style("margin-top:8px").props(
-                        'title="Tecla T"'
-                    )
+                    button(text, self._take_off, "", "eye-off").props('title="Tecla T"')
                 text = "Pasar a otro viaje" if self._trip else "Pasar a un viaje"
-                button(text, self._move, "", "trip").style("margin-top:8px")
+                button(text, self._move, "", "trip").props('title="Tecla V"')
                 if self._trip:
-                    button("Quitar del viaje", self._leave_trip).style("margin-top:8px")
+                    button("Quitar del viaje", self._leave_trip, "", "close")
                 if self._on_cover:
-                    button("Usar de portada", self._use_as_cover).style("margin-top:8px")
+                    button("Usar de portada", self._use_as_cover, "", "check")
+                html("Archivo", "h2")
+                html("<br>".join(escape(str(file)) for file in files), "p").classes("mute")
+                button("Mostrar en la carpeta", lambda: show_file(files[0]), "", "folder")
             for item in self._photos[self._index + 1 : self._index + 2]:  # ready for the next step
                 html(f'<link rel="prefetch" as="image" href="/media/preview/{item}">')
 

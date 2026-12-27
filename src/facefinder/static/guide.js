@@ -255,7 +255,7 @@ export function openGuide(name, { api = '', ip = '', cast = '', pair = false, fr
   }
 
   const pairer = () => `<div class="g-find"><div class="row"><input class="field" data-pair value="${safe(code)}" placeholder="123456" maxlength="7" inputmode="numeric" autocomplete="off" aria-label="Código de la tele">
-    <button class="btn main" data-go="pair" ${busy ? 'disabled' : ''}>Emparejar</button></div><p role="status">${safe(said)}</p>
+    <button class="btn main" data-go="pair" ${busy ? 'disabled' : ''}>Vincular</button></div><p role="status">${safe(said)}</p>
     <details ${port ? 'open' : ''}><summary>Si no funciona</summary><p>Debajo del código, la tele pone su dirección. Escribe aquí el número que va detrás de los dos puntos.</p>
     <input class="field" data-port value="${safe(port)}" placeholder="37123" maxlength="5" inputmode="numeric" autocomplete="off" aria-label="Puerto de la tele"></details></div>`;
 
@@ -295,7 +295,7 @@ export function openGuide(name, { api = '', ip = '', cast = '', pair = false, fr
 
   async function install(more = {}) {
     busy = true;
-    said = more.code ? 'Emparejando. Puede tardar un minuto. No cierres el código en la tele.' : 'Conectando. Mira la tele, que puede preguntar.';
+    said = more.code ? 'Vinculando. Puede tardar un minuto. No cierres el código en la tele.' : 'Conectando. Mira la tele, que puede preguntar.';
     draw();
     const answer = await post('tv', address, more).catch(() => ({ problem: 'No se ha podido. Vuelve a intentarlo.' }));
     busy = false;

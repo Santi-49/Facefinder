@@ -36,6 +36,7 @@ FAMILIES_EVERY = 300  # seconds between two looks at who appears with whom
 WAIT = 60  # seconds with photos to process before offering it
 PATIENCE = 300  # the same, while another computer may already have them
 RECOGNISE_AFTER = 20  # seconds without corrections before learning from them
+WRITTEN = "() => emit(document.querySelector('.ask input').value)"  # in a dialog
 
 
 @dataclass
@@ -249,6 +250,17 @@ def switch(options: dict[str, object], current: object, on_choose: Callable) -> 
                 html(escape(text), "span")
 
 
+def end_row(dialog: ui.dialog, text: str, on_click: Callable, read: str = "") -> None:
+    """End a dialog that asks for something: with what was written, read by a script, or not."""
+    with ui.element("div").classes("row").style("margin-top:18px"):
+        if read:
+            done = button(text, lambda: None, "main")
+            done.on("click", lambda e: on_click(e.args), js_handler=read)
+        else:
+            button(text, on_click, "main")
+        button("Cancelar", dialog.close, "plain")
+
+
 def text_field(on_change: Callable, props: str, value: str = "") -> ui.element:
     """Create a text field that reports its text once the user leaves it or presses Enter."""
 
@@ -316,10 +328,8 @@ def tile(item: int, source: str, title: str, extra: str = "", copies: int = 1) -
 
 def tell(text: str, action: str = "", on_action: Callable | None = None) -> ui.element:
     """Show a short message, with something to do about it if useful."""
+    hush()
     client = ui.context.client
-    old = getattr(client, "facefinder_note", None)
-    if old and not old.is_deleted:
-        old.delete()
     with client.content, ui.element("div").classes("bar note").props("role=status") as note:
         html(escape(text), "span")
         if on_action:
@@ -334,6 +344,13 @@ def tell(text: str, action: str = "", on_action: Callable | None = None) -> ui.e
         ui.timer(12, lambda: None if note.is_deleted else note.delete(), once=True)
     client.facefinder_note = note
     return note
+
+
+def hush() -> None:
+    """Take away the message that there is, once it is not true any more."""
+    note = getattr(ui.context.client, "facefinder_note", None)
+    if note and not note.is_deleted:
+        note.delete()
 
 
 def tell_change(lib: Library, text: str, change: people.Change) -> None:
@@ -659,8 +676,10 @@ async def ask_person(
                 if matches or people.is_named(written):
                     dialog.submit(matches[0].name if matches else written)
 
-        if remove:
-            button(remove, lambda: dialog.submit("")).style("margin-top:14px")
+        with ui.element("div").classes("row").style("margin-top:14px"):
+            if remove:
+                button(remove, lambda: dialog.submit(""))
+            button("Cancelar", dialog.close, "plain")
         field.on("input", write, js_handler="(event) => emit(event.target.value)")
         field.on("keydown.enter", enter)
     name = await dialog
@@ -672,11 +691,9 @@ async def ask_text(title: str, now: str = "") -> str:
     """Let the user write a name. Return nothing if it was closed."""
     with ui.dialog() as dialog, ui.element("div").classes("ask"):
         html(escape(title), "h2")
-        text_field(lambda text: None, 'aria-label="Nombre" autofocus maxlength=40', now)
-        read = "() => emit(document.querySelector('.ask input').value)"
-        button("Guardar", lambda: None, "main").style("margin-top:14px").on(
-            "click", lambda e: dialog.submit(e.args), js_handler=read
-        )
+        field = text_field(lambda text: None, 'aria-label="Nombre" autofocus maxlength=40', now)
+        field.on("keydown.enter", lambda e: dialog.submit(e.args), js_handler=WRITTEN)
+        end_row(dialog, "Guardar", dialog.submit, WRITTEN)
     name = await dialog
     dialog.delete()
     return (name or "").strip()
@@ -794,10 +811,7 @@ async def ask_folder() -> Path | None:
     with ui.dialog() as dialog, ui.element("div").classes("ask"):
         html("¿Qué carpeta?", "h2")
         text_field(lambda text: None, 'placeholder="D:\\\\Fotos" aria-label="Carpeta" autofocus')
-        read = "() => emit(document.querySelector('.ask input').value)"
-        button("Añadir", lambda: None, "main").style("margin-top:14px").on(
-            "click", lambda e: dialog.submit(e.args), js_handler=read
-        )
+        end_row(dialog, "Añadir", dialog.submit, WRITTEN)
     text = await dialog
     dialog.delete()
     return Path(text.strip().strip('"')) if text and text.strip() else None

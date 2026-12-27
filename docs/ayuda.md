@@ -70,8 +70,8 @@ ordenador: sigue donde lo dejó.
 | Que se abra al encender el ordenador | «Ajustes», el botón de la rueda dentada |
 | Que siga o no al cerrar la ventana | «Ajustes», «Al cerrar la ventana» |
 | Volver a abrirlo o cerrarlo del todo | El icono junto al reloj, con el botón derecho |
-| Cambiar el nombre de la casa, o salir de ella | «Biblioteca», junto a los otros ordenadores |
-| Que salgan en la tele unas fotos concretas | Elígelas, o abre una, y pulsa «Poner en la cola». Salen cuando les toca |
+| Cambiar el nombre de la casa, o salir de ella | «Biblioteca», «Otros ordenadores de casa» |
+| Que salgan en la tele unas fotos concretas | Elígelas, o abre una, y pulsa «Poner en la cola de la tele». Salen cuando les toca. «Vaciar la cola», en «Salvapantallas», lo quita |
 | Enseñar fotos en la tele mientras las miras | «En directo», arriba a la derecha. La foto que abres sale en la tele al momento, y no pasa sola. «Salir del directo» lo deja como estaba. Solo puede estar una persona a la vez |
 | Poner en la tele las fotos de este ordenador | «Salvapantallas», «Tomar el control» |
 | Saber qué está haciendo | Arriba a la derecha: «Procesando», «Sincronizando» si recibe de otro ordenador, «Enviando a» si le da lo suyo a otro, y «Enviando fotos a la tele» si van a su disco |
@@ -84,10 +84,11 @@ ordenador: sigue donde lo dejó.
 | Hacer una copia de seguridad de las fotos | «Biblioteca», «Copia de seguridad», «Hacer una copia» |
 | Ver si la copia sigue bien, y arreglarla | «Biblioteca», «Copia de seguridad», elige el disco, «Revisar la copia» |
 | Copiar solo a alguien, unos años o un viaje | Búscalo en «Fotos» o ábrelo en «Viajes», botón de los tres puntos, «Copia de seguridad» |
-| Recuperar las fotos de una copia | En la primera pantalla, «Recuperar una copia». O en «Biblioteca», «Copia de seguridad», abajo |
+| Recuperar las fotos de una copia | En la primera pantalla, «Recuperar una copia de seguridad». O en «Biblioteca», «Copia de seguridad», abajo |
 | Elegir con quién se comparte una carpeta | «Biblioteca», «Compartir» junto a la carpeta: toda la casa, algunos ordenadores o nadie |
 | Compartirlo todo con otro ordenador | «Biblioteca», «Otros ordenadores de casa», «Emparejar» |
 | Leer cómo funciona todo | «Ajustes», «Cómo funciona» |
+| Preguntar una duda a un asistente de IA | «Ajustes», «Copiar para un asistente», y pégalo allí |
 | Buscar una versión nueva | «Ajustes», «Versión» |
 | Ver cuánto falta por mirar | Arriba a la derecha, en el estado |
 
@@ -138,7 +139,7 @@ Guarda en otro disco las fotos y los vídeos originales, con los nombres y las c
 - Si se corta o se desconecta el disco, vuelve a empezar: sigue por donde iba.
 
 Para recuperarla en un ordenador nuevo, instala Facefinder, conecta el disco, pulsa «Recuperar una
-copia» y elige dónde dejar las fotos. Vuelven con sus nombres. Si Facefinder ya tenía fotos, vuelven
+copia de seguridad» y elige dónde dejar las fotos. Vuelven con sus nombres. Si Facefinder ya tenía fotos, vuelven
 solo las fotos, en una carpeta aparte, y los nombres de ahora no cambian.
 
 ### Un solo disco para la copia y para la tele

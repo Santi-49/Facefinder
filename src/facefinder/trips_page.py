@@ -14,14 +14,16 @@ from nicegui import run, ui
 from . import db, off_television, people, trip_move
 from .dates import MONTHS
 from .labels import KINDS, LABELS, count_labels, rename_label, set_labels
-from .pages import back_up, copy_out, watch_photos
+from .pages import back_up, copy_out, queue_button, watch_photos
 from .places import fold
 from .shell import (
+    WRITTEN,
     Library,
     ask_person,
     ask_text,
     button,
     count,
+    end_row,
     face_url,
     html,
     icon,
@@ -279,9 +281,9 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
             " sitio.",
             "p",
         ).classes("mute lead")
-        button("Crear un viaje", create, "main")
         if lib.work.counts[db.PENDING]:
             html("Van saliendo mientras se procesan las fotos.", "p").classes("mute lead")
+        button("Crear un viaje", create).style("margin-top:22px")
 
 
 def _short(trip: Trip, whole: bool = False) -> str:
@@ -425,7 +427,7 @@ async def trip_page(lib: Library, key: str) -> None:
             @ui.refreshable
             def actions() -> None:
                 if lib.live:
-                    button("Poner en la cola", lambda: watch(shown), "main", "queue")
+                    queue_button(lambda: watch(shown))
                 with menu("Más opciones"):
                     if lib.saver:
                         text = "Quitarlo del" if is_chosen() else "Dejar solo este viaje en el"
@@ -470,7 +472,7 @@ async def trip_page(lib: Library, key: str) -> None:
                 with ui.element("div").classes("bar"):
                     html(count(len(picked), "foto elegida", "fotos elegidas"), "span")
                     if lib.live:
-                        button("Poner en la cola", lambda: watch(some), "main", "queue")
+                        queue_button(lambda: watch(some))
                     button("Copiar a una carpeta", lambda: copy(some))
                     if lib.saver:
                         button(off_television.text(lib, picked), lambda: take_off(list(picked)))
@@ -535,11 +537,8 @@ async def _ask_labels(now: list[str], known: list[str]) -> list[str] | None:
                         html(escape(one), "span")
 
         options()
-        button("Guardar", lambda: None, "main").on(
-            # What was written and not added counts too
-            "click", lambda e: (add(e.args), dialog.submit(chosen)),
-            js_handler="() => emit(document.querySelector('.ask input').value)",
-        )  # fmt: skip
+        # What was written and not added counts too
+        end_row(dialog, "Guardar", lambda text: (add(text), dialog.submit(chosen)), WRITTEN)
     result = await dialog
     dialog.delete()
     return result

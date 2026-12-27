@@ -223,15 +223,18 @@ def library_page(lib: Library) -> None:
         @ui.refreshable
         def others() -> None:
             pairs = lib.sharing.pairs() if lib.sharing else {}
-            title = escape(lib.sharing.house_name()) if pairs else "Otros ordenadores de casa"
             with ui.element("div").classes("row gap"):
-                html(title + info(
+                html("Otros ordenadores de casa" + info(
                     "Los ordenadores de una casa comparten los nombres, los grupos, los viajes, la"
                     " tele y lo que ya se ha mirado, para no repetirlo. Te acepta cualquiera y ya"
                     " estás con todos. Se ponen al día solos cuando están abiertos en la misma red."
                     " Las fotos no se copian: cada uno enseña las que tiene."
                 ), "h2")  # fmt: skip
-                if pairs:
+            if pairs:
+                with ui.element("div").classes("row").style("margin:4px 0 10px"):
+                    html(f"La casa se llama «{escape(lib.sharing.house_name())}».", "p").classes(
+                        "mute"
+                    )
                     button("Cambiar el nombre", rename_house, "plain")
             computers = lib.nearby.computers.values() if lib.nearby else ()
             for computer, pair in pairs.items():
@@ -458,11 +461,15 @@ def settings_page(lib: Library) -> None:
                 elif not updater.looking:
                     button("Buscar actualizaciones", updater.look)
 
+        def call_computer(text: str) -> None:
+            set_computer_name(lib.con, text)
+            tell("Nombre guardado.")
+
         html("Ajustes", "h1")
         html("Nombre de este ordenador", "h2").classes("gap")
         html("Así lo ven los otros ordenadores de casa.", "p").classes("mute")
         name = text_field(
-            lambda text: set_computer_name(lib.con, text),
+            call_computer,
             'maxlength=40 aria-label="Nombre de este ordenador"',
             computer_name(lib.con),
         )
@@ -485,9 +492,12 @@ def settings_page(lib: Library) -> None:
 
             ui.timer(1, tick)
         html("Ayuda", "h2").classes("gap")
-        with ui.element("div").classes("row").style("margin:10px 0 22px"):
+        html("Si tienes una duda, pregúntasela a un asistente de IA: copia el texto y pégalo allí."
+             " No lleva fotos ni nombres.", "p").classes("mute")  # fmt: skip
+        with ui.element("div").classes("row").style("margin-top:14px"):
             button("Cómo funciona", lambda: ui.navigate.to("/como-funciona"), "main")
-        with ui.element("div").classes("row"):
             button("Copiar para un asistente", copy_question)
-            button("Leer la guía", lambda: ui.navigate.to(GUIDE, new_tab=True), "plain")
-        html("Lo de la tele, los móviles y el PIN está en Salvapantallas.", "p").classes("mute gap")
+            button("Guía en internet", lambda: ui.navigate.to(GUIDE, new_tab=True), "plain")
+        html("Lo de la tele, los móviles y el PIN está en"
+             ' <a href="/salvapantallas">Salvapantallas</a>.', "p").classes(
+            "mute gap")  # fmt: skip

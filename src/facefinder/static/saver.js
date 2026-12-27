@@ -9,7 +9,7 @@
   const DURATIONS = [[0, 'Auto'], [15, '15 s'], [30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min']];
   const EVERY = [[-1, 'No'], [10, '10 min'], [30, '30 min'], [60, '1 h'], [120, '2 h']];
   const MEMORY = [[1, '1 día'], [7, '1 semana'], [30, '1 mes'], [365, '1 año'], [0, 'Siempre']];
-  const VOLUMES = [[-1, 'No'], [0, 'Mudo'], [20, 'Bajo'], [50, 'Medio'], [100, 'Alto']];
+  const VOLUMES = [[-1, 'No'], [0, 'Sin sonido'], [20, 'Bajo'], [50, 'Medio'], [100, 'Alto']];
   const ORDER = [[true, 'Poco a poco'], [false, 'Mezclado']];
   const WHAT = [['people', 'Solo personas'], ['places', 'Con paisajes'], ['all', 'Todo']];
   const WHAT_GUESTS = WHAT.slice(0, 2);
@@ -62,7 +62,7 @@
   const caption = (photo) => [photo.trip, photo.place, photo.date].filter(Boolean).join(', ');
   // What someone asked for is taken out of the queue; the rest, for ever
   const picture = (photo, kind, asked) => {
-    const [action, text] = asked && kind === 'thumb' ? ['unask', 'Quitar de la cola'] : ['reject', 'No mostrar más'];
+    const [action, text] = asked && kind === 'thumb' ? ['unask', 'Quitar de la cola'] : ['reject', 'No sacar en la tele'];
     return `<div class="shot${photo.video ? ' clip' : ''}"><img src="${media}/${photo.video ? 'thumb' : kind}/${photo.id}" alt="${safe(caption(photo))}">
       <button class="away" data-do="${action}" data-value="${photo.id}" title="${text}" aria-label="${text}">${CROSS}</button></div>`;
   };
@@ -123,7 +123,7 @@
     }
     const some = state.trips.length;
     if (!state.visitors && some) return `<p>Solo salen fotos de ${some > 1 ? `${some} viajes` : safe(state.trips[0].split('|')[2])}.</p><button class="btn" data-do="trip" data-value="">Que salgan todas</button><button class="btn plain" data-do="plan">Preparar invitados</button>`;
-    if (!state.visitors) return `<p>Toca a los invitados si ya están aquí, o prepáralo para cuando lleguen.</p><button class="btn" data-do="plan">Preparar invitados</button><button class="btn plain quiet" data-do="guide" data-value="visits">Cómo funciona</button>`;
+    if (!state.visitors) return `<p>¿Hay visita? Toca a los invitados y en la tele salen sus fotos. Si vienen más tarde, prepáralo.</p><button class="btn" data-do="plan">Preparar invitados</button><button class="btn plain quiet" data-do="guide" data-value="visits">Ver los pasos</button>`;
     return `<label>Con invitados hasta las <input class="field" type="time" data-until value="${hour(state.until)}"></label><p>Quedan ${left()}.</p>
       <button class="btn" data-do="back">Volver ya</button>`;
   }
@@ -311,7 +311,7 @@
   function draw() {
     if (!state.on) {
       root.innerHTML = `<div class="saver-off"><h1>Salvapantallas</h1>
-        <p class="mute">Tus fotos en la tele cuando nadie la usa. Tú eliges quién sale.</p>
+        <p class="mute">Tus fotos en la tele cuando nadie la usa. Tú eliges quién sale. Al encenderlo te decimos, paso a paso, cómo preparar la tele.</p>
         ${state.elsewhere ? `${other()}<button class="btn main" data-do="take">Tomar el control</button>` : '<button class="btn main" data-do="on" data-value="true">Encender</button>'}</div>`;
       drawn = {};
       wanted = '';
@@ -344,7 +344,7 @@
       ${round('previous', 'previous', 'Anterior')}${round('pause', state.paused ? 'play' : 'pause', state.paused ? 'Seguir' : 'Pausar', `data-value="${!state.paused}"`, away && current ? 'large' : 'main large')}
       ${round('next', 'next', 'Siguiente')}</div>`}
       ${away && current && !state.elsewhere && !state.alone ? `<button class="btn main saver-stop" ${state.tv_ip ? `data-do="now">Poner en la tele` : 'data-do="guide" data-value="television">Preparar la tele'}</button>` : ''}
-      ${state.playing ? '<button class="btn saver-stop" data-do="stop">Quitar lo que enviaste</button>' : ''}`);
+      ${state.playing ? '<button class="btn saver-stop" data-do="stop">Vaciar la cola</button>' : ''}`);
     put('next', state.next.map((item) => slide(item, 'thumb')).join('') || `<p class="mute">${state.absent ? 'No se encuentran las fotos. ¿Está conectado su disco?' : state.nothing ? (state.starting ? 'Todavía se están mirando tus fotos. Irán saliendo aquí.' : 'No hay fotos con estos ajustes.') : 'Preparando las fotos…'}</p>`);
     put('who', who());
     const on = shown();
@@ -412,11 +412,11 @@
         <label class="row">Otro tiempo <input class="field" type="number" data-seconds inputmode="numeric" min="3" max="3600" value="${named(DURATIONS, state.seconds) ? '' : state.seconds}" placeholder="8" style="width: 96px"> segundos</label>
         <p>Auto: con invitados, reparte sus fotos hasta que se vayan. En todas sale alguno de ellos, y ninguna se repite mientras queden otras.</p>
         ${state.count && state.visitors ? `<p>${enough(state.count, state.pace, !state.seconds, Date.now() / 1000, state.until)}</p>` : ''}`),
-      line('videos', 'Vídeos', state.videos ? (loud ? `Volumen ${named(VOLUMES, loud).toLowerCase()}` : 'Mudo') : 'No', () => `${choices('videos', VOLUMES, loud)}
+      line('videos', 'Vídeos', state.videos ? (loud ? `Volumen ${named(VOLUMES, loud).toLowerCase()}` : 'Sin sonido') : 'No', () => `${choices('videos', VOLUMES, loud)}
         <p>${state.films ? 'De vez en cuando, 25 segundos de un vídeo donde salís.' : 'Todavía no hay ninguno procesado: van después de las fotos.'}${state.videos && !loud ? ' Si subes el volumen con el mando de la tele, se oye solo el que está saliendo.' : ''}</p>`),
       line('years', 'Años', years.length > 4 ? `${years.length} elegidos` : years.join(', ') || 'Todos', () => `<div class="row">${
         year(0, 'Todos', !years.length)}${state.all_years.map((y) => year(y, y, years.includes(y))).join('')}</div>`),
-      line('trips', 'Viajes', state.trips.length ? (state.trips.length > 1 ? `${state.trips.length} elegidos` : safe(state.trips[0].split('|')[2])) : 'Todo', journeyList),
+      line('trips', 'Viajes', state.trips.length ? (state.trips.length > 1 ? `${state.trips.length} elegidos` : safe(state.trips[0].split('|')[2])) : 'Todas las fotos', journeyList),
       line('words', 'Texto en la foto', words.join(', ').toLowerCase().replace(/^./, (c) => c.toUpperCase()) || 'Nada', () => `<div class="row">${WORDS.map(([key, name]) =>
         `<button class="btn ${state[key] ? 'main' : ''}" data-do="option" data-value="${key}" aria-pressed="${state[key]}">${name}</button>`).join('')}</div>
         <p>El lugar solo sale si la foto guarda la ubicación.</p>`),
@@ -571,11 +571,11 @@
   function screensList() {
     const ready = here();
     const fresh = (around || []).filter((one) => !one.known && !(teles || []).some((other) => other.ip === one.ip));
-    return `${state.tv_ip ? '<h3>Configuradas</h3>' : ''}${(teles || []).map((one) => `<div class="place"><div><b>${nameOf(one)}</b><small class="${one.showing ? 'live' : ''}">${whereIs(one)}</small></div>
+    return `${state.tv_ip ? '<h3>Tus teles</h3>' : ''}${(teles || []).map((one) => `<div class="place"><div><b>${nameOf(one)}</b><small class="${one.showing ? 'live' : ''}">${whereIs(one)}</small></div>
       ${one.here && !one.showing ? `<button class="btn" data-do="tele-start" data-value="${safe(one.ip)}" ${starting ? 'disabled' : ''}>${starting === one.ip ? 'Encendiendo…' : 'Poner fotos'}</button>` : ''}
       <button class="btn plain" data-do="tele" data-value="${safe(one.ip)}" aria-expanded="${tele === one.ip}">${tele === one.ip ? 'Cerrar' : 'Ajustes'}</button></div>
       ${tele === one.ip ? times(one) : ''}`).join('')}
-      <h3>Encontradas en este wifi, sin configurar</h3>
+      <h3>Otras teles en este wifi</h3>
       ${fresh.map((one) => `<div class="place"><div><b>${nameOf(one)}</b><small>${safe(one.ip)}</small></div>
         <button class="btn" data-do="tele-add" data-value="${safe(one.ip)}" ${starting ? 'disabled' : ''}>${starting === one.ip ? 'Conectando…' : 'Añadir'}</button></div>`).join('') || `<p>${around ? 'Ninguna más. Si falta alguna, enciéndela.' : 'Buscando…'}</p>`}
       <div class="row" style="margin-top:14px">${ready.length > 1 && ready.some((one) => !one.showing) ? `<button class="btn" data-do="tele-all" ${starting ? 'disabled' : ''}>Poner en todas</button>` : ''}
@@ -628,7 +628,7 @@
     starting = '';
     const bad = Object.entries(told).filter(([, one]) => one.problem);
     const called = (ip) => ((teles || []).find((one) => one.ip === ip) || {}).name || ip;
-    said = !Object.keys(told).length ? 'No se ha podido.' : bad.map(([ip, one]) => `${called(ip)}: ${one.problem}`).join(' ');
+    said = !Object.keys(told).length ? 'No se ha podido. Mira que la tele esté encendida y vuelve a probar.' : bad.map(([ip, one]) => `${called(ip)}: ${one.problem}`).join(' ');
     if (said) put('note', `<div class="bar note" role="status"><span>${safe(said)}</span></div>`);
     const pair = bad.find(([, one]) => one.pair);
     if (pair) guide('television', { ip: pair[0], pair: true });
@@ -662,7 +662,7 @@
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...values, ip: tele }),
       });
       tv = await answer.json();
-    } catch { tv = { problem: 'No se ha podido.' }; }
+    } catch { tv = { problem: 'No se ha podido. Mira que la tele esté encendida y vuelve a probar.' }; }
     draw();
   }
 

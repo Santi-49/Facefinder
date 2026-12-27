@@ -12,7 +12,7 @@ from . import db, people
 from .engine import Face, decode
 from .identify import recognise, similar_photos
 from .media import face_crop, shrink, to_jpeg
-from .shell import Library, button, count, html, page, tell, tile, tiles
+from .shell import Library, button, count, html, number, page, tell, tile, tiles
 from .viewer import Viewer
 
 log = logging.getLogger(__name__)
@@ -213,7 +213,7 @@ def lookup_page(lib: Library) -> None:
                 choose = button("Elegir una foto", lambda: None, "main")
                 choose.on("click", js_handler=f"() => pickFile({upload.id})")
             if pending:
-                html(f"Solo busca en las fotos procesadas. Faltan {count(pending, 'foto', 'fotos')}"
+                html(f"Solo busca en las fotos procesadas. Faltan {number(pending)}"
                      " por procesar.", "p").classes("mute").style("margin-top:16px")  # fmt: skip
 
         content()

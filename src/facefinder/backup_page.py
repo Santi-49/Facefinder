@@ -287,9 +287,9 @@ def backup_page(lib: Library, chosen: tuple[str, list[int]] | None = None) -> No
                      f"<small>{free}</small>")  # fmt: skip
                 button("Elegir", lambda path=path: choose(path), "" if place else "main")
         if not disks and not place:
-            html("Conecta un disco o un USB a este ordenador.", "p").classes("mute")
+            html("Conecta un disco o un USB a este ordenador y saldrá aquí.", "p").classes("mute")
         if not place:
-            button("Elegir otra carpeta", pick, "plain").style("margin-top:8px")
+            button("Elegir una carpeta", pick, "plain" if disks else "").style("margin-top:14px")
 
     def result() -> None:
         """Say what is missing in the disk, before copying anything."""
@@ -489,7 +489,7 @@ def backup_page(lib: Library, chosen: tuple[str, list[int]] | None = None) -> No
 
     def recover_box() -> None:
         with ui.element("details").classes("tip gap").props("open" if opened else ""):
-            html("Recuperar una copia", "summary")
+            html("Recuperar una copia de seguridad", "summary")
             recover()
 
     def recover() -> None:
@@ -548,7 +548,7 @@ def backup_page(lib: Library, chosen: tuple[str, list[int]] | None = None) -> No
 
     seen: tuple | None = None
     with page(lib, "Biblioteca"), ui.element("div").classes("work"):
-        html("Copia de seguridad" if places else "Recuperar una copia", "h1")
+        html("Copia de seguridad" if places else "Recuperar una copia de seguridad", "h1")
         if places:
             html("Tus fotos y vídeos originales, con los nombres y las caras, en otro disco. La"
                  " copia nunca borra nada.", "p").classes("mute lead")  # fmt: skip

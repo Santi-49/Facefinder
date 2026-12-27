@@ -26,14 +26,17 @@ from .saver import FAR
 from .search import Found, split_people
 from .shell import (
     STATIC,
+    WRITTEN,
     Library,
     ask_folder,
     ask_person,
     button,
     count,
     duration,
+    end_row,
     face_url,
     html,
+    hush,
     icon,
     label,
     menu,
@@ -299,6 +302,13 @@ async def watch_photos(lib: Library, photos: list[db.Photo]) -> bool:
     return True
 
 
+def queue_button(on_click: Callable) -> None:
+    """Offer to put some photos in the queue of the television."""
+    button("Poner en la cola de la tele", on_click, "main", "queue").props(
+        'title="Saldrán en la tele una detrás de otra"'
+    )
+
+
 async def copy_out(lib: Library, title: str, photos: list[db.Photo]) -> None:
     """Copy some photos to a folder with that name."""
     try:
@@ -417,14 +427,17 @@ def photos_page(lib: Library, search: Search) -> None:
                     filters_button()
                 if show_filters:
                     filters("")
-            choose_people(photos)
+            if everyone or search.people:
+                choose_people(photos)
             if not searching_now():
                 if not everyone:
-                    text = "Pon nombre a las caras en Personas."
+                    there = '<a href="/personas">Personas</a>'
+                    text = f"Para buscar a alguien, pon nombre a su cara en {there}."
                     if not photos:
                         text = "Saldrán aquí en cuanto se encuentren en tus carpetas."
                     elif lib.is_starting():
-                        text = "Las caras irán saliendo en Personas. Mientras, ya puedes verlas."
+                        text = f"Ya puedes verlas. Las caras irán saliendo en {there}, para que"
+                        text += " les pongas nombre."
                     html(text, "p").classes("mute")
                 choose_years(Counter(p.year for p in photos if p.year))
                 best = choose_best(lib, photos)
@@ -458,7 +471,7 @@ def photos_page(lib: Library, search: Search) -> None:
                 filters_button()
                 if shown:
                     if lib.live:
-                        button("Poner en la cola", lambda: watch(shown), "main", "queue")
+                        queue_button(lambda: watch(shown))
                     with menu("Más opciones"):
                         button("Copiar a una carpeta", lambda: copy_to(names, shown), "plain")
                         button("Copia de seguridad", lambda: back_up(lib, names, shown), "plain")
@@ -733,7 +746,7 @@ def photos_page(lib: Library, search: Search) -> None:
                 with ui.element("div").classes("bar"):
                     html(count(len(picked), "foto elegida", "fotos elegidas"), "span")
                     if lib.live:
-                        button("Poner en la cola", lambda: watch(chosen), "main", "queue")
+                        queue_button(lambda: watch(chosen))
                     button("Copiar a una carpeta", lambda: copy_to(names, chosen))
                     if lib.saver:
                         button(off_television.text(lib, picked), lambda: take_off(list(picked)))
@@ -776,9 +789,8 @@ FILTER = (
 
 
 WHY = (
-    "Los nombres son lo que hace útil el resto: con ellos buscas a cualquiera, eliges quién sale en"
-    " la tele y preparas las visitas. No hace falta nombrar a todo el mundo. Con los de casa y los"
-    " que más veis ya está casi todo hecho."
+    "Escribe quién es cada cara. Con los nombres buscas a cualquiera y eliges quién sale en la"
+    " tele. Basta con los de casa y los que más veis."
 )
 MISSING = (
     "<summary>¿Falta alguien?</summary><p>Busca en Fotos a otra persona que salga con ella, abre"
@@ -1058,6 +1070,10 @@ def people_page(lib: Library, limit: int) -> None:
                 html("Todavía se están mirando tus fotos", "h2")
                 html("Las caras irán saliendo aquí.", "p").classes("mute")
                 return
+            if not lib.people():
+                html("No se ha encontrado ninguna cara", "h2")
+                html("Saldrán aquí cuando haya fotos con personas.", "p").classes("mute")
+                return
             if not unnamed:
                 html("No queda nadie importante por nombrar" if few else
                      "No queda nadie por nombrar", "h2")  # fmt: skip
@@ -1197,7 +1213,8 @@ def people_page(lib: Library, limit: int) -> None:
         def hidden() -> None:
             if editing is not None:
                 return
-            html(MISSING, "details").classes("tip")
+            if any(people.is_named(p.name) for p in lib.people()):  # else there is nobody yet
+                html(MISSING, "details").classes("tip")
             ui.element("div").classes("gap")
             away = [p for p in lib.people() if p.hidden]
             if away:
@@ -1330,16 +1347,15 @@ def person_page(lib: Library, person: int) -> None:
                 )
                 problem = html("", "p").props("role=alert")
 
-                def save(event) -> None:
-                    text = event.args.strip()
+                def save(text: str) -> None:
+                    text = text.strip()
                     if text and not dates.parse(text):
                         problem.set_content("Escribe una fecha como 20/02/2005, o solo el año.")
                     else:
                         dialog.submit(text)
 
-                read = "() => emit(document.querySelector('.ask input').value)"
-                entry.on("keydown.enter", save, js_handler=read)
-                button("Guardar", lambda: None, "main").on("click", save, js_handler=read)
+                entry.on("keydown.enter", lambda e: save(e.args), js_handler=WRITTEN)
+                end_row(dialog, "Guardar", save, WRITTEN)
             text = await dialog
             dialog.delete()
             if text is None:
@@ -1566,7 +1582,9 @@ def welcome_page(lib: Library, here: str) -> None:
                  " mueve.", "p").classes("mute")  # fmt: skip
             with ui.element("div").classes("row"):
                 button("Elegir carpetas con fotos", add, "main")
-                button("Recuperar una copia", lambda: ui.navigate.to("/copia"), "plain")
+                button(
+                    "Recuperar una copia de seguridad", lambda: ui.navigate.to("/copia"), "plain"
+                )
             return
         html("¿Tienes fotos en algún otro sitio?", "h1")
         html("Otra carpeta, un disco duro, un USB o una carpeta de la red. Añádelos todos ahora,"
@@ -1643,6 +1661,7 @@ def welcome_page(lib: Library, here: str) -> None:
         except ValueError as error:
             tell(str(error))
             return
+        hush()  # it may still say what was wrong with another one
         places.refresh()
 
     def remove(path: Path) -> None:
@@ -1696,7 +1715,7 @@ def welcome_page(lib: Library, here: str) -> None:
         )  # fmt: skip
         html("".join(f"<li>{icon(image)}<b>{title}</b>{text}</li>" for image, title, text in gains),
              "ul")  # fmt: skip
-        html("<b>La primera vez cuesta.</b> Descarga 1 GB y mira cada foto una vez. Con muchas son"
+        html("<b>La primera vez tarda.</b> Descarga 1 GB y mira cada foto una vez. Con muchas son"
              " horas, y el ordenador va más cargado. Puedes pausarlo o apagarlo cuando quieras, y"
              " usar mientras lo que ya esté.", "p").classes("mute cost")  # fmt: skip
 
@@ -1731,8 +1750,9 @@ def processing_page(lib: Library) -> None:
             html(f"{text} {remaining(pending)}", "p")
             if pending:
                 html("Mira cada foto una sola vez, para saber quién sale y qué se ve. Mientras"
-                     " tanto puedes usar el programa, pausar o apagar el ordenador: sigue donde lo"
-                     " dejó.", "p").classes("mute")  # fmt: skip
+                     ' tanto, pon nombre a las caras que vayan saliendo en <a href="/personas">'
+                     "Personas</a>. Puedes pausar o apagar el ordenador: sigue donde lo dejó.",
+                     "p").classes("mute")  # fmt: skip
                 if lib.sharing and lib.sharing.pairs() and work.state != "sharing":
                     html("Lo que ya ha mirado otro ordenador llega solo, sin pulsar nada. Esto es"
                          " lo que ninguno ha mirado todavía.", "p").classes("mute")  # fmt: skip
@@ -1851,7 +1871,7 @@ def processing_page(lib: Library) -> None:
                    WHERE year IS NOT NULL GROUP BY year ORDER BY year"""
             ).fetchall()
             if any(done < total for _, done, total in rows):  # otherwise it says nothing
-                html("Por año", "h2").classes("gap")
+                html("Lo que está mirado de cada año", "h2").classes("gap")
                 html(
                     "".join(
                         f'<div title="{number(done)} de {number(total)}">'

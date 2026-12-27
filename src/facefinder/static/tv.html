@@ -99,7 +99,7 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 <div id="tools" hidden><button id="stop" title="Pausa" aria-label="Pausa"><svg aria-hidden="true"><use href="static/icons.svg#pause"></use></svg></button><button id="download" title="Descargar" aria-label="Descargar"><svg aria-hidden="true"><use href="static/icons.svg#download"></use></svg></button><a id="saved" href="fotos/?ver=guardadas" title="Fotos guardadas" aria-label="Fotos guardadas"><svg aria-hidden="true"><use href="static/icons.svg#save"></use></svg></a><a id="search" href="fotos/" title="Buscar fotos" aria-label="Buscar fotos" hidden><svg aria-hidden="true"><use href="static/icons.svg#search"></use></svg></a><button id="full" title="Pantalla completa" aria-label="Pantalla completa" hidden><svg aria-hidden="true"><use href="static/icons.svg#full"></use></svg></button></div>
 <button id="before" class="side" title="Anterior" aria-label="Anterior" hidden><svg aria-hidden="true"><use href="static/icons.svg#left"></use></svg></button><button id="after" class="side" title="Siguiente" aria-label="Siguiente" hidden><svg aria-hidden="true"><use href="static/icons.svg#right"></use></svg></button>
 <div id="take" hidden><img alt=""><p><b>Ver y descargar las fotos</b>Escanéalo con el móvil, en el wifi de casa</p><i></i></div>
-<div id="help"><div><i>&#9650;</i>Ajustes</div><div><i>&#9668;</i>Anterior</div><div><i>&#9658;</i>Siguiente</div><div><i>&#9660;</i>No mostrar más</div>
+<div id="help"><div><i>&#9650;</i>Ajustes</div><div><i>&#9668;</i>Anterior</div><div><i>&#9658;</i>Siguiente</div><div><i>&#9660;</i>No sacar más</div>
   <div><i>OK</i>Guardar</div><div><i>OK</i>Dos veces: ver el código</div><div><i>Atrás</i>Salir a la tele</div></div>
 <div id="line"></div>
 <div id="film"><div><b></b><u><i></i></u><span></span></div><p>&#9668; &#9658; 30 segundos&nbsp;&nbsp;&nbsp;&nbsp;OK pausa&nbsp;&nbsp;&nbsp;&nbsp;&#9660; Siguiente&nbsp;&nbsp;&nbsp;&nbsp;&#9650; Ajustes&nbsp;&nbsp;&nbsp;&nbsp;Atrás para salir</p></div>
@@ -388,7 +388,7 @@ async function ask() {
     $('clock').hidden = !state.clock;
     if (!own && Boolean(state.paused) !== paused) hold(!paused);
     farewell(state.code, state.code_left);
-    if (state.ended && !ended && !mirror) note('Se ha acabado lo que enviaste a la tele. Siguen las demás fotos.', 8);
+    if (state.ended && !ended && !mirror) note('Se ha acabado la cola. Siguen las demás fotos.', 8);
     ended = state.ended;
     if (state.volume !== volume) {
       volume = state.volume;

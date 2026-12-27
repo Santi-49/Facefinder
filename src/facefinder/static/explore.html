@@ -140,14 +140,14 @@ function draw() {
   const names = found.people.filter((person) => people.includes(person.id)).map((person) => safe(person.name));
   drawWays();
   if (found.way === 'guardadas' && !all().length && !query.has('p') && !query.has('q') && !FILTERS.some((name) => query.has(name))) {
-    document.querySelector('.finder').style.visibility = 'hidden';
+    document.querySelector('.finder').style.display = 'none';
     $('head').innerHTML = '';
     $('map').hidden = true;
     $('people').innerHTML = $('chips').innerHTML = '';
     $('photos').innerHTML = '<p class="mute">Todavía no hay ninguna guardada. Con una foto en la tele, pulsa OK en el mando y aparecerá aquí.</p>';
     return;
   }
-  document.querySelector('.finder').style.visibility = '';
+  document.querySelector('.finder').style.display = '';
   $('people').className = found.open ? 'folds' : 'strip';
   $('people').innerHTML = found.open ? groups(people) : everybody() + found.people.map(face).join('');
   const many = all();
@@ -304,7 +304,7 @@ function drawAsk() {
   button.hidden = !control;
   button.setAttribute('aria-pressed', here >= 0);
   button.title = here < 0 ? 'Saldrá en la tele después de la foto de ahora' : 'Quitar de la cola';
-  button.innerHTML = here < 0 ? `${icon('queue')}Poner en la cola` : `${icon('check')}${here ? `En la cola, ${here + 1}.ª` : 'Es la siguiente'}`;
+  button.innerHTML = here < 0 ? `${icon('queue')}Poner en la cola de la tele` : `${icon('check')}${here ? `En la cola, ${here + 1}.ª` : 'Es la siguiente'}`;
 }
 
 // The queue is of everyone: others may change it, and the television goes taking from it
