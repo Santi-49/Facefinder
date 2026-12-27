@@ -1105,8 +1105,8 @@ class Sharing:
             except (ValueError, KeyError, TypeError):
                 said = ""
             raise ShareError(str(said) or "Ahora está ocupado") from None
-        except (OSError, ValueError):
-            raise ConnectionError from None
+        except (OSError, ValueError) as error:
+            raise ConnectionError(str(error)) from None
 
     def _reach(self, computer: str, pair: dict) -> bool:
         """Tell whether a computer answers, looking for it if it has another address."""
