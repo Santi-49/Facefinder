@@ -43,6 +43,12 @@ is seen. Join them, move photos from one to another or make your own.
 **Your photos on the television.** A screensaver for Android TV and Google TV with the people you
 choose. When somebody comes, it shows the photos they are in, and they take home the ones they like.
 
+**Every computer at home.** Pair them once and each one shows the photos of the others, without
+copying them. The names and the faces are shared too, so the work is done only once.
+
+**Nothing lost.** Keep a copy on an external disk, with the names and the faces, and check later that
+it is still whole. It knows each disk, and which photos are nowhere else.
+
 ## What it costs
 
 - **The first time takes a while.** It downloads about 1 GB and looks at every photo once. With tens
@@ -79,7 +85,7 @@ will see on the screen and the button to press.
 </div>
 
 You need a television with Android TV or Google TV on the same Wi-Fi as the computer, and the
-computer on while the photos are shown.
+computer on while the photos are shown, or [a disk in the television](docs/disco.md).
 
 ## When you have guests
 
@@ -163,7 +169,8 @@ src/facefinder/
 ├── saver.py  saver_web.py  explore.py          The screensaver, the phones and the guests
 ├── television.py  update.py                    Set up the television, and new versions
 ├── agents.py  cli.py                           The commands, also for AI agents
-├── disk.py  sync.py                            To be tried: a disk for the television, sharing names
+├── share.py  sync.py  recall.py                Other computers of the house
+├── disk.py  drives.py  externals.py  backup.py  The disk of the television, and the copies
 └── static/                                     Pages, styles and icons
 tv/       The app for the television
 tools/    The Windows installer
