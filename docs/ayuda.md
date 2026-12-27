@@ -79,6 +79,7 @@ ordenador: sigue donde lo dejó.
 | Que la tele funcione sin el ordenador | «Biblioteca», «Preparar un disco», y marca «Ponerlas en la tele con el ordenador apagado» |
 | Elegir la calidad del disco de la tele | Al prepararlo, «Elegir qué sale en la tele». Pone lo que ocuparía cada una. Después, «Biblioteca», «Cambiar» |
 | Elegir qué fotos van en el disco de la tele | Al prepararlo, «Elegir qué sale en la tele»: por personas, años y lugar, como en una búsqueda. Debajo se eligen las carpetas. Después solo se añaden las fotos nuevas que lo cumplan |
+| Manejar la tele desde el móvil con el ordenador apagado | En la tele, arriba en el mando, y escanea el código con el wifi de casa |
 | Elegir quién puede ser invitado con el ordenador apagado | En el mismo sitio, «Quién podrá ser invitado sin el ordenador»: abre un grupo y toca las caras |
 | Ver para qué sirve cada botón | La rueda, «Ver el tutorial». Enseña cada pantalla dibujada con sus botones numerados. Se puede volver a empezar cuando quieras |
 | Hacer una copia de seguridad de las fotos | «Biblioteca», «Preparar un disco», y marca «Guardar mis fotos» |

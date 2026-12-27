@@ -89,7 +89,8 @@ PARTS = (
         " en la tele: no sirve como copia de seguridad.",
         "Déjalo conectado a la tele. No hay que volver a desenchufarlo: cuando el ordenador y la"
         " tele están encendidos a la vez, se pone al día solo.",
-        "Sin el ordenador, pulsa arriba o abajo en el mando para elegir invitados.",
+        "Sin el ordenador, pulsa arriba en el mando para elegir invitados. Ahí sale también un"
+        " código para manejar las fotos desde el móvil.",
         "Quien se lleve el disco puede ver esas fotos.",
     )),
     ("Varios ordenadores en casa", (

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, viewport-fit=cover"><title>Facefinder</title>
+<style>
+@font-face { font-family: "Familjen Grotesk"; src: url("familjen.woff2") format("woff2"); font-weight: 400 700; }
+* { box-sizing: border-box; } html, body { margin: 0; height: 100%; background: #141a17; color: #edf2ef; } [hidden] { display: none !important; }
+body, button { font: 500 17px/1.35 "Familjen Grotesk", system-ui, sans-serif; } button, a.btn { border: 0; color: inherit; background: #28302c; border-radius: 12px; min-height: 52px; padding: 0 20px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+main { max-width: 620px; margin: 0 auto; padding: 0 0 calc(24px + env(safe-area-inset-bottom)); } #media { display: grid; place-items: center; height: 56vh; background: #000; } #media img, #media video { max-width: 100%; max-height: 56vh; }
+#text { min-height: 3.6em; padding: 16px 20px 0; } #text b { display: block; font-size: 1.25em; font-weight: 600; } #text span { color: #a3b0a9; }
+.keys { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; padding: 12px 20px; } .keys button { min-height: 64px; } .keys svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.row { display: grid; gap: 10px; padding: 0 20px; } .main { background: #62d3a4; color: #10261c; font-weight: 600; } h1 { margin: 24px 20px 4px; font-size: 26px; font-weight: 600; } h2 { margin: 22px 20px 8px; font-size: 18px; font-weight: 600; } .mute { margin: 0 20px; color: #a3b0a9; }
+.faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px; padding: 0 14px; } .faces button { display: grid; justify-items: center; align-content: start; gap: 6px; padding: 6px 2px; background: none; font-size: 15px; } .faces img { width: 68px; height: 68px; object-fit: cover; border-radius: 30%; border: 3px solid transparent; padding: 2px; } .faces .on img { border-color: #62d3a4; } .faces .on { color: #62d3a4; }
+.foot { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; padding: 14px 20px calc(14px + env(safe-area-inset-bottom)); background: #141a17; } :focus-visible { outline: 3px solid #62d3a4; outline-offset: 2px; }
+</style></head><body>
+<main id="now"><div id="media"></div><div id="text" role="status"></div>
+<div class="keys"><button data-do="previous" aria-label="Anterior"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button data-do="toggle" aria-label="Pausa" id="stop"></button><button data-do="next" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
+<div class="row"><a class="btn" id="save" href="photo?guardar" download>Descargar esta foto</a><button id="open" hidden>Invitados</button></div></main>
+<main id="who" hidden><h1>¿Quién ha venido?</h1><p class="mute">Solo salen fotos de quien elijas, durante 8 horas.</p><div id="groups"></div>
+<div class="foot"><button id="none">Se han ido todos</button><button id="done" class="main">Ver las fotos</button></div></main>
+<script>
+// A phone in the house, while the television shows the photos of its disk. See Remote.java
+const $ = (id) => document.getElementById(id);
+const PAUSE = '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>', PLAY = '<svg viewBox="0 0 24 24"><path d="M7 4.5l12 7.5-12 7.5z"/></svg>';
+let state = {}, shown = null, chosen = new Set();
+const say = (text) => { $('text').textContent = text; };
+
+function paint() {
+  $('stop').innerHTML = state.paused ? PLAY : PAUSE;
+  $('stop').setAttribute('aria-label', state.paused ? 'Seguir' : 'Pausa');
+  $('open').hidden = !(state.people || []).length;
+  $('open').textContent = (state.guests || []).length ? 'Cambiar los invitados' : 'Invitados';
+  $('save').hidden = !state.photo;
+  if (state.photo === shown) return;
+  shown = state.photo;
+  $('media').textContent = '';
+  if (!shown) { say(state.said || ''); return; }
+  const one = $('media').appendChild(document.createElement(state.video ? 'video' : 'img'));
+  if (state.video) { one.muted = one.autoplay = one.playsInline = one.controls = true; }
+  one.src = 'photo?' + state.photo;
+  $('save').textContent = state.video ? 'Descargar este vídeo' : 'Descargar esta foto';
+  $('text').textContent = '';
+  const [first, ...rest] = [state.trip, state.place, state.date].filter(Boolean);
+  $('text').appendChild(document.createElement('b')).textContent = first || '';
+  $('text').appendChild(document.createElement('span')).textContent = rest.join(', ');
+}
+
+let failed = 0;
+async function look() {
+  try {
+    const answer = await fetch('state');
+    if (answer.status === 404) { location.reload(); return; }
+    state = await answer.json();
+    failed = 0;
+    paint();
+  } catch (error) { if (++failed > 3) { shown = null; $('media').textContent = ''; say('La tele no contesta. Puede que esté apagada, o que la lleve ya un ordenador.'); } }
+}
+const ask = (asked) => fetch('do', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(asked) }).then(() => setTimeout(look, 350)).catch(() => say('La tele no contesta.'));
+
+document.querySelectorAll('[data-do]').forEach((one) => { one.onclick = () => ask({ what: one.dataset.do }); });
+$('open').onclick = () => {
+  chosen = new Set(state.guests);
+  const groups = {};
+  state.people.forEach((person) => (groups[person.group] = groups[person.group] || []).push(person));
+  $('groups').textContent = '';
+  Object.keys(groups).sort((a, b) => !a - !b).forEach((name) => {
+    $('groups').appendChild(document.createElement('h2')).textContent = name || 'Los demás';
+    const row = $('groups').appendChild(document.createElement('div'));
+    row.className = 'faces';
+    groups[name].forEach((person) => {
+      const one = row.appendChild(document.createElement('button'));
+      const mark = () => { one.className = chosen.has(person.name) ? 'on' : ''; one.setAttribute('aria-pressed', chosen.has(person.name)); };
+      const image = one.appendChild(document.createElement('img'));
+      image.src = person.face; image.alt = '';
+      one.appendChild(document.createElement('span')).textContent = person.name;
+      one.onclick = () => { if (!chosen.delete(person.name)) chosen.add(person.name); mark(); };
+      mark();
+    });
+  });
+  $('now').hidden = true; $('who').hidden = false; scrollTo(0, 0);
+};
+const finish = (names) => { $('who').hidden = true; $('now').hidden = false; ask({ what: 'guests', names }); };
+$('done').onclick = () => finish([...chosen]);
+$('none').onclick = () => finish([]);
+look();
+setInterval(() => { if (!document.hidden) look(); }, 2000);
+</script></body></html>

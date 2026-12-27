@@ -26,12 +26,13 @@ body, button { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 /* From the sofa, where one is has to be clear: it is the only thing with a light background */
 .face:focus { background: #edf2ef !important; color: #18211d !important; } .face.on:focus { color: #08734f !important; } .face.on:focus img { border-color: #08734f; }
 .action { margin: 0 .6vw; padding: .8vw 1.6vw; border-radius: .8vw; background: #2f3b35 !important; } .action:focus { background: #edf2ef !important; color: #18211d !important; }
+.phone { float: right; width: 15vw; margin: 0 0 1vw 3vw; font-size: .82em; } .phone svg { display: block; width: 15vw; height: 15vw; border-radius: 1vw; background: #fff; shape-rendering: crispEdges; } .phone b { display: block; margin: .8vw 0 .2vw; font-weight: 600; } .phone span { color: #a3b0a9; }
 #said { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #a3b0a9; }
 </style>
 <div id="said" hidden>No hay fotos en el disco.</div>
 <div id="paused" hidden></div>
 <div id="who" hidden></div>
-<div id="help"><div><i>&#9650;</i>Quién ha venido</div><div><i>&#9668;</i>Anterior</div><div><i>&#9658;</i>Siguiente</div><div><i>OK</i>Pausa</div><div><i>Atrás</i>Salir a la tele</div></div>
+<div id="help"><div><i>&#9650;</i>Invitados y móvil</div><div><i>&#9668;</i>Anterior</div><div><i>&#9658;</i>Siguiente</div><div><i>OK</i>Pausa</div><div><i>Atrás</i>Salir a la tele</div></div>
 <script>
 // What is seen with the computer off: the photos that it left in a disk. See disk.py
 let list = null, order = [], at = 0, paused = false, timer = 0, failed = 0;
@@ -80,6 +81,7 @@ function choose() {
   photos.forEach((photo) => { there[photo.file] = photo; });
   $('said').hidden = photos.length > 0;
   $('said').textContent = guests ? 'En este disco no hay fotos de estos invitados.' : 'No hay fotos en el disco.';
+  tell();
   list.shown = photos;
   list.there = there;
   if (!photos.length) { order = []; return; }
@@ -109,19 +111,24 @@ function openWho() {
   // Only those who are in some photo of this disk
   const seen = new Set([].concat(...list.photos.map((photo) => photo.who || [])));
   const people = list.people.filter((person, i) => seen.has(i));
-  if (!people.length) return;
   const box = $('who'), chosen = new Set(guests ? guests.names : []);
   const groups = {};
   people.forEach((person) => (groups[person.group] = groups[person.group] || []).push(person));
   box.textContent = '';
   const add = (parent, tag, text, kind) => { const one = document.createElement(tag); if (text) one.textContent = text; if (kind) one.className = kind; parent.appendChild(one); return one; };
-  add(box, 'h1', '¿Quién ha venido?');
-  add(box, 'p', 'Flechas para moverte, OK para elegir, Atrás para salir. Solo salen fotos de quien elijas, durante ' + HOURS + ' horas.');
+  add(box, 'h1', people.length ? '¿Quién ha venido?' : 'Desde el móvil');
+  if (people.length) add(box, 'p', 'Flechas para moverte, OK para elegir, Atrás para salir. Solo salen fotos de quien elijas, durante ' + HOURS + ' horas.');
+  const place = window.Disk && window.Disk.phones ? window.Disk.phones() : '';
+  if (place) {
+    const phone = add(box, 'div', '', 'phone');
+    phone.appendChild(drawCode(place));
+    add(phone, 'b', 'Desde el móvil');
+    add(phone, 'span', guests ? 'Los invitados ven y descargan lo que sale aquí. Con el wifi de casa.' : 'Para manejar las fotos. Con el wifi de casa.');
+  }
   const actions = add(box, 'div', '', 'row');
   const done = add(actions, 'button', 'Ver las fotos', 'action');
   done.onclick = () => { closeWho(); setGuests([...chosen]); choose(); };
-  const none = add(actions, 'button', 'Se han ido todos', 'action');
-  none.onclick = () => { closeWho(); setGuests([]); choose(); };
+  if (people.length) add(actions, 'button', 'Se han ido todos', 'action').onclick = () => { closeWho(); setGuests([]); choose(); };
   Object.keys(groups).sort((a, b) => !a - !b).forEach((name) => {
     add(box, 'h2', name || 'Los demás');
     const row = add(box, 'div', '', 'row');
@@ -136,8 +143,26 @@ function openWho() {
   box.hidden = false;
   document.body.classList.remove('helped');
   clearTimeout(timer);
-  (box.querySelector('.face.on') || box.querySelector('.face')).focus();
+  (box.querySelector('.face.on') || box.querySelector('.face') || done).focus();
 }
+
+// What the phones see: this photo, and who can be a guest. See Remote.java
+let now = null;
+function tell(photo = null) {
+  now = photo;
+  if (!window.Disk || !window.Disk.showing) return;
+  const seen = new Set([].concat(...list.photos.map((one) => one.who || [])));
+  window.Disk.showing(JSON.stringify({
+    photo: photo ? photo.file : '', source: photo ? where(photo) : '', video: Boolean(photo) && /mp4$/.test(photo.file), paused,
+    trip: photo && photo.trip, place: photo && photo.place, date: photo && photo.date, said: $('said').hidden ? '' : $('said').textContent,
+    guests: guests ? guests.names : [], people: list.people.filter((person, i) => seen.has(i)),
+  }));
+}
+window.asked = (text) => {
+  const { what, names } = JSON.parse(text);
+  if (what === 'next' || what === 'previous') { closeWho(); window.media(what); } else if (what === 'toggle') window.media('toggle');
+  else if (what === 'guests' && Array.isArray(names)) { closeWho(); setGuests(names.filter((name) => list.people.some((person) => person.name === name))); choose(); }
+};
 
 function closeWho() { $('who').hidden = true; }
 window.goBack = () => { const open = !$('who').hidden; if (open) { closeWho(); wait(); } return open; };
@@ -174,6 +199,7 @@ function show() {
     if (order[at] !== mine || slide.parentNode) return;
     failed = 0;
     document.body.appendChild(slide);
+    tell(photo);
     slide.offsetWidth;
     slide.classList.add('on');
     document.querySelectorAll('.slide').forEach((old) => { if (old !== slide) setTimeout(() => old.remove(), 1300); });
@@ -214,6 +240,7 @@ window.media = (button) => {
   if (button === 'next' || button === 'previous') { go(button === 'next' ? 1 : -1); return; }
   paused = button === 'toggle' ? !paused : button === 'pause';
   document.getElementById('paused').hidden = !paused;
+  tell(now);
   const film = document.querySelector('.slide.on video');
   if (film) { if (paused) film.pause(); else film.play(); } else wait();
 };
@@ -234,6 +261,55 @@ document.onkeydown = (event) => {
   const button = { ArrowRight: 'next', ArrowLeft: 'previous', Enter: 'toggle' }[event.key];
   if (button) { help(); window.media(button); event.preventDefault(); }
 };
+// A QR code of 29 squares, which is enough for an address of the house: up to 53 letters
+function drawCode(text) {
+  const SIZE = 29, bits = [], push = (value, length) => { for (let i = length - 1; i >= 0; i--) bits.push(value >> i & 1); };
+  push(4, 4); push(text.length, 8);
+  for (const letter of text) push(letter.charCodeAt(0), 8);
+  push(0, 4);
+  while (bits.length % 8) bits.push(0);
+  const data = [];
+  for (let i = 0; i < bits.length; i += 8) data.push(parseInt(bits.slice(i, i + 8).join(''), 2));
+  for (let pad = 236; data.length < 55; pad ^= 236 ^ 17) data.push(pad);
+  // What lets it be read although a part is not seen
+  const power = [1], log = {};
+  for (let i = 1; i < 255; i++) power[i] = power[i - 1] << 1 ^ (power[i - 1] > 127 ? 285 : 0);
+  power.forEach((value, i) => { log[value] = i; });
+  const times = (a, b) => (a && b ? power[(log[a] + log[b]) % 255] : 0);
+  let rule = [1];
+  for (let i = 0; i < 15; i++) rule = [...rule, 0].map((value, j) => value ^ times(rule[j - 1] || 0, power[i]));
+  const rest = [...data, ...Array(15).fill(0)];
+  for (let i = 0; i < 55; i++) { const by = rest[i]; rule.forEach((value, j) => { rest[i + j] ^= times(value, by); }); }
+  const all = [...data, ...rest.slice(55)];
+  const grid = [...Array(SIZE)].map(() => Array(SIZE).fill(null));
+  const set = (x, y, on) => { if (x >= 0 && y >= 0 && x < SIZE && y < SIZE) grid[y][x] = on ? 1 : 0; };
+  const eye = (x, y, reach) => { for (let i = -reach; i <= reach; i++) for (let j = -reach; j <= reach; j++) { const far = Math.max(Math.abs(i), Math.abs(j)); set(x + i, y + j, far !== reach - 2 + (reach === 2 ? 1 : 0) && far !== 4); } };
+  eye(3, 3, 4); eye(SIZE - 4, 3, 4); eye(3, SIZE - 4, 4); eye(22, 22, 2);
+  for (let i = 8; i < SIZE - 8; i++) { set(i, 6, i % 2 === 0); set(6, i, i % 2 === 0); }
+  const kind = '111011111000100';  // the least correction, and the mask 0
+  for (let i = 0; i < 15; i++) {
+    const on = kind[i] === '1';
+    set(...(i < 6 ? [i, 8] : i === 6 ? [7, 8] : i === 7 ? [8, 8] : i === 8 ? [8, 7] : [8, 14 - i]), on);
+    set(...(i < 7 ? [8, SIZE - 1 - i] : [SIZE - 15 + i, 8]), on);
+  }
+  set(8, SIZE - 8, true);
+  let at = 0;
+  for (let right = SIZE - 1, up = true; right > 0; right -= 2, up = !up) {
+    if (right === 6) right = 5;
+    for (let i = 0; i < SIZE; i++) for (let x = right; x > right - 2; x--) {
+      const y = up ? SIZE - 1 - i : i;
+      if (grid[y][x] !== null) continue;
+      grid[y][x] = (at < all.length * 8 ? all[at >> 3] >> 7 - at % 8 & 1 : 0) ^ ((x + y) % 2 === 0 ? 1 : 0);
+      at++;
+    }
+  }
+  const code = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  code.setAttribute('viewBox', `-3 -3 ${SIZE + 6} ${SIZE + 6}`);
+  path.setAttribute('d', grid.map((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : '')).join('')).join(''));
+  code.appendChild(path);
+  return code;
+}
+
 setInterval(() => { if (guests && guests.until < Date.now()) { guests = null; choose(); } }, 60000);
 start();
 </script>

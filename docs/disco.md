@@ -24,6 +24,11 @@ de quienes elijas como posibles invitados. Quien tenga el disco puede verlo.
 Con «Dejar la tele sola», en Salvapantallas, sigue con su disco aunque haya ordenadores encendidos,
 hasta que alguien pulse «Tomar el control». Para esto hace falta la 1.19.
 
+Desde el móvil también se maneja sin ordenador: con las fotos en la tele, pulsa arriba en el mando y
+escanea el código con el wifi de casa. Se ve la foto de ahora, se cambia, se pausa, se descarga y se eligen
+invitados. Si hay invitados, el código es otro: solo deja ver, cambiar y descargar lo que sale, y deja de
+servir cuando acaba la visita. Lo que va entre el móvil y la tele no va cifrado. Para esto hace falta la 1.23.
+
 Si hay invitados y se apaga el ordenador, solo enseña las del disco en las que salen ellos.
 
 ## Qué hay que mirar en una tele de verdad
@@ -31,3 +36,4 @@ Si hay invitados y se apaga el ordenador, solo enseña las del disco en las que 
 - Que la aplicación pueda leer y escribir en esa carpeta cuando la ha creado el ordenador.
 - Que la tele no borre la carpeta al desinstalar o actualizar la aplicación.
 - Que la copia de un vídeo se vea bien.
+- Que un móvil abra el código de la tele y cambie la foto.

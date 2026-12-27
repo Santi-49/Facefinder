@@ -2,6 +2,7 @@ package es.facefinder.tv;
 
 import android.Manifest;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -21,6 +22,8 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -34,12 +37,14 @@ import org.json.JSONObject;
  * such a disk nothing here does anything. The computer can write the first copy (see disk.py), or ask
  * the television to bring them all through the network.
  */
-public final class Disk {
+public final class Disk implements Remote.Screen {
     private static final String FONT = "familjen.woff2";
     static final String PAGE = "https://disk.facefinder/";
     private static final String TAG = "Facefinder";
     private static final String LIST = "list.json";
     private static final String GUESTS = "guests.json";
+    private static final String HOME_KEY = "home_key";
+    private static final String GUEST_KEY = "guest_key";
     private static final String MARK = "facefinder.json";
     private static final int LISTED = 100; // copies between one list and the next
     private static final String NAME = "(photos/[0-9a-f]{2}|faces)/[0-9a-f]{24}\\.(jpg|mp4)";
@@ -61,6 +66,8 @@ public final class Disk {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable again = this::refresh;
     private volatile boolean closed;
+    private volatile JSONObject now = new JSONObject(); // what is on the screen, as the page tells it
+    private Remote remote;
 
     /** Has to be made in the main thread, before the page is opened. */
     Disk(WebView view) {
@@ -73,6 +80,146 @@ public final class Disk {
     void close() {
         closed = true;
         main.removeCallbacksAndMessages(null);
+        shut();
+    }
+
+    /** Let the phones of the house in, while the photos of the disk are shown. */
+    private void attendPhones() {
+        if (remote == null) {
+            try {
+                remote = new Remote(this);
+            } catch (IOException error) {
+                Log.w(TAG, "The phones cannot be used", error);
+            }
+        }
+    }
+
+    private void shut() {
+        if (remote != null) {
+            remote.close();
+            remote = null;
+        }
+        now = new JSONObject();
+    }
+
+    /** Where a phone sees and changes this, for the code on the screen, or nothing. */
+    @JavascriptInterface
+    public String phones() {
+        Remote open = remote;
+        String address = open == null ? null : open.address();
+        return address == null ? "" : address + key(isVisited(context) ? GUEST_KEY : HOME_KEY) + "/";
+    }
+
+    /** The page tells what it shows. */
+    @JavascriptInterface
+    public void showing(String told) {
+        try {
+            now = new JSONObject(told);
+        } catch (JSONException error) {
+            now = new JSONObject();
+        }
+    }
+
+    private String key(String name) {
+        SharedPreferences kept = Photos.preferences(context);
+        String key = kept.getString(name, "");
+        if (key.isEmpty()) {
+            byte[] some = new byte[8];
+            new SecureRandom().nextBytes(some);
+            StringBuilder made = new StringBuilder();
+            for (byte one : some) {
+                made.append(String.format("%02x", one));
+            }
+            key = made.toString();
+            kept.edit().putString(name, key).apply();
+        }
+        return key;
+    }
+
+    private static JSONObject visit(Context context) {
+        try {
+            return new JSONObject(Photos.preferences(context).getString(GUESTS, "{}"));
+        } catch (JSONException error) {
+            return new JSONObject(); // nobody
+        }
+    }
+
+    private static Set<String> names(JSONObject visit) {
+        Set<String> all = new HashSet<>();
+        JSONArray names = visit.optJSONArray("names");
+        for (int i = 0; names != null && visit.optLong("until") > System.currentTimeMillis() && i < names.length(); i++) {
+            all.add(names.optString(i));
+        }
+        return all;
+    }
+
+    private static boolean isVisited(Context context) {
+        return !names(visit(context)).isEmpty();
+    }
+
+    /** The key of the guests ends with their visit, as they do not see the photos of the house. */
+    @Override
+    public int who(String key) {
+        byte[] given = key.getBytes(StandardCharsets.UTF_8);
+        if (MessageDigest.isEqual(given, key(HOME_KEY).getBytes(StandardCharsets.UTF_8))) {
+            return Remote.HOME;
+        }
+        boolean guest = isVisited(context)
+                && MessageDigest.isEqual(given, key(GUEST_KEY).getBytes(StandardCharsets.UTF_8));
+        return guest ? Remote.GUEST : Remote.NOBODY;
+    }
+
+    @Override
+    public String state(int who) {
+        try {
+            JSONObject told = new JSONObject(now.toString());
+            told.remove("source");
+            if (who != Remote.HOME) {
+                told.remove("people");
+                told.remove("guests");
+            }
+            return told.toString();
+        } catch (JSONException error) {
+            return "{}";
+        }
+    }
+
+    @Override
+    public InputStream picture(String name) {
+        String source = name == null ? now.optString("source") : name;
+        if (source.isEmpty() || name != null && !name.matches(NAME)) {
+            return null;
+        }
+        return answer(context, PAGE + source).getData();
+    }
+
+    @Override
+    public boolean isVideo() {
+        return now.optBoolean("video");
+    }
+
+    @Override
+    public InputStream file(String name) {
+        try {
+            return context.getAssets().open(name);
+        } catch (IOException error) {
+            return null;
+        }
+    }
+
+    @Override
+    public void act(String asked) {
+        String told;
+        try {
+            told = new JSONObject(asked).toString(); // only data gets to the page
+        } catch (JSONException error) {
+            return;
+        }
+        main.post(() -> {
+            if (!closed) {
+                view.evaluateJavascript("window.asked && window.asked(" + JSONObject.quote(told) + ")", null);
+            }
+        });
     }
 
     /** The page tells that the computer does not answer. Return whether the disk goes on. */
@@ -138,7 +285,12 @@ public final class Disk {
     /** Remember who the guests are, or null, for when the computer does not answer. */
     @JavascriptInterface
     public void guests(String told) {
+        Set<String> before = names(visit(context));
         Photos.preferences(context).edit().putString(GUESTS, told).apply();
+        if (before.isEmpty() || !names(visit(context)).containsAll(before)) {
+            Photos.preferences(context).edit().remove(GUEST_KEY).apply(); // the others see no more
+        }
+        now = new JSONObject(); // until the page shows one of theirs
     }
 
     /** What the computer tells the user about the disk. */
@@ -227,6 +379,7 @@ public final class Disk {
                     return;
                 }
                 if (there != null) {
+                    shut();
                     view.loadUrl(there);
                 } else {
                     otherwise.run();
@@ -249,6 +402,7 @@ public final class Disk {
     /** Show the photos of the disk, and look for the computer from time to time. */
     void show() {
         if (!closed) {
+            attendPhones();
             view.loadUrl(PAGE);
             main.postDelayed(this::look, isAlone() ? ATTEND : RETRY);
         }
@@ -301,6 +455,7 @@ public final class Disk {
                 }
                 Photos.preferences(context).edit().remove(ALONE).apply();
                 Photos.move(context, there);
+                shut();
                 view.loadUrl(there);
             });
         }).start();
