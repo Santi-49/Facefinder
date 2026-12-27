@@ -71,7 +71,7 @@ READERS = 2  # copies made at once: more only make a hard disk slower
 LIVE_EVERY = 15  # seconds between two times that it says that it is still live
 FOLLOW_EVERY = 300  # seconds between two looks at which television is here
 DISKS_EVERY = 10  # seconds between two looks at whether the folders are there
-LOOK_EVERY = 6 * 3600  # seconds between two looks for new photos without the window
+LOOK_EVERY = 3600  # seconds between two looks for new photos
 PATIENCE = 0.4  # seconds that a page waits for a picture
 # When the television fails in a way that nobody foresaw. The details are in the log
 NO_ANSWER = "No se ha podido. Comprueba que la tele está encendida y vuelve a probar."
@@ -355,12 +355,11 @@ def keep_window(lib: Library, hidden: bool) -> None:
     def look_for_new() -> None:
         """Say that there are new photos, as without a window nobody sees it."""
         nonlocal looked
-        if keeper.is_open:
-            return
         if time.monotonic() - looked > LOOK_EVERY:
             looked = time.monotonic()
-            lib.work.check_folder()
-        elif lib.asks_to_process():
+            if not lib.work.running:
+                lib.work.check_folder()
+        elif not keeper.is_open and lib.asks_to_process():
             lib.put_off = lib.work.counts[db.PENDING]
             tray.say("Hay fotos nuevas sin procesar. Abre Facefinder para procesarlas.")
 
