@@ -12,9 +12,9 @@
 .explore { padding-top: 0; } .explore .bar-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; margin: 0 -40px; padding: 14px 40px; background: var(--bg); } .explore .finder { flex: 1; margin: 0; max-width: 720px; }
 .bar-top .btn { background: none; color: inherit; text-decoration: none; } .bar-top .btn:hover { background: var(--soft); } .bar-top > a { margin-left: -12px; }
 #ways { margin: 4px 0 14px; } #ways[hidden] { display: none; } #ways button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; } #ways .icon { width: 18px; height: 18px; } .explore .strip { margin: 14px 0 22px; } .explore #head { min-height: 48px; margin: 12px 0 0; } .explore #photos { margin-top: 16px; transition: opacity .15s; } .looking { opacity: .35; } .explore .picking .check { opacity: 1; } .explore .tile { -webkit-touch-callout: none; user-select: none; } .explore .tile img { pointer-events: none; }
-.explore .tiles h2 { display: flex; align-items: center; gap: 6px; min-height: 40px; } .explore .tiles h2 .btn { display: none; min-height: 40px; padding: 0 10px; font-size: 16px; color: var(--accent); } .explore .picking h2 .btn { display: inline-flex; }
-#picked { left: 0; right: 0; bottom: 0; transform: none; max-width: none; border-radius: 0; padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); justify-content: center; background: var(--soft); color: var(--ink); border-top: 1px solid var(--line); } #picked[hidden] { display: none; } #picked small { margin-left: 8px; font-size: 16px; font-weight: 400; color: var(--mute); } #picked .only { background: none; margin-left: -10px; }
-@media (max-width: 600px) { #picked { flex-wrap: wrap; } #picked .main { flex: 1 0 100%; justify-content: center; } .explore:has(.picking) { padding-bottom: 190px; } } #picked b { margin-right: auto; } #picked .btn { min-height: 48px; } #picked .btn.main { background: var(--accent); }
+.explore .tiles h2 { display: flex; align-items: center; gap: 6px; min-height: 40px; } .explore .tiles h2 .btn { display: none; min-height: 40px; padding: 0 5px; font-size: 16px; color: var(--accent); } .explore .picking h2 .btn { display: inline-flex; }
+#picked { left: 0; right: 0; bottom: 0; width: auto; transform: none; max-width: none; border-radius: 0; padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); justify-content: center; background: var(--soft); color: var(--ink); border-top: 1px solid var(--line); } #picked[hidden] { display: none; } #picked small { margin-left: 8px; font-size: 16px; font-weight: 400; color: var(--mute); } #picked .only { background: none; margin-left: -10px; }
+@media (max-width: 600px) { #picked { flex-wrap: wrap; } #picked .main { flex: 1 0 100%; justify-content: center; } .explore:has(.picking) { padding-bottom: 190px; } } #picked b { margin-right: auto; } #picked .btn { min-height: 48px; } #picked .btn.main { background: var(--accent); color: var(--on-accent); }
 .sheet { box-sizing: border-box; width: min(620px, 100%); max-width: none; max-height: 88dvh; margin: auto; padding: 24px; border: 0; border-radius: 22px; background: var(--bg); color: var(--ink); overflow: auto; overscroll-behavior: contain; }
 .sheet::backdrop { background: rgb(0 0 0 / .6); } .sheet .top-line { display: flex; align-items: center; justify-content: space-between; margin: -8px -8px 8px 0; } .sheet h2 { margin: 0; } .sheet .top-line .btn { background: none; }
 .sheet .part { margin-top: 22px; } .sheet .part > b { display: block; margin-bottom: 10px; } .sheet .switch { display: flex; } .sheet .switch button { flex: 1; min-height: 44px; } .sheet .years { margin: 0; } .sheet .option-box { display: block; min-height: 44px; } .sheet select { min-height: 48px; background: var(--soft); border-color: transparent; } .sheet select option { background: var(--bg); }
@@ -37,7 +37,7 @@
 <body>
 <main class="page explore">
   <div class="bar-top"><a class="btn only" id="back" href="../" title="Volver a la tele" aria-label="Volver a la tele"><svg class="icon"><use href="../static/icons.svg#back"></use></svg></a>
-    <div class="finder"><svg class="icon"><use href="../static/icons.svg#search"></use></svg><input class="field" type="search" enterkeyhint="search" aria-label="Buscar en las fotos" placeholder="Nieve, tarta, un lugar…">
+    <div class="finder"><svg class="icon"><use href="../static/icons.svg#search"></use></svg><input class="field" type="search" enterkeyhint="search" aria-label="Buscar en las fotos" placeholder="Busca: nieve…">
       <button class="btn only inside" data-do="filters" title="Filtros" aria-label="Filtros"><svg class="icon"><use href="../static/icons.svg#filter"></use></svg></button></div>
     <button class="btn only" data-do="queue" title="Cola de la tele" aria-label="Cola de la tele" hidden><svg class="icon"><use href="../static/icons.svg#queue"></use></svg></button>
     <button class="btn only" id="full" title="Pantalla completa" aria-label="Pantalla completa" hidden><svg class="icon"><use href="../static/icons.svg#full"></use></svg></button></div>
@@ -92,7 +92,7 @@ const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(
 const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="../static/icons.svg#${name}"></use></svg>`;
 const FILTERS = ['tipo', 'mes', 'solo', 'todas', 'edad', 'a'];
-const KINDS = [['', 'Todo'], ['fotos', 'Solo fotos'], ['videos', 'Solo vídeos']];
+const KINDS = [['', 'Todo'], ['fotos', 'Fotos'], ['videos', 'Vídeos']];
 const field = document.querySelector('.finder input');
 const large = $('large');
 const sheet = $('sheet');
@@ -238,7 +238,7 @@ function drawChips() {
   const used = [];
   const [first, last] = (query.get('a') || '').split('-');
   if (first) used.push([first === last ? first : `${first} a ${last}`, 'a', '']);
-  if (query.has('tipo')) used.push([Object.fromEntries(KINDS)[query.get('tipo')], 'tipo', '']);
+  if (query.has('tipo')) used.push([`Solo ${Object.fromEntries(KINDS)[query.get('tipo')].toLowerCase()}`, 'tipo', '']);
   if (query.has('mes')) used.push([MONTHS[query.get('mes') - 1], 'mes', '']);
   if (query.has('solo')) used.push(['Sin nadie más', 'solo', '']);
   if (query.has('todas')) used.push(['Con las repetidas', 'todas', '']);
