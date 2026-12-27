@@ -145,7 +145,9 @@ def disk_section(lib: Library, on_chosen: Callable[[], None] | None = None) -> N
     lib.filler = lib.filler or Filler(saver, lib.media)
     filler = lib.filler
     most, opened, seen = 2000, False, None
-    original, who = False, set(saver.disk_people)  # nothing changes until it is saved
+    original, who = False, set()  # nothing changes until it is saved
+    # It is asked in another thread: the photos of the television may be being chosen meanwhile
+    wish, now = "", None
     weight: tuple[int, int, int] | None = None  # how many photos, and their two sizes
 
     me = db.library(lib.con) or "first"
@@ -155,9 +157,8 @@ def disk_section(lib: Library, on_chosen: Callable[[], None] | None = None) -> N
     nothing = {"who": [], "any": True, "years": None, "place": ""}
     search = dict(nothing)
 
-    def read_sources() -> dict[str, dict]:
+    def read_sources(kept: dict[str, dict]) -> dict[str, dict]:
         """Return the folders that go now. Those that nobody has left out, all of them."""
-        kept = saver.disk_folders
         every = {me: [folder.id for folder in list_folders(lib.con)]}
         others = lib.sharing.folders() if lib.sharing else {}
         every |= {computer: [one for one, _ in some] for computer, (_, some) in others.items()}
@@ -173,12 +174,11 @@ def disk_section(lib: Library, on_chosen: Callable[[], None] | None = None) -> N
             if some["out"] or set(some["in"]) != every.get(one)
         }  # fmt: skip
 
-    def read_search() -> None:
-        kept = saver.disk_search
+    def read_search(kept: dict) -> None:
         search.update({key: kept.get(key, value) for key, value in nothing.items()})
 
-    def told() -> dict | None:
-        return saver.state()["disk"]
+    def ask() -> tuple[str, dict | None]:
+        return saver.disk_wish, saver.state()["disk"]
 
     def keep() -> None:
         saver.choose_disk_people(sorted(who))
@@ -196,7 +196,7 @@ def disk_section(lib: Library, on_chosen: Callable[[], None] | None = None) -> N
             if opened:
                 change()
             return
-        if saver.disk_wish != "on" and not filler.running and not filler.text:
+        if wish != "on" and not filler.running and not filler.text:
             return
         html("Disco para la tele" + info(
             "Lleva copias pequeñas de tus fotos, con los nombres. Vale un disco o un USB que ya"
@@ -210,9 +210,8 @@ def disk_section(lib: Library, on_chosen: Callable[[], None] | None = None) -> N
         if filler.running:
             going(f"{filler.disk}", filler.done, filler.total, filler.stop)
             return
-        there = told()
-        if saver.disk_wish == "on":
-            in_television(there)
+        if wish == "on":
+            in_television(now)
             if opened:
                 change()
             return
@@ -258,9 +257,14 @@ def disk_section(lib: Library, on_chosen: Callable[[], None] | None = None) -> N
 
     async def edit() -> None:
         nonlocal opened, most, original, who, sources
-        opened, most, original = True, saver.disk_most, saver.disk_original
-        who, sources = set(saver.disk_people), read_sources()
-        read_search()
+        most, original, who, chosen_ones, sought = await run.io_bound(
+            lambda: (
+                saver.disk_most, saver.disk_original, set(saver.disk_people),
+                saver.disk_folders, saver.disk_search,
+            )
+        )  # fmt: skip
+        opened, sources = True, read_sources(chosen_ones)
+        read_search(sought)
         await measure()
 
     def change() -> None:
@@ -483,14 +487,14 @@ def disk_section(lib: Library, on_chosen: Callable[[], None] | None = None) -> N
         section.refresh()
 
     def use() -> None:
-        nonlocal opened
-        opened = False
+        nonlocal opened, wish
+        opened, wish = False, "on"
         keep()
         saver.use_disk(True, most, original)
         section.refresh()
 
     async def leave() -> None:
-        nonlocal opened
+        nonlocal opened, wish
         text = (
             "La tele borra las copias que hizo Facefinder en él, y sin el ordenador no podrá"
             " poner fotos. Tus otros archivos no se tocan."
@@ -499,24 +503,28 @@ def disk_section(lib: Library, on_chosen: Callable[[], None] | None = None) -> N
             return
 
         def undo() -> None:
+            nonlocal wish
+            wish = "on"
             saver.use_disk(True, *before)
             section.refresh()
 
         before = saver.disk_most, saver.disk_original
         saver.use_disk(False)
-        opened = False
+        opened, wish = False, "off"
         section.refresh()
         tell("La tele borra solo las copias que hizo Facefinder.", "Deshacer", undo)
 
     async def tick() -> None:
-        nonlocal seen
-        now = filler.running, filler.done // 5, filler.text, saver.disk_wish, told()
-        if now != seen:
-            seen = now
+        nonlocal seen, wish, now
+        wish, now = await run.io_bound(ask)
+        news = filler.running, filler.done // 5, filler.text, wish, now
+        if news != seen:
+            seen = news
             section.refresh()
 
     section()
     if on_chosen:
         ui.timer(0.1, edit, once=True)
         return
+    ui.timer(0.1, tick, once=True)
     ui.timer(2, tick)

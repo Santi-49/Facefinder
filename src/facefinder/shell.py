@@ -232,7 +232,8 @@ def button(text: str, on_click: Callable, kind: str = "", image: str = "") -> ui
         words = "" if "only" in kind.split() else escape(text)
         html((icon(image) if image else "") + words, "span").classes("label")
     if "only" in kind.split():
-        element.props(f'title="{escape(text)}" aria-label="{escape(text)}"')
+        said = escape(text).replace("\\", "/")  # a path of Windows would end the text there
+        element.props(f'title="{said}" aria-label="{said}"')
     return element
 
 
@@ -593,6 +594,10 @@ def page(lib: Library, here: str) -> ui.element:
             updater.hidden = True
             update_card.refresh()
 
+        def at_end(wanted: bool) -> None:
+            updater.at_end = wanted
+            update_card.refresh()
+
         with ui.element("aside").classes("update").props("role=status"):
             if updater.ready:
                 html(f"<b>Facefinder {updater.ready[0]} está lista</b>")
@@ -605,7 +610,13 @@ def page(lib: Library, here: str) -> ui.element:
             text = f"<b>Descargando Facefinder {name}</b><span>{done * 100:.0f} %</span>"
             html(text).classes("row")
             html(f'<i style="width:{done:.1%}"></i>').classes("meter")
-            button("Ocultar", hide, "plain")
+            with ui.element("div").classes("row"):
+                if updater.at_end:
+                    html("Se instalará al terminar.", "span").classes("mute")
+                    button("No", lambda: at_end(False), "plain")
+                else:
+                    button("Actualizar al terminar", lambda: at_end(True), "main")
+                    button("Ocultar", hide, "plain")
 
     @ui.refreshable
     def reminder_card() -> None:

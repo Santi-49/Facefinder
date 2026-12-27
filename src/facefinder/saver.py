@@ -73,6 +73,7 @@ FIRST = 0.3  # share of the photos of the guests that can come at once: the othe
 BRIEFLY = 60  # seconds that the television may be lost, as when the network fails
 REOPENED = 15 * 60  # the same when the program has been closed, as an update takes a while
 KEEP_EVERY = 10  # seconds between two notes of where it is, in case the computer goes off
+LOOK_AGAIN = 120  # seconds between two looks at all the photos, if some cannot be read
 PATIENCE = 10  # seconds waiting for the photo that was there when it was closed
 CLIP = 25  # seconds of a video that are shown
 MOST_CLIPS = 150  # kept on the system drive
@@ -919,6 +920,8 @@ class Saver:
         self._resumed = False  # whether that has already been looked at
         self._place_at = 0.0
         self._lost: set[int] = set()
+        # What other computers of the house can give now, by its contents: see share.py
+        self.near: Callable[[], set[str]] = set
         self._ready: set[int] = set()  # photos with a copy on the system drive
         self._loading: set[int] = set()
         self._people_list: list[dict] = []
@@ -2262,9 +2265,10 @@ class Saver:
     def miss(self, absent: list[Path]) -> None:
         """Know which folders of photos are missing. When one is back, try them all again."""
         with self._lock:
-            back, self._missing = set(self._missing) - set(absent), absent
-            if back:
+            before, self._missing = set(self._missing), absent
+            if before - set(absent):
                 self._lost.clear()
+            if before != set(absent):
                 self._loaded = 0.0
             self.absent = bool(absent)
 
@@ -2400,14 +2404,23 @@ class Saver:
             self.keep_place()
 
     def _forget(self, photos: set[int]) -> None:
-        """Take photos out of what comes next."""
+        """Take photos out of what comes next, and look at which ones there are."""
+        self._drop(photos)
+        self._loaded = 0
+
+    def _drop(self, photos: set[int]) -> None:
+        """Take out photos that cannot be read. They were marked, so they do not come soon.
+
+        To look at all of them again takes seconds, and with a disk that fails there are thousands.
+        """
         if self._first and photos & {p.id for p in self._first.photos}:
             self._first = None
         for slides in (self._queue, self._past):
             kept = [s for s in slides if not photos & {p.id for p in s.photos}]
             slides.clear()
             slides.extend(kept)
-        self._loaded = 0
+        if time.time() - self._loaded > LOOK_AGAIN:
+            self._loaded = 0
 
     def tell_place(self, photo: Photo) -> dict[str, str]:
         """Say of which trip a photo is and where it was taken, without saying anything twice."""
@@ -2480,15 +2493,16 @@ class Saver:
         ).fetchall()
         done += [(s.birthday, s.photos[0].year) for s in self._queue if s.birthday]
         alone = not self._guests()
+        lost = self._lost | self._find_out_of_reach()
         usable, scenery = self._load_usable(
-            self._con, people, show, self._away(), alone, self._lost, self._visiting()
+            self._con, people, show, self._away(), alone, lost, self._visiting()
         )
         everyone = not self._chosen()
         if alone and not everyone and not usable and not scenery:
             # A computer with few photos may have none of those of the house: better any than none
             people, everyone = [p["id"] for p in self._people()], True
             usable, scenery = self._load_usable(
-                self._con, people, replace(show, everything=True), self._away(), True, self._lost
+                self._con, people, replace(show, everything=True), self._away(), True, lost
             )
         looks = load_looks(self._con, usable.keys() | shown.keys())
         self._chooser = Chooser(
@@ -2514,6 +2528,26 @@ class Saver:
             self._chooser.go_on(before)
         elif not self._resumed:
             self._resume()
+
+    def _find_out_of_reach(self) -> set[int]:
+        """Return the photos of a disk that is not plugged in, unless there is a copy of them."""
+        if not self._missing:
+            return set()
+        folders = {
+            folder: Path(path) in self._missing
+            for folder, path in self._con.execute("SELECT id, path FROM folders WHERE active")
+        }
+        there: dict[int, bool] = {}
+        rows = self._con.execute("SELECT photo_id, folder_id FROM files WHERE state NOT IN (3, 5)")
+        for photo, folder in rows:
+            if photo and folder in folders:
+                there[photo] = there.get(photo, False) or not folders[folder]
+        out = {photo for photo, is_there in there.items() if not is_there}
+        out -= self._media.list_kept("preview") | self._media.list_kept("clip")
+        if near := self.near():
+            rows = self._con.execute("SELECT id, hash FROM photos WHERE hash NOTNULL")
+            out -= {photo for photo, digest in rows if digest.hex() in near}
+        return out
 
     def _load_usable(
         self,
@@ -2645,7 +2679,7 @@ class Saver:
                         self._ready.add(photo.copy)
                     else:
                         self._lost.add(photo.id)
-                        self._forget({photo.id})
+                        self._drop({photo.id})
             except Exception:
                 log.exception("The screensaver could not prepare a photo")
                 time.sleep(5)

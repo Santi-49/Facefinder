@@ -71,6 +71,11 @@ class Media:
         """Return where a copy lives. kind is 'thumb', 'face' or 'preview'."""
         return self._cache / kind / str(item // 1000) / f"{item}.jpg"
 
+    def list_kept(self, kind: str) -> set[int]:
+        """Return those that have a copy of a kind here, that can be seen without their disk."""
+        names = (path.stem for path in (self._cache / kind).glob("*/*.*"))
+        return {int(name) for name in names if name.isdecimal()}
+
     def save(self, kind: str, item: int, data: bytes) -> Path:
         """Store a copy."""
         path = self.path(kind, item)

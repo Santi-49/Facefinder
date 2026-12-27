@@ -35,6 +35,7 @@ from . import (
     pages,
     remind,
     saver_web,
+    stall,
     startup,
     televisions,
     window,
@@ -734,11 +735,12 @@ def _launch(native: bool, hidden: bool) -> None:
 
         def update_alone() -> None:
             copying = any(one and one.running for one in (lib.filler, lib.copier))
-            if lib.updater.may_install(work.running or lib.saver.is_watched or copying):
-                log.info("Nobody is using it: it updates by itself")
+            asked = lib.updater.at_end and bool(lib.updater.ready) and not copying
+            if asked or lib.updater.may_install(work.running or lib.saver.is_watched or copying):
+                log.info("It updates: %s", "as it was asked" if asked else "nobody is using it")
                 lib.updater.install(lib.leave, hidden=not lib.has_window())
 
-        app.timer(30, update_alone)
+        app.timer(5, update_alone)
     lib.trips.calm = True
     threading.Thread(target=_find_trips, args=(lib.trips,), daemon=True).start()
     saver = Saver(config.DB_PATH, media, lib.trips)
@@ -772,7 +774,7 @@ def _launch(native: bool, hidden: bool) -> None:
     lib.sharing.port = saver_web.HOUSE_PORT
     lib.sharing.showing = lambda: saver.is_watched
     lib.sharing.hand, lib.sharing.saw = saver.hand_over, saver.was_seen_elsewhere
-    media.away = lib.sharing.bring_picture
+    media.away, saver.near = lib.sharing.bring_picture, lib.sharing.list_near
     lib.sharing.page = lambda: television_address(saver)
     lib.sharing.screen = lambda: saver.settings.screen_key if saver.settings.on else ""
     lib.nearby.paired = lib.sharing.find_screen
@@ -795,6 +797,7 @@ def _launch(native: bool, hidden: bool) -> None:
     if saver.settings.on:
         network.set(True)
     app.on_startup(lambda: setattr(app.state, "opened", True))
+    app.on_startup(lambda: stall.watch(core.loop))
     app.on_startup(work.check_folder)
     app.on_shutdown(_leave)
     app.on_shutdown(saver.keep_place)
