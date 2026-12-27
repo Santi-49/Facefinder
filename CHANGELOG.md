@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.37.0](https://github.com/Santi-49/Facefinder/compare/v1.36.0...v1.37.0) (2026-12-27)
+
+
+### Features
+
+* see, search and back up the photos of the other computers of the house ([223fa73](https://github.com/Santi-49/Facefinder/commit/223fa730a5c4de9a136ad7c431ecb644e079a6c6))
+
 ## [1.36.0](https://github.com/Santi-49/Facefinder/compare/v1.35.0...v1.36.0) (2026-12-27)
 
 
