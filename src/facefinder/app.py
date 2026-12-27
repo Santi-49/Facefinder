@@ -24,7 +24,7 @@ from nicegui import app, core, run, ui
 from nicegui import native as native_window
 from nicegui.native import find_open_port
 
-from . import config, db, drives, move, pages, saver_web, startup, televisions, window
+from . import config, db, drives, guard, move, pages, saver_web, startup, televisions, window
 from .about import about_page
 from .atlas import map_page
 from .backup_page import backup_page
@@ -38,7 +38,15 @@ from .media import Media
 from .nearby import HOUSE_PORT, Doors, Nearby, computer_name
 from .processing import Processor
 from .saver import Saver
-from .saver_web import PORT, House, Network, controls, local_address, television_address
+from .saver_web import (
+    PORT,
+    House,
+    Network,
+    SafeHouse,
+    controls,
+    local_address,
+    television_address,
+)
 from .settings import library_page, other_page, settings_page
 from .share import ShareError, Sharing
 from .shell import STATIC, Library, html, page
@@ -723,10 +731,15 @@ def _launch(native: bool, hidden: bool) -> None:
     work.bring = lib.sharing.bring
     work.is_alone = lambda: lib.sharing.is_alone
     network = Network(saver, media, lib.text, doors=lib.doors, sharing=lib.sharing)
-    house = House(saver, lib.doors, lib.sharing)
-    lib.answer_others = house.open
+    house = House(saver, lib.doors, lib.sharing), SafeHouse(saver, lib.doors, lib.sharing)
+
+    def answer_others() -> None:
+        for one in house:
+            one.open()
+
+    lib.answer_others = answer_others
     if list_folders(con):  # Windows may ask about the network: not before there is anything
-        house.open()
+        answer_others()
     lib.sharing.port = saver_web.HOUSE_PORT
     lib.sharing.showing = lambda: saver.is_watched
     lib.sharing.hand, lib.sharing.saw = saver.hand_over, saver.was_seen_elsewhere
@@ -753,6 +766,7 @@ def _launch(native: bool, hidden: bool) -> None:
     app.on_startup(work.check_folder)
     app.on_shutdown(_leave)
     app.on_shutdown(saver.keep_place)
+    app.add_middleware(guard.OnlyHere)
     build_door(lib)
     native = native and sys.platform == "win32" and bool(importlib.util.find_spec("webview"))
     port = find_open_port() if native else 8090

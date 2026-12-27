@@ -6,6 +6,7 @@ knows the key that goes in its address.
 """
 
 import hashlib
+import hmac
 import io
 import logging
 import secrets
@@ -22,10 +23,10 @@ from fastapi import APIRouter, Body, Depends, FastAPI, HTTPException, Request, R
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import disk
+from . import disk, guard, safe
 from .explore import Pins, explore
 from .media import Media
-from .nearby import HOUSE_PORT, PORT, Doors, door, local_address
+from .nearby import HOUSE_PORT, PORT, SAFE_PORT, Doors, door, local_address
 from .saver import BORROWED, Saver
 from .search import TextSearch
 from .share import Sharing
@@ -167,8 +168,9 @@ def _pictures(saver: Saver, media: Media) -> APIRouter:
 
 def _proof(saver: Saver) -> str:
     """Return what a phone keeps to show that it knew the number."""
-    text = saver.settings.phone_key + saver.settings.pin
-    return hashlib.sha256(text.encode()).hexdigest()
+    # With a secret of this computer: else, who has the link could try all the numbers at once
+    text = f"{saver.settings.phone_key}|{saver.settings.pin}"
+    return hmac.new(saver.secret, text.encode(), hashlib.sha256).hexdigest()
 
 
 def _remember(saver: Saver, response: Response) -> None:
@@ -368,6 +370,7 @@ def network_app(
         app.mount(f"{place}/static", _Fresh(directory=STATIC))
     app.include_router(_phones(saver, media))
     app.include_router(_screens(saver, media, text))
+    app.add_middleware(guard.NotTooMuch, knows=sharing.knows if sharing else lambda _: False)
     return app
 
 
@@ -436,9 +439,13 @@ class Network:
             app, "0.0.0.0", self._port,
             log_config=None, access_log=False, timeout_graceful_shutdown=2,
         )  # fmt: skip
+        self._prepare(options)
         self._server = uvicorn.Server(options)
         self._thread = threading.Thread(target=self._run, args=(self._server,), daemon=True)
         self._thread.start()
+
+    def _prepare(self, options: uvicorn.Config) -> None:
+        """Change how it answers, before it starts."""
 
     def _stop(self) -> None:
         if self._server and self._thread:
@@ -455,8 +462,10 @@ class Network:
 class House(Network):
     """The same for the other computers, but always, as they do not need the screensaver."""
 
-    def __init__(self, saver: Saver, doors: Doors, sharing: Sharing) -> None:
-        super().__init__(saver, None, None, HOUSE_PORT, doors, sharing)
+    def __init__(
+        self, saver: Saver, doors: Doors, sharing: Sharing, port: int = HOUSE_PORT
+    ) -> None:
+        super().__init__(saver, None, None, port, doors, sharing)
 
     def _is_needed(self) -> bool:
         return True
@@ -470,4 +479,16 @@ class House(Network):
                  lambda: saver.settings.on)
         )  # fmt: skip
         app.include_router(self._sharing.door())
+        app.add_middleware(guard.NotTooMuch, knows=self._sharing.knows)
         return app
+
+
+class SafeHouse(House):
+    """The same for those already paired, so that nobody else can listen: see safe.py."""
+
+    def __init__(self, saver: Saver, doors: Doors, sharing: Sharing, port: int = SAFE_PORT) -> None:
+        super().__init__(saver, doors, sharing, port)
+
+    def _prepare(self, options: uvicorn.Config) -> None:
+        options.load()
+        options.ssl = safe.answer_with(self._sharing.key_of)

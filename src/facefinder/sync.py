@@ -27,6 +27,7 @@ from typing import NamedTuple
 
 import numpy as np
 
+from . import safe
 from .db import from_blobs, read_setting, to_blob
 from .families import replace
 from .folders import is_theirs
@@ -660,6 +661,11 @@ def _as_here(con: sqlite3.Connection, record: Record) -> object:
     return [family | {k: known(family[k]) for k in ("people", "away")} for family in record.value]
 
 
+def _is_place(ip: object) -> bool:
+    """Tell whether a television can be there: what another computer says is asked and obeyed."""
+    return not ip or safe.is_in_house(str(ip))
+
+
 def _collect_more(con: sqlite3.Connection, me: str) -> bool:
     """Write as records what changed in them. Return whether an older one has to be shown."""
     now = _read_more(con)
@@ -705,7 +711,7 @@ def _show_more(con: sqlite3.Connection, here: dict[str, int]) -> None:
         if value == now.get((record.kind, record.key)):
             continue
         if record.kind == "saver":
-            if not value:
+            if not value or record.key == "tv_ip" and not _is_place(value["is"]):
                 continue
             if record.key in TELEVISION:
                 _set(con, record.key, str(value["is"]))
@@ -750,6 +756,8 @@ def _show_more(con: sqlite3.Connection, here: dict[str, int]) -> None:
                 labels[record.key] = value["is"]
             _set(con, "trip_labels", json.dumps(labels))
         elif record.kind == "television":
+            if value and not _is_place(value.get("ip")):
+                continue
             known = [t for t in read_setting(con, "televisions", []) if t["id"] != record.key]
             if value:
                 known.append({"id": record.key} | {k: str(v)[:40] for k, v in value.items()})

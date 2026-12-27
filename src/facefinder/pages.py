@@ -948,7 +948,10 @@ def people_page(lib: Library, limit: int) -> None:
             def state(i: int) -> str:
                 return "gone" if i in editing.away else "on" if i in editing.people else ""
 
-            html(editing.name if editing.home else "Grupo" if old_name else "Nuevo grupo", "h1")
+            html(
+                escape(editing.name) if editing.home else "Grupo" if old_name else "Nuevo grupo",
+                "h1",
+            )
             text = (
                 "Toca a los que viven en casa. Salen los primeros y no van en otros grupos."
                 if editing.home

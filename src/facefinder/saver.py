@@ -892,6 +892,7 @@ class Saver:
         )
         if "screen_key" not in known:
             self._save()  # it has to be always the same
+        self.secret = self._keep_secret()  # to recognise the phones: it is never told
         self._queue: deque[Slide] = deque()
         self._current: Slide | None = None
         self._stay = 0.0  # seconds that it is shown
@@ -1982,6 +1983,13 @@ class Saver:
         """Return what is known now about the disk of the television, if it can have one."""
         fresh = self.is_watched and time.time() - self._disk_at < DISK_FRESH
         return self._disk if fresh else None
+
+    def _keep_secret(self) -> bytes:
+        with self._con:
+            self._con.execute(
+                "INSERT OR IGNORE INTO settings VALUES ('secret', ?)", (secrets.token_hex(32),)
+            )
+        return bytes.fromhex(self._saved("secret"))
 
     def _saved(self, key: str) -> str:
         row = self._con.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()

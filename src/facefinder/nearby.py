@@ -17,18 +17,20 @@ from pathlib import Path
 
 from fastapi import APIRouter, Body, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 
-from . import db
+from . import db, safe
 from .television import find_televisions
 
 log = logging.getLogger(__name__)
 
 PORT = 8123  # of the screensaver
 HOUSE_PORT = 8124  # of the computers among them, always
+SAFE_PORT = HOUSE_PORT + 1  # the same, once they are paired
 PATIENCE = 180  # seconds that a request waits for an answer
 MOST = 3  # requests at once
 PIECE = 1 << 16
+STATIC = Path(__file__).parent / "static"
 OPENS = ("pin", "open")  # the only cookies that the other one needs
 SENT = ("range", "content-type", "if-none-match", "if-modified-since")
 KEPT = ("content-type", "content-length", "content-range", "accept-ranges", "cache-control",
@@ -73,6 +75,7 @@ class Asking:
     computer: str = ""  # its id, if it wants to share everything and not only to look
     code: str = ""  # seen in both, to know that it is that one
     key: str = ""  # what it needs once it is let
+    ip: str = ""  # where it asks from: each one may ask only once at a time
 
 
 def list_addresses() -> list[str]:
@@ -116,15 +119,18 @@ class Doors:
             if ticket in self._asking:
                 self._asking[ticket].allowed = allowed
 
-    def ask(self, ticket: str, name: str, computer: str = "", code: str = "") -> bool | None:
+    def ask(
+        self, ticket: str, name: str, computer: str = "", code: str = "", ip: str = ""
+    ) -> bool | None:
         """Ask to enter, or look at the answer. None is that there is none yet."""
         with self._lock:
             self._forget()
             if ticket not in self._asking:
-                if len(self._asking) >= MOST:
+                waiting = [one for one in self._asking.values() if one.allowed is None]
+                if len(waiting) >= MOST or any(one.ip == ip for one in waiting if ip):
                     return False
                 name = name.strip()[:40] or "Otro ordenador"
-                self._asking[ticket] = Asking(name, computer=computer[:20], code=code[:4])
+                self._asking[ticket] = Asking(name, computer=computer[:20], code=code[:4], ip=ip)
             return self._asking[ticket].allowed
 
     def share_key(self, ticket: str, let: Callable[[str, str], str]) -> str:
@@ -156,15 +162,24 @@ def door(
 
     @router.post("/join")
     def join(
+        request: Request,
         ticket: str = Body(min_length=16, max_length=64),
         name: str = Body(""),
         computer: str = Body(""),
         code: str = Body(""),
+        half: str = Body("", max_length=600),
     ) -> dict:
-        allowed = doors.ask(ticket, name, computer, code)
+        allowed = doors.ask(ticket, name, computer, code, request.client.host)
         said = {"allowed": allowed, "key": screen_key() if allowed else ""}
         if allowed and computer and let:
             said["share"] = doors.share_key(ticket, let)
+            if half:  # so that nobody who is listening gets it
+                mine, said["half"] = safe.make_half()
+                try:
+                    hidden = safe.hide(said["share"].encode(), safe.join_halves(mine, half))
+                except ValueError:
+                    raise HTTPException(400) from None
+                said["share"] = hidden.hex()
         return said
 
     return router
@@ -267,8 +282,9 @@ class Nearby:
         """
         con = db.connect(self._database)
         said = {"ticket": secrets.token_urlsafe(16), "name": computer_name(con)}
+        half, told = safe.make_half()
         if code:
-            said |= {"computer": db.library(con) or "first", "code": code}
+            said |= {"computer": db.library(con) or "first", "code": code, "half": told}
         con.close()
         body = json.dumps(said).encode()
         url = f"http://{computer.ip}:{computer.port}/join"
@@ -277,10 +293,13 @@ class Nearby:
         while time.monotonic() < end:
             request = urllib.request.Request(url, body, headers)
             with urllib.request.urlopen(request, timeout=5) as answer:
-                said = json.loads(answer.read(2000))
+                said = json.loads(answer.read(5000))
             if said["allowed"] is not None:
                 if said["allowed"]:
                     self._keep(computer.id, str(said["key"]))
+                if said["allowed"] and said.get("half"):
+                    hidden = bytes.fromhex(said["share"])
+                    return safe.hide(hidden, safe.join_halves(half, said["half"])).decode()
                 return str(said.get("share", "")) if said["allowed"] else None
             time.sleep(1.5)
         return None
@@ -291,6 +310,28 @@ class Nearby:
         So the number of the settings, that is kept as a cookie, works in the same way.
         """
         router = APIRouter()
+
+        # The pages and what they do are those of here: the other one only tells what they show
+        @router.get("/pantalla/{computer}/")
+        def screen(computer: str) -> HTMLResponse:
+            return page(computer, "tv.html")
+
+        @router.get("/pantalla/{computer}/fotos/")
+        def photos(computer: str) -> HTMLResponse:
+            return page(computer, "explore.html")
+
+        def page(computer: str, name: str) -> HTMLResponse:
+            if not self.key(computer):
+                raise HTTPException(404)
+            headers = {"Cache-Control": "no-store"}
+            return HTMLResponse((STATIC / name).read_text("utf-8"), headers=headers)
+
+        @router.get("/pantalla/{computer}/static/{name:path}")
+        def static(name: str) -> FileResponse:
+            path = (STATIC / name).resolve()
+            if not path.is_relative_to(STATIC.resolve()) or not path.is_file():
+                raise HTTPException(404)
+            return FileResponse(path, headers={"Cache-Control": "no-cache"})
 
         @router.api_route("/pantalla/{computer}/{path:path}", methods=["GET", "POST"])
         async def through(computer: str, path: str, request: Request) -> Response:
@@ -325,6 +366,7 @@ class Nearby:
                     yield piece
 
         headers = {name: answer.headers[name] for name in KEPT if name in answer.headers}
+        headers |= {"content-security-policy": "sandbox", "x-content-type-options": "nosniff"}
         return StreamingResponse(pieces(), answer.status, headers)
 
 

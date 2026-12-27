@@ -410,7 +410,7 @@ async def trip_page(lib: Library, key: str) -> None:
             def heading() -> None:
                 html(escape(trip.name), "h1")
                 about = [trip.place, trip.when, count(len(shown), "foto", "fotos")]
-                html(" · ".join(part for part in about if part), "p").classes("mute")
+                html(escape(" · ".join(part for part in about if part)), "p").classes("mute")
 
             with ui.element("div"):
                 heading()

@@ -16,6 +16,7 @@ import json
 import logging
 import re
 import secrets
+import socket
 import sqlite3
 import threading
 import time
@@ -34,7 +35,7 @@ import numpy as np
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from PIL import Image
 
-from . import db, seen, stock, sync
+from . import db, guard, safe, seen, stock, sync
 from .content import hash_file
 from .drives import is_left
 from .engine import Face
@@ -306,6 +307,8 @@ class Sharing:
         self.page: Callable[[], str] = lambda: ""  # what a television opens here
         self._folders: dict[str, list] = {}  # what each one shares: their ids and names
         self._pages: dict[str, str] = {}  # the same of each one, for the disk of the television
+        self._me: str | None = None
+        self._old: dict[tuple[str, int], float] = {}  # those with an older version, until when
         self.port = 0  # where this one answers the others
         self._places: dict[str, tuple[str, int]] = {}  # from where the others call
         self._shown: dict[str, float] = {}  # when each one last had the television
@@ -451,7 +454,10 @@ class Sharing:
         con = self._open()
         try:
             me = db.library(con) or "first"
-            parted = self._note_parted(con, {str(k): float(v) for k, v in news.items() if k != me})
+            now = time.time()  # nobody leaves tomorrow: it could not come back
+            parted = self._note_parted(
+                con, {str(k): min(float(v), now) for k, v in news.items() if k != me}
+            )
             now = db.read_setting(con, PAIRS, {})
         finally:
             con.close()
@@ -459,6 +465,7 @@ class Sharing:
             str(one["id"]): {k: one[k] for k in ("name", "key", "calls", "ip", "port", "since")}
             for one in members
             if one["id"] != me and one["id"] not in now
+            and (not one["ip"] or safe.is_in_house(str(one["ip"])))
             and one["since"] > parted.get(one["id"], 0)
         }  # fmt: skip
         gone = [one for one, pair in now.items() if parted.get(one, 0) > pair.get("since", 1)]
@@ -691,12 +698,27 @@ class Sharing:
     def _note_sent(self, computer: str) -> None:
         self._told_at[computer] = time.monotonic()
 
+    def key_of(self, computer: str) -> str | None:
+        """Return the key of a paired computer."""
+        return self.pairs().get(computer, {}).get("key")
+
+    def knows(self, path: str) -> bool:
+        """Tell whether something is asked with the key of a paired computer."""
+        key = path.removeprefix("/compartir/").split("/")[0].encode()
+        return any(
+            secrets.compare_digest(pair["key"].encode(), key) for pair in self.pairs().values()
+        )
+
     def door(self) -> APIRouter:
         """Return what the computers paired with this one use."""
 
-        def check(key: str) -> str:
+        def check(key: str, request: Request) -> str:
             for computer, pair in self.pairs().items():
                 if secrets.compare_digest(pair["key"].encode(), key.encode()):
+                    if request.url.scheme == "https":
+                        self._note_safe(key)
+                    elif pair.get("safe"):
+                        break  # it never asks like this: it is somebody who heard the key
                     return computer
             raise HTTPException(404)
 
@@ -1034,12 +1056,47 @@ class Sharing:
     # What we ask
 
     def _ask(self, pair: dict, path: str, body: dict | None = None) -> dict:
+        """Ask a paired computer, that has to prove that it is the one: see safe.py."""
+        key, port = pair["key"], pair.get("port", 8123)
+        if not pair.get("safe") and self._is_old(pair["ip"], port):
+            return self._send(_DIRECT, f"http://{pair['ip']}:{port}/compartir/{key}/{path}", body)
+        if self._me is None:
+            con = self._open()
+            self._me = db.library(con) or "first"
+            con.close()
+        way = safe.opener(self._me, key)
+        url = f"https://{pair['ip']}:{port + 1}/compartir/{key}/{path}"
+        answer = self._send(way, url, body)
+        self._note_safe(key)
+        return answer
+
+    def _is_old(self, ip: str, port: int) -> bool:
+        """Tell whether a computer has a version that cannot talk without being heard."""
+        until = self._old.get((ip, port), 0)
+        if until < time.monotonic():
+            try:
+                socket.create_connection((ip, port + 1), timeout=3).close()
+                self._old.pop((ip, port), None)
+                return False
+            except OSError:
+                self._old[ip, port] = time.monotonic() + SEARCH
+        return True
+
+    def _note_safe(self, key: str) -> None:
+        """From the first time on, that computer is never told anything in another way."""
+        some = [one for one, pair in self.pairs().items() if pair["key"] == key]
+        if some and not self.pairs()[some[0]].get("safe"):
+            self._change(lambda pairs: pairs.get(some[0], {}).update(safe=True))
+
+    def _send(self, way: urllib.request.OpenerDirector, url: str, body: dict | None) -> dict:
         data = None if body is None else json.dumps(body).encode()
-        url = f"http://{pair['ip']}:{pair.get('port', 8123)}/compartir/{pair['key']}/{path}"
         request = urllib.request.Request(url, data, {"Content-Type": "application/json"})
         try:
-            with _DIRECT.open(request, timeout=PATIENCE if data else 10) as answer:
-                return json.load(answer)
+            with way.open(request, timeout=PATIENCE if data else 10) as answer:
+                said = answer.read(guard.MOST_KNOWN + 1)
+            if len(said) > guard.MOST_KNOWN:
+                raise ConnectionError
+            return json.loads(said)
         except urllib.error.HTTPError as error:
             if error.code == 404:
                 raise ShareError(OLD) from None

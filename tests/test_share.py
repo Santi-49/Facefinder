@@ -446,6 +446,7 @@ def test_what_was_chosen_for_the_television_is_the_same_in_both(house):
 def test_who_is_let_in_by_one_is_with_all_the_house(tmp_path, monkeypatch):
     """Three computers: the third one only pairs with the second."""
     webs, sharing, me = {}, {}, {}
+    where = {"a": "192.168.1.2", "b": "192.168.1.3", "c": "192.168.1.4"}
     for name in ("a", "b", "c"):
         con = db.connect(tmp_path / f"{name}.db")
         with con:
@@ -455,19 +456,19 @@ def test_who_is_let_in_by_one_is_with_all_the_house(tmp_path, monkeypatch):
         one.port, me[id(one)] = 1, name
         app = FastAPI()
         app.include_router(one.door())
-        webs[name] = TestClient(app, client=(name, 1))
+        webs[where[name]] = TestClient(app, client=(where[name], 1))
 
     def ask(one, pair, path, body=None):
         web, place = webs[pair["ip"]], f"/compartir/{pair['key']}/{path}"
         web.headers["x"] = "y"
-        web._transport.client = (me[id(one)], 1)
+        web._transport.client = (where[me[id(one)]], 1)
         answer = web.get(place) if body is None else web.post(place, json=body)
         if answer.status_code != 200:
             raise share.ShareError(answer.text)
         return answer.json()
 
     def pair(caller, other):
-        sharing[caller].keep(other, other, other, sharing[other].let(caller, caller), 1)
+        sharing[caller].keep(other, other, where[other], sharing[other].let(caller, caller), 1)
 
     def rounds():
         for _ in range(3):
