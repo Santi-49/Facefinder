@@ -27,6 +27,7 @@ BACK = f"""CASE WHEN (SELECT hash FROM photos WHERE id = photo_id) IS NULL THEN 
                  AND embedding IS NULL) THEN {KNOWN} ELSE {DONE} END"""
 # A face this much smaller than the people searched is just someone passing by
 BACKGROUND = 0.4
+PART = 4096  # vectors that are compared at once
 TURN = 30  # seconds waiting for the others to write
 VERSION = 3
 
@@ -254,6 +255,13 @@ def to_blob(embedding: np.ndarray) -> bytes:
 def from_blobs(blobs: Sequence[bytes], length: int = 512) -> np.ndarray:
     """Unpack stored embeddings into one float32 matrix."""
     return np.frombuffer(b"".join(blobs), np.float16).reshape(-1, length).astype(np.float32)
+
+
+def compare(vectors: np.ndarray, one: np.ndarray) -> np.ndarray:
+    """Return how much each row looks like a vector. They are kept in half the memory: see looks."""
+    one = one.astype(np.float32)
+    parts = [vectors[i : i + PART].astype(np.float32) @ one for i in range(0, len(vectors), PART)]
+    return np.concatenate(parts) if parts else np.empty(0, np.float32)
 
 
 def person_id(con: sqlite3.Connection, name: str, create: bool = False) -> int:

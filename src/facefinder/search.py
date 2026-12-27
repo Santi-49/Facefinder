@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .db import Photo, from_blobs
+from .db import Photo, compare
 from .look import Words
 from .places import fold, matches, words_of
 
@@ -19,6 +19,7 @@ log = logging.getLogger(__name__)
 RETRY = 60  # seconds until trying again to download the model
 
 MOST = 300
+UNUSED = 600  # seconds until what is only for searching leaves the memory
 JOINING = ("y", "e", "con", "en", "la", "el", "de")
 
 
@@ -39,6 +40,7 @@ class TextSearch:
         self._words: Words | None = None
         self._version: tuple = ()
         self._again = 0.0  # when to try to prepare it, if it was not possible
+        self._used = 0.0  # when somebody searched for the last time
         self._loading = threading.Lock()  # the other screens also search
 
     @property
@@ -50,6 +52,11 @@ class TextSearch:
         """Load the model, downloading it the first time."""
         self._words = self._words or Words(self._models)
 
+    def rest_if_unused(self) -> None:
+        """Give back the memory when nobody has searched for a while."""
+        if self._version and time.monotonic() - self._used > UNUSED:
+            self.rest()
+
     def rest(self) -> None:
         """Give back the memory until somebody searches again."""
         with self._loading:
@@ -60,12 +67,16 @@ class TextSearch:
         version = con.execute("SELECT COUNT(*), MAX(rowid) FROM looks").fetchone()
         with self._loading:
             if version != self._version:
-                rows = con.execute("SELECT photo_id, second, vector FROM looks").fetchall()
-                self._looks = (
-                    np.array([row[0] for row in rows]),
-                    [row[1] for row in rows],
-                    from_blobs([row[2] for row in rows], 768),
+                self._looks = (np.empty(0, int), [], np.empty((0, 768), np.float16))
+                ids, seconds, vectors = [], [], np.empty((version[0], 768), np.float16)
+                rows = con.execute(
+                    "SELECT photo_id, second, vector FROM looks LIMIT ?", version[:1]
                 )
+                for photo, second, vector in rows:  # never all of them twice in the memory
+                    vectors[len(ids)] = np.frombuffer(vector, np.float16)
+                    ids.append(photo)
+                    seconds.append(second)
+                self._looks = np.array(ids, int), seconds, vectors[: len(ids)]
                 self._version = version
             return self._looks
 
@@ -83,6 +94,7 @@ class TextSearch:
         return [group for group in found if group.photos]
 
     def _by_look(self, con: sqlite3.Connection, text: str, photos: dict[int, Photo]) -> Found:
+        self._used = time.monotonic()
         ids, seconds, vectors = self._load(con)
         rows = np.flatnonzero(np.isin(ids, list(photos)))
         if not len(rows):
@@ -96,7 +108,7 @@ class TextSearch:
                 log.warning("The search with words could not be prepared: %s", error)
                 self._again = time.monotonic() + RETRY
                 return Found("Por lo que se ve", [])
-        likeness = vectors @ self._words.describe(text)
+        likeness = compare(vectors, self._words.describe(text))
         # What fits is closer to the best photo than to an ordinary one of the collection
         least = (likeness.max() + np.median(likeness)) / 2
         found, moments = [], {}
