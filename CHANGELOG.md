@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.34.0](https://github.com/Santi-49/Facefinder/compare/v1.33.1...v1.34.0) (2026-12-27)
+
+
+### Features
+
+* share each folder with all the house, with some computers or with nobody ([d19faed](https://github.com/Santi-49/Facefinder/commit/d19faed961cc84d46ee136e9f7dc351896224011))
+
+
+### Bug Fixes
+
+* closing the window ends the live mode ([f88173f](https://github.com/Santi-49/Facefinder/commit/f88173f4d8319fb078d9900ca46b45016e09fcac))
+* guests never see what is only of the house, whatever was set or sent before ([222df33](https://github.com/Santi-49/Facefinder/commit/222df33b261f188e762383da71fa8c2b8928113a))
+* the folders added later also go to the disk of the television ([39660c1](https://github.com/Santi-49/Facefinder/commit/39660c14d89f8cf8e4ecf669495e94cacf73a1a7))
+
 ## [1.33.1](https://github.com/Santi-49/Facefinder/compare/v1.33.0...v1.33.1) (2026-12-27)
 
 
