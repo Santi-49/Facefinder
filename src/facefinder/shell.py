@@ -687,6 +687,17 @@ async def ask_person(
     return name
 
 
+async def ask_sure(title: str, text: str, yes: str) -> bool:
+    """Ask before doing something that takes long to put back as it was."""
+    with ui.dialog() as dialog, ui.element("div").classes("ask"):
+        html(escape(title), "h2")
+        html(escape(text), "p").classes("mute")
+        end_row(dialog, yes, lambda: dialog.submit(True))
+    sure = await dialog
+    dialog.delete()
+    return bool(sure)
+
+
 async def ask_text(title: str, now: str = "") -> str:
     """Let the user write a name. Return nothing if it was closed."""
     with ui.dialog() as dialog, ui.element("div").classes("ask"):

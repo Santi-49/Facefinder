@@ -16,7 +16,19 @@ from . import backup, db, disk, drives
 from .folders import list_folders, list_subfolders
 from .media import Media
 from .saver import Saver, is_search
-from .shell import Library, button, count, face_url, html, info, number, switch, tell, text_field
+from .shell import (
+    Library,
+    ask_sure,
+    button,
+    count,
+    face_url,
+    html,
+    info,
+    number,
+    switch,
+    tell,
+    text_field,
+)
 
 log = logging.getLogger(__name__)
 
@@ -503,8 +515,14 @@ def disk_section(lib: Library) -> None:
         saver.use_disk(True, most, original)
         section.refresh()
 
-    def leave() -> None:
+    async def leave() -> None:
         nonlocal opened
+        text = (
+            "La tele borra las copias que hizo Facefinder en él, y sin el ordenador no podrá"
+            " poner fotos. Tus otros archivos no se tocan."
+        )
+        if not await ask_sure("¿Dejar de usar el disco de la tele?", text, "Dejar de usarlo"):
+            return
 
         def undo() -> None:
             saver.use_disk(True, *before)

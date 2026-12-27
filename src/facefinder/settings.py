@@ -21,6 +21,7 @@ from .saver_web import local_address
 from .shell import (
     Library,
     ask_folder,
+    ask_sure,
     ask_text,
     ask_who,
     button,
@@ -307,12 +308,19 @@ def library_page(lib: Library) -> None:
             if await pair_with(lib, other, wait):
                 places.refresh()
 
-        def part(computer: str) -> None:
+        async def part(computer: str) -> None:
+            name = lib.sharing.pairs()[computer]["name"]
+            text = "No compartirá nada más con los demás. Lo que hay en cada uno se queda."
+            if not await ask_sure(f"¿Quitar «{name}» de la casa?", text, "Quitar de la casa"):
+                return
             lib.sharing.part(computer)
             others.refresh()
             tell("Ya no comparte con los demás. Lo que hay en cada uno se queda.")
 
         async def leave() -> None:
+            text = "No compartirá nada más. Para volver, habrá que emparejarlo otra vez."
+            if not await ask_sure("¿Salir de esta casa?", text, "Salir de esta casa"):
+                return
             await run.io_bound(lib.sharing.leave_house)
             others.refresh()
             tell("Este ordenador ya no comparte nada. Lo que sabe se queda.")
