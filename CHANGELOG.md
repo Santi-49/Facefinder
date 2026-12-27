@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.38.0](https://github.com/Santi-49/Facefinder/compare/v1.37.0...v1.38.0) (2026-12-27)
+
+
+### Features
+
+* one button for the guests, that are here or that come later ([8d30f1f](https://github.com/Santi-49/Facefinder/commit/8d30f1f04db207460c71c035db6369951bee88cb))
+* one page prepares a disk to keep the photos, for the television or for both ([e7ff35a](https://github.com/Santi-49/Facefinder/commit/e7ff35ae84effd9572ed64d8845a74aa89389e0f))
+* the television looks the same with the computer off ([2b5b7ac](https://github.com/Santi-49/Facefinder/commit/2b5b7ac5550ae280b0104ce0dac10d2c1167e8e1))
+
 ## [1.37.0](https://github.com/Santi-49/Facefinder/compare/v1.36.0...v1.37.0) (2026-12-27)
 
 
