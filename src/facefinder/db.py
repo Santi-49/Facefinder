@@ -18,7 +18,9 @@ log = logging.getLogger(__name__)
 
 # files.state
 # KNOWN: another computer of the house told who is in it, but nobody processed it here. See recall
-PENDING, DONE, UNREADABLE, MISSING, KNOWN = range(5)
+# HOUSE: it is not here but in another computer of the house: see cloud.py
+PENDING, DONE, UNREADABLE, MISSING, KNOWN, HOUSE = range(6)
+HOUSE_FOLDER = "casa:"  # and then the id of that computer and the one of its folder. Never active
 # How a file that was missing is, once it comes back. Only what was processed has embeddings
 BACK = f"""CASE WHEN (SELECT hash FROM photos WHERE id = photo_id) IS NULL THEN {PENDING}
     WHEN EXISTS (SELECT 1 FROM faces WHERE faces.photo_id = files.photo_id AND w > 0
@@ -143,6 +145,15 @@ CREATE VIEW IF NOT EXISTS album AS
         SELECT f.id FROM files f JOIN folders d ON d.id = f.folder_id AND d.active
         WHERE f.photo_id = p.id AND f.state != {MISSING} ORDER BY f.state != {DONE}, f.id LIMIT 1)
     JOIN folders d ON d.id = f.folder_id;
+-- The same, and those that only other computers of the house have
+CREATE VIEW IF NOT EXISTS house AS
+    SELECT * FROM album UNION ALL
+    SELECT p.*, f.path, f.size, d.path AS folder
+    FROM photos p JOIN files f ON f.id = (
+        SELECT MIN(id) FROM files WHERE photo_id = p.id AND state = {HOUSE})
+    JOIN folders d ON d.id = f.folder_id
+    WHERE NOT EXISTS (SELECT 1 FROM files f JOIN folders d ON d.id = f.folder_id AND d.active
+                      WHERE f.photo_id = p.id AND f.state != {MISSING});
 """
 
 
@@ -196,6 +207,7 @@ def connect(path: Path) -> sqlite3.Connection:
     use_wal(con)  # searches keep working while photos are indexed
     if con.execute("PRAGMA user_version").fetchone()[0] == 2:
         with con:
+            con.execute("DROP VIEW IF EXISTS house")
             con.execute("DROP VIEW album")  # it is created again with the new columns
             for table, columns in NEW_COLUMNS.items():
                 for column in columns:
@@ -274,6 +286,11 @@ class Photo(NamedTuple):
         """Where it is in this computer."""
         return Path(self.folder, self.path)
 
+    @property
+    def is_away(self) -> bool:
+        """Whether only other computers of the house have it."""
+        return self.folder.startswith(HOUSE_FOLDER)
+
 
 PHOTO = "id, folder, path, year, taken, stack, COALESCE(size, 0), duration, lat, lon, place"
 
@@ -293,7 +310,7 @@ def find_photos(
     """
     rows = con.execute(
         f"""SELECT {PHOTO} FROM (
-             SELECT p.*, MIN(f.w) AS face FROM faces f JOIN album p ON p.id = f.photo_id
+             SELECT p.*, MIN(f.w) AS face FROM faces f JOIN house p ON p.id = f.photo_id
              WHERE f.person_id IN (SELECT value FROM json_each(:people))
                AND (:first IS NULL OR p.year >= :first) AND (:last IS NULL OR p.year <= :last)
              GROUP BY p.id HAVING COUNT(DISTINCT f.person_id) >= :needed) found
@@ -338,7 +355,7 @@ def all_photos(con: sqlite3.Connection, waiting: bool = False) -> list[Photo]:
     videos: how long they last is needed to show them.
     """
     which = "1" if waiting else "hash IS NOT NULL"
-    rows = con.execute(f"SELECT {PHOTO}, hash IS NULL FROM album WHERE {which}"
+    rows = con.execute(f"SELECT {PHOTO}, hash IS NULL FROM house WHERE {which}"
                        " ORDER BY year DESC, path")  # fmt: skip
     return [Photo(*row[:-1]) for row in rows if not (row[-1] and is_video(row[2]))]
 
@@ -346,7 +363,7 @@ def all_photos(con: sqlite3.Connection, waiting: bool = False) -> list[Photo]:
 def years(con: sqlite3.Connection) -> Counter[int]:
     """Count what has been processed of each year."""
     rows = con.execute(
-        "SELECT year, COUNT(*) FROM photos WHERE hash IS NOT NULL AND year > 0 GROUP BY year"
+        "SELECT year, COUNT(*) FROM house WHERE hash IS NOT NULL AND year > 0 GROUP BY year"
     )
     return Counter(dict(rows.fetchall()))
 
@@ -411,7 +428,7 @@ def list_people(con: sqlite3.Connection) -> list[Person]:
     rows = con.execute(
         """SELECT n.id, n.name, n.hidden, n.cover_id, n.born, COUNT(DISTINCT p.id) AS photos
            FROM people n JOIN faces f ON f.person_id = n.id
-           JOIN album p ON p.id = f.photo_id
+           JOIN house p ON p.id = f.photo_id
            GROUP BY n.id ORDER BY photos DESC, n.name"""
     )
     return [Person(*row) for row in rows]
@@ -433,12 +450,13 @@ def choose_covers(con: sqlite3.Connection) -> None:
         con.execute(
             """WITH candidates AS (
                  SELECT f.id, f.person_id, f.w, f.score, f.quality, p.year,
+                        p.folder LIKE 'casa:%' AS away,
                         MAX(CASE WHEN f.w >= 90 THEN p.year END) OVER (PARTITION BY f.person_id)
                             AS last
-                 FROM faces f JOIN album p ON p.id = f.photo_id WHERE f.person_id IS NOT NULL),
+                 FROM faces f JOIN house p ON p.id = f.photo_id WHERE f.person_id IS NOT NULL),
                best AS (
                  SELECT id, person_id, ROW_NUMBER() OVER (PARTITION BY person_id ORDER BY
-                     w < 90, COALESCE(year, 0) <= last - ?, quality DESC, score DESC) AS place
+                     away, w < 90, COALESCE(year, 0) <= last - ?, quality DESC, score DESC) AS place
                  FROM candidates)
                UPDATE people SET cover_id = best.id FROM best
                WHERE best.person_id = people.id AND place = 1 AND NOT cover_fixed""",
@@ -451,8 +469,9 @@ def portraits(con: sqlite3.Connection, person: int, limit: int) -> list[int]:
     rows = con.execute(
         """SELECT id FROM (
              SELECT f.id, p.year, ROW_NUMBER() OVER (
-                 PARTITION BY p.year ORDER BY f.w < 90, f.quality DESC, f.score DESC) AS place
-             FROM faces f JOIN album p ON p.id = f.photo_id WHERE f.person_id = ?)
+                 PARTITION BY p.year ORDER BY p.folder LIKE 'casa:%', f.w < 90, f.quality DESC,
+                     f.score DESC) AS place
+             FROM faces f JOIN house p ON p.id = f.photo_id WHERE f.person_id = ?)
            WHERE place <= 6 ORDER BY year DESC, place LIMIT ?""",
         (person, limit),
     )
@@ -466,7 +485,7 @@ def ages_of(con: sqlite3.Connection, person: int, limit: int = 4) -> list[int]:
                PARTITION BY year ORDER BY NOT clear, quality DESC, score DESC) AS place
            FROM (SELECT f.id, COALESCE(p.year, 0) AS year, f.quality, f.score,
                         f.w >= 60 AND COALESCE(f.score, 1) >= 0.6 AS clear
-                 FROM faces f JOIN album p ON p.id = f.photo_id WHERE f.person_id = ?)
+                 FROM faces f JOIN house p ON p.id = f.photo_id WHERE f.person_id = ?)
            ORDER BY NOT clear, place, year DESC""",
         (person,),
     ).fetchall()

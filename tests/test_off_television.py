@@ -47,6 +47,6 @@ def test_without_the_screensaver_nothing_is_out(con):
 
 
 def test_a_tile_says_that_it_is_out():
-    photo = SimpleNamespace(id=12, duration=None)
-    assert photo_tile(photo, 3, True) == "-12x3"
-    assert photo_tile(photo) == "12"
+    photo = SimpleNamespace(id=12, duration=None, is_away=False)
+    assert photo_tile(None, photo, 3, True) == "-12x3"
+    assert photo_tile(None, photo) == "12"

@@ -96,7 +96,7 @@ PARTS = (
         " Desde entonces son una casa, con el nombre que quieras. Al siguiente lo acepta"
         " cualquiera.",
         "Comparten las personas, los grupos y todo lo que ya se ha mirado, para no repetirlo. Las"
-        " fotos no se copian: cada ordenador enseña las que tiene a mano.",
+        " fotos de los demás se ven con una nube, sin copiarlas.",
         "En «Biblioteca» eliges con quién se comparte cada carpeta.",
         "La tele la lleva uno cada vez, con los mismos ajustes e invitados en todos. Para cambiar,"
         " pulsa «Tomar el control» en «Salvapantallas».",

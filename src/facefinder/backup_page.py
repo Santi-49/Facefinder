@@ -10,7 +10,7 @@ from pathlib import Path
 
 from nicegui import run, ui
 
-from . import backup, db, folders, remind
+from . import backup, cloud, db, folders, remind
 from .backup import BackupError
 from .disk_page import _size as write_size
 from .disk_page import list_disks
@@ -37,6 +37,7 @@ class Copier:
         self.opens_again = False  # the names wait for that
         self.place: Path | None = None  # where it is copying or reading
         self.whole_disk = False  # whether the copy is where a television could use it
+        self.bring = lambda kind, photo, to: None  # what only another computer has: see share.py
         self.found: backup.Check | None = None  # how the copy is
         self.doing = "Copiando"
         self.ended = 0  # how many times, as one may begin and end before the page looks
@@ -119,14 +120,14 @@ class Copier:
 
     def _copy(self, con, plan: backup.Plan, everything: bool) -> None:
         last = remind.last_file(con)
-        failed = backup.fill(plan, con, self._going)
+        failed = backup.fill(plan, con, self._going, self.bring)
         self.whole_disk = plan.folder.parent.is_mount()
         there = plan.there + len(plan.outside) + len(plan.missing) - failed
         self.text = f"Listo: {count(there, 'foto o vídeo', 'fotos y vídeos')} en ese disco."
         if failed:
             self.text += f" {count(failed, 'no se ha podido leer', 'no se han podido leer')}."
         if plan.away:
-            self.text += f" Faltan {number(plan.away)} de un disco que no está conectado."
+            self.text += f" Faltan {number(plan.away)}, de un disco o un ordenador que no contesta."
         elif everything and not failed:
             remind.note(con, LAST, str(plan.folder.parent), last)
 
@@ -171,6 +172,7 @@ def backup_page(
     """Copy everything, some folders, or the photos of a search. Now is in the last disk."""
     copier = _copier(lib)
     places = folders.list_folders(lib.con)
+    theirs = cloud.list_house_folders(lib.con) if places else []
     used = {folder.id for folder in places}  # the folders that are copied
     some = whole = opened = looking = False
     disks: list[tuple[Path, str]] = []
@@ -189,8 +191,9 @@ def backup_page(
         def look() -> tuple[backup.Plan, backup.Check | None]:
             con = db.connect(lib.database)
             try:
-                only = None if len(used) == len(places) else sorted(used)
-                plan = backup.look(con, path, only, chosen and chosen[1], whole)
+                only = sorted(used) if some else None
+                near = lib.sharing.list_near() if lib.sharing else set()
+                plan = backup.look(con, path, only, chosen and chosen[1], whole, near)
                 return plan, backup.check(con, plan.folder) if backup.find_copy(path) else None
             finally:
                 con.close()
@@ -217,7 +220,9 @@ def backup_page(
     async def set_some(value: bool) -> None:
         nonlocal some
         some = value
-        used.update(folder.id for folder in places)
+        used.clear()  # each one is chosen, so that nothing is copied without knowing it
+        if not value:
+            used.update(folder.id for folder in places)
         await again()
 
     async def turn(folder: int) -> None:
@@ -235,7 +240,8 @@ def backup_page(
         await again()
 
     def begin() -> None:
-        copier.copy(plan, not chosen and len(used) == len(places))
+        copier.bring = lib.media.away
+        copier.copy(plan, not chosen and {folder.id for folder in places} <= used)
         section.refresh()
 
     def what() -> None:
@@ -257,14 +263,30 @@ def backup_page(
             total = count(sum(folder.photos for folder in places), "foto o vídeo", "fotos y vídeos")
             html(f"{total}, y siempre los nombres y las caras.", "p").classes("mute")
             return
-        for folder in places:
-            on, name = folder.id in used, escape(str(folder.path))
-            with ui.element("div").classes("place"):
-                photos = count(folder.photos, "foto o vídeo", "fotos y vídeos")
-                html(f"<b>{name}</b><small>{photos}</small>")
-                box = ui.element("button").classes("tick")
-                box.on("click", lambda _, i=folder.id: turn(i))
-                box.props(f'role=checkbox aria-checked={str(on).lower()} aria-label="{name}"')
+        names = {one: pair["name"] for one, pair in lib.sharing.pairs().items()} if theirs else {}
+        here = [(folder.id, str(folder.path), folder.photos) for folder in places]
+        house, ours = (
+            [(one.id, f"{one.name}, en {names.get(one.computer, 'otro ordenador')}", one.photos)
+             for one in theirs if one.is_only_ours == only]
+            for only in (False, True)
+        )  # fmt: skip
+        for title, group in (
+            ("Este ordenador", here), ("De la casa", house), ("Solo contigo", ours),
+        ):  # fmt: skip
+            if group and theirs:
+                html(title, "h3").classes("group")
+            for one in group:
+                one_folder(*one)
+        if theirs:
+            html("Las de otro ordenador se traen por el wifi, así que tardan más, y tiene que estar"
+                 " encendido.", "p").classes("mute")  # fmt: skip
+
+    def one_folder(folder: int, path: str, many: int) -> None:
+        on, name = folder in used, escape(path)
+        with ui.element("div").classes("place"):
+            html(f"<b>{name}</b><small>{count(many, 'foto o vídeo', 'fotos y vídeos')}</small>")
+            box = ui.element("button").classes("tick").on("click", lambda: turn(folder))
+            box.props(f'role=checkbox aria-checked={str(on).lower()} aria-label="{name}"')
 
     def where() -> None:
         """Choose the disk."""
@@ -307,7 +329,8 @@ def backup_page(
         if not plan:
             return
         if plan.away:
-            text = f"{number(plan.away)} no se pueden copiar ahora: su disco no está conectado."
+            text = f"{number(plan.away)} no se pueden copiar ahora: su disco o su ordenador no"
+            text += " contesta."
             html(text, "p").classes("mute")
         if plan.outside or whole:
             many = count(len(plan.outside), "ya está", "ya están")

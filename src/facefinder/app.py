@@ -764,6 +764,7 @@ def _launch(native: bool, hidden: bool) -> None:
     lib.sharing.port = saver_web.HOUSE_PORT
     lib.sharing.showing = lambda: saver.is_watched
     lib.sharing.hand, lib.sharing.saw = saver.hand_over, saver.was_seen_elsewhere
+    media.away = lib.sharing.bring_picture
     lib.sharing.page = lambda: television_address(saver)
     lib.sharing.screen = lambda: saver.settings.screen_key if saver.settings.on else ""
     lib.nearby.paired = lib.sharing.find_screen

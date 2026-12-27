@@ -3,6 +3,7 @@
 from nicegui import ui
 
 from . import db, people
+from .cloud import list_house_folders
 from .shell import Library, button, html, icon
 
 ENOUGH = 5  # people with a name
@@ -13,6 +14,8 @@ HIDDEN = "steps_hidden"  # in the settings
 def _list(lib: Library) -> list[tuple[bool, str, str, str]]:
     """Return whether each step is done, what it is, how it goes, and where it is done."""
     pending, done = lib.work.counts[db.PENDING], lib.work.counts[db.DONE]
+    if not pending + done:  # it may only see those of another computer
+        done = sum(folder.photos for folder in list_house_folders(lib.con))
     named = sum(people.is_named(person.name) for person in lib.people())
     television = lib.con.execute("SELECT value FROM settings WHERE key = 'tv_ip'").fetchone()
     share = 100 * done // (done + pending) if done + pending else 0

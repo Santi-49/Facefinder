@@ -1,6 +1,7 @@
 """The photos that are used, and the settings of the program itself."""
 
 import asyncio
+import json
 import re
 import sys
 from collections.abc import Callable
@@ -10,7 +11,7 @@ from pathlib import Path
 
 from nicegui import run, ui
 
-from . import config, db, drives, folders, idle, move, startup, sync
+from . import cloud, config, db, drives, folders, idle, move, startup, sync
 from .backup_page import backup_section
 from .disk_page import disk_section
 from .eject import eject_button
@@ -18,6 +19,7 @@ from .nearby import Computer, computer_name, set_computer_name
 from .pages import choose_folder
 from .pairing import pair_with
 from .saver_web import local_address
+from .share import HOUSE_PHOTOS, HOUSE_THUMBS
 from .shell import (
     Library,
     ask_folder,
@@ -231,7 +233,7 @@ def library_page(lib: Library) -> None:
                     "Los ordenadores de una casa comparten los nombres, los grupos, los viajes, la"
                     " tele y lo que ya se ha mirado, para no repetirlo. Te acepta cualquiera y ya"
                     " estás con todos. Se ponen al día solos cuando están abiertos en la misma red."
-                    " Las fotos no se copian: cada uno enseña las que tiene."
+                    " Las fotos de los demás se ven con una nube, sin copiarlas."
                 ), "h2")  # fmt: skip
             if pairs:
                 with ui.element("div").classes("row").style("margin:4px 0 10px"):
@@ -287,6 +289,40 @@ def library_page(lib: Library) -> None:
                 button("Buscar otros ordenadores" if pairs else "Buscar otra vez", search)
                 if pairs:
                     button("Salir de esta casa", leave, "plain")
+
+        @ui.refreshable
+        def others_photos() -> None:
+            """Choose whether the photos of the others are seen here."""
+            if not (lib.sharing and lib.sharing.pairs()):
+                return
+            seen = lib.sharing.shows_house(lib.con)
+            many = sum(one.photos for one in cloud.list_house_folders(lib.con))
+            html("Sus fotos, también aquí" + info(
+                "Salen en todas partes con una nube, y se traen al abrirlas. Con el otro ordenador"
+                " apagado, la nube está tachada. No salen en la tele desde aquí. Lo que no comparta"
+                " contigo no aparece."
+            ), "h3").classes("group")  # fmt: skip
+            switch({"Verlas": True, "No": False}, seen, lambda on: choose(HOUSE_PHOTOS, on))
+            if not seen:
+                return
+            text = (
+                f"{count(many, 'foto o vídeo', 'fotos y vídeos')} que no están en este ordenador."
+            )
+            html(text, "p").classes("mute").style("margin:8px 0 12px")
+            small = db.read_setting(lib.con, HOUSE_THUMBS, False)
+            html("Miniaturas con el otro apagado" + info(
+                "Guarda aquí una copia pequeña de cada una, para verlas aunque ese ordenador esté"
+                f" apagado. Ocupan unos {max(many * 31_000, 1e6) / 1e6:.0f} MB."
+            ), "h3").classes("group")  # fmt: skip
+            switch({"Guardarlas": True, "No": False}, small, lambda on: choose(HOUSE_THUMBS, on))
+
+        def choose(key: str, on: bool) -> None:
+            with lib.con:
+                lib.con.execute(
+                    "INSERT OR REPLACE INTO settings VALUES (?, ?)", (key, json.dumps(on))
+                )
+            lib.sharing.look_again()
+            others_photos.refresh()
 
         async def search() -> None:
             nonlocal looking
@@ -349,6 +385,7 @@ def library_page(lib: Library) -> None:
         opened: set[tuple[int, str]] = set()  # the folders whose inside is seen
         places()
         others()
+        others_photos()
         backup_section(lib)
         disk_section(lib)
         ui.timer(0.1, search, once=True)

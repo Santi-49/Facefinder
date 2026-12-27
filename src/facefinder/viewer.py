@@ -9,16 +9,18 @@ from pathlib import Path
 from nicegui import background_tasks, run, ui
 from nicegui.events import KeyEventArguments
 
-from . import db, off_television, people, trip_move
+from . import db, folders, off_television, people, trip_move
 from .dates import write, write_age
-from .drives import is_folder
+from .drives import is_folder, is_there
 from .duplicates import set_main
+from .gallery import copy_photos
 from .shell import (
     Library,
     ask_person,
     button,
     face_url,
     html,
+    icon,
     label,
     live_button,
     tell,
@@ -116,10 +118,14 @@ class Viewer:
             "SELECT taken, duration IS NOT NULL, place FROM photos WHERE id = ?", (photo,)
         ).fetchone()
         files = db.files_of(lib.con, photo)
-        path = files[0].name
+        there = await run.io_bound(lambda: [file for file in files if is_there(file)])
+        away = None if there else self._find_away(photo, bool(files))
         index = self._index
+        if away and not video:
+            files = [f for f in [await run.io_bound(lib.media.get, "preview", photo, True)] if f]
+        path = files[0].name if files else ""
         width = height = 0
-        if not video:
+        if not video and files:
             try:
                 width, height = await run.io_bound(lib.media.size, files[0])
             except OSError:
@@ -136,7 +142,7 @@ class Viewer:
             f"<span>{escape(label(name))}</span></button>"
             for face, x, y, w, h, _, _, name in faces
             if width and w
-        ) if width else ""  # fmt: skip
+        ) if width and not away else ""  # fmt: skip
         self._content.clear()
         with self._content:
             with ui.element("div").classes("stage with-copies" if len(copies) > 1 else "stage"):
@@ -151,7 +157,10 @@ class Viewer:
                         if (face) emit(Number(face.dataset.face)); }""")  # fmt: skip
                 else:
                     text = "Esta foto no se puede leer. Puede que el archivo esté dañado."
-                    if self._lib.absent:
+                    if away:
+                        text = f"Está en {escape(away[0])}, que ahora no contesta. Enciéndelo para"
+                        text += " verla."
+                    elif self._lib.absent:
                         text = "No se encuentra esta foto. Si está en un disco externo, conéctalo."
                     html(text, "p")
                 if len(copies) > 1:
@@ -181,7 +190,7 @@ class Viewer:
                     when = write(taken).removeprefix("el ").removeprefix("en ") if taken else ""
                     html("<br>".join(escape(t) for t in (when, place) if t), "p").classes("mute")
                 html("Este vídeo" if video else "Esta foto", "h2")
-                if video:
+                if video and not away:
                     button("Abrir con el reproductor", lambda: open_file(files[0]), "", "play")
                 if self._lib.live:
                     button("Poner en la cola de la tele", self._queue, "", "queue")
@@ -194,11 +203,43 @@ class Viewer:
                     button("Quitar del viaje", self._leave_trip, "", "close")
                 if self._on_cover:
                     button("Usar de portada", self._use_as_cover, "", "check")
-                html("Archivo", "h2")
-                html("<br>".join(escape(str(file)) for file in files), "p").classes("mute")
-                button("Mostrar en la carpeta", lambda: show_file(files[0]), "", "folder")
+                if away:
+                    html("Dónde está", "h2")
+                    html(f"{icon('cloud' if away[1] else 'cloud-off')}<span>En {escape(away[0])}"
+                         f"{'' if away[1] else ', que ahora no contesta'}</span>",
+                         "p").classes("mute where")  # fmt: skip
+                    if away[1]:
+                        button("Guardar una copia aquí", self._save_here, "", "download")
+                else:
+                    html("Archivo", "h2")
+                    html("<br>".join(escape(str(file)) for file in files), "p").classes("mute")
+                    button("Mostrar en la carpeta", lambda: show_file(files[0]), "", "folder")
             for item in self._photos[self._index + 1 : self._index + 2]:  # ready for the next step
                 html(f'<link rel="prefetch" as="image" href="/media/preview/{item}">')
+
+    def _find_away(self, photo: int, was_here: bool) -> tuple[str, bool] | None:
+        """Return the name of the computer that has a photo, and whether it answers."""
+        some = self._lib.sharing.find_holders(photo) if self._lib.sharing else []
+        if some:
+            return some[0][1]["name"], self._lib.sharing.is_on(some[0][0])
+        return None if was_here else ("otro ordenador", False)
+
+    async def _save_here(self) -> None:
+        """Bring the photo, whole, to a folder of the user."""
+        with self._dialog:
+            photo = next(p for p in db.all_photos(self._lib.con) if p.id == self._photo)
+            photo = photo._replace(folder=db.HOUSE_FOLDER)  # it may be here, in a missing disk
+            try:
+                folder = folders.place_for_copies(self._lib.con, "De otros ordenadores")
+            except ValueError as error:
+                tell(str(error))
+                return
+            tell("Copiando…")
+            failed = await run.io_bound(copy_photos, [photo], folder, self._lib.media.away)
+            if failed:
+                tell("No se ha podido traer. ¿Sigue encendido ese ordenador?")
+            else:
+                tell("Copiada.", "Abrir carpeta", lambda: show_file(folder))
 
     def _send(self) -> None:
         """Show it on the television too, if the user is live."""

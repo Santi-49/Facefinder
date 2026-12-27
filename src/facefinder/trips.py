@@ -153,7 +153,7 @@ class _Shot:
 def find_trips(con: sqlite3.Connection) -> list[Trip]:
     """Return all the trips and days out, the latest first."""
     rows = con.execute(
-        "SELECT id, taken, lat, lon, place, path FROM album"
+        "SELECT id, taken, lat, lon, place, path FROM house"
         " WHERE taken IS NOT NULL AND LENGTH(taken) >= 7 AND hash IS NOT NULL"
     )
     shots = [
@@ -775,7 +775,7 @@ def free_photos(con: sqlite3.Connection, trips: Iterable[Trip], first: str, last
     """Return the photos of some days that are in no trip, and were not taken out of one."""
     taken = {photo for trip in trips for photo in trip.photos} | _moved(con).keys()
     rows = con.execute(
-        "SELECT id, path FROM album WHERE LENGTH(taken) >= 10 AND substr(taken, 1, 10)"
+        "SELECT id, path FROM house WHERE LENGTH(taken) >= 10 AND substr(taken, 1, 10)"
         " BETWEEN ? AND ? AND hash IS NOT NULL ORDER BY taken, id",
         (first, last),
     )
@@ -821,7 +821,7 @@ def _with_photos(
     taken = {
         photo: when or (str(year) if year else "")
         for photo, when, year in con.execute(
-            "SELECT id, substr(taken, 1, 10), year FROM album"
+            "SELECT id, substr(taken, 1, 10), year FROM house"
             " WHERE id IN (SELECT value FROM json_each(?))",
             (json.dumps(own + more),),
         )

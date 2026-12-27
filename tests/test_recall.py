@@ -16,6 +16,7 @@ def leave_alone(house: House) -> None:  # noqa: F811
     two = house.two.con
     with two:
         two.execute("UPDATE files SET state = ?", (db.MISSING,))
+        two.execute("INSERT INTO settings VALUES (?, 'false')", (share.HOUSE_PHOTOS,))
     house.two.sharing.round()
     house.two.sharing._stock._path.unlink(missing_ok=True)  # as with those of before: see stock.py
     with two:

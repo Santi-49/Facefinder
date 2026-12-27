@@ -92,6 +92,8 @@ ordenador: sigue donde lo dejó.
 | Preguntar una duda a un asistente de IA | «Ajustes», «Copiar para un asistente», y pégalo allí |
 | Buscar una versión nueva | «Ajustes», «Versión» |
 | Que se miren solas las fotos nuevas | «Ajustes», «Fotos nuevas». De serie, tras cinco minutos sin tocar el ordenador y si está enchufado. Al tocarlo, para |
+| Ver las fotos de otro ordenador | Emparéjalos. Salen en «Fotos» con una nube. Tachada, ese ordenador no contesta |
+| Guardar aquí una foto de otro ordenador | Ábrela, «Guardar una copia aquí» |
 | Ver aquí lo que otro ordenador pone en la tele | Emparéjalos. En «Salvapantallas» sale lo mismo que en la tele, con «Tomar el control» |
 | Ver cuánto falta por mirar | Arriba a la derecha, en el estado |
 

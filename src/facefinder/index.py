@@ -126,7 +126,7 @@ def _add_files(con: sqlite3.Connection, new: list[tuple], gone: list[tuple]) -> 
                     (folder, path, before[0]),
                 )
                 continue
-            photo = _new_photo(con, path)
+            photo = new_photo(con, path)
             con.execute(
                 "INSERT INTO files(folder_id, path, size, mtime, photo_id, video)"
                 " VALUES (?, ?, ?, ?, ?, ?)",
@@ -134,7 +134,8 @@ def _add_files(con: sqlite3.Connection, new: list[tuple], gone: list[tuple]) -> 
             )
 
 
-def _new_photo(con: sqlite3.Connection, path: str) -> int:
+def new_photo(con: sqlite3.Connection, path: str) -> int:
+    """Create a photo with what its name tells. Return its id."""
     taken = folder_date(path)
     # The year in the name of the top folder is how the collection is sorted
     year = re.match(r"(19|20)\d\d", path)
@@ -378,7 +379,7 @@ def store_photo(
     ).fetchone()  # fmt: skip
     others = "SELECT 1 FROM files WHERE photo_id = ? AND id != ? AND state = ?"
     if old_hash and con.execute(others, (photo, file, DONE)).fetchone():
-        photo = _new_photo(con, path)  # only one of its copies was edited
+        photo = new_photo(con, path)  # only one of its copies was edited
         con.execute("UPDATE files SET photo_id = ? WHERE id = ?", (photo, file))
     twin = con.execute(
         "SELECT id FROM photos WHERE hash = ? AND id != ?", (item.hash, photo)

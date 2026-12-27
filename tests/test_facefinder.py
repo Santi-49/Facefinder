@@ -826,6 +826,7 @@ def test_the_model_falls_back_when_the_card_fails(monkeypatch):
 def test_adds_the_new_columns_to_version_2(tmp_path):
     path = tmp_path / "faces.db"
     con = db.connect(path)
+    con.execute("DROP VIEW house")
     con.execute("DROP VIEW album")
     con.execute("DROP TABLE looks")
     for table, columns in db.NEW_COLUMNS.items():
@@ -866,6 +867,7 @@ def test_opening_the_second_version_keeps_everything(tmp_path):
     path = tmp_path / "faces.db"
     con = db.connect(path)
     face = add_face(con, "a.jpg", unit(1), db.person_id(con, "Ana", create=True), "manual")
+    con.execute("DROP VIEW house")
     con.execute("DROP VIEW album")
     con.execute("DROP TABLE looks")
     for table, columns in db.NEW_COLUMNS.items():

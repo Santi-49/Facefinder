@@ -22,6 +22,9 @@ CREATE TABLE IF NOT EXISTS photos (id INTEGER PRIMARY KEY, hash BLOB UNIQUE, tol
 CREATE TABLE IF NOT EXISTS files (
     photo_id INTEGER REFERENCES photos(id), path TEXT, size INTEGER, UNIQUE (photo_id, path)
 );
+CREATE TABLE IF NOT EXISTS held (
+    computer TEXT, hash BLOB, folder INTEGER, PRIMARY KEY (computer, hash)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS read (path TEXT PRIMARY KEY, size INTEGER, hash TEXT, picture TEXT)
     WITHOUT ROWID;
 """
@@ -36,6 +39,17 @@ def list_shared(con: sqlite3.Connection, private: set[str]) -> list[str]:
         (db.DONE,),
     )
     return [one for (digest,) in rows if (one := digest.hex()) not in private]
+
+
+def find_folders(con: sqlite3.Connection, digests: list[str], shared: list[int]) -> list[int]:
+    """Return in which folder each photo is, of those that are shared."""
+    rows = con.execute(
+        "SELECT p.hash, MIN(f.folder_id) FROM photos p JOIN files f ON f.photo_id = p.id"
+        " WHERE f.state = ? AND f.folder_id IN (SELECT value FROM json_each(?)) GROUP BY p.id",
+        (db.DONE, json.dumps(shared)),
+    )
+    where = {digest.hex(): folder for digest, folder in rows if digest}
+    return [where.get(digest, 0) for digest in digests]
 
 
 def list_files(con: sqlite3.Connection, digest: str) -> tuple[int, list[list]] | None:
@@ -88,6 +102,55 @@ class Stock:
                     for told in answer:
                         brought += bool(told) and self._keep(con, told)
             return brought
+        finally:
+            con.close()
+
+    def note_held(self, computer: str, theirs: dict[bytes, int]) -> None:
+        """Remember which photos a computer has now, and in which of its folders."""
+        before = self.held_by(computer)
+        con = self.open()
+        try:
+            with con:
+                con.executemany(
+                    "INSERT OR REPLACE INTO held VALUES (?, ?, ?)",
+                    [(computer, *one) for one in theirs.items() - before.items()],
+                )
+                con.executemany(
+                    "DELETE FROM held WHERE computer = ? AND hash = ?",
+                    [(computer, one) for one in before.keys() - theirs.keys()],
+                )
+        finally:
+            con.close()
+
+    def held_by(self, computer: str) -> dict[bytes, int]:
+        """Return the photos that a computer said that it has, with the folder of each one."""
+        con = self.open()
+        try:
+            rows = con.execute("SELECT hash, folder FROM held WHERE computer = ?", (computer,))
+            return dict(rows.fetchall())
+        finally:
+            con.close()
+
+    def find_holders(self, digest: bytes) -> list[str]:
+        """Return the computers that have a photo."""
+        if not self.exists:
+            return []
+        con = self.open()
+        try:
+            rows = con.execute("SELECT computer FROM held WHERE hash = ?", (digest,))
+            return [computer for (computer,) in rows]
+        finally:
+            con.close()
+
+    def files_of(self, hashes: list[bytes]) -> dict[bytes, tuple[str, int]]:
+        """Return how some photos are called, and their size."""
+        con = self.open()
+        try:
+            rows = con.execute(
+                "SELECT p.hash, f.path, f.size FROM photos p JOIN files f ON f.photo_id = p.id"
+                f" WHERE p.hash IN ({','.join('?' * len(hashes))}) ORDER BY f.rowid DESC", hashes,
+            )  # fmt: skip
+            return {digest: (path, size) for digest, path, size in rows}
         finally:
             con.close()
 

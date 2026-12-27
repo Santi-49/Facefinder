@@ -13,13 +13,13 @@ import shutil
 import sqlite3
 import sys
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass, field
+from collections.abc import Callable, Container, Iterable, Iterator
+from dataclasses import dataclass, field, replace
 from itertools import count
 from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
-from . import config, db, move, sync
+from . import cloud, config, db, move, sync
 from .drives import is_file, is_folder, is_there, settle
 from .folders import clean_name, is_theirs
 from .index import SKIPPED, list_files
@@ -56,6 +56,7 @@ class Item:
     source: Path
     target: str  # relative to the folder of the photos
     size: int
+    photo: int = 0  # if it has to be brought from another computer of the house: which one
 
 
 @dataclass
@@ -84,6 +85,8 @@ class _File:
     size: int
     mtime: int
     hash: str  # empty if it is not known, or has changed
+    photo: int = 0
+    is_away: bool = False  # it has to be brought from another computer of the house
 
 
 def _long(path: Path) -> Path:
@@ -132,18 +135,20 @@ def _find_files(
     """Return the files in use, those equal together. With some photos, also those almost equal."""
     rows = con.execute(
         """SELECT d.path, f.path, COALESCE(f.size, 0), COALESCE(f.mtime, 0), f.photo_id,
-                  CASE WHEN f.state = :done THEN p.hash END
-           FROM files f JOIN folders d ON d.id = f.folder_id AND d.active
+                  CASE WHEN f.state IN (:done, :house) THEN p.hash END
+           FROM files f JOIN folders d ON d.id = f.folder_id AND (
+               d.active OR f.state = :house AND (:folders NOTNULL OR :photos NOTNULL))
            JOIN photos p ON p.id = f.photo_id
            WHERE f.state != :missing
              AND (:folders IS NULL OR d.id IN (SELECT value FROM json_each(:folders)))
              AND (:photos IS NULL OR p.id IN (SELECT value FROM json_each(:photos))
                   OR p.stack IN (SELECT stack FROM photos
                                  WHERE id IN (SELECT value FROM json_each(:photos))))
-           ORDER BY f.id""",
+           ORDER BY f.state = :house, f.id""",
         {
             "done": db.DONE,
             "missing": db.MISSING,
+            "house": db.HOUSE,
             "folders": None if folders is None else json.dumps(list(folders)),
             "photos": None if photos is None else json.dumps(list(photos)),
         },
@@ -151,19 +156,29 @@ def _find_files(
     groups: dict[object, list[_File]] = defaultdict(list)
     for order, (root, path, size, mtime, photo, digest) in enumerate(rows):
         key = photo if digest else (order,)
-        groups[key].append(_File(root, path, size, mtime, digest.hex() if digest else ""))
+        groups[key].append(_File(root, path, size, mtime, digest.hex() if digest else "", photo))
     return list(groups.values())
 
 
-def _name_root(root: str, roots: dict[str, str]) -> str:
+def _name_root(root: str, roots: dict[str, str], called: str = "") -> str:
     """Return what a folder is called in the copy, always the same."""
     if root not in roots:
         # Windows paths must be understood in any system, hence the split by hand
-        last = root.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+        last = called or root.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
         name, used = clean_name(last), {other.casefold() for other in roots.values()}
         tries = (name if n == 1 else f"{name} ({n})" for n in count(1))
         roots[root] = next(one for one in tries if one.casefold() not in used)
     return roots[root]
+
+
+def _is_same(file: _File, other: Path) -> bool:
+    """Tell whether a file of the disk is one of the photos, although it may not be here."""
+    if not file.is_away:
+        return _same(Path(file.root, file.path), other)
+    try:
+        return _digest(other, lambda size: None) == file.hash
+    except OSError:
+        return False
 
 
 def check_place(con: sqlite3.Connection, place: Path) -> Path:
@@ -190,9 +205,12 @@ def look(
     folders: Iterable[int] | None = None,
     photos: Iterable[int] | None = None,
     whole: bool = False,
+    near: Container[str] = (),
 ) -> Plan:
     """See what is missing in a place, without writing anything.
 
+    The folders can also be of other computers of the house: see cloud.py. Near are the photos
+    that can be brought from them now, by their contents.
     What is already anywhere in it is not copied again, unless a whole copy is wanted.
     """
     folder = check_place(con, place)
@@ -214,6 +232,7 @@ def look(
         for path, (size, _) in list_files(place)[0].items():
             around[size].append(place / path)
     connected: dict[str, bool] = {}
+    names = db.read_setting(con, cloud.NAMES, {})
     groups = _find_files(con, folders, photos)
     if whole:
         groups = [[file] for group in groups for file in group]
@@ -223,6 +242,8 @@ def look(
         path, size = there[target.casefold()]
         if size != file.size:
             return False
+        if file.is_away:  # it is too much to bring it only to compare
+            return True
         if (entry := listed["files"].get(path)) and entry[:2] == [file.size, file.mtime]:
             return True
         return _same(Path(file.root, file.path), folder / PHOTOS / path)
@@ -235,11 +256,14 @@ def look(
             if file.root not in connected:
                 connected[file.root] = is_folder(Path(file.root))
         file = next((file for file in group if connected[file.root]), None)
+        if file is None and group[0].hash in near:  # also if its own disk is broken
+            file = replace(group[0], is_away=True)
         if file is None:
             plan.away += 1
             continue
         source = Path(file.root, file.path)
-        first = PurePosixPath(_name_root(file.root, plan.roots), file.path)
+        called = names.get(file.root, {}).get("name", "")
+        first = PurePosixPath(_name_root(file.root, plan.roots, called), file.path)
         for number in count(1):
             target = first if number == 1 else first.with_stem(f"{first.stem} ({number})")
             target = target.as_posix()
@@ -248,23 +272,26 @@ def look(
         if target.casefold() in there:
             plan.there += 1
             continue
-        near = around.get(file.size, [])
+        alike = around.get(file.size, [])
         ours = [Path(other.root, other.path) for other in group]
-        if found := next((path for path in near if path in ours), None):
-            plan.only_here += all(path in near for path in ours if is_there(path))
+        if found := next((path for path in alike if path in ours), None):
+            plan.only_here += all(path in alike for path in ours if is_there(path))
         else:
-            found = next((path for path in near if _same(source, path)), None)
+            found = next((path for path in alike if _is_same(file, path)), None)
         if found:
             plan.outside[target] = found.relative_to(place).as_posix()
             continue
         there[target.casefold()] = target, -1  # nobody else can have that name
-        plan.missing.append(Item(source, target, file.size))
+        plan.missing.append(Item(source, target, file.size, file.photo if file.is_away else 0))
         plan.needed += file.size
     plan.free = shutil.disk_usage(place).free
     return plan
 
 
-def fill(plan: Plan, con: sqlite3.Connection, going: Going = lambda size: None) -> int:
+def fill(
+    plan: Plan, con: sqlite3.Connection, going: Going = lambda size: None,
+    bring: Callable[[str, int, Path], object] = lambda kind, photo, to: None,
+) -> int:  # fmt: skip
     """Copy what is missing. It can be cut at any moment. Return how many could not be read."""
     folder, place = plan.folder, plan.folder.parent
     listed = _read_list(folder)
@@ -283,7 +310,11 @@ def fill(plan: Plan, con: sqlite3.Connection, going: Going = lambda size: None) 
                     f"El disco se ha llenado. Faltan {left} fotos o vídeos por copiar."
                 )
             try:
-                stat, digest = _copy(item.source, folder / PHOTOS / item.target, going)
+                target = folder / PHOTOS / item.target
+                if item.photo:
+                    stat, digest = _bring(item, target, going, bring)
+                else:
+                    stat, digest = _copy(item.source, target, going)
                 listed["files"][item.target] = [stat.st_size, int(stat.st_mtime), digest]
                 listed["outside"].pop(item.target, None)
             except OSError as error:
@@ -328,6 +359,27 @@ def _copy(source: Path, target: Path, going: Going) -> tuple[os.stat_result, str
     finally:
         partial.unlink(missing_ok=True)
     return stat, digest.hexdigest()
+
+
+def _bring(
+    item: Item, target: Path, going: Going, bring: Callable[[str, int, Path], object]
+) -> tuple[os.stat_result, str]:
+    """Copy a photo of another computer, in the same way."""
+    target = _long(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    partial = target.with_name(f"{target.name}.part")
+    try:
+        if bring("file", item.photo, partial) is None:
+            raise FileNotFoundError(item.source)
+        digest = _digest(partial, going)
+        with partial.open("rb+") as new:
+            os.fsync(new.fileno())
+        if target.exists():
+            raise FileExistsError(target)
+        partial.rename(target)
+    finally:
+        partial.unlink(missing_ok=True)
+    return target.stat(), digest
 
 
 def _explain(folder: Path) -> None:

@@ -114,6 +114,7 @@ document.addEventListener("error", ({ target }) => {
   if (target.tagName !== "IMG" || !target.src.includes("/media/")) return;
   const tries = Number(target.dataset.tries || 0) + 1;
   target.dataset.tries = tries;
+  if (target.closest('.far')) { target.classList.add('lost'); return; }  // it comes when that computer is on
   target.classList.add(tries > 6 ? "lost" : "waiting");
   if (tries > 6) return;
   const source = target.src.split("?")[0];
@@ -121,11 +122,13 @@ document.addEventListener("error", ({ target }) => {
 }, true);
 document.addEventListener("load", ({ target }) => target.classList?.remove("waiting"), true);
 
+const CLOUDS = { c: 'Está en otro ordenador de casa', C: 'Está en otro ordenador, que ahora no contesta' };
+
 // A photo or a video, from the little that is sent of each one: see photo_tile
 function tile(text) {
-  const [, off, id, copies, length] = text.match(/^(-?)(\d+)(?:x(\d+))?(?:v(.+))?$/);
-  return `<button class="tile${copies ? ' pile' : ''}${off ? ' off' : ''}" data-id="${id}" aria-label="${length ? 'Vídeo' : 'Foto'}">
-    <img src="/media/thumb/${id}" loading="lazy" alt="">${length ? `<span class="length">${length}</span>` : ''}
+  const [, off, cloud, id, copies, length] = text.match(/^(-?)([cC]?)(\d+)(?:x(\d+))?(?:v(.+))?$/);
+  return `<button class="tile${copies ? ' pile' : ''}${off ? ' off' : ''}${cloud === 'C' ? ' far' : ''}" data-id="${id}" aria-label="${length ? 'Vídeo' : 'Foto'}">
+    <img src="/media/thumb/${id}" loading="lazy" alt="">${cloud ? `<svg class="icon cloud" role="img" aria-label="${CLOUDS[cloud]}"><title>${CLOUDS[cloud]}</title><use href="/static/icons.svg#${cloud === 'c' ? 'cloud' : 'cloud-off'}"></use></svg>` : ''}${length ? `<span class="length">${length}</span>` : ''}
     ${copies ? `<span class="copies" title="${copies} casi iguales">${copies}</span>` : ''}<span class="check" data-check></span></button>`;
 }
 

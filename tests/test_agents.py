@@ -115,7 +115,7 @@ def test_nothing_is_written_among_the_photos_nor_on_top_of_another(con, ask, pho
         file = tmp_path / root / "one.jpg"
         file.parent.mkdir()
         file.write_bytes(data)
-        twins.append(SimpleNamespace(path="one.jpg", file=file, size=len(data)))
+        twins.append(SimpleNamespace(path="one.jpg", file=file, size=len(data), is_away=False))
     for _ in range(2):
         assert copy_photos(twins, out) == 0
     assert sorted(path.read_bytes() for path in out.iterdir()) == [b"first", b"the second"]

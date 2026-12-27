@@ -227,7 +227,8 @@ def run(args: argparse.Namespace, con) -> None:
             print(f"{name:<20} {photos:>6} photos  {first or ''}-{last or ''}")
     elif args.command == "find":
         people = [db.person_id(con, name) for name in args.names]
-        photos = db.find_photos(con, people, args.any, args.year_from, args.year_to)
+        found = db.find_photos(con, people, args.any, args.year_from, args.year_to)
+        photos = [photo for photo in found if not photo.is_away]
         if args.copy:
             if is_theirs(con, args.copy):
                 raise SystemExit("That folder has the photos of the user: choose another one.")

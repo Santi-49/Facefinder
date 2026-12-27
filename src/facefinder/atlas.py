@@ -78,7 +78,7 @@ def map_page(lib: Library, search: Search) -> None:
                 if len(in_view) > SHOWN:
                     html(f"Se ven las {SHOWN} primeras; acerca el mapa.", "span").classes("mute")
             tiles(
-                [("", [photo_tile(p) for p in shown])],
+                [("", [photo_tile(lib, p) for p in shown])],
                 "photos untitled",
                 lambda e: opened(e.args),
                 always=False,

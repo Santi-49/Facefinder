@@ -2,7 +2,8 @@
 
 They are paired once, and whoever is let in by one of them is with all the others too. From then on,
 what one of them processed is not processed again in the other, and whatever the user changes in one
-reaches the other. The photos themselves never travel: each computer shows those that it can open.
+reaches the other. The photos stay where they are: the others only ask for those that are opened, as
+cloud.py says.
 What is only in a folder that the user keeps for this computer is never told to the others.
 
 One of them calls and the other answers, so that only one has to be found in the network. A file is
@@ -16,6 +17,7 @@ import json
 import logging
 import re
 import secrets
+import shutil
 import socket
 import sqlite3
 import threading
@@ -26,16 +28,18 @@ from base64 import b64decode, b64encode
 from collections import deque
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
 from importlib.metadata import version
 from itertools import islice
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import numpy as np
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
+from fastapi.responses import FileResponse
 from PIL import Image
 
-from . import db, guard, safe, seen, stock, sync
+from . import cloud, db, guard, safe, seen, stock, sync
 from .content import hash_file
 from .drives import is_left
 from .engine import Face
@@ -58,6 +62,8 @@ SENDING = 10  # seconds since the last thing that was given, to say that it goes
 LOOK = 5  # seconds between two looks at who has the television
 OVERLAP = 3600  # seconds that are told twice, of what has been seen
 CALM = 300  # the same, to tell only what the program has recognised, which nobody waits for
+HOUSE_PHOTOS = "house_photos"  # in the settings, whether those of the others are seen here
+HOUSE_THUMBS = "house_thumbs"  # and whether their small copies come before they are needed
 SEARCH = 180  # seconds between two searches of a computer that does not answer
 PATIENCE = 120  # seconds that an answer may take
 AGAIN = 600  # seconds until the same computer is asked again for all that is pending
@@ -752,7 +758,9 @@ class Sharing:
             con = self._open()
             try:
                 self.said[computer] = "Al día"
-                done = con.execute("SELECT COUNT(*) FROM photos WHERE hash NOTNULL").fetchone()[0]
+                done = con.execute(
+                    "SELECT COUNT(DISTINCT photo_id) FROM files WHERE state = ?", (db.DONE,)
+                ).fetchone()[0]
                 return {
                     "mark": sync.mark(con),
                     "decided": sync.mark(con, decided=True),
@@ -762,6 +770,8 @@ class Sharing:
                     "contents": True,
                     "seen": seen.mark(con),
                     "stock": True,
+                    # If it changes, there may be others to see, although there are as many
+                    "shares": self._mark_shares(con, done),
                     "meets": True,
                     "keeps": True,
                     "version": version("facefinder"),
@@ -909,11 +919,39 @@ class Sharing:
             finally:
                 con.close()
 
+        @router.get("/picture/{kind}/{digest}")
+        def picture(
+            kind: Literal["thumb", "preview", "face", "file"],
+            digest: str,
+            box: str = "",
+            computer: str = Depends(check),
+        ) -> FileResponse:
+            """Give a photo that somebody opens in another computer."""
+            con = self._open()
+            try:
+                hidden = self._private(con, computer)[0]
+                found = None if digest in hidden else stock.list_files(con, digest)
+                face = kind == "face" and found and _find_face(con, found[0], box)
+            except ValueError:
+                raise HTTPException(400) from None
+            finally:
+                con.close()
+            if not found or kind == "face" and not face:
+                raise HTTPException(404)
+            if kind == "file":
+                path = self._media.original(found[0])
+            else:
+                path = self._media.get(kind, face or found[0], hurry=True)
+            if not path:
+                raise HTTPException(404)
+            return FileResponse(path)
+
         @router.get("/stock")
         def list_stock(computer: str = Depends(check)) -> dict:
             con = self._open()
             try:
-                return {"photos": stock.list_shared(con, self._private(con, computer)[0])}
+                shared = stock.list_shared(con, self._private(con, computer)[0])
+                return self._tell_folders(con, computer, shared)
             finally:
                 con.close()
 
@@ -972,6 +1010,115 @@ class Sharing:
             return {"message": answer}
 
         return router
+
+    def _tell_folders(self, con: sqlite3.Connection, computer: str, shared: list[str]) -> dict:
+        """Return some photos with the folder of each one, for those that can choose them."""
+        private = db.read_setting(con, sync.PRIVATE, [])
+        some = db.read_setting(con, sync.SOME, {})
+        used = [
+            (one, Path(path).name or path, one in private)
+            for one, path in con.execute("SELECT id, path FROM folders WHERE active ORDER BY id")
+            if one not in private or computer in some.get(str(one), [])
+        ]
+        return {
+            "photos": shared,
+            "in": stock.find_folders(con, shared, [one for one, *_ in used]),
+            "folders": used,
+        }
+
+    def _mark_shares(self, con: sqlite3.Connection, done: int) -> str:
+        some = [str(db.read_setting(con, name, usual)) for name, usual in
+                ((sync.PRIVATE, []), (sync.SOME, {}))]  # fmt: skip
+        out = con.execute("SELECT COUNT(*), TOTAL(LENGTH(path)) FROM ignored").fetchone()
+        used = con.execute("SELECT TOTAL(id) FROM folders WHERE active").fetchone()
+        return sha256(repr((done, some, out, used)).encode()).hexdigest()[:16]
+
+    # The photos that only the others have: see cloud.py
+
+    def shows_house(self, con: sqlite3.Connection) -> bool:
+        """Tell whether the photos of the other computers are seen here."""
+        return db.read_setting(con, HOUSE_PHOTOS, True)
+
+    def look_again(self) -> None:
+        """Ask all of them again, as what the user wants to see here has changed."""
+        self._stocked.clear()
+        self._pictured = 0
+
+    def is_on(self, computer: str) -> bool:
+        """Tell whether a computer of the house answers now, and gives its photos."""
+        pair = self.pairs().get(computer, {})
+        return computer not in self._off and bool(pair.get("safe"))
+
+    def find_holders(self, photo: int) -> list[tuple[str, dict]]:
+        """Return the computers of the house that have a photo, first those that answer now."""
+        con = self._open()
+        try:
+            row = con.execute("SELECT hash FROM photos WHERE id = ?", (photo,)).fetchone()
+        finally:
+            con.close()
+        pairs = self.pairs()
+        some = self._stock.find_holders(row[0]) if row and row[0] and pairs else []
+        found = [(one, pairs[one]) for one in some if one in pairs]
+        return sorted(found, key=lambda one: not self.is_on(one[0]))
+
+    def is_near(self, photo: int) -> bool:
+        """Tell whether some computer that has a photo answers now."""
+        return any(self.is_on(one) for one, _ in self.find_holders(photo))
+
+    def list_near(self) -> set[str]:
+        """Return all the photos that can be brought now, by their contents."""
+        if not self._stock.exists:
+            return set()
+        some = [self._stock.held_by(one) for one in self.pairs() if self.is_on(one)]
+        return {digest.hex() for theirs in some for digest in theirs}
+
+    def _near(self, photo: int) -> list[dict]:
+        near = []
+        for one, pair in self.find_holders(photo):
+            place = self._places.get(one)
+            if not pair.get("ip") and place:
+                pair |= {"ip": place[0], "port": place[1]}
+            if self.is_on(one) and pair.get("ip"):
+                near.append(pair)
+        return near
+
+    def bring_picture(self, kind: str, item: int, to: Path | None = None) -> bytes | None:
+        """Bring a copy of a photo or a face, or its own file to a place, if somebody has it."""
+        con = self._open()
+        try:
+            photo, box = item, ""
+            if kind == "face":
+                row = con.execute(
+                    "SELECT photo_id, x, y, w, h FROM faces WHERE id = ?", (item,)
+                ).fetchone()
+                if not row:
+                    return None
+                photo, box = row[0], "?box=" + ",".join(map(str, row[1:]))
+            row = con.execute("SELECT hash FROM photos WHERE id = ?", (photo,)).fetchone()
+        finally:
+            con.close()
+        for pair in self._near(photo):
+            try:
+                return self._get(pair, f"picture/{kind}/{row[0].hex()}{box}", to)
+            except (ShareError, ConnectionError):
+                continue
+        return None
+
+    def _show_house(self, con: sqlite3.Connection, computer: str) -> None:
+        """Leave here what another one has, to find it and see it from this one."""
+
+        def keep(con: sqlite3.Connection, file: int, told: dict) -> None:
+            if told.get("only"):  # before, as then it would already be known here
+                self._keep_only(con, file, told, str(told.get("from") or computer))
+            unpack(con, file, told)
+
+        if self.shows_house(con):
+            new = cloud.update(con, self._stock, computer, keep, lambda: not self.busy())
+            if new:
+                log.info("%d photos of another computer can be seen here", new)
+                if sync.is_on(con):
+                    sync.name_faces(con)
+                self.recognise()
 
     def _thumb(self, con: sqlite3.Connection, digest: str) -> str | None:
         row = con.execute("SELECT id FROM photos WHERE hash = ?", (bytes.fromhex(digest),))
@@ -1120,6 +1267,25 @@ class Sharing:
         except (OSError, ValueError) as error:
             raise ConnectionError(str(error)) from None
 
+    def _get(self, pair: dict, path: str, to: Path | None = None) -> bytes | None:
+        """Ask for a file. It only goes to who can talk without being heard."""
+        if not pair.get("safe"):
+            raise ConnectionError
+        if self._me is None:
+            self._ask(pair, "mark")
+        url = f"https://{pair['ip']}:{pair.get('port', 8123) + 1}/compartir/{pair['key']}/{path}"
+        try:
+            with safe.opener(self._me, pair["key"]).open(url, timeout=30) as answer:
+                if not to:
+                    return answer.read(guard.MOST_KNOWN)
+                with to.open("wb") as target:
+                    shutil.copyfileobj(answer, target, 1 << 20)
+                return b""
+        except urllib.error.HTTPError as error:
+            raise ShareError(OLD) from error
+        except OSError as error:
+            raise ConnectionError(str(error)) from None
+
     def _reach(self, computer: str, pair: dict) -> bool:
         """Tell whether a computer answers, looking for it if it has another address."""
         for again in (False, True):
@@ -1199,11 +1365,13 @@ class Sharing:
     def _stock_up(self, con: sqlite3.Connection, computer: str, pair: dict) -> None:
         """Keep what another one has processed, for when its photos come here."""
         before, at = self._stocked.get(computer, (-1, 0.0))
-        if not pair.get("stock") or pair["done"] == before or self.busy():
+        now = pair.get("shares", pair["done"])
+        if not pair.get("stock") or now == before or self.busy():
             return
         if at and time.monotonic() - at < STOCK_EVERY:
             return
-        theirs = self._ask(pair, "stock")["photos"]
+        listed = self._ask(pair, "stock")
+        theirs = listed["photos"]
         here = [row[0].hex() for row in con.execute(
             "SELECT p.hash FROM photos p WHERE p.hash NOTNULL AND EXISTS ("
             "SELECT 1 FROM files WHERE photo_id = p.id AND state = ?)", (db.DONE,))]  # fmt: skip
@@ -1214,8 +1382,18 @@ class Sharing:
 
         self.said[computer] = "Guardando lo que ha procesado"
         self._stock.fill(here, theirs, ask, lambda: not self.busy())
+        where = listed.get("in") or [0] * len(theirs)
+        self._stock.note_held(
+            computer, {bytes.fromhex(one): int(i) for one, i in zip(theirs, where, strict=True)}
+        )
+        names = {
+            int(folder): {"name": str(name)[:100], "only": bool(only)}
+            for folder, name, only in listed.get("folders", [])
+        }
+        cloud.note_names(con, computer, names or {0: {"name": pair["name"], "only": False}})
+        self._show_house(con, computer)
         if not self.busy():  # else it goes on the next time
-            self._stocked[computer] = pair["done"], time.monotonic()
+            self._stocked[computer] = now, time.monotonic()
         self.said[computer] = "Al día"
 
     def _bring(self, con, computer: str, pair: dict, stop: threading.Event, step: Callable) -> int:
@@ -1393,8 +1571,10 @@ class Sharing:
         if done <= self._pictured:
             return
         rows = con.execute(
-            "SELECT id, hash FROM photos WHERE hash NOTNULL AND id > ? ORDER BY year DESC, id",
-            (self._pictured,),
+            "SELECT id, hash FROM photos p WHERE hash NOTNULL AND id > ?1 AND (?2 OR EXISTS ("
+            " SELECT 1 FROM files WHERE photo_id = p.id AND state != ?3))"
+            " ORDER BY year DESC, id",
+            (self._pictured, db.read_setting(con, HOUSE_THUMBS, False), db.HOUSE),
         ).fetchall()
         missing = [row for row in rows if not self._media.path("thumb", row[0]).exists()]
         for first in range(0, len(missing), WHOLE):
@@ -1435,6 +1615,11 @@ class Sharing:
 
     def round(self) -> None:
         """Bring everybody up to date once."""
+        con = self._open()
+        try:
+            cloud.leave(con, self.pairs() if self.shows_house(con) else [])
+        finally:
+            con.close()
         for computer, pair in self.pairs().items():
             con = self._open()
             try:
@@ -1524,6 +1709,16 @@ def _seen_from_here(page: str, ip: str) -> str:
     """Return the page for the television of a computer, only if it is really of that one."""
     found = re.fullmatch(r"http://[\w.-]+(:\d+/[\w-]+/tv)", page)
     return f"http://{ip}{found[1]}" if found else ""
+
+
+def _find_face(con: sqlite3.Connection, photo: int, box: str) -> int | None:
+    """Return the face that is in a place of a photo."""
+    x, y, w, h = map(int, box.split(","))
+    row = con.execute(
+        "SELECT id FROM faces WHERE photo_id = ? AND w > 0"
+        " ORDER BY ABS(x - ?) + ABS(y - ?) + ABS(w - ?) + ABS(h - ?) LIMIT 1", (photo, x, y, w, h),
+    ).fetchone()  # fmt: skip
+    return row and row[0]
 
 
 MOST_SENT = 500  # photos put in the queue of another computer at once

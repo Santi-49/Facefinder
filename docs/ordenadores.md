@@ -14,7 +14,7 @@ volver.
 
 | Se comparte | No se comparte |
 | --- | --- |
-| Caras, personas, grupos y cumpleaños | Las fotos: cada uno ve las que puede abrir |
+| Caras, personas, grupos y cumpleaños | Los archivos de las fotos: se ven, pero no se copian |
 | El nombre, las etiquetas y la portada de los viajes | |
 | Lugares, fechas, viajes quitados y lo necesario para buscar | Las carpetas que salen en la tele |
 | Fotos que quitaste de la tele y las que ya se han visto | Los «Grupo 1» sin nombre |
@@ -41,9 +41,25 @@ volver.
 - **Si uno tiene pocas fotos:** reconoce igual a quien ya conocen los demás, también en las fotos que
   ya tenía procesadas.
 - **Dos personas con el mismo nombre:** si no se parecen, lo pregunta en Biblioteca.
-- **Quién aparece:** en cada ordenador, solo las personas que salen en alguna foto que él tiene.
 - **Nombre:** se pone al emparejar los dos primeros. De serie, «Casa». Se cambia en Biblioteca.
 - **Quitar de la casa** o **Salir de esta casa:** cada uno se queda con lo que sabe.
+
+## Las fotos de los otros ordenadores
+
+Las que otro ordenador comparte contigo salen también aquí, en Fotos, Personas, Viajes y el mapa, y en
+las búsquedas. Hace falta la 1.37 en los dos.
+
+- **Con una nube:** no están en este ordenador. Al abrirlas se traen, y después ya se ven solas.
+- **Con la nube tachada:** ese ordenador no contesta. Se ven las que ya habías abierto. Para verlas
+  todas, en Biblioteca, «Miniaturas con el otro apagado». Ocupan unos 1,3 GB cada 42.000 fotos.
+- **Guardar una copia aquí:** al abrir la foto, trae el archivo original.
+- **Solo las de aquí, o solo las otras:** en Fotos, en los filtros.
+- **En la copia de seguridad:** «Solo algunas carpetas» las enseña en «De la casa» y en «Solo
+  contigo», sin marcar ninguna. Se traen por el wifi.
+- **Si se rompe tu disco:** las fotos que también tenga otro ordenador se siguen viendo, y la copia de
+  seguridad las trae de él.
+- **En la tele no salen** desde este ordenador: las pone el que las tiene, o el disco.
+- **Para no verlas:** en Biblioteca, «Sus fotos, también aquí», «No».
 
 ## Seguridad
 

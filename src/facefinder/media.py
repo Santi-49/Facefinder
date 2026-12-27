@@ -64,6 +64,8 @@ class Media:
         self._cache = cache
         self._disk = threading.Semaphore(2)  # more readers only make a hard disk slower
         self._unreadable: set[int] = set()
+        # Brings a copy of what only another computer of the house has: see share.py
+        self.away: Callable[..., bytes | None] = lambda kind, item, to=None: None
 
     def path(self, kind: str, item: int) -> Path:
         """Return where a copy lives. kind is 'thumb', 'face' or 'preview'."""
@@ -109,7 +111,7 @@ class Media:
         copy = self.path("film", video).with_suffix(".mp4")
         if copy.exists():
             return copy
-        source = self.original(video)
+        source = self.original(video) or self._bring_film(video)
         if source is None:
             return None
         partial = copy.with_suffix(f".{threading.get_ident()}")
@@ -125,9 +127,31 @@ class Media:
             return None
         finally:
             partial.unlink(missing_ok=True)
-        films = sorted(copy.parents[1].rglob("*.mp4"), key=lambda path: path.stat().st_mtime)
+        films = [*copy.parents[1].rglob("*.mp4"), *copy.parents[1].rglob("*-casa.*")]
+        films = sorted(set(films), key=lambda path: path.stat().st_mtime)
         for old in films[:-MOST_FILMS]:
             old.unlink(missing_ok=True)
+        return copy
+
+    def _bring_film(self, video: int) -> Path | None:
+        """Bring a video that only another computer has, to see it here."""
+        con = sqlite3.connect(self._database)
+        try:
+            row = con.execute("SELECT path FROM files WHERE photo_id = ?", (video,)).fetchone()
+        finally:
+            con.close()
+        if not row:
+            return None
+        copy = self.path("film", video).with_name(f"{video}-casa{Path(row[0]).suffix.lower()}")
+        if not copy.exists():
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            partial = copy.with_suffix(f".{threading.get_ident()}")
+            try:
+                if self.away("file", video, partial) is None:
+                    return None
+                partial.replace(copy)
+            finally:
+                partial.unlink(missing_ok=True)
         return copy
 
     def size(self, file: Path) -> tuple[int, int]:
@@ -146,19 +170,23 @@ class Media:
                 row = con.execute("SELECT photo_id FROM faces WHERE id = ?", (item,)).fetchone()
                 photo = row and row[0]
             files = db.files_of(con, photo) if photo not in self._unreadable else []
-            if not files:
-                return
             faces = con.execute(
                 "SELECT id, second, x, y, w, h FROM faces WHERE photo_id = ? AND w > 0", (photo,)
             ).fetchall()
         finally:
             con.close()
+        if not files:
+            if photo and photo not in self._unreadable and (data := self.away(kind, item)):
+                self.save(kind, item, data)
+            return
         with contextlib.nullcontext() if hurry else self._disk:
             if self.path(kind, item).exists():  # made while waiting
                 return
             file = next((file for file in files if is_there(file)), None)
-            if file is None:
-                return  # the drive may be connected later on
+            if file is None:  # the drive may be connected later on, or another computer has it
+                if data := self.away(kind, item):
+                    self.save(kind, item, data)
+                return
             try:
                 if is_video(file):
                     self._from_video(file, photo, faces)

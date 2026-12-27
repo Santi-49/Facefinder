@@ -28,7 +28,7 @@ from typing import NamedTuple
 import numpy as np
 
 from . import safe
-from .db import from_blobs, read_setting, to_blob
+from .db import HOUSE, from_blobs, read_setting, to_blob
 from .families import replace
 from .folders import is_theirs
 from .people import is_named
@@ -320,8 +320,10 @@ def find_private(con: sqlite3.Connection, computer: str | None = None) -> tuple[
         return set(), alone
     with_us = [key.upper() for kind, key in kept if kind == "photo"]
     given = json.dumps(private), json.dumps(with_us)
-    photos = """SELECT p.id FROM photos p WHERE EXISTS (SELECT 1 FROM files WHERE photo_id = p.id)
-        AND NOT EXISTS (SELECT 1 FROM files WHERE photo_id = p.id
+    # That another computer has it too changes nothing: it is not told from here
+    photos = f"""SELECT p.id FROM photos p WHERE EXISTS (
+            SELECT 1 FROM files WHERE photo_id = p.id AND state != {HOUSE})
+        AND NOT EXISTS (SELECT 1 FROM files WHERE photo_id = p.id AND state != {HOUSE}
                         AND folder_id NOT IN (SELECT value FROM json_each(?1)))
         UNION SELECT id FROM photos WHERE json_array_length(?2) AND HEX(hash) IN (
             SELECT value FROM json_each(?2))"""

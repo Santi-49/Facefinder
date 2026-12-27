@@ -276,7 +276,8 @@ def _search(args: argparse.Namespace, con: sqlite3.Connection) -> dict:
         "photos": [
             {
                 "id": photo.id,
-                "file": str(photo.file),
+                # Without a file it is only in another computer of the house
+                "file": None if photo.is_away else str(photo.file),
                 "date": photo.taken or photo.year,
                 "place": photo.place,
                 "seconds": photo.duration,
@@ -292,7 +293,7 @@ def _export(args: argparse.Namespace, con: sqlite3.Connection) -> dict:
         raise AgentError(f"{folder} is a file.")
     if is_theirs(con, folder):
         raise AgentError(f"{folder} has the photos of the user, and nothing is written there.")
-    photos = _find(args, con)
+    photos = [photo for photo in _find(args, con) if not photo.is_away]
     if not photos:
         raise AgentError("There are no photos like that.")
     # What is already there stays as it is

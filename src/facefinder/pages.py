@@ -17,6 +17,7 @@ from nicegui import run, ui
 
 from . import dates, db, families, folders, off_television, people, startup, trip_move
 from .absorb import Candidate, candidates
+from .cloud import list_house_folders
 from .family_menu import FamilyMenu
 from .folds import FEW, Folds
 from .gallery import copy_photos
@@ -62,6 +63,7 @@ WORTH_NAMING = 20  # photos. Less in a small collection
 
 LONG = 10 * 60  # seconds that make a video a long one
 KINDS = {"fotos": "Fotos", "videos": "Vídeos", "largos": "Vídeos largos"}
+PLACES = {"aqui": "En este ordenador", "casa": "En los otros"}
 ORDERS = {"": "Más recientes", "antiguas": "Más antiguas", "nuevas": "Añadidas hace poco"}
 LONGEST = {"duracion": "Más largos"}  # only for videos
 NAMES_SHOWN = 4  # in the title of a search
@@ -89,6 +91,7 @@ class Search:
     kind: str = ""  # one of KINDS
     month: int = 0
     order: str = ""  # one of ORDERS or LONGEST
+    where: str = ""  # one of PLACES
     every: bool = False  # without looking for anything, also the photos with nobody
 
     @classmethod
@@ -108,6 +111,7 @@ class Search:
             query["tipo"] if query.get("tipo") in KINDS else "",
             int(query["mes"]) if query.get("mes") in map(str, range(1, 13)) else 0,
             query["orden"] if query.get("orden") in ORDERS | LONGEST else "",
+            query["donde"] if query.get("donde") in PLACES else "",
             query.get("ver") == "todas",
         )
 
@@ -124,6 +128,7 @@ class Search:
             "tipo": self.kind,
             "mes": str(self.month or ""),
             "orden": self.order,
+            "donde": self.where,
             "ver": "todas" if self.every else "",
         }
         return f"{page}?" + "&".join(f"{key}={value}" for key, value in parts.items() if value)
@@ -156,7 +161,7 @@ class Search:
     @property
     def filters(self) -> int:
         """Count the filters in use among those behind the button."""
-        others = bool(self.kind) + bool(self.month)
+        others = bool(self.kind) + bool(self.month) + bool(self.where)
         return self.alone + (not self.piles) + len(self.ages) + others
 
     @property
@@ -183,6 +188,8 @@ class Search:
     def allows(self, photo: db.Photo) -> bool:
         """Tell whether a photo is of the kind and the month asked for."""
         if self.kind and (self.kind != "fotos") != (photo.duration is not None):
+            return False
+        if self.where and (self.where == "casa") != photo.is_away:
             return False
         if self.kind == "largos" and photo.duration < LONG:
             return False
@@ -318,7 +325,7 @@ async def copy_out(lib: Library, title: str, photos: list[db.Photo]) -> None:
         tell(str(error))
         return
     tell(f"Copiando {count(len(photos), 'foto', 'fotos')}…")
-    failed = await run.io_bound(copy_photos, photos, folder)
+    failed = await run.io_bound(copy_photos, photos, folder, lib.media.away)
     done = count(len(photos) - failed, "foto copiada", "fotos copiadas")
     text = f"{done} en {folder.name}."
     if failed:
@@ -653,6 +660,9 @@ def photos_page(lib: Library, search: Search) -> None:
                     lambda e: update(month=int(e.args)),
                     js_handler="(e) => emit(e.target.value)",
                 )
+                if search.where or list_house_folders(lib.con):
+                    switch({"Todas": "", **{text: key for key, text in PLACES.items()}},
+                           search.where, lambda value: update(where=value))  # fmt: skip
                 if names:
                     option(
                         f"Solo {names}, sin nadie más",
@@ -721,7 +731,7 @@ def photos_page(lib: Library, search: Search) -> None:
             moments = {i: second for group in groups for i, second in group.moments.items()}
             off = off_television.find(lib.con)
             tiles(
-                [(title, [photo_tile(p, sizes.get(p.stack, 1), p.id in off) for p in photos])
+                [(title, [photo_tile(lib, p, sizes.get(p.stack, 1), p.id in off) for p in photos])
                  for title, photos in sections],
                 "photos",
                 lambda e: clicked(e.args, shown, moments),

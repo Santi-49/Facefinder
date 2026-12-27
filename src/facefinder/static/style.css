@@ -581,3 +581,9 @@ html:has(.top.own) { &::-webkit-scrollbar { width: 14px; } &::-webkit-scrollbar-
 .steps i { flex: none; display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border: 2px solid var(--line); border-radius: 50%; } .steps i svg { width: 16px; height: 16px; }
 .steps b { flex: 1; font-weight: 600; } .steps small { color: var(--mute); font-size: 15px; font-variant-numeric: tabular-nums; }
 .steps .done b { color: var(--mute); font-weight: 400; } .steps .done i { border-color: var(--accent); background: var(--accent); color: var(--bg); }
+
+/* What only another computer of the house has */
+.tile .cloud { position: absolute; z-index: 2; right: 8px; bottom: 8px; box-sizing: border-box; width: 26px; height: 26px; padding: 4px; border-radius: 13px; background: rgb(0 0 0 / .6); color: #fff; }
+.tile.far:has(.lost)::after { content: "En otro ordenador"; }
+.where { display: flex; align-items: center; gap: 8px; }
+h3.group { margin: 22px 0 8px; font-size: 17px; font-weight: 600; }

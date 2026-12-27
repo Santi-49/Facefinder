@@ -7,21 +7,23 @@ from test_share import House, house  # noqa: F401
 
 from facefinder import db, share, sync
 
+OURS = "folder_id IN (SELECT id FROM folders WHERE active)"
+
 
 def leave(house: House, move=lambda folder: None) -> None:  # noqa: F811
     """The second has no photos while it hears of all. Then they come, and nobody answers."""
     two = house.two.con
     with two:
-        two.execute("UPDATE files SET state = ?", (db.MISSING,))
+        two.execute(f"UPDATE files SET state = ? WHERE {OURS}", (db.MISSING,))
     house.two.sharing.round()
     house.two.sharing.round()
     with two:
-        two.execute("UPDATE files SET state = ?", (db.PENDING,))
+        two.execute(f"UPDATE files SET state = ? WHERE {OURS}", (db.PENDING,))
     house.off = True
 
 
 def states(con) -> dict[str, int]:
-    return dict(con.execute("SELECT path, state FROM files"))
+    return dict(con.execute(f"SELECT path, state FROM files WHERE {OURS}"))
 
 
 def test_photos_that_come_later_need_nobody(house):  # noqa: F811
@@ -40,7 +42,9 @@ def test_with_another_name_they_are_read(house):  # noqa: F811
     con = house.two.con
     (house.two.folder / "2012" / "a.png").rename(house.two.folder / "2012" / "other.png")
     with con:
-        con.execute("UPDATE files SET path = '2012/other.png' WHERE path = '2012/a.png'")
+        con.execute(
+            f"UPDATE files SET path = '2012/other.png' WHERE path = '2012/a.png' AND {OURS}"
+        )
     assert house.bring() == 2 and states(con)["2012/other.png"] == db.DONE
 
 

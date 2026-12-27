@@ -3,7 +3,7 @@
 import logging
 import shutil
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from itertools import count
 from pathlib import Path
 
@@ -61,13 +61,22 @@ def place_copy(photo: Photo, folder: Path) -> Path | None:
             return None
 
 
-def copy_photos(photos: Iterable[Photo], folder: Path) -> int:
-    """Copy photos to one folder. Return how many could not be read."""
+def copy_photos(
+    photos: Iterable[Photo], folder: Path,
+    bring: Callable[[str, int, Path], object] = lambda kind, photo, to: None,
+) -> int:  # fmt: skip
+    """Copy photos to one folder, bringing those of other computers. Return how many failed."""
     folder.mkdir(parents=True, exist_ok=True)
     failed = 0
     for photo in photos:
         try:
-            if place := place_copy(photo, folder):
+            if (place := place_copy(photo, folder)) and photo.is_away:
+                partial = place.with_name(f"{place.name}.part")
+                if bring("file", photo.id, partial) is None:
+                    partial.unlink(missing_ok=True)
+                    raise FileNotFoundError(photo.file)
+                partial.rename(place)
+            elif place:
                 shutil.copy2(photo.file, place)
         except OSError as error:
             log.warning("Not copied %s: %s", photo.file, error)

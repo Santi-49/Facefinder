@@ -12,6 +12,7 @@ from pathlib import Path
 from nicegui import app, run, ui
 
 from . import db, people, remind
+from .cloud import computer_of
 from .engine import Engine
 from .families import Family, list_families, split
 from .fetch import Fetcher
@@ -310,11 +311,16 @@ def tiles(
                  js_handler="(event) => emit(event.detail)")  # fmt: skip
 
 
-def photo_tile(photo: db.Photo, copies: int = 1, off: bool = False) -> str:
+def photo_tile(lib: Library, photo: db.Photo, copies: int = 1, off: bool = False) -> str:
     """Return what app.js needs to make a tile: all the photos are too many to send them whole.
 
-    '12x3' are three photos almost equal, and '14v2:05' is a video. '-12' is not for the television.
+    '12x3' are three photos almost equal, and '14v2:05' is a video. '-12' is not for the television,
+    'c12' is in another computer of the house, and 'C12' in one that does not answer.
     """
+    if photo.is_away:
+        near = lib.sharing and lib.sharing.is_on(computer_of(photo.folder))
+        mark = "c" if near else "C"
+        return f"{mark}{photo.id}" + (f"v{write_time(photo.duration)}" if photo.duration else "")
     pile = f"x{copies}" if copies > 1 else ""
     mark = "-" if off else ""
     return f"{mark}{photo.id}{pile}" + (f"v{write_time(photo.duration)}" if photo.duration else "")
@@ -748,9 +754,9 @@ async def ask_who(lib: Library, folder: Folder) -> bool:
     chosen = set(now or [])
     with ui.dialog() as dialog, ui.element("div").classes("ask"):
         html(f"¿Con quién compartes «{escape(folder.path.name or str(folder.path))}»?", "h2")
-        html("Sabrán quién sale y qué se ve en estas fotos. Las fotos no se copian.", "p").classes(
-            "mute"
-        )
+        html(
+            "Verán estas fotos y quién sale en ellas. Los archivos siguen solo aquí.", "p"
+        ).classes("mute")
 
         @ui.refreshable
         def choice() -> None:

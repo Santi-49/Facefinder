@@ -447,7 +447,8 @@ async def trip_page(lib: Library, key: str) -> None:
         by_day = groupby(shown, key=lambda photo: (photo.taken or "")[:10])
         off = off_television.find(lib.con)
         tiles(
-            [(_day(day, trip), [photo_tile(p, sizes.get(p.stack, 1), p.id in off) for p in some])
+            [(_day(day, trip),
+              [photo_tile(lib, p, sizes.get(p.stack, 1), p.id in off) for p in some])
              for day, some in by_day],
             "photos", lambda e: clicked(e.args), always=False,
             keys={"t": take_off, "v": move, "delete": take_out},
