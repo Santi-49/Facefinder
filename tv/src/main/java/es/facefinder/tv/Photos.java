@@ -34,11 +34,19 @@ final class Photos {
     private static final String NOW = "android.media.EXTRA_VOLUME_STREAM_VALUE";
     private static final String BEFORE = "android.media.EXTRA_PREV_VOLUME_STREAM_VALUE";
 
+    /** Only something in the same house, as the page can use the disk of the television. */
+    private static final String HOUSE = "http://(10\\.\\d+|192\\.168|172\\.(1[6-9]|2\\d|3[01]))"
+            + "\\.\\d+\\.\\d+(:\\d+)?/.*";
+
     private Photos() {}
+
+    private static boolean isHouse(String address) {
+        return address != null && address.matches(HOUSE);
+    }
 
     /** Remember where the computer is. It is given once, when installing the app. */
     static void setAddress(Context context, String address) {
-        if (address != null && address.startsWith("http://")) {
+        if (isHouse(address)) {
             preferences(context).edit().putString(ADDRESS, address).remove(NOW_AT).remove(Disk.ALONE).apply();
         }
     }
@@ -48,7 +56,7 @@ final class Photos {
      * forgotten: it does it while that one is off, and what is in the disk comes from it.
      */
     static void move(Context context, String address) {
-        if (address.startsWith("http://")) {
+        if (isHouse(address)) {
             preferences(context).edit().putString(NOW_AT, address).apply();
         }
     }
@@ -69,7 +77,7 @@ final class Photos {
             }
         }
         for (String address : preferences(context).getString(OTHERS, "").split(" ")) {
-            if (address.startsWith("http://") && !all.contains(address)) {
+            if (isHouse(address) && !all.contains(address)) {
                 all.add(address);
             }
         }
@@ -96,6 +104,12 @@ final class Photos {
         view.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);
         Handler handler = new Handler(Looper.getMainLooper());
         view.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView web, WebResourceRequest request) {
+                String address = request.getUrl().toString();
+                return !isHouse(address) && !address.startsWith(Disk.PAGE); // it does not go there
+            }
+
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView web, WebResourceRequest request) {
                 String address = request.getUrl().toString();
