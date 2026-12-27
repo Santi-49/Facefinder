@@ -31,6 +31,9 @@ def _context(kind: int) -> ssl.SSLContext:
         context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
     context.minimum_version = context.maximum_version = ssl.TLSVersion.TLSv1_2
     context.set_ciphers(CIPHERS)
+    # That of truststore also looks for a certificate, and here there is none: the key is enough
+    real = _inside(context)
+    real.sslsocket_class, real.sslobject_class = ssl.SSLSocket, ssl.SSLObject
     return context
 
 
