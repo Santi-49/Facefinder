@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.30.6](https://github.com/Santi-49/Facefinder/compare/v1.30.5...v1.30.6) (2026-12-27)
+
+
+### Bug Fixes
+
+* open also when the disk of the photos is broken ([bad4959](https://github.com/Santi-49/Facefinder/commit/bad49592e50b0f6bc7a0f9faf7c567ea559a6f5c))
+
 ## [1.30.5](https://github.com/Santi-49/Facefinder/compare/v1.30.4...v1.30.5) (2026-12-26)
 
 
