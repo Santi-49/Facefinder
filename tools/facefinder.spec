@@ -18,6 +18,9 @@ found = Analysis(
 # What is never used: OpenCV only sees pictures here, as the videos are read with PyAV
 UNUSED = ("opencv_videoio_ffmpeg", "_avif.")
 found.binaries = [file for file in found.binaries if not any(name in file[0] for name in UNUSED)]
+# Nor twice what already comes in the folder of its library, which is where it is looked for
+theirs = {Path(name).name for name, *_ in found.binaries if Path(name).parent.suffix == ".libs"}
+found.binaries = [file for file in found.binaries if file[0] not in theirs]
 program = EXE(
     PYZ(found.pure),
     found.scripts,

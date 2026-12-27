@@ -29,6 +29,8 @@ jobs:
         run: |
           $done = Start-Process dist/Facefinder/Facefinder.exe people -Wait -PassThru
           if ($done.ExitCode -ne 0) { throw "It does not start" }
+          $done = Start-Process dist/Facefinder/Facefinder.exe "check $env:RUNNER_TEMP\check.txt" -Wait -PassThru
+          if ($done.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\check.txt"; throw "Something is missing" }
           Remove-Item dist/Facefinder/data -Recurse
       - name: Show what takes most of the space
         run: |
