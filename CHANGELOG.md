@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.32.0](https://github.com/Santi-49/Facefinder/compare/v1.31.0...v1.32.0) (2026-12-27)
+
+
+### Features
+
+* leave the television alone with its disk until somebody takes it back ([691db64](https://github.com/Santi-49/Facefinder/commit/691db6400e9bd2771f83e0fbd299c53d265f5659))
+
 ## [1.31.0](https://github.com/Santi-49/Facefinder/compare/v1.30.6...v1.31.0) (2026-12-27)
 
 
