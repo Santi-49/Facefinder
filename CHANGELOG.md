@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.31.0](https://github.com/Santi-49/Facefinder/compare/v1.30.6...v1.31.0) (2026-12-27)
+
+
+### Features
+
+* one disk for the backup and the television, and a button to eject the one of the photos ([1e14501](https://github.com/Santi-49/Facefinder/commit/1e145013a7f67b8b26caade4bd87596f60dc5a2f))
+
 ## [1.30.6](https://github.com/Santi-49/Facefinder/compare/v1.30.5...v1.30.6) (2026-12-27)
 
 
