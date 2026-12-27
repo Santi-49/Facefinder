@@ -610,6 +610,7 @@ def serve(saver: Saver, media: Media, others: Callable[[], list[str]] = lambda: 
         photo = wanted.get(name)
         if not photo:
             raise HTTPException(404)
+        saver.note_sent()
         path = media.path("disk", photo.id).with_suffix(Path(name).suffix)
         con = db.join(saver.database)
         try:

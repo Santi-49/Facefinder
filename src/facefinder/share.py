@@ -53,6 +53,7 @@ WHOLE = 100  # the same, with their pictures
 READ = 40  # the same, when they have to be read
 AHEAD = 3  # requests that are answered while others are being kept
 EVERY = 15  # seconds between two rounds
+SENDING = 10  # seconds since the last thing that was given, to say that it goes on
 LOOK = 5  # seconds between two looks at who has the television
 OVERLAP = 3600  # seconds that are told twice, of what has been seen
 CALM = 300  # the same, to tell only what the program has recognised, which nobody waits for
@@ -307,6 +308,7 @@ class Sharing:
         self._places: dict[str, tuple[str, int]] = {}  # from where the others call
         self._shown: dict[str, float] = {}  # when each one last had the television
         self.said: dict[str, str] = {}  # how it goes with each one
+        self._told_at: dict[str, float] = {}  # when something of the photos was given to each one
         self.going: Progress | None = None  # while it brings what is processed
         self._stock = stock.Stock(database)
         self._stocked: dict[str, tuple[int, float]] = {}  # how many each one had, and when
@@ -595,6 +597,15 @@ class Sharing:
         self._known = None if taken else self._known
         return taken
 
+    def sending(self) -> list[str]:
+        """Return the computers that are bringing now what this one processed."""
+        now, pairs = time.monotonic(), self.pairs()
+        some = dict(self._told_at)
+        return [one for one, at in some.items() if now - at < SENDING and one in pairs]
+
+    def _note_sent(self, computer: str) -> None:
+        self._told_at[computer] = time.monotonic()
+
     def door(self) -> APIRouter:
         """Return what the computers paired with this one use."""
 
@@ -603,6 +614,10 @@ class Sharing:
                 if secrets.compare_digest(pair["key"].encode(), key.encode()):
                     return computer
             raise HTTPException(404)
+
+        def gives(computer: str = Depends(check)) -> str:
+            self._note_sent(computer)
+            return computer
 
         router = APIRouter(prefix="/compartir/{key}")
 
@@ -695,7 +710,7 @@ class Sharing:
 
         @router.post("/photos")
         def photos(
-            files: Annotated[list, Body(embed=True, max_length=AT_ONCE)], _: str = Depends(check)
+            files: Annotated[list, Body(embed=True, max_length=AT_ONCE)], _: str = Depends(gives)
         ) -> dict:
             con = self._open()
             try:
@@ -707,7 +722,7 @@ class Sharing:
         def known(
             files: Annotated[list, Body(max_length=AT_ONCE)],
             alike: Annotated[bool, Body()] = False,
-            _: str = Depends(check),
+            _: str = Depends(gives),
         ) -> dict:
             con = self._open()
             try:
@@ -745,7 +760,7 @@ class Sharing:
 
         @router.post("/contents")
         def contents(
-            files: Annotated[list, Body(embed=True, max_length=READ)], _: str = Depends(check)
+            files: Annotated[list, Body(embed=True, max_length=READ)], _: str = Depends(gives)
         ) -> dict:
             con = self._open()
             try:
@@ -759,7 +774,7 @@ class Sharing:
 
         @router.post("/pictures")
         def pictures(
-            hashes: Annotated[list, Body(embed=True, max_length=WHOLE)], _: str = Depends(check)
+            hashes: Annotated[list, Body(embed=True, max_length=WHOLE)], _: str = Depends(gives)
         ) -> dict:
             con = self._open()
             try:
@@ -780,7 +795,7 @@ class Sharing:
         @router.post("/stocked")
         def give_stock(
             hashes: Annotated[list, Body(embed=True, max_length=stock.AT_ONCE)],
-            _: str = Depends(check),
+            _: str = Depends(gives),
         ) -> dict:
             con = self._open()
             try:
@@ -1152,7 +1167,7 @@ class Sharing:
         there = self._ask(pair, "mark")["seen"]
         self._seen[computer] = seen.mark(con), there, now - OVERLAP
 
-    def _give(self, con: sqlite3.Connection, pair: dict) -> None:
+    def _give(self, con: sqlite3.Connection, computer: str, pair: dict) -> None:
         """Tell the other one what it has not processed yet."""
         key = pair["key"]
         ours, asked = self._ours(con), self._ask(pair, "wanted")["files"]
@@ -1167,6 +1182,7 @@ class Sharing:
             some = wanted[first : first + WHOLE]
             media = None if pair.get("light") else self._media
             told = [[file, pack(con, photo, media)] for file, photo in some]
+            self._note_sent(computer)
             self._ask(pair, "given", {"files": told})
         # What does not fit there would be told again and again
         labelled = [one for one in labelled if one[0] not in self._told.setdefault(key, set())]
@@ -1255,7 +1271,7 @@ class Sharing:
                 if self._exchange(con, computer, pair):
                     self.recognise()
                 self._tell_seen(con, computer, pair)
-                self._give(con, pair)
+                self._give(con, computer, pair)
                 self.said[computer] = "Al día"
                 if pair.get("light") and not self.busy():
                     self._fetch_pictures(con, computer, pair)

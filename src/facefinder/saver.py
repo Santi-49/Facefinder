@@ -50,6 +50,7 @@ DARK = 25  # out of 255
 POOR = 17.5  # quality of a face too dark or blurred, measured when processing the photo
 APART = 6  # years between the two photos of 'then and now'
 ASKED_FOR = 20  # seconds that the photo there is waits for one that was asked for
+FILLING = 30  # seconds since the last photo that went to the disk. A video takes long
 COMING = 30  # seconds that the television may take to change of computer
 # What chooses the photos of the disk, as it was when it was prepared. What is never shown is of now
 DISK_SHOW = ("years", "trips", "everything", "scenery", "videos")
@@ -929,6 +930,7 @@ class Saver:
         self._threads: list[threading.Thread] = []
         self.elsewhere: Callable[[], tuple[str, str] | None] = lambda: None  # see share.py
         self.take: Callable[[], None] = lambda: None
+        self._sent_at = 0.0  # when the last photo went to its disk
         self._goes_alone = 0.0  # when it was asked to go on with its disk
         self._wants: tuple[float, list[str]] = 0.0, []  # when somebody asked for which ones
         self._taken = 0.0  # when the television was asked to come here
@@ -1905,6 +1907,20 @@ class Saver:
         """The version of the app of the television, which is zero if it does not say it."""
         told = self._tell_disk()
         return None if told is None else int(told.get("version") or 0)
+
+    def note_sent(self) -> None:
+        """Note that a photo goes now to the disk of the television."""
+        self._sent_at = time.time()
+
+    @property
+    def filling(self) -> str:
+        """Say how it goes, while photos of this computer go to the disk of the television."""
+        if time.time() - self._sent_at > FILLING:
+            return ""
+        told = self._tell_disk() or {}
+        copied, total = told.get("copied") or 0, told.get("total") or 0
+        text = "Enviando fotos a la tele"
+        return f"{text}, faltan {total - copied}" if 0 < copied < total else text
 
     def _tell_disk(self) -> dict | None:
         """Return what is known now about the disk of the television, if it can have one."""

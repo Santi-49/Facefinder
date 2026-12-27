@@ -512,6 +512,17 @@ def test_the_television_uses_the_photos_of_a_backup_in_the_same_disk(ready, con,
     assert not disk.look(drive, saver).own  # that television cannot
 
 
+def test_it_says_that_photos_go_to_the_television(con, saver):
+    assert not saver.filling
+    saver.note_sent()
+    assert saver.filling == "Enviando fotos a la tele"
+    saver.watch()
+    saver.hear_disk({"copied": 3, "total": 10})
+    assert saver.filling == "Enviando fotos a la tele, faltan 7"
+    saver._sent_at -= 60
+    assert not saver.filling
+
+
 def test_a_backup_does_not_rely_on_what_the_television_has(ready, con, monkeypatch):
     from facefinder import backup
 

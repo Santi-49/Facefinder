@@ -74,6 +74,7 @@ ordenador: sigue donde lo dejó.
 | Que salgan en la tele unas fotos concretas | Elígelas, o abre una, y pulsa «Poner en la cola». Salen cuando les toca |
 | Enseñar fotos en la tele mientras las miras | «En directo», arriba a la derecha. La foto que abres sale en la tele al momento, y no pasa sola. «Salir del directo» lo deja como estaba. Solo puede estar una persona a la vez |
 | Poner en la tele las fotos de este ordenador | «Salvapantallas», «Tomar el control» |
+| Saber qué está haciendo | Arriba a la derecha: «Procesando», «Sincronizando» si recibe de otro ordenador, «Enviando a» si le da lo suyo a otro, y «Enviando fotos a la tele» si van a su disco |
 | Desconectar un disco con tus fotos | «Biblioteca», «Expulsar el disco». Facefinder deja de usarlo al momento. Al volver a conectarlo, sigue solo |
 | Que la tele siga sola con su disco, con ordenadores encendidos | «Salvapantallas», «Teles», «Dejar la tele sola». Vuelve al pulsar «Tomar el control» en cualquier ordenador de la casa. Hace falta un disco preparado en la tele |
 | Que la tele funcione sin el ordenador | «Biblioteca», «Disco para la tele» |

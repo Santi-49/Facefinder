@@ -654,3 +654,13 @@ def test_what_was_seen_is_the_same_in_both_until_it_is_forgotten(house):
     show(two, "b.png", time.time())  # and from then on, as always
     two.sharing.round()
     assert shown(one) == shown(two) and len(shown(one)) == 2
+
+
+def test_who_gives_what_it_processed_says_so_only_meanwhile(house, monkeypatch):
+    one = house.one.sharing
+    house.two.sharing.look_at_televisions()  # what they always ask is not to send photos
+    assert not one.sending()
+    house.bring()
+    assert one.sending() == ["two"]
+    monkeypatch.setattr(share, "SENDING", 0)
+    assert not one.sending()

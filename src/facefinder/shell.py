@@ -113,6 +113,14 @@ class Library:
         return TextSearch(self.models)
 
     @cached_property
+    def sending(self) -> str:
+        """Say what goes now from this computer to another one or to the television, if any."""
+        others = self.sharing.sending() if self.sharing else []
+        if others:
+            pairs = self.sharing.pairs()
+            return f"Enviando a {pairs[others[0]]['name']}" if others[0] in pairs else ""
+        return self.saver.filling if self.saver else ""
+
     def engine(self) -> Engine:
         """The models, for the photos the user brings."""
         return Engine(self.models)
@@ -474,6 +482,8 @@ def page(lib: Library, here: str) -> ui.element:
             text = f"Procesando, {percent(done, total)}"
         elif work.running and work.state == "recognising":
             text = "Reconociendo caras"
+        elif sent := lib.sending():
+            text = sent
         elif pending:
             text = f"{number(pending)} sin procesar"
         elif total:

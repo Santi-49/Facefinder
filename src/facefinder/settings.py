@@ -238,6 +238,8 @@ def library_page(lib: Library) -> None:
                     going = lib.sharing.going
                     if going and going.name == pair["name"]:
                         now = f"Sincronizando, {going.share:.0%}".replace("%", " %")
+                    elif computer in lib.sharing.sending():
+                        now = "Le está llegando lo procesado aquí"
                     which = lib.sharing.versions.get(computer, "")
                     if which and which != version("facefinder"):
                         now = (
@@ -362,6 +364,7 @@ def library_page(lib: Library) -> None:
             if lib.sharing:
                 now = dict(lib.sharing.said), lib.sharing.going, len(lib.sharing.pairs())
                 now = (now[0], now[1] and (now[1].name, round(now[1].share, 2)), now[2])
+                now = *now, tuple(lib.sharing.sending())
                 if now != said:
                     said = now
                     others.refresh()
