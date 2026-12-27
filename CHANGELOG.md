@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.36.0](https://github.com/Santi-49/Facefinder/compare/v1.35.0...v1.36.0) (2026-12-27)
+
+
+### Features
+
+* look at the new photos while nobody uses the computer, and remember when a disk is out of date ([618c08a](https://github.com/Santi-49/Facefinder/commit/618c08ad6937559644f47d5910c21d7af9ccf2ec))
+
 ## [1.35.0](https://github.com/Santi-49/Facefinder/compare/v1.34.0...v1.35.0) (2026-12-27)
 
 
