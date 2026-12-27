@@ -301,6 +301,7 @@ def keep_window(lib: Library, hidden: bool) -> None:
     def alone() -> None:
         """Leave only what the television and the other computers need."""
         tray.set(True)
+        lib.live.stop()  # nobody can move on from here any more
         con = db.connect(config.DB_PATH)
         with con:
             new = con.execute("INSERT OR IGNORE INTO settings VALUES ('stays_told', 1)").rowcount
