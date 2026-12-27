@@ -578,6 +578,8 @@ class Chooser:
         self, calm: bool = True, pair: bool = False, birthday: bool = False, video: bool = False
     ) -> Slide | None:
         """Return the next slide, or None if there is no photo of these people."""
+        if self.is_empty_for_guests:
+            return None  # never those of the house instead
         slide = self._birthday() if birthday else None
         if not slide and not pair:
             slide = self._place()
@@ -596,6 +598,11 @@ class Chooser:
             self._last = photo
             self._without = 0 if photo.id in self.places else self._without + 1
         return slide
+
+    @property
+    def is_empty_for_guests(self) -> bool:
+        """Whether there are guests, and no photo of any of them."""
+        return bool(self.guests) and not any(self._of.get(guest) for guest in self.guests)
 
     def _place(self) -> Slide | None:
         """Return a photo of the place where the last ones were taken, once in a while."""
@@ -931,6 +938,7 @@ class Saver:
         self.elsewhere: Callable[[], tuple[str, str] | None] = lambda: None  # see share.py
         self.take: Callable[[], None] = lambda: None
         self._sent_at = 0.0  # when the last photo went to its disk
+        self._received = False  # whether what is done when the guests come was done
         self._goes_alone = 0.0  # when it was asked to go on with its disk
         self._wants: tuple[float, list[str]] = 0.0, []  # when somebody asked for which ones
         self._taken = 0.0  # when the television was asked to come here
@@ -1143,12 +1151,48 @@ class Saver:
             return self._people(), self._families()
 
     def _welcome(self) -> None:
-        """Change the settings that were left for when the guests came."""
-        if self.settings.later and self._guests():
-            for name, value in self.settings.later.items():
+        """Do what has to be done when the guests come and when they go."""
+        here = bool(self._guests())
+        if here == self._received:
+            return
+        self._received = here
+        before = read_setting(self._con, "before_visit", {})
+        if here:
+            self._change_link()
+            # What was sent to the television was for whoever was here then
+            guests = set(self._visiting())
+            self._queue = deque(
+                s for s in self._queue
+                if not guests or all(guests & self._who(p.id) for p in s.photos)
+            )  # fmt: skip
+            for name, value in self.settings.later.items():  # what was left for them
+                before.setdefault(name, [getattr(self.settings, name), value])
                 setattr(self.settings, name, value)
-            self.settings.later = {}
-            self._save()
+        else:
+            for name, (old, new) in before.items():
+                if getattr(self.settings, name, None) == new:  # else it was changed meanwhile
+                    setattr(self.settings, name, old)
+            before = {}
+        self.settings.later = {}
+        self._save()
+        with self._con:
+            self._con.execute(
+                "INSERT OR REPLACE INTO settings VALUES ('before_visit', ?)", (json.dumps(before),)
+            )
+
+    def _change_link(self) -> None:
+        """Give other guests another link: with the one of before they would be seen."""
+        takers = sorted(self._takers())
+        if self.settings.visited and read_setting(self._con, "last_visit", takers) != takers:
+            self.empty()
+        with self._con:
+            self._con.execute(
+                "INSERT OR REPLACE INTO settings VALUES ('last_visit', ?)", (json.dumps(takers),)
+            )
+
+    def _who(self, photo: int) -> set[int]:
+        rows = self._con.execute("SELECT person_id FROM faces WHERE photo_id = ?", (photo,))
+        return {person for (person,) in rows}
 
     def show_people(self, people: list[int]) -> None:
         """Show these people for a while. With nobody, or the usual ones, go back to normal."""
@@ -1438,6 +1482,7 @@ class Saver:
                     self.pause(self._was_paused and briefly)
                     if self._current and not self._suits(self._current):
                         self._advance()  # the guests have come or gone meanwhile
+            self._welcome()
             if self._guests() and not self.settings.visited:
                 self.settings.visited = True
                 self._save()
@@ -1468,7 +1513,15 @@ class Saver:
                 "guests": self._guests(),
                 "until": self.settings.until,
                 "visitors": self._visitors(),
+                "hush": self._hushes(),
             }
+
+    def _hushes(self) -> bool:
+        """Tell whether the television only shows the time: there is nothing that guests may see."""
+        chooser = self._chooser
+        if self._for != self._wanted() or not chooser or not chooser.is_empty_for_guests:
+            return False
+        return not self._current and not self._queue
 
     def _notice(self) -> None:
         """Stop if someone has taken the photos off the television. They can still go on by hand."""
@@ -1691,7 +1744,8 @@ class Saver:
             return []
         known = set(read_setting(self._con, "disk_people", []))
         guests = [person for person in self.settings.guests if person in known]
-        return self._names(guests)
+        # With nobody that it knows, it has to know at least that there are guests
+        return self._names(guests) or [""]
 
     def _names(self, people: list[int]) -> list[str]:
         rows = self._con.execute(
@@ -1712,7 +1766,9 @@ class Saver:
         return [p for p in self.settings.guests if p not in here]
 
     def _home(self) -> list[int]:
-        return next((f.people for f in list_families(self._con) if f.home), [])
+        """Return who is never a guest: those who live here, and who is seen without guests."""
+        here = next((f.people for f in list_families(self._con) if f.home), [])
+        return list(dict.fromkeys([*here, *self.settings.family]))
 
     def _length(self, slide: Slide) -> float:
         """Return how long a slide stays: a video, until it ends."""
@@ -2349,6 +2405,8 @@ class Saver:
             self._loaded = 0
         if not self._chooser or time.time() - self._loaded > 900:
             self._look_again()
+        if self._chooser.is_empty_for_guests and self._current and not self._current.asked:
+            self._current = None  # one of the house does not stay there for hours
         show = self.settings
         self._planned += 1
 
@@ -2427,7 +2485,7 @@ class Saver:
         nobody = visit or alone and (show.everything or show.scenery or bool(show.trips))
         photos = load_photos(con, people, show.videos, show.hidden, show.avoid + away, bool(nobody))
         photos = {i: photo for i, photo in photos.items() if i not in lost}
-        photos = self._chosen_ones(con, photos, show, bool(visit))
+        photos = self._chosen_ones(con, photos, show, None if alone else set(guests) or None)
         # With only some trips, everything good in them is shown
         travelling = show.trips and photos.keys() <= self._trips.photos(con, show.trips)
         if visit:  # nothing of a trip of the house alone
@@ -2439,16 +2497,21 @@ class Saver:
         return {i: photo for i, photo in photos.items() if not photo.nobody}, scenery
 
     def _chosen_ones(
-        self, con, photos: dict[int, Photo], show: Settings, visit: bool = False
+        self, con, photos: dict[int, Photo], show: Settings, visit: set[int] | None = None
     ) -> dict[int, Photo]:
-        """Leave only the photos of the years and the trips that the user wants."""
+        """Leave only the photos of the years and the trips that the user wants.
+
+        With guests, only if there is some of them there.
+        """
         if show.years:
-            photos = {i: photo for i, photo in photos.items() if photo.year in show.years}
+            some = {i: photo for i, photo in photos.items() if photo.year in show.years}
+            theirs = visit is None or any(p.who & visit for p in some.values())
+            photos = some if theirs else photos
         if show.trips:
             inside = self._trips.photos(con, show.trips)
             # The guests may not have been there: then, any of theirs
             some = {i: photo for i, photo in photos.items() if i in inside}
-            theirs = some if not visit else [p for p in some.values() if not p.nobody]
+            theirs = some if visit is None else [p for p in some.values() if p.who & visit]
             photos = some if theirs else photos
         return photos
 

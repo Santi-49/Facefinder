@@ -399,7 +399,7 @@ async function ask() {
       store(state.next);
     }
     if (!state.slide && !showing) $('wait').textContent = state.absent ? 'No se encuentran las fotos. Conecta su disco al ordenador.' : 'Preparando las fotos…';
-    if ($('black').classList.contains('on')) dark(false);
+    if ($('black').classList.contains('on') !== Boolean(state.hush)) dark(Boolean(state.hush));
   } catch (error) {
     // watchOver knows what to do
   }

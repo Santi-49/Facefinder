@@ -1,0 +1,121 @@
+"""Guests never see what is only of the house, whatever was set or sent before they came."""
+
+import time
+
+import pytest
+from conftest import wait_for_photos
+from test_resume import wait
+
+from facefinder import db
+from facefinder.families import Family, save_family
+
+
+@pytest.fixture
+def two(saver, con):
+    """Ana lives there. Ben comes to visit: half of the photos are of each one."""
+    ana, ben = (db.person_id(con, name) for name in ("Ana", "Ben"))
+    saver.set_usual([ana])
+    saver.watch()
+    return ana, ben
+
+
+def of(con, person) -> list[int]:
+    return [i for (i,) in con.execute("SELECT photo_id FROM faces WHERE person_id = ?", (person,))]
+
+
+def is_chosen(saver) -> bool:
+    with saver._lock:
+        return bool(saver._loaded) and saver._for == saver._wanted()
+
+
+def comes(saver, *people) -> dict:
+    saver.show_people(list(people))
+    state = saver.watch()
+    wait(lambda: is_chosen(saver))
+    return state
+
+
+def test_who_is_always_seen_is_not_a_guest_although_there_are_other_groups(saver, con, two):
+    ana, ben = two
+    saver.set_usual([])
+    save_family(con, "", Family("Primos", [ben]))
+    saver.set_usual([ana])
+    comes(saver, ana, ben)
+    with saver._lock:
+        assert ana in saver._home()
+        assert saver._visiting() == [ben] and saver._takers() == {ben}
+
+
+def test_what_the_house_sent_does_not_wait_for_the_guests(saver, con, two):
+    ana, ben = two
+    wait_for_photos(saver)
+    house, theirs = of(con, ana)[:3], of(con, ben)[0]
+    saver.queue([*house, theirs])
+    comes(saver, ben)
+    with saver._lock:
+        left = [s.photos[0].id for s in [saver._current, *saver._queue] if s and s.asked]
+    assert left == [theirs]
+    assert not any(saver.is_near(photo) for photo in house if photo not in seen_now(saver))
+
+
+def seen_now(saver) -> set[int]:
+    return {p.id for p in saver._current.photos} if saver._current else set()
+
+
+def test_the_settings_of_a_visit_go_with_it(saver, two):
+    _, ben = two
+    saver.change(seconds=60)
+    now = time.time()
+    saver.expect_guests([ben], now + 0.05, now + 3600, {"seconds": 15, "volume": 80})
+    wait(lambda: saver.watch() and saver.settings.seconds == 15)
+    saver.change(volume=30)  # what is changed meanwhile stays
+    saver.show_people([])
+    saver.watch()
+    assert saver.settings.seconds == 60 and saver.settings.volume == 30
+
+
+def test_a_guest_with_no_photos_sees_the_time_and_not_the_house(saver, con, two):
+    ana, _ = two
+    wait_for_photos(saver)
+    new = db.person_id(con, "Eva", create=True)
+    con.commit()
+    for people in ([new], [ana, new]):
+        saver.show_people(people)
+        wait(lambda: saver.watch()["hush"])
+        state = saver.watch()
+        assert not state["slide"] and not state["next"]
+        saver.next()
+        assert not saver.watch()["slide"]
+        assert not any(saver.is_near(photo) for photo in of(con, ana)[1:])
+        saver.show_people([])
+        wait(lambda: saver.watch()["slide"] and not saver.watch()["hush"])
+
+
+def test_the_years_do_not_hide_a_guest(saver, con, two):
+    ana, ben = two
+    con.execute("UPDATE photos SET year = 1990")
+    con.executemany("UPDATE photos SET year = 2020 WHERE id = ?", [(i,) for i in of(con, ana)])
+    con.commit()
+    saver.change(years=[2020])
+    comes(saver, ana, ben)
+    assert set(of(con, ben)) <= saver._chooser.photos.keys()
+
+
+def test_the_link_of_other_guests_is_another_one(saver, con, two):
+    _, ben = two
+    comes(saver, ben)
+    link = saver.settings.guest_key
+    comes(saver)
+    comes(saver, ben)  # they had only been taken off for a while
+    assert saver.settings.guest_key == link
+    comes(saver)
+    new = db.person_id(con, "Eva", create=True)
+    con.commit()
+    comes(saver, new)
+    assert saver.settings.guest_key != link
+
+
+def test_the_disk_knows_that_there_are_guests_that_it_does_not_know(saver, two):
+    _, ben = two
+    assert comes(saver)["visitors"] == []
+    assert comes(saver, ben)["visitors"] == [""]
