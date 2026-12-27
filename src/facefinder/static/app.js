@@ -213,6 +213,37 @@ function scrollBackTo(height) {
   }, 60);
 }
 
+// The shape of each page, until it comes: its own buttons, faces and photos, where they will be
+const bone = (width, height, round = 10) => `<i style="width:${typeof width === 'number' ? `${width}px` : width};height:${height}px;border-radius:${round}px"></i>`;
+const bones = (...parts) => `<div>${parts.join('')}</div>`;
+const times = (many, one) => Array.from({ length: many }, (_, i) => (typeof one === 'function' ? one(i) : one)).join('');
+const END = '<u></u>', TITLE = bone(230, 36), ROUND = bone(46, 46, 23);
+const SEARCH = bones(bone('min(860px, 100%)', 46, 23));
+const GROUPS = bones(bone(162, 40), bone(130, 40), bone(156, 40));
+const PHOTOS = `<div class="grid">${times(18, bone('100%', 200, 0))}</div>`;
+const HEIGHTS = [26, 8, 26, 40, 26, 26, 20, 30, 30, 14, 60, 48, 14, 70, 20, 14, 8, 8, 8];
+const line = (...end) => `<div class="line"><span>${bone(230, 18)}${bone(120, 14)}</span>${END}${end.join('')}</div>`;
+const OUTLINES = {
+  '/': () => SEARCH + bones(TITLE, END, bone(205, 46, 23), ROUND) + GROUPS
+    + `<div class="years">${HEIGHTS.map((height) => bone('100%', height, 3)).join('')}</div>` + bones(bone(200, 40)) + PHOTOS,
+  '/personas': () => bones(TITLE, END, ROUND) + bones(bone(420, 46)) + GROUPS + bones(bone(220, 22))
+    + `<div class="cards">${times(9, `<span>${bones(times(4, bone(88, 88, 26)))}${bone('100%', 40)}${bone(90, 14)}</span>`)}</div>`,
+  '/viajes': () => SEARCH + bones(bone(120, 36), bone(270, 40), END, bone(128, 40)) + bones(bone(98, 40), bone(72, 40, 20), bone(68, 40, 20))
+    + bones(bone(60, 22)) + `<div class="cards trips">${times(8, `<span>${bone('100%', 180, 0)}${bone('80%', 18)}${bone('55%', 14)}</span>`)}</div>`,
+  '/mapa': () => bones(bone(110, 36), END, bone(300, 46, 23)) + bones(bone('100%', 458, 18)) + bones(bone(150, 22)) + PHOTOS,
+  '/salvapantallas': () => `<div class="saver"><span>${bone('100%', 413, 0)}${bones(bone(170, 34), END, times(3, ROUND), bone(146, 46))}${bones(bone(170, 36))}${bones(bone(200, 18), bone(105, 46))}</span>
+    <span>${bone(130, 22)}<div class="next">${times(6, bone('100%', 120, 0))}</div></span></div>`,
+  '/biblioteca': () => `<div class="work">${bones(bone(310, 36))}${times(2, line(bone(150, 40), ROUND))}${bones(bone(168, 40))}${bones(bone(240, 24))}${times(2, line(bone(130, 40)))}${bones(bone(110, 24))}${bones(bone(156, 40))}</div>`,
+  '/ajustes': () => `<div class="work">${bones(bone(110, 36))}${times(4, bones(bone(220, 24)) + bones(bone(340, 42)))}</div>`,
+};
+
+function outline(where) {
+  const page = document.querySelector('.page'), shape = OUTLINES[where];
+  if (!page || !shape) return;
+  page.classList.add('going');
+  page.insertAdjacentHTML('beforeend', `<div class="bones" role="status" aria-label="Cargando">${shape()}</div>`);
+}
+
 addEventListener('pagehide', () => keep('left', { url: address(), height: scrollY }));
 document.addEventListener('click', (event) => {
   const { target } = event;
@@ -221,7 +252,7 @@ document.addEventListener('click', (event) => {
   if (tab && !event.ctrlKey && !event.shiftKey && !event.metaKey) {  // it answers at once, whatever the page takes
     document.querySelectorAll('.top .here').forEach((one) => one.classList.remove('here'));
     tab.classList.add('here');
-    document.querySelector('.page')?.classList.add('going');
+    outline(new URL(tab.href).pathname);
     scrollTo(0, 0);
   }
   if (target.closest?.('.top .back')) {
@@ -230,7 +261,7 @@ document.addEventListener('click', (event) => {
   }
 });
 arrive();
-addEventListener('pageshow', () => document.querySelector('.page')?.classList.remove('going'));
+addEventListener('pageshow', () => { document.querySelector('.page')?.classList.remove('going'); document.querySelector('.bones')?.remove(); });
 
 // So that it only updates by itself while nobody is using it
 let toldAt = 0;

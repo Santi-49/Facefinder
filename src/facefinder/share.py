@@ -25,7 +25,7 @@ import time
 import urllib.error
 import urllib.request
 from base64 import b64decode, b64encode
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
@@ -1065,6 +1065,26 @@ class Sharing:
         some = self._stock.find_holders(row[0]) if row and row[0] and pairs else []
         found = [(one, pairs[one]) for one in some if one in pairs]
         return sorted(found, key=lambda one: not self.is_on(one[0]))
+
+    def count_missing(self) -> dict[str, tuple[int, int]]:
+        """Return how many photos each computer has that are not here, and how many only it has.
+
+        Those of a disk of this one that is not plugged in are here.
+        """
+        if not self._stock.exists:
+            return {}
+        con = self._open()
+        try:
+            rows = con.execute("SELECT DISTINCT p.hash FROM album p WHERE p.hash NOTNULL")
+            here = {digest for (digest,) in rows}
+        finally:
+            con.close()
+        theirs = {one: self._stock.held_by(one).keys() - here for one in self.pairs()}
+        times = Counter(digest for some in theirs.values() for digest in some)
+        return {
+            one: (len(some), sum(times[digest] == 1 for digest in some))
+            for one, some in theirs.items()
+        }
 
     def is_near(self, photo: int) -> bool:
         """Tell whether some computer that has a photo answers now."""

@@ -31,6 +31,7 @@ from .shell import (
     html,
     info,
     menu,
+    number,
     page,
     switch,
     tell,
@@ -258,7 +259,9 @@ def library_page(lib: Library) -> None:
                         )
                     elif which:
                         now = now.rstrip(".…") + f". Versión {which}, como este"
-                    html(f"<b>{escape(pair['name'])}</b><small role=status>{escape(now)}</small>")
+                    depends = say_missing(*missing.get(computer, (0, 0)), len(pairs))
+                    html(f"<b>{escape(pair['name'])}</b><small role=status>{escape(now)}</small>"
+                         f"{depends}")  # fmt: skip
                     button("Quitar de la casa", lambda c=computer: part(c), "plain")
             for ask in sync.questions(lib.con) if pairs and sync.is_on(lib.con) else []:
                 with ui.element("div").classes("place"):
@@ -335,6 +338,13 @@ def library_page(lib: Library) -> None:
             looking = False
             others.refresh()
 
+        async def count_theirs() -> None:
+            """Say of each computer what would not be seen without it."""
+            nonlocal missing
+            if lib.sharing and lib.sharing.pairs():
+                missing = await run.io_bound(lib.sharing.count_missing)
+                others.refresh()
+
         async def join(other: Computer) -> None:
             def wait(number: str) -> None:
                 nonlocal asked, code
@@ -383,6 +393,7 @@ def library_page(lib: Library) -> None:
                 others.refresh()
 
         looking, asked, code = False, "", ""
+        missing: dict[str, tuple[int, int]] = {}
         said: tuple = ()
         opened: set[tuple[int, str]] = set()  # the folders whose inside is seen
         places()
@@ -391,6 +402,7 @@ def library_page(lib: Library) -> None:
         backup_section(lib)
         disk_section(lib)
         ui.timer(0.1, search, once=True)
+        ui.timer(0.1, count_theirs, once=True)
 
         def tick() -> None:
             nonlocal ran, said
@@ -407,6 +419,16 @@ def library_page(lib: Library) -> None:
 
         ran = work.running
         ui.timer(1, tick)
+
+
+def say_missing(photos: int, only: int, computers: int) -> str:
+    """Say how much of what is seen here depends on another computer."""
+    if not photos:
+        return ""
+    text = f"Tiene {count(photos, 'foto o vídeo', 'fotos y vídeos')} que no están aquí"
+    if computers > 1:  # else it is clear
+        text += f", y {number(only)} no están en ningún otro" if only else ", y otro también"
+    return f"<small>{text}</small>"
 
 
 def bring_before(lib: Library) -> None:
@@ -483,7 +505,15 @@ def settings_page(lib: Library) -> None:
             if updater.coming:
                 html(f'<i style="width:{updater.coming[1]:.1%}"></i>').classes("meter")
             with ui.element("div").style("margin-top:14px"):
-                if updater.ready:
+                if updater.coming:
+
+                    def turn() -> None:
+                        updater.at_end = not updater.at_end
+                        updates.refresh()
+
+                    button("No instalar todavía" if updater.at_end else "Actualizar al terminar",
+                           turn, "" if updater.at_end else "main")  # fmt: skip
+                elif updater.ready:
                     button("Actualizar ahora", lambda: updater.install(lib.leave), "main")
                 elif not updater.looking:
                     button("Buscar actualizaciones", updater.look)

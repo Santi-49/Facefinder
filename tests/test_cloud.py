@@ -43,6 +43,12 @@ def test_what_another_one_has_is_found_here(house):  # noqa: F811
     assert con.execute("SELECT COUNT(*) FROM looks").fetchone() == (2,)
 
 
+def test_it_says_what_depends_on_another_computer(house):  # noqa: F811
+    assert house.two.sharing.count_missing().get("one", (0, 0)) == (0, 0)
+    go_without(house)
+    assert house.two.sharing.count_missing() == {"one": (2, 2)}
+
+
 def test_it_is_not_used_for_anything_else(house, tmp_path):  # noqa: F811
     go_without(house)
     con = house.two.con

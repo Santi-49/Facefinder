@@ -47,6 +47,9 @@ volver.
 
 ## Las fotos de los otros ordenadores
 
+En Biblioteca, cada ordenador dice cuántas fotos tiene que no están en el tuyo, y cuántas de esas no están en
+ningún otro de la casa: son las que dejarías de ver sin él.
+
 Las que otro ordenador comparte contigo salen también aquí, en Fotos, Personas, Viajes y el mapa, y en
 las búsquedas. Hace falta la 1.37 en los dos.
 
