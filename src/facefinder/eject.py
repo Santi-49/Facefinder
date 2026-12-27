@@ -41,4 +41,4 @@ def eject_button(lib: Library, path: Path, after=lambda: None) -> None:
         after()
 
     if drives.is_external(path):
-        button("Expulsar el disco", go)
+        button("Expulsar el disco", go, "plain")

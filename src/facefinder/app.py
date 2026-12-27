@@ -24,7 +24,20 @@ from nicegui import app, core, run, ui
 from nicegui import native as native_window
 from nicegui.native import find_open_port
 
-from . import config, db, drives, guard, move, pages, saver_web, startup, televisions, window
+from . import (
+    config,
+    db,
+    drives,
+    guard,
+    idle,
+    move,
+    pages,
+    remind,
+    saver_web,
+    startup,
+    televisions,
+    window,
+)
 from .about import about_page
 from .atlas import map_page
 from .backup_page import backup_page
@@ -47,7 +60,7 @@ from .saver_web import (
     local_address,
     television_address,
 )
-from .settings import library_page, other_page, settings_page
+from .settings import library_page, settings_page
 from .share import ShareError, Sharing
 from .shell import STATIC, Library, html, page
 from .television import (
@@ -181,12 +194,8 @@ def build(lib: Library) -> None:
         library_page(lib)
 
     @ui.page("/copia", title="Copia de seguridad")
-    def copies(solo: bool = False) -> None:
-        backup_page(lib, lib.to_copy if solo else None)
-
-    @ui.page("/otro/{computer}", title="Otra pantalla")
-    def other_screen(computer: str) -> None:
-        other_page(lib, computer)
+    def copies(solo: bool = False, ahora: bool = False) -> None:
+        backup_page(lib, lib.to_copy if solo else None, ahora)
 
     @ui.page("/como-funciona", title="Cómo funciona")
     def about() -> None:
@@ -196,7 +205,16 @@ def build(lib: Library) -> None:
     def general() -> None:
         settings_page(lib)
 
+    def find_reminder(database: Path) -> remind.Reminder | None:
+        con = db.connect(database)
+        try:
+            return remind.look(con)
+        finally:
+            con.close()
+
     app.timer(5, lib.learn)
+    # What is already waiting to be sent or copied goes first
+    app.timer(3, lambda: idle.look(lib.work, lib.con, not lib.absent and not lib.is_copying()))
 
     async def look_for_disks() -> None:
         """Notice that a disk is not plugged in. One of the network can take long to say so."""
@@ -208,6 +226,7 @@ def build(lib: Library) -> None:
             lib.work.look_again()  # it may have new photos, or some that were being processed
         if lib.saver:
             lib.saver.miss(lib.absent)
+        lib.reminder = await run.io_bound(find_reminder, lib.database)
 
     app.timer(DISKS_EVERY, look_for_disks)
 
@@ -350,11 +369,11 @@ def keep_window(lib: Library, hidden: bool) -> None:
     native_window.activate = keeper.activate  # as ui.run calls it
     lib.leave, lib.open_window = keeper.leave, show
     lib.has_window = lambda: keeper.is_open
-    looked = time.monotonic()
+    looked, reminded = time.monotonic(), None
 
     def look_for_new() -> None:
         """Say that there are new photos, as without a window nobody sees it."""
-        nonlocal looked
+        nonlocal looked, reminded
         if time.monotonic() - looked > LOOK_EVERY:
             looked = time.monotonic()
             if not lib.work.running:
@@ -362,6 +381,9 @@ def keep_window(lib: Library, hidden: bool) -> None:
         elif not keeper.is_open and lib.asks_to_process():
             lib.put_off = lib.work.counts[db.PENDING]
             tray.say("Hay fotos nuevas sin procesar. Abre Facefinder para procesarlas.")
+        elif not keeper.is_open and lib.reminder and lib.reminder != reminded:
+            reminded = lib.reminder
+            tray.say(f"{reminded.title}. {reminded.text}")
 
     app.timer(60, look_for_new)
 
@@ -743,6 +765,8 @@ def _launch(native: bool, hidden: bool) -> None:
     lib.sharing.showing = lambda: saver.is_watched
     lib.sharing.hand, lib.sharing.saw = saver.hand_over, saver.was_seen_elsewhere
     lib.sharing.page = lambda: television_address(saver)
+    lib.sharing.screen = lambda: saver.settings.screen_key if saver.settings.on else ""
+    lib.nearby.paired = lib.sharing.find_screen
     saver.elsewhere = lib.sharing.elsewhere
 
     def take() -> None:

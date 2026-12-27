@@ -85,4 +85,4 @@ def test_each_page_opens(program, page):
 def test_all_the_pages_are_looked_at():
     text = Path("src/facefinder/app.py").read_text("utf-8")
     left = set(re.findall(r'@ui\.page\("([^"]+)"', text)) - set(PAGES)
-    assert left == {"/persona/{person}", "/viaje", "/otro/{computer}"}
+    assert left == {"/persona/{person}", "/viaje"}

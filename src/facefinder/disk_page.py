@@ -12,7 +12,7 @@ from pathlib import Path
 
 from nicegui import run, ui
 
-from . import backup, db, disk, drives
+from . import backup, db, disk, drives, remind
 from .folders import list_folders, list_subfolders
 from .media import Media
 from .saver import Saver, is_search
@@ -98,6 +98,11 @@ class Filler:
         if self._stop:
             raise KeyboardInterrupt
 
+    def _note(self, place: str) -> None:
+        con = db.connect(self._saver.database)
+        remind.note(con, remind.TELEVISION, place)
+        con.close()
+
     def _fill(self) -> None:
         try:
             plan = disk.look(self.disk, self._saver)
@@ -105,6 +110,7 @@ class Filler:
             self.done = self.total - len(plan.missing)
             failed = disk.fill(plan, self._saver, self._media, self._going)
             there = self.total - failed - plan.left_out
+            self._note(str(plan.folder))
             self.text = f"Listo: {count(there, 'foto', 'fotos')}. Ya puedes"
             self.text += " expulsar el disco y conectarlo a la tele."
             if plan.copied and plan.own:

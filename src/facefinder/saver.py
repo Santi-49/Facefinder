@@ -18,10 +18,10 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from . import db, seen, televisions
+from . import db, remind, seen, televisions
 from .dates import MONTHS
 from .db import read_setting
-from .families import in_order, list_families
+from .families import HOME, Family, in_order, list_families, save_family
 from .folders import list_folders
 from .kept import Kept, is_from_before
 from .labels import Labels
@@ -939,6 +939,7 @@ class Saver:
         self.elsewhere: Callable[[], tuple[str, str] | None] = lambda: None  # see share.py
         self.take: Callable[[], None] = lambda: None
         self._sent_at = 0.0  # when the last photo went to its disk
+        self._noted = 0.0  # when the disk of the television was written down as complete
         self._received = False  # whether what is done when the guests come was done
         self._goes_alone = 0.0  # when it was asked to go on with its disk
         self._wants: tuple[float, list[str]] = 0.0, []  # when somebody asked for which ones
@@ -1248,8 +1249,11 @@ class Saver:
             self._save()
 
     def set_usual(self, people: list[int]) -> None:
-        """Choose who is shown when there are no guests."""
+        """Choose who is shown when there are no guests: those of the house, or everybody."""
         with self._lock:
+            if people:  # it is the same list as that group
+                old = next((f.name for f in list_families(self._con) if f.home), "")
+                save_family(self._con, old, Family(old or HOME, list(map(int, people)), home=True))
             self.settings.family = [int(person) for person in people]
             self._save()
             self._start_again()
@@ -1642,6 +1646,7 @@ class Saver:
                 "tv_new": bool(self._saved("tv_new")),  # it has not let this computer in yet
                 "coming": self._is_coming,
                 "elsewhere": "" if self._is_coming else (self.elsewhere() or ("", ""))[1],
+                "elsewhere_id": "" if self._is_coming else (self.elsewhere() or ("", ""))[0],
                 "cast_id": self._saved("cast_id"),
                 "films": self._films(),
                 "absent": self.absent,
@@ -1937,10 +1942,16 @@ class Saver:
         rows = [("disk", int(on))]
         with self._lock, self._con:
             self._con.executemany("INSERT OR REPLACE INTO settings VALUES (?, ?)", rows)
+            if not on:
+                self._con.execute("DELETE FROM settings WHERE key = ?", (remind.TELEVISION,))
 
     def hear_disk(self, told: dict) -> None:
         """Remember what the television says about its disk."""
         self._disk, self._disk_at = told, time.time()
+        copied, total = told.get("copied") or 0, told.get("total") or 0
+        if copied >= total > 0 and not told.get("busy") and self._disk_at - self._noted > 3600:
+            self._noted = self._disk_at
+            remind.note(self._con, remind.TELEVISION)
         able = bool(told.get("originals"))
         if not (self.reads_originals if able else self.refuses_originals):
             with self._lock, self._con:

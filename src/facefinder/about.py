@@ -57,7 +57,8 @@ PARTS = (
         "Puedes poner en la tele solo las fotos de un viaje.",
     )),
     ("Las fotos en la tele", (
-        "En «Salvapantallas» pulsa «Encender» y luego «Preparar la tele», solo la primera vez."
+        "En «Salvapantallas» pulsa «Poner mis fotos en la tele». La primera vez explica cómo"
+        " prepararla."
         " Sirve cualquier tele con Android TV o Google TV.",
         "Tú eliges cuánto dura cada foto, si hay vídeos, de qué años y si se ve el lugar o la"
         " fecha. De los vídeos sale un trozo de 25 segundos de vez en cuando.",

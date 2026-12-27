@@ -56,6 +56,8 @@ class Processor:
         self.is_alone = lambda: False  # whether none of those computers answered
         self.recalled = Progress("", whole=True)  # while it uses what they had told: see recall.py
         self.give_way = lambda: False  # whether someone else needs the disk more
+        self.paused = False  # by the user, until it is started again
+        self.is_alone_here = False  # whether it began because nobody uses the computer
         self._corrected = False
         self._recognised = -math.inf  # when, for the last time
         self.queued = False  # whether to process as soon as what it is doing ends
@@ -108,7 +110,19 @@ class Processor:
 
     def start(self) -> None:
         """Process everything pending."""
+        self.paused = self.is_alone_here = False
         self._launch(self._index)
+
+    def start_alone(self) -> None:
+        """The same, as nobody is using the computer: see idle.py."""
+        self.is_alone_here = True
+        self._launch(self._index)
+
+    def leave(self) -> None:
+        """Stop what was begun like that. It is not the user who pauses it."""
+        self._stop.set()
+        self.is_alone_here = False
+        self._go_on(False)  # nor does it begin when the program is opened, with somebody there
 
     def use_new_folder(self) -> None:
         """Look for its photos and process them, without having to ask for it."""
@@ -145,6 +159,7 @@ class Processor:
 
     def stop(self) -> None:
         """Stop at once. Everything done is saved, except the few photos in progress."""
+        self.paused = True
         self._stop.set()
         self._go_on(False)
 
@@ -183,6 +198,7 @@ class Processor:
             # Else it would never begin if there is always something to recognise
             self._to_share |= work == self._share and self.state == "recognising"
             return
+        self.is_alone_here &= work == self._index
         self._stop.clear()
         self.error = ""
         self._thread = threading.Thread(target=self._run, args=(work,), daemon=True)
@@ -314,7 +330,7 @@ class Processor:
         self.state = "starting"
         engine, looker = Engine(self._models), Looker(self._models)
         self.state = "indexing"
-        self._remember(con, unrecognised=1, processing=1)
+        self._remember(con, unrecognised=1, processing=int(not self.is_alone_here))
         while self._go_through(con, engine, looker):
             log.info("There are new photos, and they go before the videos")
         self._remember(con, speed=self.speed, video_speed=self.video_speed)

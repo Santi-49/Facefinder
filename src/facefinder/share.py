@@ -304,6 +304,8 @@ class Sharing:
         self._seen: dict[str, tuple[list, list, float]] = {}  # what each one knew the last time
         self.hear_live: Callable[[str, str, dict], None] = lambda *_: None  # see live.py
         self.hear_queue: Callable[[list[str]], int] = lambda _: 0
+        self.screen: Callable[[], str] = lambda: ""  # the key to see here what is on its television
+        self._screens: dict[str, str] = {}  # that of each one
         self.page: Callable[[], str] = lambda: ""  # what a television opens here
         self._folders: dict[str, list] = {}  # what each one shares: their ids and names
         self._pages: dict[str, str] = {}  # the same of each one, for the disk of the television
@@ -764,6 +766,8 @@ class Sharing:
                     "keeps": True,
                     "version": version("facefinder"),
                     "watching": self.showing(),
+                    # Only so that nobody hears it
+                    "screen": self.screen() if request.url.scheme == "https" else "",
                 }
             finally:
                 con.close()
@@ -1017,6 +1021,14 @@ class Sharing:
         pair = self.pairs().get(some[0])
         return (some[0], pair["name"]) if pair else None
 
+    def find_screen(self, computer: str) -> tuple[str, str] | None:
+        """Return where a paired computer is and the key to see what is on its television."""
+        pair, key = self.pairs().get(computer), self._screens.get(computer)
+        if not pair or not key:
+            return None
+        place = self._places.get(computer, (pair.get("ip", ""), 0))
+        return (pair.get("ip") or place[0], key) if pair.get("ip") or place[0] else None
+
     def tell(self, computer: str, path: str, message: dict) -> dict:
         """Tell something to the computer that has the television."""
         pair = self.pairs().get(computer)
@@ -1128,6 +1140,7 @@ class Sharing:
                     self._keeps.add(computer)
                 self.versions[computer] = str(pair.get("version", ""))[:20]
                 self._hear(computer, bool(pair.get("watching")))
+                self._screens[computer] = str(pair.get("screen", ""))[:40]
                 return True
             except ConnectionError:
                 continue
@@ -1304,6 +1317,7 @@ class Sharing:
                 pair |= self._ask(pair, "mark?keeps=1")
                 if pair.get("keeps"):
                     self._keeps.add(computer)
+                self._screens[computer] = str(pair.get("screen", ""))[:40]
                 return True
         return False
 

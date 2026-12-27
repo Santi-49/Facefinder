@@ -21,7 +21,7 @@ volver.
 | La tele, los ajustes del salvapantallas, los invitados y el PIN | Los enlaces de los móviles |
 | Unas pocas caras de cada persona y año, para que los demás la reconozcan | |
 
-- **Con quién se comparte cada carpeta:** en Biblioteca, «Compartir»: con toda la casa, con algunos
+- **Con quién se comparte cada carpeta:** en Biblioteca, en los tres puntos de la carpeta, «Compartir»: con toda la casa, con algunos
   ordenadores o con nadie. De una carpeta que no compartes con un ordenador no le llega nada: ni las
   personas que solo aparecen ahí, ni sus caras como ejemplo. Lo que ya supiera se queda allí.
 - **Si la compartes solo con algunos:** ellos no se lo dicen a los demás, y no sale en el disco de la
@@ -65,6 +65,9 @@ volver.
 Solo la lleva un ordenador a la vez. En los demás, Salvapantallas dice quién la tiene, con el botón
 «Tomar el control». Cambia en unos segundos y siguen los mismos invitados. La primera vez que un
 ordenador pone las fotos por su cuenta, la tele pide que lo aceptes con el mando.
+
+Mientras la tiene otro, Salvapantallas enseña lo mismo que la tele: cada ordenador emparejado es una
+segunda pantalla de los demás, sin pedir permiso otra vez. Hace falta la 1.36 en los dos.
 
 ## Sin red
 

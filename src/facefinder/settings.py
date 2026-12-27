@@ -10,7 +10,7 @@ from pathlib import Path
 
 from nicegui import run, ui
 
-from . import config, db, drives, folders, move, startup, sync
+from . import config, db, drives, folders, idle, move, startup, sync
 from .backup_page import backup_section
 from .disk_page import disk_section
 from .eject import eject_button
@@ -28,6 +28,7 @@ from .shell import (
     count,
     html,
     info,
+    menu,
     page,
     switch,
     tell,
@@ -103,13 +104,14 @@ def library_page(lib: Library) -> None:
                         )
                     if drives.is_left(folder.path):
                         button("Volver a usarlo", lambda path=folder.path: use(path), "main")
-                    elif folder.found:
-                        eject_button(lib, folder.path, places.refresh)
-                    else:
+                    elif not folder.found:
                         button("Está en otro sitio", lambda i=folder.id: relocate(i), "main")
-                    if sharing:
-                        button("Compartir", lambda f=folder: choose_who(f))
-                    button("Quitar", lambda i=folder.id: remove(i), "plain")
+                    with menu(f"Más de {folder.path.name or folder.path}"):
+                        if sharing:
+                            button("Compartir", lambda f=folder: choose_who(f), "plain")
+                        if folder.found and not drives.is_left(folder.path):
+                            eject_button(lib, folder.path, places.refresh)
+                        button("Quitar", lambda i=folder.id: remove(i), "plain")
                 if here in opened:
                     html("Quita la marca de lo que no quieras ver aquí. No se borra nada.",
                          "p").classes("mute")  # fmt: skip
@@ -280,8 +282,6 @@ def library_page(lib: Library) -> None:
                         detail += f", con el número {code}" if code else ""
                     html(f"<b>{escape(other.name)}</b><small>{detail}</small>")
                     if asked != other.id:
-                        if other.on:
-                            button("Ver aquí", lambda other=other: enter(other), "plain")
                         button("Emparejar", lambda other=other: join(other), "main")
             with ui.element("div").classes("row").style("margin-top:14px"):
                 button("Buscar otros ordenadores" if pairs else "Buscar otra vez", search)
@@ -344,25 +344,6 @@ def library_page(lib: Library) -> None:
                     tell(str(error))
                 others.refresh()
 
-        async def enter(other: Computer) -> None:
-            nonlocal asked
-            here = ui.context.client  # as the button that was pressed is drawn again
-            if not lib.nearby.key(other.id):
-                asked = other.id
-                others.refresh()
-                try:
-                    allowed = await run.io_bound(lib.nearby.join, other)
-                except (OSError, ValueError, KeyError):
-                    allowed = None
-                asked = ""
-                others.refresh()
-                if allowed is None:
-                    with here:
-                        tell(f"{other.name} no ha dejado ver sus fotos.")
-                    return
-            with here:
-                ui.navigate.to(f"/otro/{other.id}")
-
         looking, asked, code = False, "", ""
         said: tuple = ()
         opened: set[tuple[int, str]] = set()  # the folders whose inside is seen
@@ -387,18 +368,6 @@ def library_page(lib: Library) -> None:
 
         ran = work.running
         ui.timer(1, tick)
-
-
-def other_page(lib: Library, computer: str) -> None:
-    """Show what another computer is putting on its television."""
-    other = lib.nearby and lib.nearby.computers.get(computer)
-    if not other or not lib.nearby.key(computer):
-        ui.navigate.to("/biblioteca")
-        return
-    with page(lib, ""):
-        ui.element("iframe").classes("other").props(
-            f'src="/pantalla/{computer}/" allow="fullscreen; autoplay" title="{escape(other.name)}"'
-        )
 
 
 def bring_before(lib: Library) -> None:
@@ -443,6 +412,17 @@ def settings_page(lib: Library) -> None:
             ), "h2").classes("gap").style("margin-bottom:14px")  # fmt: skip
             switch({"Seguir en segundo plano": True, "Cerrar del todo": False},
                    startup.stays(lib.con), set_closing)  # fmt: skip
+
+            html("Fotos nuevas" + info(
+                "Se miran cuando llevas cinco minutos sin tocar el ordenador, si está enchufado. En"
+                " cuanto lo tocas, para. También puedes hacerlo cuando quieras."
+            ), "h2").classes("gap").style("margin-bottom:14px")  # fmt: skip
+            switch({"Mirarlas cuando no uso el ordenador": True, "Solo cuando lo diga": False},
+                   idle.is_wanted(lib.con), set_alone)  # fmt: skip
+
+        def set_alone(wanted: bool) -> None:
+            idle.set_wanted(lib.con, wanted)
+            boot.refresh()
 
         def set_boot(how: str) -> None:
             startup.set_on(how)

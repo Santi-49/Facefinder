@@ -54,9 +54,9 @@ ordenador: sigue donde lo dejó.
 | Cambiar cómo se llama una etiqueta | «Viajes», pulsa la etiqueta, «Cambiar el nombre de la etiqueta» |
 | Recuperar un viaje que quitaste | «Viajes», abajo, «Los que quitaste» |
 | Que en la tele solo salga un viaje | Ábrelo en «Viajes», botón de los tres puntos. O «Salvapantallas», «Viajes». Cuando se hayan visto todas sus fotos, vuelven a salir las de siempre |
-| Encender el salvapantallas | «Salvapantallas», «Encender». Hasta entonces no sale nada más |
+| Encender el salvapantallas | «Salvapantallas», «Poner mis fotos en la tele». Sin tele, «Solo para los móviles» |
 | Elegir a los invitados | «Salvapantallas», «Quién sale» |
-| Elegir quién sale sin invitados | «Salvapantallas», «Ajustes avanzados», «Quién sale sin invitados» |
+| Elegir quién sale sin invitados | «Salvapantallas», «Los de casa». Es el mismo grupo que en «Personas» |
 | Que alguien no salga nunca | «Salvapantallas», «Quién sale»: botón derecho en su cara, o déjala pulsada en el móvil. Otra vez para que vuelva |
 | Que una foto no salga en la tele | «Fotos» o «Viajes»: apúntala con el ratón y pulsa la tecla T. O elige varias, «No sacar en la tele». Lleva un ojo tachado. Con T otra vez, vuelve a salir |
 | Recuperar una foto que quitaste de la tele | «Salvapantallas», «Ajustes avanzados», «Fotos que quitaste» |
@@ -75,21 +75,24 @@ ordenador: sigue donde lo dejó.
 | Enseñar fotos en la tele mientras las miras | «En directo», arriba a la derecha. La foto que abres sale en la tele al momento, y no pasa sola. «Salir del directo» lo deja como estaba. Solo puede estar una persona a la vez |
 | Poner en la tele las fotos de este ordenador | «Salvapantallas», «Tomar el control» |
 | Saber qué está haciendo | Arriba a la derecha: «Procesando», «Sincronizando» si recibe de otro ordenador, «Enviando a» si le da lo suyo a otro, y «Enviando fotos a la tele» si van a su disco |
-| Desconectar un disco con tus fotos | «Biblioteca», «Expulsar el disco». Facefinder deja de usarlo al momento. Al volver a conectarlo, sigue solo |
+| Desconectar un disco con tus fotos | «Biblioteca», botón de los tres puntos de la carpeta, «Expulsar el disco». Facefinder deja de usarlo al momento. Al volver a conectarlo, sigue solo |
 | Que la tele siga sola con su disco, con ordenadores encendidos | «Salvapantallas», «Teles», «Dejar la tele sola». Vuelve al pulsar «Tomar el control» en cualquier ordenador de la casa. Hace falta un disco preparado en la tele |
 | Que la tele funcione sin el ordenador | «Biblioteca», «Disco para la tele» |
 | Elegir la calidad del disco de la tele | «Biblioteca», «Disco para la tele». Pone lo que ocuparía cada una |
 | Elegir qué fotos van en el disco de la tele | «Biblioteca», «Disco para la tele», «Qué fotos»: por personas, años y lugar, como en una búsqueda. Debajo se eligen las carpetas. Después solo se añaden las fotos nuevas que lo cumplan |
 | Elegir quién puede ser invitado con el ordenador apagado | En el mismo sitio, «Quién podrá ser invitado sin el ordenador»: abre un grupo y toca las caras |
 | Hacer una copia de seguridad de las fotos | «Biblioteca», «Copia de seguridad», «Hacer una copia» |
+| Saber cuándo toca ponerla al día | Avisa en una esquina al conectar el disco de la copia, o si pasa un mes y hay muchas fotos nuevas. Lo mismo con el disco de la tele |
 | Ver si la copia sigue bien, y arreglarla | «Biblioteca», «Copia de seguridad», elige el disco, «Revisar la copia» |
 | Copiar solo a alguien, unos años o un viaje | Búscalo en «Fotos» o ábrelo en «Viajes», botón de los tres puntos, «Copia de seguridad» |
 | Recuperar las fotos de una copia | En la primera pantalla, «Recuperar una copia de seguridad». O en «Biblioteca», «Copia de seguridad», abajo |
-| Elegir con quién se comparte una carpeta | «Biblioteca», «Compartir» junto a la carpeta: toda la casa, algunos ordenadores o nadie |
+| Elegir con quién se comparte una carpeta | «Biblioteca», botón de los tres puntos de la carpeta, «Compartir»: toda la casa, algunos ordenadores o nadie |
 | Compartirlo todo con otro ordenador | «Biblioteca», «Otros ordenadores de casa», «Emparejar» |
 | Leer cómo funciona todo | «Ajustes», «Cómo funciona» |
 | Preguntar una duda a un asistente de IA | «Ajustes», «Copiar para un asistente», y pégalo allí |
 | Buscar una versión nueva | «Ajustes», «Versión» |
+| Que se miren solas las fotos nuevas | «Ajustes», «Fotos nuevas». De serie, tras cinco minutos sin tocar el ordenador y si está enchufado. Al tocarlo, para |
+| Ver aquí lo que otro ordenador pone en la tele | Emparéjalos. En «Salvapantallas» sale lo mismo que en la tele, con «Tomar el control» |
 | Ver cuánto falta por mirar | Arriba a la derecha, en el estado |
 
 ## La tele
@@ -98,7 +101,7 @@ Sirve cualquiera con Android TV o Google TV. Las Samsung y las LG usan otro sist
 aparato con Google TV conectado al HDMI. La tele y el ordenador tienen que estar en el mismo wifi, y
 el ordenador encendido con Facefinder abierto.
 
-Se prepara en «Salvapantallas»: pulsa «Encender» y luego «Preparar la tele». La guía encuentra la tele
+Se prepara en «Salvapantallas»: pulsa «Poner mis fotos en la tele». La guía encuentra la tele
 sola y enseña cada paso.
 
 Las teles con Android 14 o posterior, como los aparatos con Google TV, piden además un código la primera

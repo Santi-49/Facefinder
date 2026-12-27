@@ -205,6 +205,15 @@ class Nearby:
     def __init__(self, database: Path, port: int = PORT, house: int | None = None) -> None:
         self._database, self._port, self._house = database, port, house or port
         self.computers: dict[str, Computer] = {}
+        # Where the paired ones are, and their keys: see share.py
+        self.paired: Callable[[str], tuple[str, str] | None] = lambda _: None
+
+    def _find(self, computer: str) -> tuple[str, str]:
+        there, key = self.computers.get(computer), self.key(computer)
+        found = self.paired(computer) or (there and key and (there.ip, key))
+        if not found:
+            raise HTTPException(404)
+        return found
 
     def look(self, address: str) -> list[Computer]:
         """Look for them in the network. It takes a few seconds."""
@@ -321,8 +330,7 @@ class Nearby:
             return page(computer, "explore.html")
 
         def page(computer: str, name: str) -> HTMLResponse:
-            if not self.key(computer):
-                raise HTTPException(404)
+            self._find(computer)
             headers = {"Cache-Control": "no-store"}
             return HTMLResponse((STATIC / name).read_text("utf-8"), headers=headers)
 
@@ -341,13 +349,11 @@ class Nearby:
         return router
 
     def _fetch(self, computer: str, path: str, request: Request, body: bytes | None) -> Response:
-        there, key = self.computers.get(computer), self.key(computer)
-        if not there or not key:
-            raise HTTPException(404)
+        ip, key = self._find(computer)
         path = urllib.parse.quote(path)
         query = f"?{request.url.query}" if request.url.query else ""
         asked = urllib.request.Request(
-            f"http://{there.ip}:{self._port}/pantalla/{key}/{path}{query}",
+            f"http://{ip}:{self._port}/pantalla/{key}/{path}{query}",
             body,
             {name: request.headers[name] for name in SENT if name in request.headers}
             | {"cookie": "; ".join(f"{n}={v}" for n, v in request.cookies.items() if n in OPENS)},

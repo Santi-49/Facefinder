@@ -11,7 +11,7 @@ from pathlib import Path
 
 from nicegui import app, run, ui
 
-from . import db, people
+from . import db, people, remind
 from .engine import Engine
 from .families import Family, list_families, split
 from .fetch import Fetcher
@@ -22,6 +22,7 @@ from .media import Media
 from .nearby import Doors, Nearby
 from .places import fold
 from .processing import Processor
+from .remind import Reminder
 from .saver import Saver
 from .search import TextSearch
 from .share import Sharing
@@ -62,6 +63,7 @@ class Library:
     leave: Callable[[], None] = field(default=lambda: app.shutdown())
     has_window: Callable[[], bool] = field(default=lambda: True)
     open_window: Callable[[], bool] = field(default=lambda: False)  # if there was none
+    reminder: Reminder | None = None  # that a disk has to be brought up to date
     put_off: int = 0  # how many photos were left for later, not to ask again for them
     idle_since: float | None = None  # since when there are photos that nobody processes
     own_bar: bool = False  # whether the page has to do what the bar of the window did
@@ -125,6 +127,10 @@ class Library:
     def engine(self) -> Engine:
         """The models, for the photos the user brings."""
         return Engine(self.models)
+
+    def is_copying(self) -> bool:
+        """Tell whether a disk is being filled now."""
+        return any(one and one.running for one in (self.filler, self.copier))
 
     def is_starting(self) -> bool:
         """Tell whether there are still photos to look at, so that what is missing may come."""
@@ -476,10 +482,10 @@ def page(lib: Library, here: str) -> ui.element:
     runs = lib.work.finished_runs
     recognised = lib.work.recognitions
     update_seen: tuple = ()
-    asking, offered = "", lib.asks_to_process()
+    asking, offered, reminded = "", lib.asks_to_process(), lib.reminder
 
     def refresh() -> None:
-        nonlocal runs, recognised, update_seen, asking, offered
+        nonlocal runs, recognised, update_seen, asking, offered, reminded
         work = lib.work
         if work.recognitions != recognised and not (work.running and work.state == "recognising"):
             recognised = work.recognitions
@@ -526,6 +532,10 @@ def page(lib: Library, here: str) -> ui.element:
         if offered != lib.asks_to_process():
             offered = lib.asks_to_process()
             pending_card.refresh()
+            reminder_card.refresh()
+        if reminded != lib.reminder:
+            reminded = lib.reminder
+            reminder_card.refresh()
         waiting = lib.doors and lib.doors.waiting()
         if asking != (waiting[0] if waiting else ""):
             asking = waiting[0] if waiting else ""
@@ -593,6 +603,26 @@ def page(lib: Library, here: str) -> ui.element:
             button("Ocultar", hide, "plain")
 
     @ui.refreshable
+    def reminder_card() -> None:
+        """Say that it is time to bring a disk up to date."""
+        told = lib.reminder
+        if not told or lib.asks_to_process() or here == "Copia de seguridad":
+            return
+
+        def later() -> None:
+            remind.put_off(lib.con, told)
+            lib.reminder = None
+            reminder_card.refresh()
+
+        with ui.element("aside").classes("update").props("role=status"):
+            html(f"<b>{escape(told.title)}</b>")
+            html(escape(told.text), "p")
+            with ui.element("div").classes("row"):
+                go = "Ponerlo al día" if told.is_connected else "Ver cómo"
+                button(go, lambda: ui.navigate.to(told.address), "main")
+                button("Ahora no", later, "plain")
+
+    @ui.refreshable
     def pending_card() -> None:
         """Offer to process what is new, as nobody goes and looks for that button."""
         if not lib.asks_to_process() or here == "Procesar":
@@ -622,6 +652,7 @@ def page(lib: Library, here: str) -> ui.element:
     door_card()
     update_card()
     pending_card()
+    reminder_card()
     refresh()
     ui.timer(2, refresh)
     return ui.element("main").classes("page")

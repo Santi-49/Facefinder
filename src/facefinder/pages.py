@@ -51,6 +51,7 @@ from .shell import (
     tile,
     tiles,
 )
+from .steps import first_steps
 from .suggest import next_pair
 from .viewer import Viewer, show_file
 
@@ -403,6 +404,7 @@ def photos_page(lib: Library, search: Search) -> None:
 
     with page(lib, "Fotos"):
         viewer = Viewer(lib, lambda: content.refresh())
+        first_steps(lib)
         with ui.element("div").classes("finder"):
             html(icon("search")).style("display:contents")
             ui.element("input").classes("field").props(

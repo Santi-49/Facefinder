@@ -1,6 +1,5 @@
 """The page of the backup: choose a disk, see what is missing in it, and copy it."""
 
-import json
 import logging
 import shutil
 import threading
@@ -11,7 +10,7 @@ from pathlib import Path
 
 from nicegui import run, ui
 
-from . import backup, db, folders
+from . import backup, db, folders, remind
 from .backup import BackupError
 from .disk_page import _size as write_size
 from .disk_page import list_disks
@@ -22,7 +21,7 @@ from .update import restart
 log = logging.getLogger(__name__)
 
 MOST = 100  # names of photos that are told, of those that are not well
-LAST = "backup"  # in the settings, where the last copy is and when it was finished
+LAST = remind.BACKUP  # in the settings, where the last copy is and when it was finished
 
 
 class Copier:
@@ -119,6 +118,7 @@ class Copier:
             con.close()
 
     def _copy(self, con, plan: backup.Plan, everything: bool) -> None:
+        last = remind.last_file(con)
         failed = backup.fill(plan, con, self._going)
         self.whole_disk = plan.folder.parent.is_mount()
         there = plan.there + len(plan.outside) + len(plan.missing) - failed
@@ -128,9 +128,7 @@ class Copier:
         if plan.away:
             self.text += f" Faltan {number(plan.away)} de un disco que no está conectado."
         elif everything and not failed:
-            last = json.dumps({"place": str(plan.folder.parent), "at": time.time()})
-            with con:
-                con.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (LAST, last))
+            remind.note(con, LAST, str(plan.folder.parent), last)
 
     def _bring_back(self, con, plan: backup.Return) -> None:
         self.opens_again = backup.bring_back(plan, con, self._going)
@@ -167,8 +165,10 @@ def backup_section(lib: Library) -> None:
            lambda: ui.navigate.to("/copia"))  # fmt: skip
 
 
-def backup_page(lib: Library, chosen: tuple[str, list[int]] | None = None) -> None:
-    """Copy everything, some folders, or the photos of a search."""
+def backup_page(
+    lib: Library, chosen: tuple[str, list[int]] | None = None, now: bool = False
+) -> None:
+    """Copy everything, some folders, or the photos of a search. Now is in the last disk."""
     copier = _copier(lib)
     places = folders.list_folders(lib.con)
     used = {folder.id for folder in places}  # the folders that are copied
@@ -554,3 +554,6 @@ def backup_page(lib: Library, chosen: tuple[str, list[int]] | None = None) -> No
                  " copia nunca borra nada.", "p").classes("mute lead")  # fmt: skip
         section()
         ui.timer(1, tick)
+        last = db.read_setting(lib.con, LAST, {}).get("place")
+        if now and last and not copier.running:
+            ui.timer(0.1, lambda: choose(Path(last)), once=True)

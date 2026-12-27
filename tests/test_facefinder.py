@@ -1733,9 +1733,9 @@ def test_guests_see_those_kept_and_all_theirs_only_if_they_may(con, saver, tmp_p
         assert code(f"media/{kind}/{alone}") == 404
     saver.settings.until = 0  # they have gone, but the link goes on for a while
     assert look()[1] == [ben]
-    families.save_family(con, "", families.Family("De casa", [ana, ben], home=True))
+    families.save_family(con, "", families.Family("Los de casa", [ana, ben], home=True))
     assert look() == ("guardadas", [], set())  # those of the house are never shown
-    families.save_family(con, "De casa", families.Family("De casa", [ana], home=True))
+    families.save_family(con, "Los de casa", families.Family("Los de casa", [ana], home=True))
     saver.change(avoid=[ben])
     assert code(f"media/file/{both}") == 404
 
@@ -1914,15 +1914,15 @@ def test_puts_together_those_who_appear_together(con) -> None:
 
 def test_the_families_go_in_the_order_that_the_user_wants(con) -> None:
     who = [people.rename(con, people.new_group(con), name).person for name in ("Ana", "Ben", "Eva")]
-    for name, person in zip(("Primos", "Vecinos", "De casa"), who, strict=True):
-        family = families.Family(name, [person], home=name == "De casa")
+    for name, person in zip(("Primos", "Vecinos", "Los de casa"), who, strict=True):
+        family = families.Family(name, [person], home=name == "Los de casa")
         families.save_family(con, "", family)
-    assert [f.name for f in families.list_families(con)] == ["De casa", "Primos", "Vecinos"]
+    assert [f.name for f in families.list_families(con)] == ["Los de casa", "Primos", "Vecinos"]
     families.swap(con, "Vecinos", "Primos")
-    assert [f.name for f in families.list_families(con)] == ["De casa", "Vecinos", "Primos"]
+    assert [f.name for f in families.list_families(con)] == ["Los de casa", "Vecinos", "Primos"]
     assert families.in_order(con, who) == [who[2], who[1], who[0]]
     families.save_family(con, "Vecinos", families.Family("Del pueblo", [who[1]]))  # it stays there
-    assert [f.name for f in families.list_families(con)] == ["De casa", "Del pueblo", "Primos"]
+    assert [f.name for f in families.list_families(con)] == ["Los de casa", "Del pueblo", "Primos"]
 
 
 def test_those_of_the_house_go_first_and_in_no_other_family(con) -> None:
@@ -1931,9 +1931,9 @@ def test_those_of_the_house_go_first_and_in_no_other_family(con) -> None:
     families.save_family(con, "", families.Family("Primos", [ana, ben]))
     con.execute("INSERT INTO settings VALUES ('saver', ?)", (json.dumps({"family": [ben]}),))
     assert [(f.name, f.people) for f in families.list_families(con)] == [
-        ("De casa", [ben]), ("Primos", [ana]),
+        ("Los de casa", [ben]), ("Primos", [ana]),
     ]  # fmt: skip
-    families.save_family(con, "De casa", families.Family("De casa", [ben, eva], home=True))
+    families.save_family(con, "Los de casa", families.Family("Los de casa", [ben, eva], home=True))
     con.execute("UPDATE settings SET value = '{}' WHERE key = 'saver'")  # it no longer matters
     first, second = families.list_families(con)
     assert first.home and first.people == [ben, eva] and second.people == [ana]
@@ -2805,13 +2805,15 @@ def test_joining_two_people_keeps_the_place_of_the_one_who_goes(con, saver):
 
     families.save_family(con, "", families.Family("Primos", [ana]))
     for usual, joined in (([ana], [ben]), ([ana, ben], [ben])):
-        saver.set_usual(usual)
+        saver.settings.family = usual  # as before version 1.36, when they were two lists
+        saver._save()
         change = people.merge(con, ana, ben)
         assert saver.state()["family"] == joined and cousins() == [ben]
         people.undo(con, change)
         assert set(saver.state()["family"]) == set(usual) and cousins() == [ana]
     # The one who stays has a family already
-    saver.set_usual([])
+    saver.settings.family = []
+    saver._save()
     families.save_family(con, "", families.Family("Amigos", [ben, eva]))
     change = people.merge(con, ana, ben)
     assert cousins() == []

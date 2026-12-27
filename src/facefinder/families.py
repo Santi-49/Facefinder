@@ -12,7 +12,8 @@ from .db import read_setting
 
 log = logging.getLogger(__name__)
 
-HOME = "De casa"
+HOME = "Los de casa"
+OLD_HOME = "De casa"  # how it was called before version 1.36
 CHOSEN = ("family", "guests", "avoid")  # the people in the settings of the screensaver
 IN = "in "  # before the name of a family
 
@@ -32,7 +33,10 @@ def _saved(con: sqlite3.Connection) -> list[Family]:
     families = []
     for item in read_setting(con, "families", []):
         try:
-            families.append(Family(**item))
+            family = Family(**item)
+            if family.home and family.name == OLD_HOME:
+                family.name = HOME
+            families.append(family)
         except TypeError:
             log.warning("A family was damaged: %s", item)
     return families
@@ -72,8 +76,16 @@ def save_family(con: sqlite3.Connection, old: str, new: Family) -> None:
 
 
 def _write(con: sqlite3.Connection, families: list[Family]) -> None:
+    """Keep the families. Those of the house are also who is seen when there are no guests."""
+    before, now = (
+        next((family.people for family in some if family.home), [])
+        for some in (list_families(con), families)
+    )
+    saver = read_setting(con, "saver", {})
     with con:
         _keep(con, "families", [asdict(family) for family in families if family.people])
+        if set(before) != set(now) and now and saver.get("family"):  # else everybody is seen
+            _keep(con, "saver", saver | {"family": now})
 
 
 def swap(con: sqlite3.Connection, one: str, other: str) -> None:
@@ -130,6 +142,7 @@ def put_back(con: sqlite3.Connection, old: int, new: int, done: dict[str, bool])
             saver[name] = [*(some if both else _swap(some, new, None)), old]
             _keep(con, "saver", saver)
             continue
+        name = IN + HOME if name == IN + OLD_HOME else name
         family = next((f for f in families if IN + f.name == name), None)
         if not family:  # it was left without anybody
             family = Family(name.removeprefix(IN), [], home=name == IN + HOME)

@@ -1,0 +1,68 @@
+"""The first steps, seen in Fotos until they are done or somebody hides them."""
+
+from nicegui import ui
+
+from . import db, people
+from .shell import Library, button, html, icon
+
+ENOUGH = 5  # people with a name
+MOST = 90  # per cent of the photos
+HIDDEN = "steps_hidden"  # in the settings
+
+
+def _list(lib: Library) -> list[tuple[bool, str, str, str]]:
+    """Return whether each step is done, what it is, how it goes, and where it is done."""
+    pending, done = lib.work.counts[db.PENDING], lib.work.counts[db.DONE]
+    named = sum(people.is_named(person.name) for person in lib.people())
+    television = lib.con.execute("SELECT value FROM settings WHERE key = 'tv_ip'").fetchone()
+    share = 100 * done // (done + pending) if done + pending else 0
+    return [
+        (share >= MOST, "Mirar tus fotos", f"{share} %", "/procesar"),
+        (
+            named >= ENOUGH,
+            f"Poner nombre a {ENOUGH} personas",
+            f"{min(named, ENOUGH)} de {ENOUGH}",
+            "/personas",
+        ),
+        (bool(television and television[0]), "Ver las fotos en la tele", "", "/salvapantallas"),
+    ]
+
+
+def first_steps(lib: Library) -> None:
+    """Show what comes next to who has just begun."""
+
+    def hide() -> None:
+        with lib.con:
+            lib.con.execute("INSERT OR REPLACE INTO settings VALUES (?, 'true')", (HIDDEN,))
+
+    @ui.refreshable
+    def card() -> None:
+        steps = _list(lib)
+        if db.read_setting(lib.con, HIDDEN, False):
+            return
+        if all(done for done, *_ in steps):
+            hide()  # they do not come back when there are more photos
+            return
+        with ui.element("section").classes("steps"):
+            with ui.element("div").classes("row"):
+                html("Primeros pasos", "h2")
+                ui.element("span").classes("push")
+                button("Ocultar", lambda: (hide(), card.refresh()), "plain")
+            html("".join(
+                f'<li class="{"done" if done else ""}"><a href="{place}">'
+                f"<i>{icon('check') if done else ''}</i><b>{text}</b>"
+                f"<small>{'Hecho' if done else how}</small></a></li>"
+                for done, text, how, place in steps
+            ), "ol")  # fmt: skip
+
+    card()
+    before = _list(lib)
+
+    def look() -> None:
+        nonlocal before
+        if before != (now := _list(lib)):
+            before = now
+            card.refresh()
+
+    if not all(done for done, *_ in before) and not db.read_setting(lib.con, HIDDEN, False):
+        ui.timer(4, look)

@@ -23,7 +23,7 @@
   const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="${home ? '/static' : 'static'}/icons.svg#${name}"></use></svg>`;
   const round = (action, name, text, more = '', kind = '') => `<button class="btn only ${kind}" data-do="${action}" title="${text}" aria-label="${text}" ${more}>${icon(name)}</button>`;
   const CROSS = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
-  let state = null, chosen = null, sending, drawn = {}, undo, said = '', tv = null, pinned = '', unfolded = '', open = '', wanted = '', usual = '', sought = '', tag = '', plan = null, screens = '', copied = false, coded = false, advanced = false, casting = '', journeys = null;
+  let state = null, emptied = [], chosen = null, sending, drawn = {}, undo, said = '', tv = null, pinned = '', unfolded = '', open = '', wanted = '', usual = '', sought = '', tag = '', plan = null, screens = '', copied = false, coded = false, advanced = false, casting = '', journeys = null;
   const START = [[5, '5 min'], [10, '10 min'], [15, '15 min'], [30, '30 min']];
   const OFF = [[60, '1 h'], [120, '2 h'], [240, '4 h'], [480, '8 h'], [0, 'Nunca']];
 
@@ -139,7 +139,7 @@
     const known = state.families.find((family) => family.home);
     homely = known ? known.people.slice() : [];
     $('first').innerHTML = `<dialog class="saver-plan" aria-label="Quiénes viven en casa"><h1>¿Quiénes vivís en casa?</h1>
-      <p>Cuando no hay invitados, en la tele salen fotos vuestras. Lo puedes cambiar luego en Ajustes avanzados, Quién sale sin invitados.</p>
+      <p>Cuando no hay invitados, en la tele salen fotos vuestras. Lo puedes cambiar luego en los ajustes, en Los de casa.</p>
       <div class="strip saver-people" data-part="homely"></div>
       <div class="row saver-apply"><button class="btn push" data-do="usual-all">Que salga todo el mundo</button><button class="btn main" data-do="usual-done">Guardar</button></div></dialog>`;
     const dialog = $('first').firstChild;
@@ -307,19 +307,23 @@
 
   // Another computer of the house has the television
   const other = () => `<p role="status">${safe(state.elsewhere)} está poniendo las fotos en la tele.</p>`;
+  // and this one is a second screen: what is seen there, with its photos to look at and download
+  const mirror = () => (home && state.elsewhere && state.elsewhere_id ? `<iframe class="mirror" src="/pantalla/${state.elsewhere_id}/" allow="fullscreen; autoplay" title="Lo que sale en la tele"></iframe>` : '');
 
   function draw() {
     if (!state.on) {
-      root.innerHTML = `<div class="saver-off"><h1>Salvapantallas</h1>
-        <p class="mute">Tus fotos en la tele cuando nadie la usa. Tú eliges quién sale. Al encenderlo te decimos, paso a paso, cómo preparar la tele.</p>
-        ${state.elsewhere ? `${other()}<button class="btn main" data-do="take">Tomar el control</button>` : '<button class="btn main" data-do="on" data-value="true">Encender</button>'}</div>`;
-      drawn = {};
+      const off = `<div class="saver-off"><h1>Salvapantallas</h1>
+        ${state.elsewhere ? `${other()}${mirror()}<div class="row"><button class="btn main" data-do="take">Tomar el control</button></div>`
+    : `<p class="mute">Tus fotos en la tele cuando nadie la usa. Tú eliges quién sale.${state.tv_ip ? '' : ' La primera vez te decimos, paso a paso, cómo preparar la tele.'}</p>
+        <div class="row"><button class="btn main" data-do="begin">Poner mis fotos en la tele</button><button class="btn plain" data-do="on" data-value="true">Solo para los móviles</button></div>`}</div>`;
+      if (drawn.off !== off) root.innerHTML = off;  // else the screen of the other computer would begin again
+      drawn = { off };
       wanted = '';
       plan = null;  // it may have been turned off somewhere else
       return;
     }
     if (!$('now')) {
-      root.innerHTML = `<div class="saver-count" data-part="count"></div><div class="saver-top"><section><div data-part="now"></div><div class="row" data-part="bar"></div></section>
+      root.innerHTML = `<div class="saver-top"><section><div data-part="now"></div><div class="row" data-part="bar"></div></section>
         <section><h2>A continuación</h2><div class="saver-next" data-part="next"></div></section></div>
         <section class="saver-who"><h1>Quién sale</h1>
         <div class="row" data-part="who"></div><div data-part="find"></div><div class="folds" data-part="people"></div></section>
@@ -330,22 +334,21 @@
     if (plan) { drawPlan(); return; }
     if (homely) return;
     if (home && !state.usual_asked && !state.family.length && state.people.length > 1 && !document.querySelector('dialog[open]')) { askUsual(); return; }
-    put('count', counters());
     const current = state.current;
-    put('now', current ? slide(current, 'preview') : '<div class="scene empty"><p>Las fotos aparecerán aquí al abrir el salvapantallas en la tele.</p></div>');
+    put('now', mirror() || (current ? slide(current, 'preview') : '<div class="scene empty"><p>Las fotos aparecerán aquí al abrir el salvapantallas en la tele.</p></div>'));
     const text = current ? current.photos.map(caption).filter(Boolean).map(safe).join(' y ') : '';
     const where = state.coming ? 'Cambiando la tele a este ordenador…' : state.alone ? (state.watching ? 'Dejando la tele con su disco…' : 'La tele va sola, con las fotos de su disco') : state.elsewhere ? `${safe(state.elsewhere)} está poniendo sus fotos en la tele` : !state.watching ? state.tv_ip || !home ? 'Ahora la tele no las está mostrando' : 'Falta preparar la tele, solo la primera vez' : state.live ? `En directo: ${safe(state.live)}` : state.preparing ? 'Preparando la foto de la cola, sale enseguida' : state.paused ? 'En pausa' : state.playing ? `${onTele()}, ${state.playing.at} de ${state.playing.of}` : onTele();
     const saved = Boolean(current) && current.photos.every((p) => state.kept.includes(p.id));
     // The main button is what is missing: to put it on the television, or to go on
     const away = home && !state.watching && !state.coming;
-    put('bar', `<div><b>${current ? text || 'Sin fecha' : ''}</b><small class="${state.watching ? 'live' : ''}">${where}</small></div>
+    put('bar', `<div><b>${current && !mirror() ? text || 'Sin fecha' : ''}</b><small class="${state.watching ? 'live' : ''}">${where}</small></div>
       ${state.elsewhere ? '<button class="btn main push" data-do="take">Tomar el control</button>' : state.alone ? '<button class="btn main push" data-do="now">Tomar el control</button>' : away && !current ? (state.tv_ip ? '<button class="btn main push" data-do="now">Poner en la tele</button>' : '<button class="btn main push" data-do="guide" data-value="television">Preparar la tele</button>')
     : `<div class="player push">${round('keep', saved ? 'saved' : 'save', saved ? 'Quitar de las guardadas' : 'Guardar para llevar', `aria-pressed="${saved}" ${current ? '' : 'disabled'}`)}
       ${round('previous', 'previous', 'Anterior')}${round('pause', state.paused ? 'play' : 'pause', state.paused ? 'Seguir' : 'Pausar', `data-value="${!state.paused}"`, away && current ? 'large' : 'main large')}
       ${round('next', 'next', 'Siguiente')}</div>`}
       ${away && current && !state.elsewhere && !state.alone ? `<button class="btn main saver-stop" ${state.tv_ip ? `data-do="now">Poner en la tele` : 'data-do="guide" data-value="television">Preparar la tele'}</button>` : ''}
       ${state.playing ? '<button class="btn saver-stop" data-do="stop">Vaciar la cola</button>' : ''}`);
-    put('next', state.next.map((item) => slide(item, 'thumb')).join('') || `<p class="mute">${state.absent ? 'No se encuentran las fotos. ¿Está conectado su disco?' : state.nothing ? (state.starting ? 'Todavía se están mirando tus fotos. Irán saliendo aquí.' : 'No hay fotos con estos ajustes.') : 'Preparando las fotos…'}</p>`);
+    put('next', mirror() ? `<p class="mute">Lo elige ${safe(state.elsewhere)}. Para elegirlo desde aquí, toma el control.</p>` : state.next.map((item) => slide(item, 'thumb')).join('') || `<p class="mute">${state.absent ? 'No se encuentran las fotos. ¿Está conectado su disco?' : state.nothing ? (state.starting ? 'Todavía se están mirando tus fotos. Irán saliendo aquí.' : 'No hay fotos con estos ajustes.') : 'Preparando las fotos…'}</p>`);
     put('who', who());
     const on = shown();
     put('find', finder('person', ''));
@@ -408,6 +411,9 @@
         <p>${{ people: 'En todas sale alguien.', places: 'Fotos con personas y, entre las de un viaje, alguna del sitio.', all: 'Todas las fotos, también las de paisajes o de nadie conocido. Se saltan las borrosas, las oscuras, las capturas y los papeles.' }[what()]}</p>
         <div class="choice">Con invitados${choices('what-guests', WHAT_GUESTS, visit(state))}</div>
         <p>${VISIT[visit(state)]}</p>`),
+      state.everything ? '' : line('family', 'Los de casa', state.family.length ? names(state.family) : 'Sale todo el mundo', () => `<p>Son quienes salen cuando no hay invitados. Es el mismo grupo que en Personas.</p>
+        ${finder('usual', usual)}<div class="strip saver-people" data-usual>${usualFaces()}</div>
+        ${state.family.length ? '<button class="btn" data-do="usual-none">Que salga todo el mundo</button>' : ''}`),
       line('seconds', 'Cada foto', state.seconds ? named(DURATIONS, state.seconds) || `${state.seconds} s` : `Auto, ${state.pace} s`, () => `${choices('seconds', automatic(!state.seconds && state.pace), state.seconds)}
         <label class="row">Otro tiempo <input class="field" type="number" data-seconds inputmode="numeric" min="3" max="3600" value="${named(DURATIONS, state.seconds) ? '' : state.seconds}" placeholder="8" style="width: 96px"> segundos</label>
         <p>Auto: con invitados, reparte sus fotos hasta que se vayan. En todas sale alguno de ellos, y ninguna se repite mientras queden otras.</p>
@@ -436,13 +442,11 @@
       state.kept.length ? line('kept', 'Fotos guardadas', String(state.kept.length), () => `<p>Las que guardas con OK en el mando, para los invitados.</p>
         <div class="saver-next">${state.kept.map((id) => `<div class="shot"><img src="${media}/thumb/${id}" alt="">
           <button class="away" data-do="unkeep" data-value="${id}" title="Quitar" aria-label="Quitar">${CROSS}</button></div>`).join('')}</div>
-        <button class="btn" data-do="empty">Vaciar las guardadas</button>`) : '',
+        <button class="btn" data-do="unkeep-all">Vaciar las guardadas</button>`) : '',
       pin,
     ];
     const rest = [
       '<h2>Qué fotos salen</h2>',
-      state.everything ? '' : line('family', 'Quién sale sin invitados', state.family.length ? names(state.family) : 'Todos', () => `<p>Toca a los que quieras. Si no eliges a nadie, salen fotos de todos.</p>
-        ${finder('usual', usual)}<div class="strip saver-people" data-usual>${usualFaces()}</div>`),
       home ? line('folders', 'Carpetas', folders.length === state.folders.length ? 'Todas' : folders.map((f) => safe(f.name)).join(', ') || 'Ninguna', () => `<div class="row">${
         state.folders.map((f) => `<button class="btn ${folders.includes(f) ? 'main' : ''}" data-do="folder" data-value="${f.id}" aria-pressed="${folders.includes(f)}">${safe(f.name)}</button>`).join('')}</div>
         <p>Solo cambia lo que sale en la tele.</p>`) : '',
@@ -452,7 +456,7 @@
       line('calm', 'Orden', named(ORDER, state.calm), () => `${choices('calm', ORDER, state.calm)}
         <p>Poco a poco: dos o tres fotos de cada momento y después otro cercano en el tiempo. Mezclado: salta de un año a otro.</p>`,
         'Poco a poco sigue un momento y luego otro cercano. Mezclado salta de un año a otro.'),
-      line('memory', 'Recordar las vistas', named(MEMORY, state.memory), () => `${choices('memory', MEMORY, state.memory)}
+      line('memory', 'Recordar las vistas', named(MEMORY, state.memory), () => `<div class="saver-count">${counters()}</div>${choices('memory', MEMORY, state.memory)}
         <p>Una foto que ya ha salido no vuelve hasta que pase este tiempo, si quedan otras.</p>
         <div class="choice">Olvidar solo lo último<div class="row"><button class="btn" data-do="forget" data-value="1">Última hora</button><button class="btn" data-do="forget" data-value="24">Último día</button></div></div>
         <label class="row">Desde <input class="field" type="datetime-local" data-forget value="${local(opened)}"> hasta ahora <button class="btn" data-do="forget">Olvidar</button></label>
@@ -608,6 +612,13 @@
     draw();
   }
 
+  // Turn it on and, if there is no television yet, show how to prepare it
+  async function begin() {
+    await call('on', true);
+    if (!state.on) return;
+    if (state.tv_ip) { await askTeles(); chooseTele(); } else guide('television');
+  }
+
   // With several here, which one is chosen in their list
   function chooseTele() {
     const ready = here();
@@ -735,6 +746,16 @@
       drawHomely();
     }
     else if (action === 'usual-all') answerUsual([]);
+    else if (action === 'usual-none') call('family', []);
+    else if (action === 'begin') begin();
+    else if (action === 'unkeep-all') {
+      emptied = state.kept.slice();
+      call('keep', emptied);
+      put('note', '<div class="bar note" role="status"><span>Ya no hay fotos guardadas.</span><button class="btn" data-do="rekeep">Deshacer</button></div>');
+      clearTimeout(undo);
+      undo = setTimeout(() => put('note', ''), 8000);
+    }
+    else if (action === 'rekeep') { call('keep', emptied); put('note', ''); }
     else if (action === 'usual-done') answerUsual(homely);
     else if (action === 'usual') {
       const id = Number(value);

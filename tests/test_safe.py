@@ -100,6 +100,11 @@ def test_two_computers_talk_so_that_nobody_can_listen(pair):
     pair.two._old.clear()
     assert pair.two._ask(pair.two.pairs()["one"], "mark")["done"] == 0
     assert pair.two.pairs()["one"]["safe"] and pair.one.pairs()["two"]["safe"]
+    # And then each one is a second screen of the other, without asking for it
+    pair.one.screen = lambda: "seen"
+    assert pair.two.find_screen("one") is None
+    assert pair.two._reach("one", pair.two.pairs()["one"])
+    assert pair.two.find_screen("one") == ("127.0.0.1", "seen")
     # Never again in the other way, although somebody knows the key
     with pytest.raises(share.ShareError):
         pair.two._send(

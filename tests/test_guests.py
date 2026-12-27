@@ -1,5 +1,6 @@
 """Guests never see what is only of the house, whatever was set or sent before they came."""
 
+import json
 import time
 
 import pytest
@@ -7,7 +8,7 @@ from conftest import wait_for_photos
 from test_resume import wait
 
 from facefinder import db
-from facefinder.families import Family, save_family
+from facefinder.families import Family, list_families, save_family
 
 
 @pytest.fixture
@@ -119,3 +120,27 @@ def test_the_disk_knows_that_there_are_guests_that_it_does_not_know(saver, two):
     _, ben = two
     assert comes(saver)["visitors"] == []
     assert comes(saver, ben)["visitors"] == [""]
+
+
+def test_those_of_the_house_are_the_same_in_the_people_and_in_the_screensaver(saver, con, two):
+    ana, ben = two
+    save_family(con, "", Family("Primos", [ben]))
+    assert [(f.name, f.people, f.home) for f in list_families(con)] == [
+        ("Los de casa", [ana], True), ("Primos", [ben], False),
+    ]  # fmt: skip
+    save_family(con, "Los de casa", Family("Los de casa", [ana, ben], home=True))
+    assert saver.state()["family"] == sorted([ana, ben])
+    saver.set_usual([ben])
+    assert list_families(con)[0].people == [ben]
+    saver.set_usual([])  # everybody is seen, but they still live there
+    assert list_families(con)[0].people == [ben] and saver.state()["family"] == []
+    save_family(con, "Los de casa", Family("Los de casa", [ana], home=True))
+    assert saver.state()["family"] == []
+
+
+def test_the_group_of_the_house_of_older_versions_has_the_new_name(con, two):
+    ana, _ = two
+    old = json.dumps([{"name": "De casa", "people": [ana], "home": True}])
+    with con:
+        con.execute("INSERT OR REPLACE INTO settings VALUES ('families', ?)", (old,))
+    assert list_families(con)[0].name == "Los de casa"
