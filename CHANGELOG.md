@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.33.0](https://github.com/Santi-49/Facefinder/compare/v1.32.0...v1.33.0) (2026-12-27)
+
+
+### Features
+
+* say when photos go to another computer or to the television ([a1faf52](https://github.com/Santi-49/Facefinder/commit/a1faf5288384713f72bb9453de91a0c49afba1d7))
+
+
+### Bug Fixes
+
+* the television shows the time when no computer answers ([c1bd16c](https://github.com/Santi-49/Facefinder/commit/c1bd16cd614ffad1023f8abd7a7933e87a0d63cf))
+
 ## [1.32.0](https://github.com/Santi-49/Facefinder/compare/v1.31.0...v1.32.0) (2026-12-27)
 
 
