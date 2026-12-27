@@ -74,6 +74,8 @@ ordenador: sigue donde lo dejó.
 | Enseñar fotos en la tele mientras las miras | «En directo», arriba a la derecha. La foto que abres sale en la tele al momento, y no pasa sola. «Salir del directo» lo deja como estaba. Solo puede estar una persona a la vez |
 | Poner en la tele las fotos de este ordenador | «Salvapantallas», «Tomar el control» |
 | Saber qué está haciendo | Arriba a la derecha: «Procesando», «Sincronizando» si recibe de otro ordenador, «Enviando a» si le da lo suyo a otro, y «Enviando fotos a la tele» si van a su disco |
+| Saber qué hay en cada disco externo | «Biblioteca», «Discos». Pone si está conectado, cuántas fotos están solo ahí y si lleva una copia de seguridad. Con «Cambiar el nombre» lo llamas como quieras |
+| Ver las fotos de un disco que no está conectado | Se siguen viendo en pequeño, con la marca de un disco. Al abrir una, pone cuál tienes que conectar para verla entera |
 | Desconectar un disco con tus fotos | «Biblioteca», botón de los tres puntos de la carpeta, «Expulsar el disco». Facefinder deja de usarlo al momento. Al volver a conectarlo, sigue solo |
 | Que la tele siga sola con su disco, con ordenadores encendidos | «Salvapantallas», «Teles», «Dejar la tele sola». Vuelve al pulsar «Tomar el control» en cualquier ordenador de la casa. Hace falta un disco preparado en la tele |
 | Que la tele funcione sin el ordenador | «Biblioteca», «Preparar un disco», y marca «Ponerlas en la tele con el ordenador apagado» |
@@ -177,7 +179,7 @@ Depuración inalámbrica puede apagarse sola al reiniciarlas. Las fotos siguen s
 falta para encenderlas desde el ordenador, cambiar los tiempos o actualizar la aplicación de la tele.
 
 **Arriba pone «No se encuentran tus fotos».** El disco donde están no está conectado. Al conectarlo
-vuelve todo solo, sin hacer nada más.
+vuelve todo solo, sin hacer nada más, aunque Windows le ponga otra letra.
 
 **No encuentra una carpeta.** Si está en un disco externo, conéctalo. Si la has movido, pulsa «Está
 en otro sitio» en «Biblioteca». No se pierde nada de lo hecho.
