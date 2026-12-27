@@ -1558,6 +1558,8 @@ def test_the_queue_goes_first_in_order_and_survives_the_changes(con, saver) -> N
     end = time.monotonic() + 10
     while not {first, second} <= saver._ready and time.monotonic() < end:
         time.sleep(0.02)
+    while len(saver.state()["next"]) < 3 and time.monotonic() < end:
+        time.sleep(0.02)
     assert [slide["asked"] for slide in saver.state()["next"]][:3] == [True, True, False]
     saver.next()
     assert saver.watch()["slide"]["photos"][0]["id"] == first
