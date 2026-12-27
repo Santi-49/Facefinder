@@ -136,6 +136,16 @@ def disk_section(lib: Library) -> None:
         every |= {computer: [one for one, _ in some] for computer, (_, some) in others.items()}
         return kept | {one: {"in": ids, "out": []} for one, ids in every.items() if one not in kept}
 
+    def chosen_folders() -> dict[str, dict]:
+        """Return the folders to save. With all of them, none is said: so do those of later."""
+        others = lib.sharing.folders() if lib.sharing else {}
+        every = {computer: {one for one, _ in some} for computer, (_, some) in others.items()}
+        every[me] = {folder.id for folder in list_folders(lib.con)}
+        return {
+            one: some for one, some in sources.items()
+            if some["out"] or set(some["in"]) != every.get(one)
+        }  # fmt: skip
+
     def read_search() -> None:
         kept = saver.disk_search
         search.update({key: kept.get(key, value) for key, value in nothing.items()})
@@ -478,7 +488,7 @@ def disk_section(lib: Library) -> None:
         nonlocal opened
         opened = False
         saver.choose_disk_people(sorted(who))
-        saver.choose_disk_folders(sources)
+        saver.choose_disk_folders(chosen_folders())
         saver.choose_disk_search(search)
         filler.start(path, most, original)
         section.refresh()
@@ -487,7 +497,7 @@ def disk_section(lib: Library) -> None:
         nonlocal opened
         opened = False
         saver.choose_disk_people(sorted(who))
-        saver.choose_disk_folders(sources)
+        saver.choose_disk_folders(chosen_folders())
         saver.choose_disk_search(search)
         saver.use_disk(True, most, original)
         section.refresh()
