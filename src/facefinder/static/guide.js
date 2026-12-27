@@ -96,8 +96,8 @@ const OLD = {
 const VISITS = [
   {
     title: 'Antes de que lleguen', key: '',
-    screen: `<div class="g-card"><b>Preparar invitados</b><div class="g-faces"><i class="on">A</i><i class="on">M</i><i class="on">J</i><i>P</i></div><p><span>17:00</span> a <span>22:00</span></p></div>`,
-    text: 'En Quién sale, pulsa Preparar invitados. Elige quién viene y de qué hora a qué hora, y empieza solo. Si ya han llegado, toca sus caras y listo.',
+    screen: `<div class="g-card"><b>Invitados</b><div class="g-faces"><i class="on">A</i><i class="on">M</i><i class="on">J</i><i>P</i></div><p><span>17:00</span> a <span>22:00</span></p></div>`,
+    text: 'Pulsa Invitados y elige quién viene. Si ya han llegado, empieza al momento. Si vienen más tarde, di de qué hora a qué hora, y empieza solo.',
   },
   {
     title: 'Mientras están', key: '',

@@ -1034,11 +1034,18 @@ class Saver:
     ) -> None:
         """Show some guests from one moment to another, with other settings from then on."""
         now, day = time.time(), 24 * 3600
+        since = since or now  # they are here
         if not people or not now - 60 < since < until <= since + day or since > now + day:
             raise ValueError("wrong moment")
         later = self._checked(later or {})
         with self._lock:
             show = self.settings
+            if self._guests() and since < now + 5:  # they are already here: it is only changed
+                show.guests, show.until, show.later = sorted({int(p) for p in people}), until, later
+                self._received = False
+                self._welcome()
+                self._start_again()
+                return
             show.guests, show.since, show.until = sorted({int(p) for p in people}), since, until
             show.later = later
             self._save()
@@ -1168,7 +1175,8 @@ class Saver:
                 if not guests or all(guests & self._who(p.id) for p in s.photos)
             )  # fmt: skip
             for name, value in self.settings.later.items():  # what was left for them
-                before.setdefault(name, [getattr(self.settings, name), value])
+                old = before[name][0] if name in before else getattr(self.settings, name)
+                before[name] = [old, value]
                 setattr(self.settings, name, value)
         else:
             for name, (old, new) in before.items():
@@ -1185,7 +1193,8 @@ class Saver:
     def _change_link(self) -> None:
         """Give other guests another link: with the one of before they would be seen."""
         takers = sorted(self._takers())
-        if self.settings.visited and read_setting(self._con, "last_visit", takers) != takers:
+        before = read_setting(self._con, "last_visit", takers)
+        if self.settings.visited and not set(before) <= set(takers):  # or some more have come
             self.empty()
         with self._con:
             self._con.execute(

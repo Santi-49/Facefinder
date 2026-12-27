@@ -23,7 +23,7 @@
   const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="${home ? '/static' : 'static'}/icons.svg#${name}"></use></svg>`;
   const round = (action, name, text, more = '', kind = '') => `<button class="btn only ${kind}" data-do="${action}" title="${text}" aria-label="${text}" ${more}>${icon(name)}</button>`;
   const CROSS = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
-  let state = null, emptied = [], chosen = null, sending, drawn = {}, undo, said = '', tv = null, pinned = '', unfolded = '', open = '', wanted = '', usual = '', sought = '', tag = '', plan = null, screens = '', copied = false, coded = false, advanced = false, casting = '', journeys = null;
+  let state = null, emptied = [],  drawn = {}, undo, said = '', tv = null, pinned = '', unfolded = '', open = '', wanted = '', usual = '', unwelcome = '', sought = '', tag = '', plan = null, screens = '', copied = false, coded = false, advanced = false, casting = '', journeys = null;
   const START = [[5, '5 min'], [10, '10 min'], [15, '15 min'], [30, '30 min']];
   const OFF = [[60, '1 h'], [120, '2 h'], [240, '4 h'], [480, '8 h'], [0, 'Nunca']];
 
@@ -117,15 +117,17 @@
   }
 
   function who() {
+    const some = state.trips.length;
     if (state.expected) {
       return `<p>A ${at(state.since)} empiezan las fotos de ${fewNames(state.guests)}, hasta ${at(state.until)}.</p>
-        <button class="btn" data-do="arrived">Ya están aquí</button><button class="btn" data-do="plan">Cambiar</button><button class="btn" data-do="back">Cancelar</button>`;
+        <button class="btn" data-do="arrived">Ya están aquí</button><button class="btn" data-do="plan">Cambiar</button><button class="btn plain" data-do="back">Cancelar</button>`;
     }
-    const some = state.trips.length;
-    if (!state.visitors && some) return `<p>Solo salen fotos de ${some > 1 ? `${some} viajes` : safe(state.trips[0].split('|')[2])}.</p><button class="btn" data-do="trip" data-value="">Que salgan todas</button><button class="btn plain" data-do="plan">Preparar invitados</button>`;
-    if (!state.visitors) return `<p>¿Hay visita? Toca a los invitados y en la tele salen sus fotos. Si vienen más tarde, prepáralo.</p><button class="btn" data-do="plan">Preparar invitados</button><button class="btn plain quiet" data-do="guide" data-value="visits">Ver los pasos</button>`;
-    return `<label>Con invitados hasta las <input class="field" type="time" data-until value="${hour(state.until)}"></label><p>Quedan ${left()}.</p>
-      <button class="btn" data-do="back">Volver ya</button>`;
+    if (state.visitors) {
+      return `<p>Con ${fewNames(state.guests)} hasta ${at(state.until)}. Quedan ${left()}.</p>
+        <button class="btn" data-do="plan">Cambiar</button><button class="btn" data-do="back">Ya se han ido</button>`;
+    }
+    return `<p>${some ? `Solo salen fotos de ${some > 1 ? `${some} viajes` : safe(state.trips[0].split('|')[2])}.` : state.everything ? 'Salen todas las fotos.' : state.family.length ? `Salen fotos de ${fewNames(state.family)}.` : 'Salen fotos de todo el mundo.'}</p>
+      ${some ? '<button class="btn" data-do="trip" data-value="">Que salgan todas</button>' : ''}<button class="btn main" data-do="plan">Invitados</button>`;
   }
 
   // 'Ana, Ben, Eva y 12 más'
@@ -157,30 +159,30 @@
 
   // The window to choose who comes, and when. Nothing changes until it is applied
   function openPlan() {
-    const again = state.expected;
+    const again = state.expected || state.visitors;
     const soon = new Date(Math.ceil((Date.now() + 60000) / 1800000) * 1800000);  // the next half hour
     plan = {
       people: again ? state.guests.slice() : [],
-      from: again ? hour(state.since) : pad(soon),
-      here: false,  // they have already come
+      from: state.expected ? hour(state.since) : pad(soon),
+      here: !state.expected,  // they have already come
       to: again ? hour(state.until) : pad(new Date(+soon + 5 * 3600000)),
       later: again ? { ...state.later } : {},
       problem: '',
     };
     wanted = unfolded = '';
     root.querySelectorAll('[data-find]').forEach((field) => { field.value = ''; });
-    $('plan').innerHTML = `<dialog class="saver-plan" aria-label="Preparar invitados"><h1>Preparar invitados</h1>
-      <div class="row"><label><input type="checkbox" data-here> Ya están aquí</label></div>
+    $('plan').innerHTML = `<dialog class="saver-plan" aria-label="Invitados"><h1>Invitados</h1>
+      <h2>Quién viene</h2><div data-part="plan-find"></div><div class="folds" data-part="plan-people"></div>
+      <h2>Cuándo</h2><div data-part="plan-here"></div>
       <div class="row"><label data-part="plan-from">Llegan a las <input class="field" type="time" data-plan="from" value="${plan.from}"></label>
       <label>Se van a las <input class="field" type="time" data-plan="to" value="${plan.to}"></label></div>
       <p class="mute" data-part="plan-when" role="status"></p>
-      <h2>Quién viene</h2><div data-part="plan-find"></div><div class="folds" data-part="plan-people"></div>
       <h2>Mientras estén</h2><div data-part="plan-set"></div>
-      <div class="row saver-apply"><span data-part="plan-said" role="status"></span>
-      <button class="btn push" data-do="plan-close">Cancelar</button><button class="btn main" data-do="plan-apply">Aplicar</button></div></dialog>`;
+      <div class="row saver-apply"><button class="btn plain steps-link" data-do="guide" data-value="visits">Ver los pasos</button><span data-part="plan-said" role="status"></span>
+      <button class="btn push" data-do="plan-close">Cancelar</button><button class="btn main" data-do="plan-apply">Guardar</button></div></dialog>`;
     const dialog = $('plan').firstChild;
     dialog.addEventListener('close', () => { plan = null; wanted = ''; $('plan').innerHTML = ''; draw(); });
-    ['plan-find', 'plan-people', 'plan-set', 'plan-said', 'plan-when'].forEach((name) => { delete drawn[name]; });
+    ['plan-find', 'plan-people', 'plan-here', 'plan-set', 'plan-said', 'plan-when'].forEach((name) => { delete drawn[name]; });
     countPhotos();
     dialog.showModal();
     document.activeElement.blur();  // so that a phone does not open the keyboard
@@ -203,6 +205,7 @@
     put('plan-people', plain(wanted) ? found(people) : groups(people));
     const { count } = plan;
     const [since, until] = stay();
+    put('plan-here', choices('plan-here', [[true, 'Ya están aquí'], [false, 'Vienen más tarde']], plan.here));
     $('plan-from').hidden = plan.here;
     put('plan-when', plan.here ? `Empieza ahora, hasta ${at(until)}.` : `Empieza a ${at(since)}, hasta ${at(until)}.`);
     const places = visit('guest_scenery' in later ? later : state);
@@ -248,14 +251,13 @@
     const [since, until] = stay();
     const answer = await fetch(`${api}/expect`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ value: { people: plan.people, since, until, later: plan.later } }),
+      body: JSON.stringify({ value: { people: plan.people, since: plan.here ? 0 : since, until, later: plan.later } }),  // the clock of a phone may be other
     }).catch(() => ({}));
     if (!answer.ok) { plan.problem = 'No se ha podido. Revisa las horas.'; drawPlan(); return; }
     state = await answer.json();
     $('plan').firstChild.close();
   }
 
-  const shown = () => (plan ? plan.people : chosen || state.chosen);
   const frequent = () => state.people.filter((p) => !state.away.includes(p.id)).sort((a, b) => b.photos - a.photos).slice(0, FEW).map((p) => p.id);
 
   const face = (p, action, on) => `<button class="who ${state.avoid.includes(p.id) ? 'never' : on.includes(p.id) ? 'on' : state.away.includes(p.id) ? 'none' : ''}" data-do="${action}"
@@ -272,6 +274,13 @@
     const often = frequent();
     const some = state.people.filter((p) => (plain(usual) ? called(p, usual) : often.includes(p.id) || state.family.includes(p.id)));
     return some.map((p) => face(p, 'usual', state.family)).join('') || NOBODY;
+  }
+
+  // Who must not appear at all, whoever else is in the photo
+  function avoidFaces() {
+    const often = frequent();
+    const some = state.people.filter((p) => (plain(unwelcome) ? called(p, unwelcome) : often.includes(p.id) || state.avoid.includes(p.id)));
+    return some.map((p) => face(p, 'avoid', state.avoid)).join('') || NOBODY;
   }
 
   const strip = (people, on, more = '') => `<div class="strip saver-people ${more}">${people.map((p) => face(p, 'person', on)).join('')}</div>`;
@@ -326,7 +335,7 @@
       root.innerHTML = `<div class="saver-top"><section><div data-part="now"></div><div class="row" data-part="bar"></div></section>
         <section><h2>A continuación</h2><div class="saver-next" data-part="next"></div></section></div>
         <section class="saver-who"><h1>Quién sale</h1>
-        <div class="row" data-part="who"></div><div data-part="find"></div><div class="folds" data-part="people"></div></section>
+        <div class="row" data-part="who"></div></section>
         <div class="saver-more"><section><h1>Ajustes</h1><div data-part="set"></div></section><div data-part="phone"></div></div>
         <div data-part="note"></div><div data-part="plan"></div><div data-part="first"></div>`;
       drawn = {};
@@ -350,10 +359,6 @@
       ${state.playing ? '<button class="btn saver-stop" data-do="stop">Vaciar la cola</button>' : ''}`);
     put('next', mirror() ? `<p class="mute">Lo elige ${safe(state.elsewhere)}. Para elegirlo desde aquí, toma el control.</p>` : state.next.map((item) => slide(item, 'thumb')).join('') || `<p class="mute">${state.absent ? 'No se encuentran las fotos. ¿Está conectado su disco?' : state.nothing ? (state.starting ? 'Todavía se están mirando tus fotos. Irán saliendo aquí.' : 'No hay fotos con estos ajustes.') : 'Preparando las fotos…'}</p>`);
     put('who', who());
-    const on = shown();
-    put('find', finder('person', ''));
-    const looking = Boolean(plain(wanted));
-    put('people', looking ? found(on) : groups(on));
     put('set', settings());
     if (home) {
       put('phone', `<section class="saver-phone"><img src="${api}/qr.svg" alt="Código para abrir los controles en el móvil">
@@ -452,6 +457,8 @@
         <p>Solo cambia lo que sale en la tele.</p>`) : '',
       state.unwanted.length ? line('unwanted', 'Fotos que quitaste', String(state.unwanted.length), () => `<p>No salen en la tele. Toca una para que pueda volver a salir.</p>
         <div class="saver-next">${state.unwanted.slice(0, 60).map((id) => `<button class="shot" data-do="accept" data-value="${id}" title="Que vuelva a salir" aria-label="Que vuelva a salir"><img src="${media}/thumb/${id}" alt="" loading="lazy"></button>`).join('')}</div>`) : '',
+      line('avoid', 'Quién no sale nunca', state.avoid.length ? names(state.avoid) : 'Nadie', () => `<p>No sale ninguna foto donde aparezca, tampoco con invitados.</p>
+        ${finder('avoid', unwelcome)}<div class="strip saver-people" data-avoid>${avoidFaces()}</div>`),
       '<h2>En qué orden</h2>',
       line('calm', 'Orden', named(ORDER, state.calm), () => `${choices('calm', ORDER, state.calm)}
         <p>Poco a poco: dos o tres fotos de cada momento y después otro cercano en el tiempo. Mezclado: salta de un año a otro.</p>`,
@@ -684,14 +691,10 @@
 
   // Add some people or, if all of them were already chosen, take them out
   function pick(ids) {
-    const before = shown();
-    const others = before.filter((id) => !ids.includes(id));
-    const now = ids.every((id) => before.includes(id)) ? others : [...others, ...ids];
-    if (plan) { plan.people = now; plan.problem = ''; countPhotos(); return; }
-    chosen = now;
-    draw();
-    clearTimeout(sending);  // the photos are chosen once, when the user has finished
-    sending = setTimeout(() => call('people', chosen).then(() => { chosen = null; draw(); }), 1200);
+    const others = plan.people.filter((id) => !ids.includes(id));
+    plan.people = ids.every((id) => plan.people.includes(id)) ? others : [...others, ...ids];
+    plan.problem = '';
+    countPhotos();
   }
 
   function tell(photo) {
@@ -705,9 +708,7 @@
     if (!button) return;
     const { do: action, value } = button.dataset;
     if (action === 'person') {
-      if (held) { held = false; return; }
-      if (state.avoid.includes(Number(value))) { avoid(Number(value)); held = false; return; }
-      pick([Number(value)]);
+      if (!state.avoid.includes(Number(value))) pick([Number(value)]);
     } else if (action === 'family') pick(state.families[value].people);
     else if (action === 'copy') {
       navigator.clipboard.writeText(screens).then(() => { copied = true; draw(); setTimeout(() => { copied = false; draw(); }, 2500); });
@@ -719,6 +720,7 @@
     }
     else if (action === 'guide') guide(value);
     else if (action === 'plan') openPlan();
+    else if (action === 'plan-here') { plan.here = value === 'true'; countPhotos(); }
     else if (action === 'plan-close') $('plan').firstChild.close();
     else if (action === 'plan-apply') applyPlan();
     else if (action === 'plan-seconds') {
@@ -811,6 +813,10 @@
       sought = target.value;
       root.querySelector('[data-journeys]').innerHTML = journeyCards();
     }
+    if (target.dataset.find === 'avoid') {
+      unwelcome = target.value;
+      root.querySelector('[data-avoid]').innerHTML = avoidFaces();
+    }
     if (target.dataset.find === 'usual') {
       usual = target.value;
       root.querySelector('[data-usual]').innerHTML = usualFaces();
@@ -836,22 +842,11 @@
       call('change', { seconds: Math.min(3600, Math.max(3, Math.round(Number(value)) || 3)) });
       return;
     }
-    if ('here' in dataset) { plan.here = event.target.checked; countPhotos(); return; }
-    if (type !== 'time' || !value) return;
-    if (dataset.plan) {
-      if (plan) { plan[dataset.plan] = value; countPhotos(); }
-      return;
-    }
-    clearTimeout(sending);  // the keyboard changes it digit by digit
-    sending = setTimeout(() => { event.target.blur(); call('until', next(value)); }, 1500);
+    if (type === 'time' && value && plan) { plan[dataset.plan] = value; countPhotos(); }
   });
 
-  // Holding a face, or the right button, is for whoever must not appear at all
-  let holding, held = false;
   function avoid(id) {
-    if (plan) return;
     const never = !state.avoid.includes(id);
-    held = true;
     state.avoid = never ? [...state.avoid, id] : state.avoid.filter((other) => other !== id);
     draw();
     call('change', { avoid: state.avoid });
@@ -860,26 +855,9 @@
     clearTimeout(undo);
     undo = setTimeout(() => put('note', ''), 6000);
   }
-  root.addEventListener('pointerdown', (event) => {
-    const button = event.target.closest('[data-do="person"]');
-    held = false;
-    clearTimeout(holding);
-    if (button && event.button === 0) holding = setTimeout(() => avoid(Number(button.dataset.value)), 650);
-  });
-  ['pointerup', 'pointercancel', 'pointermove'].forEach((name) => root.addEventListener(name, (event) => {
-    if (name !== 'pointermove' || Math.hypot(event.movementX, event.movementY) > 6) clearTimeout(holding);
-  }));
-  root.addEventListener('contextmenu', (event) => {
-    const button = event.target.closest('[data-do="person"]');
-    if (!button) return;
-    event.preventDefault();
-    clearTimeout(holding);
-    if (!held) avoid(Number(button.dataset.value));
-  });
-
   async function refresh() {
     try {
-      if (!document.hidden && !chosen) {
+      if (!document.hidden) {
         const answer = await fetch(`${api}/state`).catch(() => null);
         if (answer && answer.status === 403) { location.reload(); return; }  // now there is a PIN to write
         if (!answer) failed += 1;

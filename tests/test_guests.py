@@ -144,3 +144,22 @@ def test_the_group_of_the_house_of_older_versions_has_the_new_name(con, two):
     with con:
         con.execute("INSERT OR REPLACE INTO settings VALUES ('families', ?)", (old,))
     assert list_families(con)[0].name == "Los de casa"
+
+
+def test_a_visit_can_be_changed_while_they_are_here(saver, con, two):
+    ana, ben = two
+    eva = db.person_id(con, "Eva", create=True)
+    con.commit()
+    saver.change(seconds=60)
+    until = time.time() + 3600
+    saver.expect_guests([ben], 0, until, {"seconds": 15})
+    saver.watch()
+    saver.kept()
+    link, since = saver.settings.guest_key, saver.settings.since
+    saver.settings.visited = True
+    saver.expect_guests([ben, eva], 0, until + 600, {"seconds": 30})
+    assert saver.state()["guests"] == sorted([ben, eva]) and saver.settings.seconds == 30
+    assert saver.settings.since == since and saver.settings.guest_key == link  # one more has come
+    saver.show_people([])
+    saver.watch()
+    assert saver.settings.seconds == 60
