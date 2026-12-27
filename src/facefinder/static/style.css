@@ -470,6 +470,7 @@ button.shot { padding: 0; border: 0; background: none; cursor: pointer; } button
 
 /* Guides: what is drawn as a television is always dark, and its sizes depend on its width */
 .guide { box-sizing: border-box; width: min(820px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 0; overflow: auto; border: 1px solid var(--line); border-radius: 22px; background: var(--bg); color: var(--ink); }
+.guide .field { box-sizing: border-box; min-height: 48px; }
 .guide::backdrop { background: rgba(0, 0, 0, .6); }
 .guide header, .guide footer { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 14px 32px; } .guide header span { color: var(--mute); }
 .guide footer { position: sticky; bottom: 0; background: var(--bg); border-top: 1px solid var(--line); } .guide footer .btn { min-height: 48px; padding-inline: 22px; }
