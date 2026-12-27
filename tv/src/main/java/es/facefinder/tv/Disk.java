@@ -35,6 +35,7 @@ import org.json.JSONObject;
  * the television to bring them all through the network.
  */
 public final class Disk {
+    private static final String FONT = "familjen.woff2";
     static final String PAGE = "https://disk.facefinder/";
     private static final String TAG = "Facefinder";
     private static final String LIST = "list.json";
@@ -322,6 +323,9 @@ public final class Disk {
         try {
             if (name.isEmpty()) {
                 return new WebResourceResponse("text/html", "utf-8", context.getAssets().open("disk.html"));
+            }
+            if (name.equals(FONT)) {
+                return new WebResourceResponse("font/woff2", null, context.getAssets().open(FONT));
             }
             if (name.equals(GUESTS)) {
                 String told = Photos.preferences(context).getString(GUESTS, "null");

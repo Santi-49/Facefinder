@@ -6,6 +6,7 @@ tools="$1/build-tools/34.0.0"; platform="$1/platforms/android-34/android.jar"; l
 cd "$(dirname "$0")"
 rm -rf out && mkdir -p out/classes out/java out/res out/jars out/aar
 "$tools/aapt2" compile --dir src/main/res -o out/res.zip
+mkdir -p out/assets && cp src/main/assets/* ../src/facefinder/static/familjen.woff2 out/assets/
 
 # Each library has its classes, its pictures and what must not be renamed
 packages=""
@@ -21,9 +22,9 @@ for library in "$libraries"/*.aar; do
 done
 cp "$libraries"/*.jar out/jars/
 "$tools/aapt2" link -I "$platform" --manifest src/main/AndroidManifest.xml --min-sdk-version 24 \
-    --target-sdk-version 34 --version-code 22 --version-name 1.21 --auto-add-overlay --no-version-vectors \
+    --target-sdk-version 34 --version-code 23 --version-name 1.22 --auto-add-overlay --no-version-vectors \
     --rename-manifest-package es.facefinder.tv --extra-packages "${packages#:}" --java out/java \
-    --proguard out/kept.txt -o out/raw.apk $(printf -- '-R %s ' out/res/*.zip) -A src/main/assets -R out/res.zip
+    --proguard out/kept.txt -o out/raw.apk $(printf -- '-R %s ' out/res/*.zip) -A out/assets -R out/res.zip
 javac -nowarn --release 11 -cp "$platform:$(printf '%s:' out/jars/*.jar)" -d out/classes \
     src/main/java/es/facefinder/tv/*.java $(find out/java -name '*.java')
 # Only what is used of the libraries
