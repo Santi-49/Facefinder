@@ -205,8 +205,8 @@ def test_what_the_one_that_calls_processed_also_goes_to_the_other(house, photos)
         path.write_bytes(new.read_bytes() + b"later")
         scan_folders(computer.con)
     list(index_photos(house.two.con, FakeEngine(), FakeLooker(), house.two.media))
-    house.two.sharing._known = None
-    house.one.sharing._known = None
+    house.two.sharing._known = {}
+    house.one.sharing._known = {}
     house.bring()
     house.two.sharing.round()
     house.two.sharing.round()
@@ -376,7 +376,7 @@ def test_a_copy_with_other_labels_inside_is_the_same_photo(house, monkeypatch):
         con.execute("UPDATE files SET size = size + 20 WHERE path LIKE '%a.png'")
     assert house.bring() == 1  # b.png: too small for a difference of 20
     monkeypatch.setattr(share, "SHARE", 1)
-    house.one.sharing._known = None
+    house.one.sharing._known = {}
     assert house.bring() == 1
     assert [path for _, path, _ in share.list_pending(house.two.con)] == ["2012/broken.jpg"]
 

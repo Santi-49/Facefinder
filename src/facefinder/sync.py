@@ -73,7 +73,9 @@ DISK = (
 TEXTS = (*DISK, "label_names")  # what is copied as it is
 DISK_PEOPLE = ("disk_people", "disk_family", "disk_who")
 KEPT = 20  # exchanges that can be undone
-PRIVATE = "private_folders"  # in the settings, those that are not shared
+PRIVATE = "private_folders"  # in the settings, those that are not shared with all the house
+HERE = "here"  # who told it, when it was this computer: see kept_here in db.py
+SOME = "folder_for"  # and, of those, the computers that do know of each one
 OVERLAP = 0.5  # of two boxes, to be the same face
 
 NOW = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)"
@@ -214,16 +216,19 @@ def is_on(con: sqlite3.Connection) -> bool:
     return bool(_get(con, "sync_id", ""))
 
 
-def write_message(con: sqlite3.Connection) -> dict:
-    """Return everything that another computer needs."""
+def write_message(con: sqlite3.Connection, computer: str | None = None) -> dict:
+    """Return everything that another computer needs, or any of them if it is not said which."""
     if not is_on(con):
         raise SyncError("Primero hay que encender la sincronización.")
     with con:
         _collect(con)
+        _note_hidden(con)
     rows = con.execute("SELECT kind, key, value, manual, stamp, origin FROM sync_records")
     records = [[kind, key, json.loads(value), *more] for kind, key, value, *more in rows]
-    private = find_private(con)
+    private = find_private(con, computer)
     records = _leave_out(records, *private)
+    # Of what it is told, this is not for the others
+    photos, others = (sorted(a - b) for a, b in zip(find_private(con), private, strict=True))
     people = [key for kind, key, *_ in records if kind == "person"]
     return {
         "version": VERSION,
@@ -232,29 +237,107 @@ def write_message(con: sqlite3.Connection) -> dict:
         "records": records,
         "looks": _describe(con, people, private[0]),
         "examples": _tell_examples(con, people, private[0]),
+        "only": {"photos": photos, "people": others},
     }
 
 
-def find_private(con: sqlite3.Connection) -> tuple[set[str], set[str]]:
-    """Return the photos that are only in folders that are not shared, and who is only in them."""
-    private = read_setting(con, PRIVATE, [])
-    if not private:
-        return set(), set()
+def _note_hidden(con: sqlite3.Connection) -> None:
+    """Remember who is only in what is not for everybody, also when they have no photos left."""
+    hidden = find_private(con)[1]
+    con.executemany(
+        "INSERT OR IGNORE INTO kept_here VALUES ('person', ?, ?)", [(uid, HERE) for uid in hidden]
+    )
+    con.execute(  # until they are in some other photo
+        """DELETE FROM kept_here WHERE kind = 'person' AND origin = ?1 AND key NOT IN (
+               SELECT value FROM json_each(?2))
+           AND EXISTS (SELECT 1 FROM sync_people s JOIN faces f ON f.person_id = s.person_id
+                       WHERE s.uid = key)""",
+        (HERE, json.dumps(list(hidden))),
+    )
+
+
+def _find_alone(con: sqlite3.Connection) -> set[str]:
+    """Return those people who have no photos any more: nobody has to hear their names."""
+    if not con.execute("SELECT 1 FROM kept_here LIMIT 1").fetchone():
+        return set()
+    return {
+        uid for (uid,) in con.execute(
+            "SELECT key FROM kept_here WHERE kind = 'person' AND origin = ? AND NOT EXISTS ("
+            " SELECT 1 FROM sync_people s JOIN faces f ON f.person_id = s.person_id"
+            " WHERE s.uid = key)", (HERE,),
+        )
+    }  # fmt: skip
+
+
+def keep_here(con: sqlite3.Connection, origin: str, photos: Iterable[str], people=()) -> None:
+    """Note what a computer tells only to this one. The caller saves it.
+
+    What was already known here did not come from there, so nothing changes with it.
+    """
+    con.executemany(
+        "INSERT OR IGNORE INTO kept_here SELECT 'photo', ?1, ?2 WHERE NOT EXISTS ("
+        " SELECT 1 FROM photos WHERE hash = ?3)",
+        [(digest, origin, bytes.fromhex(digest)) for digest in photos],
+    )
+    con.executemany(
+        "INSERT OR IGNORE INTO kept_here SELECT 'person', ?1, ?2 WHERE NOT EXISTS ("
+        " SELECT 1 FROM sync_people WHERE uid = ?1)",
+        [(str(uid), origin) for uid in people],
+    )
+
+
+def _hear_only(con: sqlite3.Connection, origin: str, message: dict) -> None:
+    """Take what is only for this computer, before anything else of a message."""
+    only = message.get("only") or {}
+    photos, people = set(only.get("photos", [])), set(only.get("people", []))
+    keep_here(con, origin, photos, people)
+    # What it tells now without saying that, it tells to everybody. What it does not mention may be
+    # of a folder that it does not share any more, so it goes on being only for here
+    told = {key.partition(":")[0] for kind, key, *_ in message["records"]}
+    con.executemany(
+        "DELETE FROM kept_here WHERE key = ? AND origin = ?",
+        [(key, origin) for key in told - photos - people],
+    )
+
+
+def find_private(con: sqlite3.Connection, computer: str | None = None) -> tuple[set[str], set[str]]:
+    """Return the photos and the people that a computer must not know of, or any if it is not said.
+
+    They are those that are only in folders that are not shared with it, and what another one told
+    only to this one, which nobody else has to hear from here.
+    """
+    some = read_setting(con, SOME, {})
+    private = [
+        folder for folder in read_setting(con, PRIVATE, [])
+        if computer is None or computer not in some.get(str(folder), [])
+    ]  # fmt: skip
+    kept = con.execute(
+        "SELECT kind, key FROM kept_here WHERE origin IS NOT ? AND origin != ?", (computer, HERE)
+    ).fetchall()
+    alone = _find_alone(con)
+    if not private and not kept:
+        return set(), alone
+    with_us = [key.upper() for kind, key in kept if kind == "photo"]
+    given = json.dumps(private), json.dumps(with_us)
     photos = """SELECT p.id FROM photos p WHERE EXISTS (SELECT 1 FROM files WHERE photo_id = p.id)
         AND NOT EXISTS (SELECT 1 FROM files WHERE photo_id = p.id
-                        AND folder_id NOT IN (SELECT value FROM json_each(?1)))"""
-    folders = (json.dumps(private),)
+                        AND folder_id NOT IN (SELECT value FROM json_each(?1)))
+        UNION SELECT id FROM photos WHERE json_array_length(?2) AND HEX(hash) IN (
+            SELECT value FROM json_each(?2))"""
     hashes = con.execute(
-        f"SELECT hash FROM photos WHERE hash NOTNULL AND id IN ({photos})", folders
-    )
+        f"SELECT hash FROM photos WHERE hash NOTNULL AND id IN ({photos})", given
+    ).fetchall()
     people = con.execute(
         f"""SELECT s.uid FROM sync_people s WHERE EXISTS (
                 SELECT 1 FROM faces WHERE person_id = s.person_id)
             AND NOT EXISTS (SELECT 1 FROM faces f WHERE f.person_id = s.person_id
                             AND f.photo_id NOT IN ({photos}))""",
-        folders,
+        given,
+    ).fetchall()
+    return (
+        {digest.hex() for (digest,) in hashes} | {key for kind, key in kept if kind == "photo"},
+        {uid for (uid,) in people} | alone | {key for kind, key in kept if kind == "person"},
     )
-    return {digest.hex() for (digest,) in hashes}, {uid for (uid,) in people}
 
 
 def _leave_out(records: list[list], photos: set[str], people: set[str]) -> list[list]:
@@ -298,14 +381,17 @@ def mark(con: sqlite3.Connection, decided: bool = False) -> str:
     only = " WHERE manual" if decided else ""
     known = con.execute(f"SELECT COUNT(*), TOTAL(stamp) FROM sync_records{only}").fetchone()
     dirty = con.execute(f"SELECT COUNT(*) FROM sync_dirty{only}").fetchone()
-    private = read_setting(con, PRIVATE, [])
+    private = [read_setting(con, PRIVATE, []), read_setting(con, SOME, {})]
+    private.append(con.execute("SELECT COUNT(*) FROM kept_here").fetchone()[0])
     more = _read_more(con)
     seen = 0 if decided else _get(con, "sync_seen", 0)
     text = json.dumps([SHARED, *known, *dirty, seen, private, sorted(more.items())])
     return hashlib.sha1(text.encode()).hexdigest()
 
 
-def read_message(con: sqlite3.Connection, message: dict, now: float | None = None) -> Changes:
+def read_message(
+    con: sqlite3.Connection, message: dict, now: float | None = None, computer: str = ""
+) -> Changes:
     """Take the decisions of another computer. Return how many changed something here.
 
     It is done whole or not at all, and doing it twice changes nothing.
@@ -322,6 +408,7 @@ def read_message(con: sqlite3.Connection, message: dict, now: float | None = Non
     with con:
         _collect(con)
         batch = con.execute("SELECT COALESCE(MAX(batch), 0) + 1 FROM sync_undo").fetchone()[0]
+        _hear_only(con, computer or message["from"], message)
         news = [Record(*record) for record in message["records"]]
         won = [record for record in news if _store(con, record, batch)]
         con.executemany(

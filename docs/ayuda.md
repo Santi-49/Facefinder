@@ -85,6 +85,7 @@ ordenador: sigue donde lo dejó.
 | Ver si la copia sigue bien, y arreglarla | «Biblioteca», «Copia de seguridad», elige el disco, «Revisar la copia» |
 | Copiar solo a alguien, unos años o un viaje | Búscalo en «Fotos» o ábrelo en «Viajes», botón de los tres puntos, «Copia de seguridad» |
 | Recuperar las fotos de una copia | En la primera pantalla, «Recuperar una copia». O en «Biblioteca», «Copia de seguridad», abajo |
+| Elegir con quién se comparte una carpeta | «Biblioteca», «Compartir» junto a la carpeta: toda la casa, algunos ordenadores o nadie |
 | Compartirlo todo con otro ordenador | «Biblioteca», «Otros ordenadores de casa», «Emparejar» |
 | Leer cómo funciona todo | «Ajustes», «Cómo funciona» |
 | Buscar una versión nueva | «Ajustes», «Versión» |

@@ -12,7 +12,7 @@ borra solo esas copias. Hace falta la aplicación de la tele 1.10.
 
 El disco es de toda la casa. Lleva las fotos que elegiste al prepararlo (si no elegiste nada, las que
 salían sin invitados), y cualquier ordenador emparejado le añade las suyas si cumplen lo mismo. Cada uno quita solo lo que
-trajo él, y lo de las carpetas «Solo aquí» no va. Lo que alguien marca para que no salga se
+trajo él, y lo de las carpetas que no se comparten con toda la casa no va. Lo que alguien marca para que no salga se
 quita siempre. Para esto hace falta la aplicación de la tele 1.16.
 
 Si en ese disco ya están tus fotos en JPG, no se copian otra vez: la tele enseña las tuyas, que no se

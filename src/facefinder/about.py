@@ -96,7 +96,7 @@ PARTS = (
         " cualquiera.",
         "Comparten las personas, los grupos y todo lo que ya se ha mirado, para no repetirlo. Las"
         " fotos no se copian: cada ordenador enseña las que tiene a mano.",
-        "Las carpetas que marques como «Solo aquí» no se comparten.",
+        "En «Biblioteca» eliges con quién se comparte cada carpeta.",
         "La tele la lleva uno cada vez, con los mismos ajustes e invitados en todos. Para cambiar,"
         " pulsa «Tomar el control» en «Salvapantallas».",
         "Se ponen al día cuando los dos tienen Facefinder abierto en la misma red. Si uno está"

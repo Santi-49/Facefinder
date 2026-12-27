@@ -22,6 +22,7 @@ from .shell import (
     Library,
     ask_folder,
     ask_text,
+    ask_who,
     button,
     count,
     html,
@@ -87,8 +88,8 @@ def library_page(lib: Library) -> None:
                         detail = "Facefinder no usa este disco. Ya lo puedes expulsar"
                     else:
                         detail = "No la encuentro. Si está en un disco externo, conéctalo"
-                    if sharing and folder.id in lib.sharing.private():
-                        detail += ". Solo en este ordenador"
+                    if sharing and (told := say_who(folder.id)):
+                        detail += f". {escape(told)}"
                     left_out = folders.list_ignored(lib.con, folder.id)
                     if left_out:
                         detail += "<br>Menos estas: " + escape(", ".join(left_out))
@@ -106,15 +107,7 @@ def library_page(lib: Library) -> None:
                     else:
                         button("Está en otro sitio", lambda i=folder.id: relocate(i), "main")
                     if sharing:
-                        private = folder.id in lib.sharing.private()
-                        button("Compartir" if private else "Solo aquí",
-                               lambda i=folder.id, p=private: keep_here(i, not p))  # fmt: skip
-                        html(info(
-                            "Los otros ordenadores sabrán quién sale y qué se ve en estas fotos."
-                            " Las fotos no se copian." if private else
-                            "Los otros ordenadores no sabrán nada de esta carpeta: ni quién sale ni"
-                            " que existe."
-                        ), "span")  # fmt: skip
+                        button("Compartir", lambda f=folder: choose_who(f))
                     button("Quitar", lambda i=folder.id: remove(i), "plain")
                 if here in opened:
                     html("Quita la marca de lo que no quieras ver aquí. No se borra nada.",
@@ -178,11 +171,20 @@ def library_page(lib: Library) -> None:
             if turn == turns:
                 changed()
 
-        def keep_here(folder: int, private: bool) -> None:
-            lib.sharing.set_private(folder, private)
-            places.refresh()
-            tell("Lo que ya sabía el otro ordenador se queda allí." if private else
-                 "Se comparte a partir de ahora.")  # fmt: skip
+        def say_who(folder: int) -> str:
+            """Say who knows of a folder, unless it is all the house, which is the usual thing."""
+            some = lib.sharing.shared_with(folder)
+            if some is None:
+                return ""
+            pairs = lib.sharing.pairs()
+            names = [pairs[one]["name"] for one in some]
+            text = " y ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
+            return f"Compartida solo con {text}" if some else "Solo en este ordenador"
+
+        async def choose_who(folder: folders.Folder) -> None:
+            if await ask_who(lib, folder):
+                places.refresh()
+                tell("Guardado. Lo que otro ordenador ya sabía se queda allí.")
 
         def use(path: Path) -> None:
             drives.use_again(path)

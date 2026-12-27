@@ -15,7 +15,7 @@ from . import db, people
 from .engine import Engine
 from .families import Family, list_families, split
 from .fetch import Fetcher
-from .folders import list_folders
+from .folders import Folder, list_folders
 from .labels import Labels
 from .live import Live
 from .media import Media
@@ -682,6 +682,57 @@ async def ask_text(title: str, now: str = "") -> str:
     return (name or "").strip()
 
 
+async def ask_who(lib: Library, folder: Folder) -> bool:
+    """Let the user choose which computers of the house know of a folder."""
+    pairs, now = lib.sharing.pairs(), lib.sharing.shared_with(folder.id)
+    kind = "all" if now is None else "some" if now else "none"
+    chosen = set(now or [])
+    with ui.dialog() as dialog, ui.element("div").classes("ask"):
+        html(f"¿Con quién compartes «{escape(folder.path.name or str(folder.path))}»?", "h2")
+        html("Sabrán quién sale y qué se ve en estas fotos. Las fotos no se copian.", "p").classes(
+            "mute"
+        )
+
+        @ui.refreshable
+        def choice() -> None:
+            switch({"Toda la casa": "all", "Algunos": "some", "Nadie": "none"}, kind, turn)
+            if kind != "some":
+                html("También los ordenadores que se unan más adelante." if kind == "all" else
+                     "Los demás no sabrán ni que existe.", "p").classes("mute")  # fmt: skip
+                return
+            for computer, pair in pairs.items():
+                on, name = computer in chosen, escape(pair["name"])
+                with ui.element("div").classes("branch" if on else "branch out"):
+                    old = on and not lib.sharing.keeps(computer)
+                    detail = "La recibirá cuando esté abierto y con esta versión" if old else ""
+                    html(f"<b>{name}</b><small>{detail}</small>")
+                    box = ui.element("button").classes("tick")
+                    box.on("click", lambda _, one=computer: mark(one))
+                    box.props(f'role=checkbox aria-checked={str(on).lower()}'
+                              f' aria-label="Compartir con {name}"')  # fmt: skip
+            html("No se lo dirán a los demás, ni sale en el disco de la tele.", "p").classes("mute")
+
+        def turn(value: str) -> None:
+            nonlocal kind
+            kind = value
+            choice.refresh()
+
+        def mark(computer: str) -> None:
+            chosen.symmetric_difference_update({computer})
+            choice.refresh()
+
+        choice()
+        with ui.element("div").classes("row").style("margin-top:18px"):
+            button("Guardar", lambda: dialog.submit(True), "main")
+            button("Cancelar", lambda: dialog.submit(False), "plain")
+    done = bool(await dialog)
+    dialog.delete()
+    if done:
+        who = None if kind == "all" else sorted(chosen) if kind == "some" else []
+        await run.io_bound(lib.sharing.share_with, folder.id, who)
+    return done
+
+
 async def ask_shared(lib: Library, begins: bool = False) -> bool:
     """Let the user choose which folders are shared with the other computers of the house.
 
@@ -726,8 +777,10 @@ async def ask_shared(lib: Library, begins: bool = False) -> bool:
     done = bool(await dialog)
     dialog.delete()
     if done:
+        before = lib.sharing.private()
         for folder in list_folders(lib.con):
-            lib.sharing.set_private(folder.id, folder.id in private)
+            if (folder.id in private) != (folder.id in before):  # else it may be only for some
+                lib.sharing.share_with(folder.id, [] if folder.id in private else None)
         if named:
             lib.sharing.name_house(named)
     return done

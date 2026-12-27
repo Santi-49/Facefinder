@@ -126,6 +126,12 @@ CREATE TABLE IF NOT EXISTS trip_photos (  -- in which trip the user has put a ph
     trip TEXT NOT NULL              -- its key, or nothing if it is in none
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value);
+CREATE TABLE IF NOT EXISTS kept_here (  -- what another computer told only to this one: see sync.py
+    kind TEXT,    -- 'photo', by its contents, or 'person', by the name that all of them use
+    key TEXT,
+    origin TEXT,  -- the only computer that can hear about it
+    PRIMARY KEY (kind, key)
+) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS files_photo ON files(photo_id, state);
 CREATE INDEX IF NOT EXISTS faces_photo ON faces(photo_id);
 CREATE INDEX IF NOT EXISTS faces_person ON faces(person_id, photo_id);

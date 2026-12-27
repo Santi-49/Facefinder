@@ -21,15 +21,19 @@ volver.
 | La tele, los ajustes del salvapantallas, los invitados y el PIN | Los enlaces de los móviles |
 | Unas pocas caras de cada persona y año, para que los demás la reconozcan | |
 
-- **Carpetas solo de un ordenador:** en Biblioteca, «Solo aquí». No sale nada de ellas, ni las
-  personas que solo aparecen ahí, ni sus caras como ejemplo. Lo que el otro ya supiera se queda allí.
+- **Con quién se comparte cada carpeta:** en Biblioteca, «Compartir»: con toda la casa, con algunos
+  ordenadores o con nadie. De una carpeta que no compartes con un ordenador no le llega nada: ni las
+  personas que solo aparecen ahí, ni sus caras como ejemplo. Lo que ya supiera se queda allí.
+- **Si la compartes solo con algunos:** ellos no se lo dicen a los demás, y no sale en el disco de la
+  tele, que es de toda la casa. Hace falta la 1.34 en los que la reciben: a uno con una versión
+  anterior no le llega nada hasta que se actualiza.
 - **Cómo sabe que una foto es la misma:** primero, por su nombre y su tamaño. Lo que queda lo compara
   por dentro, aunque tenga otro nombre, esté en otra carpeta u otro programa le haya escrito
   etiquetas. Solo lee las que otro ordenador puede tener, así que es mucho más rápido que procesar.
 - **Antes de procesar:** siempre pregunta a los demás, también si pulsas «Procesar». Si alguno está
   apagado, el aviso de fotos sin procesar lo dice, por si las tiene él.
 - **Con los demás apagados o lejos:** cada ordenador guarda lo que han procesado los otros, también de
-  las fotos que no tiene, salvo lo de las carpetas «Solo aquí». Si le llegan después, por ejemplo en un
+  las fotos que no tiene, salvo lo de las carpetas que no se comparten con él. Si le llegan después, por ejemplo en un
   disco, no hay nada que procesar. Ocupa unos 5 KB por foto, y no se guarda si quedan menos de 3 GB
   libres. Tienen que haberse visto antes una vez.
 - **Si no coinciden:** lo que dice una persona gana a lo que reconoce el programa. Entre dos

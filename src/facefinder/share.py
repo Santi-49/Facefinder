@@ -168,14 +168,15 @@ def _shape(path: Path) -> float | None:
 class Known:
     """The files that were processed here and are shared, by their names and sizes."""
 
-    def __init__(self, con: sqlite3.Connection, files: list | None = None) -> None:
-        """Read them, unless they are given: those that others of the house told."""
-        private = sync.find_private(con)[0] if files is None else set()
+    def __init__(
+        self, con: sqlite3.Connection, files: list | None = None, computer: str | None = None
+    ) -> None:
+        """Read those for a computer, unless they are given: those that others of the house told."""
+        private = sync.find_private(con, computer)[0] if files is None else set()
         self._files: dict[tuple[str, int], list[tuple[list[str], int]]] = {}
         self._named: dict[tuple[str, ...], list[tuple[int, int]]] = {}  # with their folder
         self._called: dict[str, list[tuple[int, int, int]]] = {}  # in any folder
         self._sizes: set[int] = set()
-        self.private = private
         rows = files if files is not None else con.execute(
             "SELECT f.id, f.path, f.size, p.id, p.hash"
             " FROM files f JOIN photos p ON p.id = f.photo_id"
@@ -279,7 +280,8 @@ class Sharing:
         self._database, self._media = database, media
         self._look = look  # finds the computers of the network: where each one is
         self._looked = -SEARCH
-        self._known: tuple[float, Known] | None = None
+        self._known: dict[str | None, tuple[float, Known]] = {}  # what each one may know
+        self._keeps: set[str] = set()  # those whose version does not pass on what is only for it
         self._writers = ThreadPoolExecutor(8)  # thousands of small files
         self._names = threading.Lock()  # only one exchange at a time
         self._last: dict[str, tuple[str, str]] = {}
@@ -482,7 +484,40 @@ class Sharing:
                 con.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (sync.PRIVATE, text))
         finally:
             con.close()
-        self._known = None
+        self._known = {}
+
+    def share_with(self, folder: int, computers: list[str] | None) -> None:
+        """Share a folder only with some computers of the house, or with all of them (None)."""
+        self.set_private(folder, computers is not None)
+        con = self._open()
+        try:
+            some = db.read_setting(con, sync.SOME, {})
+            some.pop(str(folder), None)
+            if computers:
+                some[str(folder)] = sorted(computers)
+            with con:
+                con.execute(
+                    "INSERT OR REPLACE INTO settings VALUES (?, ?)", (sync.SOME, json.dumps(some))
+                )
+        finally:
+            con.close()
+        self._known = {}
+
+    def shared_with(self, folder: int) -> list[str] | None:
+        """Return the computers of the house that know of a folder, or None if all do."""
+        con = self._open()
+        try:
+            if folder not in db.read_setting(con, sync.PRIVATE, []):
+                return None
+            some = db.read_setting(con, sync.SOME, {}).get(str(folder), [])
+        finally:
+            con.close()
+        pairs = self.pairs()
+        return [computer for computer in some if computer in pairs]
+
+    def keeps(self, computer: str) -> bool:
+        """Tell whether a computer can be told something only for it. The older ones pass it on."""
+        return computer in self._keeps
 
     def private(self) -> set[int]:
         """Return the folders that are only for this computer."""
@@ -494,28 +529,62 @@ class Sharing:
 
     # What we tell
 
-    def _ours(self, con: sqlite3.Connection) -> Known:
-        if not self._known or time.monotonic() - self._known[0] > FRESH:
-            self._known = time.monotonic(), Known(con)
-        return self._known[1]
+    def _who(self, computer: str) -> str | None:
+        """Return who to tell things to, or nobody in particular if it would pass them on."""
+        return computer if computer in self._keeps else None
+
+    def _ours(self, con: sqlite3.Connection, computer: str) -> Known:
+        who = self._who(computer)
+        at, known = self._known.get(who, (0.0, None))
+        if known is None or time.monotonic() - at > FRESH:
+            known = Known(con, computer=who)
+            self._known[who] = time.monotonic(), known
+        return known
+
+    def _private(self, con: sqlite3.Connection, computer: str) -> tuple[set[str], set[str]]:
+        """Return the photos that a computer must not know of, and those that only it may know.
+
+        It is looked at each time, as some may have just been processed.
+        """
+        private = sync.find_private(con, self._who(computer))[0]
+        return private, sync.find_private(con)[0] - private
+
+    @staticmethod
+    def _label(told: dict | None, private: set[str], only: set[str]) -> dict | None:
+        """Say in what is told of a photo whether it is only for that computer."""
+        if not told or told["hash"] in private:
+            return None
+        return told | {"only": True} if told["hash"] in only else told
 
     def _pack(
-        self, con: sqlite3.Connection, files: list, media: Media | None = None, alike: bool = False
+        self,
+        con: sqlite3.Connection,
+        computer: str,
+        files: list,
+        media: Media | None = None,
+        alike: bool = False,
     ) -> list[dict | None]:
-        ours, told = self._ours(con), []
+        ours, told, hidden = self._ours(con, computer), [], self._private(con, computer)
         for path, size in files:
             photo = ours.find(str(path), int(size))
             other = None if photo or not alike else ours.find_alike(str(path), int(size))
-            told.append(pack(con, photo, media) if photo else self._pack_alike(con, other))
+            one = pack(con, photo, media) if photo else self._pack_alike(con, other)
+            told.append(self._label(one, *hidden))
         return told
 
     def _find_content(
-        self, con: sqlite3.Connection, path: str, size: int, digest: str, picture: str
+        self,
+        con: sqlite3.Connection,
+        ours: Known,
+        private: set[str],
+        path: str,
+        size: int,
+        digest: str,
+        picture: str,
     ) -> int | None:
         """Return the photo that has the same inside, whatever its name or its labels are."""
-        ours = self._ours(con)
         row = con.execute("SELECT id FROM photos WHERE hash = ?", (bytes.fromhex(digest),))
-        if (found := row.fetchone()) and digest not in ours.private:
+        if (found := row.fetchone()) and digest not in private:
             return found[0]
         for file, photo in ours.list_called(path, size) if picture else ():
             root, inside = con.execute(
@@ -575,6 +644,7 @@ class Sharing:
         self,
         con: sqlite3.Connection,
         files: list[tuple[int, dict | None]],
+        origin: str,
         later: list | None = None,
     ) -> int:
         """Keep what another computer knows of some files. Return of how many."""
@@ -587,6 +657,8 @@ class Sharing:
                     continue
                 con.execute("SAVEPOINT one")
                 try:
+                    if told.get("only"):  # before, as then it would already be known here
+                        self._keep_only(con, file, told, str(told.get("from") or origin))
                     pictures += unpack(con, file, told)
                     taken += 1
                 except (KeyError, TypeError, ValueError, IndexError) as error:
@@ -594,8 +666,21 @@ class Sharing:
                     log.warning("What was told of a photo cannot be used: %s", error)
                 con.execute("RELEASE one")
         list(self._writers.map(lambda one: self._media.save(*one), pictures))
-        self._known = None if taken else self._known
+        self._known = {} if taken else self._known
         return taken
+
+    @staticmethod
+    def _keep_only(con: sqlite3.Connection, file: int, told: dict, origin: str) -> None:
+        hashes = [told["hash"]]
+        own = con.execute(  # with other labels inside, the file is known here by its own contents
+            "SELECT p.id, p.hash FROM files f JOIN photos p ON p.id = f.photo_id"
+            " WHERE f.id = ? AND f.state = ? AND p.hash NOTNULL", (file, db.KNOWN),
+        ).fetchone()  # fmt: skip
+        sync.keep_here(con, origin, hashes)
+        if own:
+            con.execute(
+                "INSERT OR IGNORE INTO kept_here VALUES ('photo', ?, ?)", (own[1].hex(), origin)
+            )
 
     def sending(self) -> list[str]:
         """Return the computers that are bringing now what this one processed."""
@@ -628,10 +713,13 @@ class Sharing:
             version_: str = "",
             port: int = 0,
             meets: bool = False,
+            keeps: bool = False,
             computer: str = Depends(check),
         ) -> dict:
             if meets:
                 self._meets.add(computer)
+            if keeps:
+                self._keeps.add(computer)
             if version_:  # else it only asks for the mark
                 self._hear(computer, watching)
                 self.versions[computer] = version_[:20]
@@ -651,6 +739,7 @@ class Sharing:
                     "seen": seen.mark(con),
                     "stock": True,
                     "meets": True,
+                    "keeps": True,
                     "version": version("facefinder"),
                     "watching": self.showing(),
                 }
@@ -690,7 +779,8 @@ class Sharing:
 
         @router.post("/live")
         def live(
-            message: Annotated[dict, Body(embed=True)], computer: str = Depends(check)
+            message: Annotated[dict, Body(embed=True)],
+            computer: str = Depends(check),
         ) -> dict:
             name = self.pairs().get(computer, {}).get("name", "Otro ordenador")
             try:
@@ -710,11 +800,12 @@ class Sharing:
 
         @router.post("/photos")
         def photos(
-            files: Annotated[list, Body(embed=True, max_length=AT_ONCE)], _: str = Depends(gives)
+            files: Annotated[list, Body(embed=True, max_length=AT_ONCE)],
+            computer: str = Depends(gives),
         ) -> dict:
             con = self._open()
             try:
-                return {"photos": self._pack(con, files[:WHOLE], self._media)}
+                return {"photos": self._pack(con, computer, files[:WHOLE], self._media)}
             finally:
                 con.close()
 
@@ -722,11 +813,11 @@ class Sharing:
         def known(
             files: Annotated[list, Body(max_length=AT_ONCE)],
             alike: Annotated[bool, Body()] = False,
-            _: str = Depends(gives),
+            computer: str = Depends(gives),
         ) -> dict:
             con = self._open()
             try:
-                return {"photos": self._pack(con, files, alike=alike)}
+                return {"photos": self._pack(con, computer, files, alike=alike)}
             finally:
                 con.close()
 
@@ -734,11 +825,11 @@ class Sharing:
         def look_at_seen(
             message: Annotated[dict, Body(embed=True)],
             since: Annotated[float, Body()] = 0,
-            _: str = Depends(check),
+            computer: str = Depends(check),
         ) -> dict:
             con = self._open()
             try:
-                told = seen.write(con, since, self._ours(con).private)
+                told = seen.write(con, since, self._private(con, computer)[0])
                 if seen.read(con, message):
                     self.saw()
                 return {"message": told}
@@ -749,60 +840,68 @@ class Sharing:
 
         @router.post("/may")
         def may(
-            files: Annotated[list, Body(embed=True, max_length=AT_ONCE)], _: str = Depends(check)
+            files: Annotated[list, Body(embed=True, max_length=AT_ONCE)],
+            computer: str = Depends(check),
         ) -> dict:
             con = self._open()
             try:
-                ours = self._ours(con)
+                ours = self._ours(con, computer)
                 return {"may": [ours.may_have(str(path), int(size)) for path, size in files]}
             finally:
                 con.close()
 
         @router.post("/contents")
         def contents(
-            files: Annotated[list, Body(embed=True, max_length=READ)], _: str = Depends(gives)
+            files: Annotated[list, Body(embed=True, max_length=READ)],
+            computer: str = Depends(gives),
         ) -> dict:
             con = self._open()
             try:
+                ours, hidden = self._ours(con, computer), self._private(con, computer)
                 found = [
-                    self._find_content(con, str(path), int(size), str(digest), str(picture))
+                    self._find_content(
+                        con, ours, hidden[0], str(path), int(size), str(digest), str(picture)
+                    )
                     for path, size, digest, picture in files
                 ]
-                return {"photos": [photo and pack(con, photo) for photo in found]}
+                return {
+                    "photos": [photo and self._label(pack(con, photo), *hidden) for photo in found]
+                }
             finally:
                 con.close()
 
         @router.post("/pictures")
         def pictures(
-            hashes: Annotated[list, Body(embed=True, max_length=WHOLE)], _: str = Depends(gives)
+            hashes: Annotated[list, Body(embed=True, max_length=WHOLE)],
+            computer: str = Depends(gives),
         ) -> dict:
             con = self._open()
             try:
-                private, _uids = sync.find_private(con)
+                private, _uids = sync.find_private(con, self._who(computer))
                 found = [self._thumb(con, one) if one not in private else None for one in hashes]
                 return {"pictures": found}
             finally:
                 con.close()
 
         @router.get("/stock")
-        def list_stock(_: str = Depends(check)) -> dict:
+        def list_stock(computer: str = Depends(check)) -> dict:
             con = self._open()
             try:
-                return {"photos": stock.list_shared(con, sync.find_private(con)[0])}
+                return {"photos": stock.list_shared(con, self._private(con, computer)[0])}
             finally:
                 con.close()
 
         @router.post("/stocked")
         def give_stock(
             hashes: Annotated[list, Body(embed=True, max_length=stock.AT_ONCE)],
-            _: str = Depends(gives),
+            computer: str = Depends(gives),
         ) -> dict:
             con = self._open()
             try:
-                private, told = sync.find_private(con)[0], []
+                hidden, told = self._private(con, computer), []
                 for digest in map(str, hashes):
-                    found = None if digest in private else stock.list_files(con, digest)
-                    packed = found and pack(con, found[0])
+                    found = None if digest in hidden[0] else stock.list_files(con, digest)
+                    packed = found and self._label(pack(con, found[0]), *hidden)
                     told.append(packed and packed | {"files": found[1]})
                 return {"photos": told}
             except ValueError:
@@ -819,22 +918,25 @@ class Sharing:
                 con.close()
 
         @router.post("/given")
-        def given(files: Annotated[list, Body(embed=True)], _: str = Depends(check)) -> dict:
+        def given(files: Annotated[list, Body(embed=True)], computer: str = Depends(check)) -> dict:
             if self.busy():
                 raise HTTPException(409)
             con = self._open()
             try:
-                return {"taken": self._take(con, files)}
+                return {"taken": self._take(con, files, computer)}
             finally:
                 con.close()
 
         @router.post("/names")
-        def names(message: Annotated[dict, Body(embed=True)], _: str = Depends(check)) -> dict:
+        def names(
+            message: Annotated[dict, Body(embed=True)],
+            computer: str = Depends(check),
+        ) -> dict:
             con = self._open()
             try:
                 with self._names:
-                    changes = sync.read_message(con, message)
-                    answer = sync.write_message(con)
+                    changes = sync.read_message(con, message, computer=computer)
+                    answer = sync.write_message(con, self._who(computer))
             except sync.SyncError as error:
                 raise HTTPException(400, str(error)) from None
             finally:
@@ -964,7 +1066,9 @@ class Sharing:
                 self._change(lambda pairs, p=place: pairs.get(computer, {}).update(p))
             try:
                 here = f"watching={int(self.showing())}&version_={version('facefinder')}"
-                pair |= self._ask(pair, f"mark?{here}&port={self.port}&meets=1")
+                pair |= self._ask(pair, f"mark?{here}&port={self.port}&meets=1&keeps=1")
+                if pair.get("keeps"):
+                    self._keeps.add(computer)
                 self.versions[computer] = str(pair.get("version", ""))[:20]
                 self._hear(computer, bool(pair.get("watching")))
                 return True
@@ -1002,7 +1106,9 @@ class Sharing:
             some = pending[first : first + WHOLE]
             found = [(file, photo) for file, *what in some if (photo := known.find(*what))]
             told = self._stock.read([photo for _, photo in found])
-            brought += self._take(con, [(f, one) for (f, _), one in zip(found, told, strict=True)])
+            brought += self._take(
+                con, [(f, one) for (f, _), one in zip(found, told, strict=True)], ""
+            )
             self.going.step(first + len(some), len(pending))
             step(con)
         roots = dict(con.execute("SELECT f.id, d.path FROM files f JOIN folders d"
@@ -1015,7 +1121,7 @@ class Sharing:
             some = left[first : first + READ]
             read = [self._read_content(Path(roots[file], path)) for file, path, _ in some]
             told = self._stock.read([bytes.fromhex(one[1]) if one else None for one in read])
-            brought += self._take(con, [(f[0], one) for f, one in zip(some, told, strict=True)])
+            brought += self._take(con, [(f[0], one) for f, one in zip(some, told, strict=True)], "")
             self.going.step(first + len(some), len(left), reading=True)
             step(con)
         return brought
@@ -1033,7 +1139,8 @@ class Sharing:
             "SELECT 1 FROM files WHERE photo_id = p.id AND state = ?)", (db.DONE,))]  # fmt: skip
 
         def ask(hashes: list[str]) -> list[dict | None]:
-            return self._ask(pair, "stocked", {"hashes": hashes})["photos"]
+            told = self._ask(pair, "stocked", {"hashes": hashes})["photos"]
+            return [one | {"from": computer} if one and one.get("only") else one for one in told]
 
         self.said[computer] = "Guardando lo que ha procesado"
         self._stock.fill(here, theirs, ask, lambda: not self.busy())
@@ -1064,7 +1171,7 @@ class Sharing:
                 told = answer.result()
                 asked.extend((some, pool.submit(ask, some)) for some in islice(left, 1))
                 brought += self._take(
-                    con, [(f[0], one) for f, one in zip(some, told, strict=True)], later
+                    con, [(f[0], one) for f, one in zip(some, told, strict=True)], computer, later
                 )
                 done += len(some)
                 step(con)
@@ -1077,11 +1184,13 @@ class Sharing:
                 break
             some = left[first : first + WHOLE]
             told = ask(some)
-            brought += self._take(con, [(f[0], one) for f, one in zip(some, told, strict=True)])
+            brought += self._take(
+                con, [(f[0], one) for f, one in zip(some, told, strict=True)], computer
+            )
             self.going.step(first + len(some), len(left), opening=True)
             step(con)
         if pair.get("contents"):
-            brought += self._bring_contents(con, pair, stop, step)
+            brought += self._bring_contents(con, computer, pair, stop, step)
         if calls:
             self._exchange(con, computer, pair)
         if not stop.is_set():  # else what is left was never asked for
@@ -1090,7 +1199,12 @@ class Sharing:
         return brought
 
     def _bring_contents(
-        self, con: sqlite3.Connection, pair: dict, stop: threading.Event, step: Callable
+        self,
+        con: sqlite3.Connection,
+        computer: str,
+        pair: dict,
+        stop: threading.Event,
+        step: Callable,
     ) -> int:
         """Bring also what the other one has with another name, in another folder or labelled."""
         left = []
@@ -1118,7 +1232,9 @@ class Sharing:
                 files = [[file[1], *one] for file, one in there]
                 told = self._ask(pair, "contents", {"files": files})["photos"]
                 brought += self._take(
-                    con, [(file[0], one) for (file, _), one in zip(there, told, strict=True)]
+                    con,
+                    [(file[0], one) for (file, _), one in zip(there, told, strict=True)],
+                    computer,
                 )
                 step(con)
         return brought
@@ -1128,7 +1244,9 @@ class Sharing:
         if place := self._places.get(computer):
             pair |= dict(zip(("ip", "port"), place, strict=True))
             with contextlib.suppress(ConnectionError, ShareError):
-                pair |= self._ask(pair, "mark")
+                pair |= self._ask(pair, "mark?keeps=1")
+                if pair.get("keeps"):
+                    self._keeps.add(computer)
                 return True
         return False
 
@@ -1159,7 +1277,7 @@ class Sharing:
         if [seen.mark(con), pair["seen"]] == [ours, theirs]:
             return
         now = time.time()
-        message = seen.write(con, at, self._ours(con).private)
+        message = seen.write(con, at, self._private(con, computer)[0])
         answer = self._ask(pair, "seen", {"message": message, "since": at})["message"]
         if seen.read(con, answer):
             self.saw()
@@ -1170,7 +1288,8 @@ class Sharing:
     def _give(self, con: sqlite3.Connection, computer: str, pair: dict) -> None:
         """Tell the other one what it has not processed yet."""
         key = pair["key"]
-        ours, asked = self._ours(con), self._ask(pair, "wanted")["files"]
+        ours, asked = self._ours(con, computer), self._ask(pair, "wanted")["files"]
+        hidden = self._private(con, computer)
         wanted = [(file, photo) for file, path, size in asked if (photo := ours.find(path, size))]
         labelled = [
             (file, photo)
@@ -1181,14 +1300,16 @@ class Sharing:
         for first in range(0, len(wanted), WHOLE):
             some = wanted[first : first + WHOLE]
             media = None if pair.get("light") else self._media
-            told = [[file, pack(con, photo, media)] for file, photo in some]
+            told = [[file, self._label(pack(con, photo, media), *hidden)] for file, photo in some]
             self._note_sent(computer)
             self._ask(pair, "given", {"files": told})
         # What does not fit there would be told again and again
         labelled = [one for one in labelled if one[0] not in self._told.setdefault(key, set())]
         for first in range(0, len(labelled), WHOLE):
             some = labelled[first : first + WHOLE]
-            told = [[file, self._pack_alike(con, photo)] for file, photo in some]
+            told = [
+                [file, self._label(self._pack_alike(con, photo), *hidden)] for file, photo in some
+            ]
             self._ask(pair, "given", {"files": told})
             self._told[key].update(file for file, _ in some)
 
@@ -1230,8 +1351,10 @@ class Sharing:
             at, before = self._decided.get(computer, (-CALM, None))
             if before == decided and time.monotonic() - at < CALM:
                 return False
-            answer = self._ask(pair, "names", {"message": sync.write_message(con)})
-            changes = sync.read_message(con, answer["message"])
+            answer = self._ask(
+                pair, "names", {"message": sync.write_message(con, self._who(computer))}
+            )
+            changes = sync.read_message(con, answer["message"], computer=computer)
             now = self._ask(pair, "mark")
             pair["mark"] = now["mark"]
             self._last[computer] = sync.mark(con), pair["mark"]
