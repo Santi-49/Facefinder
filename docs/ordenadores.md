@@ -45,6 +45,21 @@ volver.
 - **Nombre:** se pone al emparejar los dos primeros. De serie, «Casa». Se cambia en Biblioteca.
 - **Quitar de la casa** o **Salir de esta casa:** cada uno se queda con lo que sabe.
 
+## Seguridad
+
+- **Fuera de casa** no sale ninguna foto, cara ni nombre. Facefinder solo usa internet para
+  descargar el reconocimiento la primera vez, buscar versiones nuevas en GitHub y dibujar el mapa:
+  OpenStreetMap ve la zona que miras, no las fotos.
+- **Entre ordenadores emparejados**, todo va cifrado desde la 1.35, y cada uno comprueba que el otro
+  es quien dice. Con uno que tenga una versión anterior va sin cifrar hasta que se actualice.
+- **Emparejar** hace falta aceptarlo en el otro ordenador. Mira siempre que el número sea el mismo.
+- **La tele y los móviles** no van cifrados: los navegadores no lo permiten sin avisos. Quien esté en
+  tu wifi y sepa espiarlo podría ver esas fotos. Si viene alguien en quien no confías, que use la red
+  de invitados del router.
+- **El enlace de los móviles de casa** abre los controles y las fotos. Pon un PIN en Salvapantallas si
+  no quieres que baste con tenerlo. El de los invitados solo enseña lo suyo, y caduca.
+- **Los discos y las copias de seguridad** no van cifrados: quien los tenga puede verlos.
+
 ## La tele
 
 Solo la lleva un ordenador a la vez. En los demás, Salvapantallas dice quién la tiene, con el botón

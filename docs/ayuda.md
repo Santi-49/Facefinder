@@ -6,7 +6,7 @@ Los nombres entre comillas son los que salen en la pantalla.
 ## Qué es
 
 Facefinder es un programa de Windows que mira tus fotos y vídeos, reconoce quién sale y los pone de
-salvapantallas en la tele. Las fotos no se suben a internet, y nunca se mueven, cambian ni borran.
+salvapantallas en la tele. Las fotos no se suben a internet, ni los nombres, y nunca se mueven, cambian ni borran.
 
 ## Empezar
 
