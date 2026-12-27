@@ -3021,7 +3021,7 @@ def test_new_folders_are_checked_with_the_others(tmp_path):
         check_new(inside, [photos.resolve()])
     with pytest.raises(ValueError, match="Dentro está"):
         check_new(photos, [inside.resolve()])
-    with pytest.raises(ValueError, match="no existe"):
+    with pytest.raises(ValueError, match="No se encuentra"):
         check_new(tmp_path / "gone", [])
 
 

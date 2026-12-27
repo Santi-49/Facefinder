@@ -91,7 +91,7 @@ def check_new(path: Path, others: list[Path]) -> Path:
     """Return the whole path of a folder, or complain if it cannot be used with the others."""
     path = settle(path)
     if not is_folder(path):
-        raise ValueError("Esa carpeta no existe.")
+        raise ValueError("No se encuentra esa carpeta. Si está en un disco, conéctalo.")
     _check_sense(path)
     for other in others:
         if path.is_relative_to(other):
@@ -188,7 +188,7 @@ def move_folder(con: sqlite3.Connection, folder: int, path: Path) -> None:
     """Say where a folder is now."""
     path = settle(path)
     if not is_folder(path):
-        raise ValueError("Esa carpeta no existe.")
+        raise ValueError("No se encuentra esa carpeta. Si está en un disco, conéctalo.")
     if con.execute(
         "SELECT 1 FROM folders WHERE path = ? AND id != ?", (str(path), folder)
     ).fetchone():

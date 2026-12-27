@@ -65,6 +65,8 @@ FOLLOW_EVERY = 300  # seconds between two looks at which television is here
 DISKS_EVERY = 10  # seconds between two looks at whether the folders are there
 LOOK_EVERY = 6 * 3600  # seconds between two looks for new photos without the window
 PATIENCE = 0.4  # seconds that a page waits for a picture
+# When the television fails in a way that nobody foresaw. The details are in the log
+NO_ANSWER = "No se ha podido. Comprueba que la tele está encendida y vuelve a probar."
 
 
 def build(lib: Library) -> None:
@@ -385,9 +387,9 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
             return {"problem": str(error), "pair": True}
         except TelevisionError as error:
             return {"problem": str(error), "pair": bool(code)}
-        except Exception as error:
+        except Exception:
             log.exception("The television could not be set up")
-            return {"problem": f"No se ha podido: {error}"}
+            return {"problem": NO_ANSWER}
         finally:
             con.close()
         return {"problem": ""}
@@ -454,9 +456,9 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
                 return {"problem": str(error), "pair": True}
             except TelevisionError as error:
                 return {"problem": str(error)}
-            except Exception as error:
+            except Exception:
                 log.exception("The television could not be started")
-                return {"problem": f"No se ha podido: {error}"}
+                return {"problem": NO_ANSWER}
 
         with ThreadPoolExecutor(4) as pool:
             told = dict(zip(value, pool.map(begin, value), strict=True))
@@ -485,9 +487,9 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
             return television.look()
         except TelevisionError as error:
             return {"problem": str(error)}
-        except Exception as error:
+        except Exception:
             log.exception("The times of the television could not be read")
-            return {"problem": f"No se ha podido: {error}"}
+            return {"problem": NO_ANSWER}
 
     def take_back(ips: list[str] | None = None) -> None:
         """Have the television open here, and not where another computer had it, nor alone."""
@@ -555,9 +557,9 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
             connect(ip).start()
         except TelevisionError as error:
             return str(error)
-        except Exception as error:
+        except Exception:
             log.exception("The television could not be started")
-            return f"No se ha podido encender: {error}"
+            return NO_ANSWER
         return ""
 
     def my_name() -> str:
