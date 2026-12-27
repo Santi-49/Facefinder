@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.40.0](https://github.com/Santi-49/Facefinder/compare/v1.39.0...v1.40.0) (2026-12-27)
+
+
+### Features
+
+* a phone shows and changes the photos of the television with no computer on ([6ffaa47](https://github.com/Santi-49/Facefinder/commit/6ffaa4733afe05ee00349636b7d525eb52cbad6d))
+
 ## [1.39.0](https://github.com/Santi-49/Facefinder/compare/v1.38.0...v1.39.0) (2026-12-27)
 
 
