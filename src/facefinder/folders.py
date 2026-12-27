@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .config import CACHE_DIR, EXPORT_DIR, ROOT
 from .db import BACK, MISSING
+from .drives import is_folder, settle
 
 
 @dataclass
@@ -21,7 +22,7 @@ class Folder:
     @property
     def found(self) -> bool:
         """Whether it is where it should be."""
-        return self.path.is_dir()
+        return is_folder(self.path)
 
 
 def list_folders(con: sqlite3.Connection) -> list[Folder]:
@@ -37,14 +38,14 @@ def list_folders(con: sqlite3.Connection) -> list[Folder]:
 
 def find_absent(paths: list[Path]) -> list[Path]:
     """Return the folders that are not where they should be, such as those of a disk unplugged."""
-    return [path for path in paths if not path.is_dir()]
+    return [path for path in paths if not is_folder(path)]
 
 
 def is_theirs(con: sqlite3.Connection, path: Path) -> bool:
     """Tell whether a place is among the photos of the user, where nothing is ever written."""
-    path = path.resolve()
+    path = settle(path)
     for (folder,) in con.execute("SELECT path FROM folders"):
-        if path.is_relative_to(Path(folder).resolve()):
+        if path.is_relative_to(settle(Path(folder))):
             return True
         # The same place can have several names, as D:/Fotos and the one it has in the network
         for one in (path, *path.parents):
@@ -88,8 +89,8 @@ def _check_sense(path: Path) -> None:
 
 def check_new(path: Path, others: list[Path]) -> Path:
     """Return the whole path of a folder, or complain if it cannot be used with the others."""
-    path = path.resolve()
-    if not path.is_dir():
+    path = settle(path)
+    if not is_folder(path):
         raise ValueError("Esa carpeta no existe.")
     _check_sense(path)
     for other in others:
@@ -185,8 +186,8 @@ def list_subfolders(con: sqlite3.Connection, folder: int, path: str = "") -> lis
 
 def move_folder(con: sqlite3.Connection, folder: int, path: Path) -> None:
     """Say where a folder is now."""
-    path = path.resolve()
-    if not path.is_dir():
+    path = settle(path)
+    if not is_folder(path):
         raise ValueError("Esa carpeta no existe.")
     if con.execute(
         "SELECT 1 FROM folders WHERE path = ? AND id != ?", (str(path), folder)
@@ -204,5 +205,5 @@ def find_moved(con: sqlite3.Connection) -> None:
     for folder in list_folders(con):
         # Windows paths must be understood in any system, hence the split by hand
         beside = ROOT.parent / str(folder.path).replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
-        if not folder.found and beside.is_dir():
+        if not folder.found and is_folder(beside):
             move_folder(con, folder.id, beside)

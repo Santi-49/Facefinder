@@ -11,6 +11,7 @@ from nicegui.events import KeyEventArguments
 
 from . import db, off_television, people, trip_move
 from .dates import write, write_age
+from .drives import is_folder
 from .duplicates import set_main
 from .shell import (
     Library,
@@ -30,7 +31,7 @@ def show_file(path) -> None:
     """Show a file or a folder in the Windows Explorer."""
     if os.name != "nt":
         tell(str(path))
-    elif path.is_dir():
+    elif is_folder(path):
         os.startfile(path)
     else:
         import subprocess

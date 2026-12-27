@@ -20,7 +20,8 @@ import numpy as np
 from . import video
 from .config import CACHE_DIR, EXPORT_DIR, ROOT
 from .dates import best_date, folder_date
-from .db import BACK, DONE, KNOWN, MISSING, PENDING, UNREADABLE, is_there, to_blob
+from .db import BACK, DONE, KNOWN, MISSING, PENDING, UNREADABLE, to_blob
+from .drives import is_folder, is_there
 from .duplicates import fingerprint
 from .engine import Engine, Face, decode
 from .folders import list_ignored
@@ -76,7 +77,7 @@ def scan_folders(con: sqlite3.Connection) -> None:
     new: list[tuple[int, str, tuple[int, int]]] = []
     gone: list[tuple[int, str, tuple[int, int]]] = []
     for folder, root in con.execute("SELECT id, path FROM folders WHERE active").fetchall():
-        if not Path(root).is_dir():
+        if not is_folder(Path(root)):
             continue  # a drive that is not connected: its photos are not gone
         found, complete = list_files(Path(root), list_ignored(con, folder))
         known = {

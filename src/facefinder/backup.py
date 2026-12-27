@@ -20,6 +20,7 @@ from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
 from . import config, db, move, sync
+from .drives import is_file, is_folder, is_there, settle
 from .folders import clean_name, is_theirs
 from .index import SKIPPED, list_files
 from .nearby import computer_name
@@ -169,7 +170,7 @@ def check_place(con: sqlite3.Connection, place: Path) -> Path:
     """Return the folder of the copy in a place, or complain if it cannot be there."""
     if place.name == FOLDER:
         place = place.parent
-    if not place.is_dir():
+    if not is_folder(place):
         raise BackupError("No encuentro ese disco. Comprueba que está conectado.")
     # In a disk with photos it has a folder of its own, but never among the albums
     if is_theirs(con, place) and not place.is_mount():
@@ -178,7 +179,7 @@ def check_place(con: sqlite3.Connection, place: Path) -> Path:
             " carpeta."
         )
     folder = place / FOLDER
-    if folder.is_symlink() or (folder.exists() and not folder.is_dir()):
+    if folder.is_symlink() or (folder.exists() and not is_folder(folder)):
         raise BackupError(f"Ahí ya hay algo llamado «{FOLDER}» que no es una copia.")
     return folder
 
@@ -198,7 +199,7 @@ def look(
     place = folder.parent
     listed = _read_list(folder)
     plan = Plan(folder, roots=dict(listed["roots"]))
-    copied = list_files(folder / PHOTOS)[0] if (folder / PHOTOS).is_dir() else {}
+    copied = list_files(folder / PHOTOS)[0] if is_folder(folder / PHOTOS) else {}
     there = {path.casefold(): (path, size) for path, (size, _) in copied.items()}
     for path, state in listed["ignored"].items():  # the user does not want them back
         if state == MISSING and path in listed["files"]:
@@ -232,7 +233,7 @@ def look(
             continue
         for file in group:
             if file.root not in connected:
-                connected[file.root] = Path(file.root).is_dir()
+                connected[file.root] = is_folder(Path(file.root))
         file = next((file for file in group if connected[file.root]), None)
         if file is None:
             plan.away += 1
@@ -250,7 +251,7 @@ def look(
         near = around.get(file.size, [])
         ours = [Path(other.root, other.path) for other in group]
         if found := next((path for path in near if path in ours), None):
-            plan.only_here += all(path in near for path in ours if path.exists())
+            plan.only_here += all(path in near for path in ours if is_there(path))
         else:
             found = next((path for path in near if _same(source, path)), None)
         if found:
@@ -286,7 +287,7 @@ def fill(plan: Plan, con: sqlite3.Connection, going: Going = lambda size: None) 
                 listed["files"][item.target] = [stat.st_size, int(stat.st_mtime), digest]
                 listed["outside"].pop(item.target, None)
             except OSError as error:
-                if not folder.is_dir():
+                if not is_folder(folder):
                     raise
                 log.warning("Not copied to the backup: %s, %s", item.source, error)
                 failed += 1
@@ -294,13 +295,13 @@ def fill(plan: Plan, con: sqlite3.Connection, going: Going = lambda size: None) 
                 _write_list(folder, listed)
     except OSError as error:
         log.warning("The backup was cut: %s", error)
-        if folder.is_dir():
+        if is_folder(folder):
             raise BackupError("No se puede escribir en ese disco. Prueba con otro.") from error
         raise BackupError(
             "El disco se ha desconectado. Conéctalo y vuelve a empezar: sigue por donde iba."
         ) from error
     finally:
-        if folder.is_dir():
+        if is_folder(folder):
             _write_list(folder, listed)
     return failed
 
@@ -431,8 +432,8 @@ def check(
     listed = _read_list(folder)
     found = Check(folder)
     sources = _find_sources(con, listed)
-    there = list_files(folder / PHOTOS)[0] if (folder / PHOTOS).is_dir() else {}
-    if listed["files"] and not folder.is_dir():
+    there = list_files(folder / PHOTOS)[0] if is_folder(folder / PHOTOS) else {}
+    if listed["files"] and not is_folder(folder):
         raise BackupError("El disco se ha desconectado. Conéctalo y vuelve a empezar.")
     for path, (size, modified, digest) in listed["files"].items():
         found.seen += 1
@@ -446,7 +447,7 @@ def check(
             try:
                 same = _digest(folder / PHOTOS / path, going) == digest
             except OSError as error:
-                if not folder.is_dir():
+                if not is_folder(folder):
                     raise BackupError(
                         "El disco se ha desconectado. Conéctalo y vuelve a empezar."
                     ) from error
@@ -460,9 +461,9 @@ def check(
             found.ignored += 1
             continue
         good = [*sources.get(digest, ()), *sources.get(path, ())] if digest else []
-        good = [source for source in dict.fromkeys(good) if source.is_file()]
+        good = [source for source in dict.fromkeys(good) if is_file(source)]
         found.problems.append(Problem(path, kind, state, good))
-    found.outside = sum(not (folder.parent / path).is_file() for path in listed["outside"].values())
+    found.outside = sum(not is_file(folder.parent / path) for path in listed["outside"].values())
     if going:
         for path in there.keys() - listed["files"].keys():  # the list was lost, so it begins again
             try:
@@ -470,7 +471,7 @@ def check(
                 found.seen += 1
             except OSError as error:
                 log.warning("Not read in the backup: %s, %s", path, error)
-        if folder.is_dir():
+        if is_folder(folder):
             _write_list(folder, listed)
         for names in sorted((folder / NAMES).glob("*.db")):
             if not _is_sound(names):
@@ -526,7 +527,7 @@ def repair(found: Check, con: sqlite3.Connection, going: Going = lambda size: No
             "No se puede escribir en ese disco. Comprueba que está conectado."
         ) from error
     finally:
-        if folder.is_dir():
+        if is_folder(folder):
             _write_list(folder, listed)
     return failed
 
@@ -550,7 +551,7 @@ def _put_back(folder: Path, problem: Problem, entry: list, going: Going) -> bool
         try:
             stat, digest = _copy(source, new, going)
         except OSError as error:
-            if not folder.is_dir():
+            if not is_folder(folder):
                 raise
             log.warning("Not copied to the backup: %s, %s", source, error)
             continue
@@ -575,7 +576,7 @@ def ignore(found: Check) -> None:
 def find_copy(place: Path) -> Path | None:
     """Return the folder of the copy that there is in a place, if any."""
     folder = place if place.name == FOLDER else place / FOLDER
-    return folder if (folder / PHOTOS).is_dir() else None
+    return folder if is_folder(folder / PHOTOS) else None
 
 
 @dataclass
@@ -598,14 +599,14 @@ def _all_of(folder: Path) -> Iterator[tuple[Path, str]]:
 
 def look_back(con: sqlite3.Connection, folder: Path, place: Path) -> Return:
     """See what would be brought back to a place, without writing anything."""
-    if not place.is_dir():
+    if not is_folder(place):
         raise BackupError("Esa carpeta no existe.")
     target = place / BACK
-    if is_theirs(con, target) or target.resolve().is_relative_to(folder.resolve()):
+    if is_theirs(con, target) or settle(target).is_relative_to(settle(folder)):
         raise BackupError("Ahí ya hay fotos tuyas. Elige otra carpeta, por ejemplo Imágenes.")
     plan = Return(folder, target, [])
     for source, name in _all_of(folder):
-        if not source.is_file():
+        if not is_file(source):
             plan.lost += 1
         elif not _same(source, target / name):
             plan.files.append((source, name))

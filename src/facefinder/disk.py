@@ -24,7 +24,8 @@ from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
 from . import db, sync
-from .db import MISSING, files_of, is_there, library
+from .db import MISSING, files_of, library
+from .drives import is_folder, is_there, settle
 from .engine import decode
 from .media import PREVIEW_SIDE, Media, shrink, to_jpeg
 from .saver import Photo, Saver, find_for_disk, write_date
@@ -187,12 +188,12 @@ def _fit(plan: Plan) -> None:
 
 def look(disk: Path, saver: Saver) -> Plan:
     """Say what would be done in a disk, without writing anything."""
-    if not disk.is_dir():
+    if not is_folder(disk):
         raise DiskError("Ese disco no está conectado.")
     if not disk.is_mount():  # the television would not find it, and it may be among the photos
         raise DiskError("Elige el disco entero, como E:\\, no una de sus carpetas.")
     folder = disk / OURS
-    if folder.resolve() != disk.resolve() / OURS:  # a link to somewhere else
+    if settle(folder) != settle(disk) / OURS:  # a link to somewhere else
         raise DiskError(f"{folder} lleva a otro sitio. No se toca nada.")
     if folder.exists() and any(folder.iterdir()) and not _is_ours(folder):
         raise DiskError(f"En {folder} hay cosas que no son de Facefinder. No se toca nada.")

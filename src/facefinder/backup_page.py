@@ -15,6 +15,7 @@ from . import backup, db, folders
 from .backup import BackupError
 from .disk_page import _size as write_size
 from .disk_page import list_disks
+from .drives import is_there
 from .shell import Library, ask_folder, button, count, html, info, number, page, switch, tell
 from .update import restart
 
@@ -66,7 +67,7 @@ class Copier:
             if failed:
                 self.text += f" {count(failed, 'sigue', 'siguen')} igual: aquí no está la original."
 
-        needed = sum(p.sources[0].stat().st_size for p in found.fixable if p.sources[0].exists())
+        needed = sum(p.sources[0].stat().st_size for p in found.fixable if is_there(p.sources[0]))
         self._start(work, needed, "Arreglando")
 
     def bring_back(self, plan: backup.Return) -> None:

@@ -13,6 +13,7 @@ from av import FFmpegError
 from PIL import Image
 
 from . import db
+from .drives import is_there
 from .engine import decode
 from .video import frame_at, is_video, make_film, plays_anywhere, read_info
 
@@ -96,7 +97,7 @@ class Media:
         """Return the file of a photo or video, if its drive is connected."""
         con = sqlite3.connect(self._database)
         try:
-            return next((file for file in db.files_of(con, photo) if db.is_there(file)), None)
+            return next((file for file in db.files_of(con, photo) if is_there(file)), None)
         finally:
             con.close()
 
@@ -153,7 +154,7 @@ class Media:
         with contextlib.nullcontext() if hurry else self._disk:
             if self.path(kind, item).exists():  # made while waiting
                 return
-            file = next((file for file in files if db.is_there(file)), None)
+            file = next((file for file in files if is_there(file)), None)
             if file is None:
                 return  # the drive may be connected later on
             try:

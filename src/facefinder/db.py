@@ -378,17 +378,6 @@ def stack_sizes(con: sqlite3.Connection) -> dict[int, int]:
     )
 
 
-def is_there(path: Path) -> bool:
-    """Tell whether a file can be reached.
-
-    In a damaged part of a disk, Windows fails also when it is only asked whether it exists.
-    """
-    try:
-        return path.exists()
-    except OSError:
-        return False
-
-
 def files_of(con: sqlite3.Connection, photo: int) -> list[Path]:
     """Return every place where a photo is, the one in use first."""
     rows = con.execute(
