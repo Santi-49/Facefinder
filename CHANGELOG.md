@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.43.0](https://github.com/Santi-49/Facefinder/compare/v1.42.0...v1.43.0) (2026-12-27)
+
+
+### Features
+
+* each computer says how many photos only it has, and each page its own outline while it loads ([a3e06f1](https://github.com/Santi-49/Facefinder/commit/a3e06f19664afe9ee4ec3c71b054829cdcb866bf))
+* update as soon as it is downloaded, and go on with a download that was cut ([5eb55ff](https://github.com/Santi-49/Facefinder/commit/5eb55ffea2226a61f2a8c35ecefc0289e7347345))
+
+
+### Bug Fixes
+
+* the program does not stop while the disk of the photos is unplugged ([f7264cf](https://github.com/Santi-49/Facefinder/commit/f7264cf26918988b9a7c29eb140403c517b5a18e))
+
 ## [1.42.0](https://github.com/Santi-49/Facefinder/compare/v1.41.0...v1.42.0) (2026-12-27)
 
 
