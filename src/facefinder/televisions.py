@@ -9,14 +9,25 @@ import logging
 import os
 import sqlite3
 import subprocess
+import time
+from collections.abc import Callable, Container
 from concurrent.futures import ThreadPoolExecutor
 
 from .db import read_setting
-from .television import DEBUG, REMOTE, answers, ask_name, find_televisions
+from .television import (
+    DEBUG,
+    REMOTE,
+    VERSION,
+    Television,
+    answers,
+    ask_name,
+    find_televisions,
+)
 
 log = logging.getLogger(__name__)
 
 KNOWN = "televisions"  # in the settings: {"id", "ip", "name", "network"} of each one
+AGAIN = 6 * 3600  # seconds until one that is on is asked again
 LET = "tv_let"  # the same: those that have let this computer in
 
 
@@ -185,3 +196,44 @@ def follow(con: sqlite3.Connection, address: str) -> str:
             _note(con, ip, identity, name)
             return ip if ip != now else ""
     return ""
+
+
+class Updates:
+    """Puts the app that comes with this program in the televisions that have an older one.
+
+    Also in those that show nothing, or the photos of their disk or of another computer.
+    """
+
+    def __init__(
+        self, connect: Callable[[str], Television], showing: Callable[[], Container[str]] = tuple
+    ) -> None:
+        self._connect, self._showing = connect, showing  # those that show the photos from here
+        self._asked: dict[str, float] = {}  # those that are on, and when
+
+    def look(self, con: sqlite3.Connection) -> None:
+        """Ask those that have been turned on, or that have not been asked for long."""
+        for ip in [one["ip"] for one in list_known(con) if has_let(con, one["ip"])]:
+            if not is_there(ip):
+                self._asked.pop(ip, None)  # as soon as it is on again
+                continue
+            now = time.monotonic()
+            if now - self._asked.get(ip, -AGAIN) < AGAIN:
+                continue
+            self._asked[ip] = now
+            try:
+                self._update(ip)
+            except Exception as error:  # it goes on with the one that it has
+                log.info("The app of the television was not updated: %s", error)
+
+    def _update(self, ip: str) -> None:
+        television = self._connect(ip)
+        version = television.installed()
+        if not 0 < version < VERSION:  # nor is it put back where somebody took it out
+            return
+        showing = (
+            ip in self._showing() or television.is_showing()
+        )  # else whoever watches something does not notice
+        television.update()
+        log.info("The app of a television goes from %d to %d", version, VERSION)
+        if showing:
+            television.start()

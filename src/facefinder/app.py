@@ -66,7 +66,6 @@ from .settings import library_page, settings_page
 from .share import ShareError, Sharing
 from .shell import STATIC, Library, html, page
 from .television import (
-    VERSION,
     NotPairedError,
     Television,
     TelevisionError,
@@ -547,33 +546,19 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
             with contextlib.suppress(ValueError):
                 saver.take()
 
-    tried: set[str] = set()
+    updates = televisions.Updates(connect, saver.list_showing)
+
+    def look_for_old() -> None:
+        con = db.connect(config.DB_PATH)
+        try:
+            updates.look(con)
+        finally:
+            con.close()
 
     async def update_app() -> None:
-        """Bring the app of each television up to date, once, while it only shows photos."""
-
-        def old() -> str:
-            con = db.connect(config.DB_PATH)
-            try:
-                return next((
-                    ip for ip, version in saver.list_showing().items()
-                    if 0 < version < VERSION and ip not in tried and televisions.has_let(con, ip)
-                ), "")  # fmt: skip
-            finally:
-                con.close()
-
-        def update(ip: str) -> None:
-            television = connect(ip)
-            television.update()
-            television.start()
-
-        if ip := await run.io_bound(old):
-            tried.add(ip)
-            try:
-                await run.io_bound(update, ip)
-                log.info("The app of a television goes to %d", VERSION)
-            except Exception as error:  # it goes on with the one that it has
-                log.info("The app of the television was not updated: %s", error)
+        """Bring the app of each television up to date, as soon as it is on."""
+        with contextlib.suppress(Exception):
+            await run.io_bound(look_for_old)
 
     app.timer(60, update_app)
 

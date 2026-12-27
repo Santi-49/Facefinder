@@ -293,6 +293,20 @@ class Television:
         self._run("-s", self._name, "shell", f"rm -f {SCREEN}", check=False)
         return found
 
+    def installed(self) -> int:
+        """Return the version of the app that it has, or zero if there is none."""
+        found = re.search(r"versionCode=(\d+)", self._shell(f"dumpsys package {APP}"))
+        return int(found[1]) if found else 0
+
+    def is_showing(self) -> bool:
+        """Tell whether what is seen now is the app, opened or as the screensaver."""
+        told = ""
+        for service in ("window", "dreams"):  # not all of them have both
+            told += self._run("-s", self._name, "shell", f"dumpsys {service}", check=False)
+        # Only what is seen: our screensaver is also named there while something else is watched
+        seen = re.findall(r"(?:mCurrentFocus|mCurrentDream(?:Name)?)=.*", told)
+        return any(APP in one for one in seen)
+
     def update(self) -> None:
         """Put the app of this version, and let it read the photos of a disk connected there."""
         self._run("-s", self._name, "install", "-r", str(APK))

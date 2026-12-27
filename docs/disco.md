@@ -16,7 +16,8 @@ trajo él, y lo de las carpetas que no se comparten con toda la casa no va. Lo q
 quita siempre. Para esto hace falta la aplicación de la tele 1.16.
 
 Si en ese disco ya están tus fotos en JPG, no se copian otra vez: la tele enseña las tuyas, que no se
-tocan. Para esto hace falta la 1.17. La aplicación de la tele se actualiza sola con el programa.
+tocan. Para esto hace falta la 1.17. La aplicación de la tele se actualiza sola: lo hace cualquier
+ordenador que la tele haya aceptado, al minuto de verla encendida, aunque no esté enseñando fotos.
 
 En el disco están las copias, con su lugar y su fecha si se enseñan en la tele, y el nombre y la cara
 de quienes elijas como posibles invitados. Quien tenga el disco puede verlo.
