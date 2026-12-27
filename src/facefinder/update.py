@@ -11,6 +11,7 @@ import threading
 import time
 import urllib.request
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from importlib.metadata import version
 from pathlib import Path
@@ -23,7 +24,9 @@ LATEST = "https://api.github.com/repos/Santi-49/Facefinder/releases/latest"
 EVERY = 300  # seconds. Only for now, while there are several versions a day: then, some hours
 QUIET = 600  # seconds without using the program before it updates by itself
 SOON = (15, 60, 300, 600)  # if it could not look, or it is not ready: each time a bit later
-PIECE = 1 << 20
+PIECE = 2 << 20
+AT_ONCE = 8  # pieces
+TRIES = 4  # of each one
 
 
 class ComingError(ValueError):
@@ -54,36 +57,69 @@ def download_newer(
     if not path.exists() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
         partial = path.with_suffix(".part")
         folder.mkdir(parents=True, exist_ok=True)
-        for old in (*folder.glob("*.exe"), *folder.glob("*.part")):
-            if old != partial:
+        for old in (*folder.glob("*.exe"), *folder.glob("*.part"), *folder.glob("*.done")):
+            if old.stem != partial.stem:
                 old.unlink()
         _go_on(partial, asset, lambda done: going(name, done))
         if hashlib.sha256(partial.read_bytes()).hexdigest() != digest:
             partial.unlink()
             raise ValueError("the installer did not arrive whole")
         partial.replace(path)
+        partial.with_suffix(".done").unlink(missing_ok=True)
     return name, path
 
 
 def _go_on(partial: Path, asset: dict, going: Callable[[float], None]) -> None:
-    """Download what is missing of a file. If it is cut, what has arrived is kept."""
-    size = asset["size"]
-    here = partial.stat().st_size if partial.exists() else 0
-    if here >= size:
-        return
-    request = urllib.request.Request(asset["browser_download_url"])
-    if here:
-        request.add_header("Range", f"bytes={here}-")
-    with urllib.request.urlopen(request, timeout=60) as answer:
-        if here and answer.status != 206:  # it gives it from the beginning
-            here = 0
-        with partial.open("ab" if here else "wb") as target:
-            while piece := answer.read(PIECE):
-                target.write(piece)
-                here += len(piece)
-                going(min(1.0, here / size))
-    if here < size:
-        raise ConnectionError(f"{here} of {size} bytes")
+    """Download what is missing of a file, in several pieces at once.
+
+    Some networks give little to each connection, but to all of them together much more. What has
+    arrived is noted, so that if it is cut only the rest is asked for.
+    """
+    size, notes = asset["size"], partial.with_suffix(".done")
+    done: set[int] = set()
+    if partial.exists() and partial.stat().st_size == size and notes.exists():
+        done = {int(one) for one in notes.read_text("ascii").split()}
+    else:
+        with partial.open("wb") as target:
+            target.truncate(size)
+        notes.write_text("", "ascii")
+    pieces = [begin for begin in range(0, size, PIECE) if begin not in done]
+    writing = threading.Lock()
+
+    def bring(begin: int) -> None:
+        end = min(begin + PIECE, size)
+        request = urllib.request.Request(asset["browser_download_url"])
+        request.add_header("Range", f"bytes={begin}-{end - 1}")
+        with urllib.request.urlopen(request, timeout=30) as answer:
+            data = answer.read(PIECE + 1)
+            if answer.status != 206 or len(data) != end - begin:
+                raise ConnectionError(f"{len(data)} bytes of a piece of {end - begin}")
+        with writing:
+            with partial.open("r+b") as target:
+                target.seek(begin)
+                target.write(data)
+            with notes.open("a", encoding="ascii") as listed:
+                listed.write(f"{begin} ")
+            done.add(begin)
+            going(min(1.0, len(done) * PIECE / size))
+
+    def insist(begin: int) -> None:
+        for left in reversed(range(TRIES)):
+            try:
+                return bring(begin)
+            except OSError:
+                if not left:
+                    raise
+                time.sleep(1)
+
+    with ThreadPoolExecutor(AT_ONCE) as pool:
+        waiting = [pool.submit(insist, begin) for begin in pieces]
+        try:
+            for one in waiting:
+                one.result()
+        except BaseException:
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
 
 
 def _moment(at: float) -> str:

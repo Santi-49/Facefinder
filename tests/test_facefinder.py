@@ -1597,39 +1597,44 @@ def test_downloads_only_a_newer_version_that_arrives_whole(tmp_path, monkeypatch
             "digest": f"sha256:{hashlib.sha256(setup).hexdigest()}", "size": len(setup),
         }],
     }  # fmt: skip
-    asked, sent = [], {"setup": setup}
+    asked, sent, cut = [], {"setup": setup}, set()
 
     class Answer(io.BytesIO):
-        status = 200
+        status = 206
 
     def open_(what, timeout):
         if what == update.LATEST:
             return Answer(json.dumps(release).encode())
-        begins = int((what.get_header("Range") or "bytes=0-")[6:-1])
-        asked.append(begins)
-        answer = Answer(sent["setup"][begins:])
-        answer.status = 206 if begins else 200
-        return answer
+        begin, end = map(int, what.get_header("Range")[6:].split("-"))
+        asked.append(begin)
+        if begin in cut:
+            raise ConnectionResetError
+        return Answer(sent["setup"][begin : end + 1])
 
     monkeypatch.setattr("facefinder.update.urllib.request.Request", _Request)
     monkeypatch.setattr("facefinder.update.urllib.request.urlopen", open_)
+    monkeypatch.setattr("facefinder.update.time.sleep", lambda seconds: None)
+    monkeypatch.setattr(update, "PIECE", 4)  # three pieces
     assert update.download_newer(tmp_path, "1.10.0") is None
     told = []
     name, path = update.download_newer(tmp_path, "1.9.3", lambda *done: told.append(done))
-    assert name == "1.10.0" and path.read_bytes() == setup and told == [("1.10.0", 1.0)]
+    assert name == "1.10.0" and path.read_bytes() == setup and told[-1] == ("1.10.0", 1.0)
+    assert sorted(asked) == [0, 4, 8] and list(tmp_path.iterdir()) == [path]
     path.unlink()
-    sent["setup"] = setup[:4]  # it is cut
+    asked.clear()
+    cut.add(8)
     with pytest.raises(ConnectionError):
         update.download_newer(tmp_path, "1.9.3")
-    assert not list(tmp_path.glob("*.exe"))
-    sent["setup"] = setup
+    assert not list(tmp_path.glob("*.exe")) and asked.count(8) == update.TRIES
+    asked.clear()
+    cut.clear()
     assert update.download_newer(tmp_path, "1.9.3")[1].read_bytes() == setup
-    assert asked == [0, 0, 4]  # it goes on from there
+    assert asked == [8]  # only what was missing
     path.unlink()
     sent["setup"] = b"other one"
     with pytest.raises(ValueError):
         update.download_newer(tmp_path, "1.9.3")
-    assert not list(tmp_path.iterdir())
+    assert not list(tmp_path.glob("*.exe")) and not list(tmp_path.glob("*.part"))
 
 
 class _Request:
