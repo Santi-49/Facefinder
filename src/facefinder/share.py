@@ -313,6 +313,7 @@ class Sharing:
         self.screen: Callable[[], str] = lambda: ""  # the key to see here what is on its television
         self._screens: dict[str, str] = {}  # that of each one
         self.page: Callable[[], str] = lambda: ""  # what a television opens here
+        self.lost: Callable[[], None] = lambda: None  # what is done when one leaves the house
         self._folders: dict[str, list] = {}  # what each one shares: their ids and names
         self._pages: dict[str, str] = {}  # the same of each one, for the disk of the television
         self._me: str | None = None
@@ -383,6 +384,7 @@ class Sharing:
             con.close()
         self._change(lambda pairs: pairs.pop(computer, None))
         self.said.pop(computer, None)
+        self.lost()
 
     def leave_house(self) -> None:
         """Stop sharing with everybody, telling those that can be reached."""
@@ -399,6 +401,7 @@ class Sharing:
                     self._ask(pair | {"ip": place[0], "port": place[1]}, "house", body)
         self._change(lambda pairs: pairs.clear())
         self.said.clear()
+        self.lost()
 
     # The house: whoever is let in by one is with all of them
 
@@ -488,6 +491,8 @@ class Sharing:
             log.info("In the house: %d more, %d less", len(new), len(gone))
         for one in gone:
             self.said.pop(one, None)
+        if gone:
+            self.lost()
 
     def set_private(self, folder: int, private: bool) -> None:
         """Keep a folder only for this computer, or share it."""

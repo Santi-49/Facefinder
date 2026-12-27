@@ -103,6 +103,13 @@ def test_what_one_processed_comes_whole_with_its_people(house):
     assert house.bring() == 0
 
 
+def test_the_addresses_change_when_one_is_taken_out(house):
+    changed = []
+    house.one.sharing.lost = lambda: changed.append(1)
+    house.one.sharing.part(next(iter(house.one.sharing.pairs())))
+    assert changed == [1]
+
+
 def test_a_correction_in_either_reaches_the_other_and_then_nothing_is_said(house):
     house.bring()
     people.move(house.two.con, [face(house.two, "b.png")], "Ben")

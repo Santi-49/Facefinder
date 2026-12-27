@@ -1,5 +1,6 @@
 """What keeps out whoever should not ask: other web pages, and those who send too much."""
 
+import secrets
 from collections.abc import Callable
 from urllib.parse import urlsplit
 
@@ -42,6 +43,32 @@ class OnlyHere:
             await send(message)
 
         await self._app(scope, receive, answer)
+
+
+class NewKey:
+    """Changes the key of an address without the televisions noticing it.
+
+    They keep the one that they were given when they were set up, which still opens for them.
+    """
+
+    def __init__(
+        self, app: ASGIApp, old: str, new: Callable[[], str], is_television: Callable[[str], bool]
+    ) -> None:
+        self._app, self._old, self._new, self._is_television = app, old, new, is_television
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Answer to the new key and, if there is one, only to the televisions with the old one."""
+        new = self._new()
+        if scope["type"] == "http" and new:
+            key, slash, rest = scope["path"].removeprefix("/").partition("/")
+            if secrets.compare_digest(key.encode(), new.encode()):
+                path = f"/{self._old}{slash}{rest}"
+                scope = scope | {"path": path, "raw_path": path.encode()}
+            elif secrets.compare_digest(key.encode(), self._old.encode()):
+                if not self._is_television(scope["client"][0] if scope["client"] else ""):
+                    await _refuse(scope, receive, send, 404)
+                    return
+        await self._app(scope, receive, send)
 
 
 class NotTooMuch:

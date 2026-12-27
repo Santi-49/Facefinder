@@ -42,7 +42,8 @@ volver.
   ya tenía procesadas.
 - **Dos personas con el mismo nombre:** si no se parecen, lo pregunta en Biblioteca.
 - **Nombre:** se pone al emparejar los dos primeros. De serie, «Casa». Se cambia en Biblioteca.
-- **Quitar de la casa** o **Salir de esta casa:** cada uno se queda con lo que sabe.
+- **Quitar de la casa** o **Salir de esta casa:** cada uno se queda con lo que sabe. Cambian los enlaces
+  que conocía, también el de la segunda pantalla: escanéalo otra vez. La tele no nota nada.
 
 ## Las fotos de los otros ordenadores
 
@@ -72,8 +73,8 @@ las búsquedas. Hace falta la 1.37 en los dos.
 - **La tele y los móviles** no van cifrados: los navegadores no lo permiten sin avisos. Quien esté en
   tu wifi y sepa espiarlo podría ver esas fotos. Si viene alguien en quien no confías, que use la red
   de invitados del router.
-- **El enlace de los móviles de casa** abre los controles y las fotos. Pon un PIN en Salvapantallas si
-  no quieres que baste con tenerlo. El de los invitados solo enseña lo suyo, y caduca.
+- **El enlace de los móviles de casa** abre los controles y las fotos. Cada móvil escribe una vez un
+  PIN, que en las instalaciones nuevas viene puesto. Si no tienes, ponlo en Salvapantallas. El de los invitados solo enseña lo suyo, y caduca.
 - **Los discos y las copias de seguridad** no van cifrados: quien los tenga puede verlos.
 
 ## La tele

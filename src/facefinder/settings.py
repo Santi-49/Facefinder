@@ -347,6 +347,7 @@ def library_page(lib: Library) -> None:
         async def part(computer: str) -> None:
             name = lib.sharing.pairs()[computer]["name"]
             text = "No compartirá nada más con los demás. Lo que hay en cada uno se queda."
+            text += " Cambia el enlace de la segunda pantalla: habrá que escanearlo otra vez."
             if not await ask_sure(f"¿Quitar «{name}» de la casa?", text, "Quitar de la casa"):
                 return
             lib.sharing.part(computer)
@@ -355,6 +356,7 @@ def library_page(lib: Library) -> None:
 
         async def leave() -> None:
             text = "No compartirá nada más. Para volver, habrá que emparejarlo otra vez."
+            text += " Cambia el enlace de la segunda pantalla: habrá que escanearlo otra vez."
             if not await ask_sure("¿Salir de esta casa?", text, "Salir de esta casa"):
                 return
             await run.io_bound(lib.sharing.leave_house)

@@ -1004,6 +1004,23 @@ def test_other_devices_need_the_key_and_only_reach_the_screensaver(saver):
     assert client.post("/secret/saver/on", json={"value": False}).status_code == 404
 
 
+def test_who_leaves_the_house_loses_the_addresses_and_the_television_does_not(saver) -> None:
+    saver.settings.key = "secret"
+    app = network_app(saver, saver._media, TextSearch(Path()))
+    other, screen = TestClient(app, client=("192.168.1.9", 1)), saver.settings.screen_key
+    television = TestClient(app, client=("192.168.1.35", 1))
+    with saver._con:
+        saver._con.execute("INSERT INTO settings VALUES ('tv_ip', '192.168.1.35')")
+    assert other.get("/secret/tv").status_code == 200
+    saver.change_keys()
+    for address in ("/secret/tv", "/secret/saver/state", f"/pantalla/{screen}/"):
+        assert other.get(address).status_code == 404
+    assert television.get("/secret/tv").status_code == 200
+    now = f"{saver.settings.gate_key}/tv"
+    assert other.get(f"/{now}").status_code == 200
+    assert other.get(f"/{now.removesuffix('tv')}static/tv.html").status_code == 200
+
+
 def test_phones_write_the_pin_once(saver, monkeypatch) -> None:
     monkeypatch.setattr("facefinder.saver_web.time.sleep", lambda seconds: None)
     saver.settings.key = "secret"

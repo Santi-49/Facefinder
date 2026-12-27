@@ -334,7 +334,7 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
             ("Texto en la foto", "Lo que se lee en una esquina: el lugar, la fecha, quién sale."),
             ("Teles", "Añadir otra, cambiarle el nombre, y cuándo empiezan las fotos y se apaga."),
             ("Móviles y otras pantallas", "Si las otras pantallas solo miran, o también cambian la foto."),
-            ("PIN para el móvil", "Para que no cualquiera cambie los ajustes desde su móvil."),
+            ("PIN para el móvil", "Cada móvil lo escribe una vez. Así no cambia los ajustes cualquiera."),
             ("Ajustes avanzados", "Lo que casi nunca hace falta, como quién no sale nunca."),
         ),
     ),

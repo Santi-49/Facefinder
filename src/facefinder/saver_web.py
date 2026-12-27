@@ -43,7 +43,7 @@ def address(saver: Saver) -> str:
 
 def television_address(saver: Saver) -> str:
     """Return the address for the television."""
-    return f"http://{local_address()}:{PORT}/{saver.settings.key}/tv"
+    return f"http://{local_address()}:{PORT}/{saver.settings.gate_key or saver.settings.key}/tv"
 
 
 def screens_address(saver: Saver) -> str:
@@ -370,6 +370,12 @@ def network_app(
         app.mount(f"{place}/static", _Fresh(directory=STATIC))
     app.include_router(_phones(saver, media))
     app.include_router(_screens(saver, media, text))
+    app.add_middleware(
+        guard.NewKey,
+        old=saver.settings.key,
+        new=lambda: saver.settings.gate_key,
+        is_television=saver.is_television,
+    )
     app.add_middleware(guard.NotTooMuch, knows=sharing.knows if sharing else lambda _: False)
     return app
 

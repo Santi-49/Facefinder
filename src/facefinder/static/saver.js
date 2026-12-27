@@ -362,7 +362,7 @@
     put('set', settings());
     if (home) {
       put('phone', `<section class="saver-phone"><img src="${api}/qr.svg" alt="Código para abrir los controles en el móvil">
-        <div><h2>Desde el móvil</h2><p>Con el wifi de casa, escanea el código. Quien lo abra puede ver las fotos y cambiarlas.</p></div></section>
+        <div><h2>Desde el móvil</h2><p>Con el wifi de casa, escanea el código. ${state.pin && number ? `Cada móvil pide este PIN una vez: <b>${safe(number)}</b>` : 'Quien lo abra puede ver las fotos y cambiarlas.'}</p></div></section>
         <button class="btn" data-do="on" data-value="false">${icon('power')}Apagar el salvapantallas</button>`);
     }
   }
@@ -398,6 +398,9 @@
   const VISIT = { people: 'En todas sale alguno de ellos.', places: 'En todas sale alguno de ellos, y a veces un paisaje sin nadie de un viaje en el que estuvieron.' };
   const often = (key) => (state[key] ? state[`${key}_every`] : -1);
   const every = (key) => (state[key] ? `Cada ${named(EVERY, often(key))}`.replace('1 h', 'hora') : 'No');
+
+  let number = '';  // the PIN, which only this computer is told
+  const askNumber = () => home && fetch(`${api}/pin`).then((answer) => answer.json()).then((now) => { if (now !== number) { number = now; draw(); } }).catch(() => {});
 
   function settings() {
     const years = state.years;
@@ -669,7 +672,7 @@
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }),
     });
     pinned = !answer.ok ? 'Tienen que ser entre 4 y 8 números.' : value ? 'PIN guardado.' : 'Ya no se pide PIN.';
-    if (answer.ok) state = await answer.json();
+    if (answer.ok) { state = await answer.json(); if (state.pin) askNumber(); }
     document.activeElement.blur();
     draw();
   }
@@ -867,6 +870,7 @@
         failed = 0;
         state = await answer.json();
         draw();
+        if (state.pin) askNumber();
         if (home && state.tv_ip && Date.now() - asked > (open === 'tv' ? 8000 : 60000)) { asked = Date.now(); askTeles(); }
       }
     } catch { /* the computer may be busy: it asks again */ }

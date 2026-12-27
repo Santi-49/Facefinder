@@ -8,6 +8,7 @@ import importlib.util
 import json
 import logging
 import os
+import secrets
 import sqlite3
 import sys
 import threading
@@ -410,6 +411,11 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
         network.set(value)
         return saver.state()
 
+    @app.get("/saver/pin")
+    def tell_pin() -> str:
+        """Return the number for the phones, only to this computer."""
+        return saver.settings.pin
+
     @app.post("/saver/tv")
     def set_television(
         value: Annotated[str, Body()],
@@ -760,6 +766,9 @@ def _launch(native: bool, hidden: bool) -> None:
         media,
         lambda: {one.id: (one.ip, one.port) for one in lib.nearby.look(local_address())},
     )
+    lib.sharing.lost = saver.change_keys
+    if saver.is_new:  # whoever is at home sees it next to the code
+        saver.set_pin(f"{secrets.randbelow(10_000):04}")
     lib.sharing.busy = lambda: work.running
     lib.sharing.waits = lambda: work.state == "recognising"
     lib.sharing.share, lib.sharing.recognise = work.share, work.recognise

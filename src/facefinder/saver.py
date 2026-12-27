@@ -80,6 +80,7 @@ PEOPLE_EVERY = 60  # seconds between two looks at who appears with whom
 SECRET = (
     "on",
     "key",
+    "gate_key",
     "phone_key",
     "guest_key",
     "screen_key",
@@ -102,12 +103,18 @@ CREATE TABLE IF NOT EXISTS birthdays (day TEXT, person_id INTEGER, year INTEGER)
 """
 
 
+def _make_word() -> str:
+    letters = "abcdefghjkmnpqrstuvwxyz23456789"
+    return "".join(secrets.choice(letters) for _ in range(8))
+
+
 @dataclass
 class Settings:
     """What the user chooses. The guests are only for a while."""
 
     on: bool = False
     key: str = ""
+    gate_key: str = ""  # what is asked for instead of it, once somebody has left the house
     phone_key: str = ""  # in the address of the settings for the phones
     pin: str = ""  # that they have to write once, if there is any
     screen_key: str = ""  # in the address of the other screens, which only look
@@ -874,6 +881,7 @@ class Saver:
         known = db.read_setting(self._con, "saver", {})
         if "birthdays_every" not in known:
             known.pop("birthdays", None)  # it used to be on without asking
+        self.is_new = not known  # nobody has chosen anything yet
         self.settings = usual = Settings()
         for name, value in known.items():
             kind = type(getattr(usual, name, None))
@@ -886,10 +894,7 @@ class Saver:
         self.absent = False  # whether the disk of the photos is not plugged in: see app.py
         self.settings.phone_key = self.settings.phone_key or secrets.token_urlsafe(6)
         # Someone may have to write it, so without letters that look like others
-        letters = "abcdefghjkmnpqrstuvwxyz23456789"
-        self.settings.screen_key = self.settings.screen_key or "".join(
-            secrets.choice(letters) for _ in range(8)
-        )
+        self.settings.screen_key = self.settings.screen_key or _make_word()
         if "screen_key" not in known:
             self._save()  # it has to be always the same
         self.secret = self._keep_secret()  # to recognise the phones: it is never told
@@ -1273,6 +1278,18 @@ class Saver:
             raise ValueError("wrong pin")
         with self._lock:
             self.settings.pin = pin
+            self._save()
+
+    def is_television(self, ip: str) -> bool:
+        """Tell whether it is where one of the televisions of the house is."""
+        with self._lock:
+            return any(one["ip"] == ip for one in televisions.list_known(self._con))
+
+    def change_keys(self) -> None:
+        """Change the addresses that the other computers of the house knew: one has left it."""
+        with self._lock:
+            self.settings.gate_key = secrets.token_urlsafe(6)
+            self.settings.screen_key = _make_word()
             self._save()
 
     def next(self) -> None:
