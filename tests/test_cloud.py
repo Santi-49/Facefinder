@@ -193,3 +193,23 @@ def test_with_its_own_disk_broken_another_computer_gives_them(pair, photos, tmp_
     assert names_ == {"a.png", "b.png"}
     for con in cons:
         con.close()
+
+
+def test_looking_for_it_in_the_network_does_not_cut_the_round(house):  # noqa: F811
+    two = house.two.sharing
+    two._looked, two._look = -share.SEARCH, lambda: {"one": ("127.0.0.1", 8123)}
+    assert two._search("one") == ("127.0.0.1", 8123)
+    go_without(house)
+    assert two.said["one"] == "Al día"
+    assert db.all_photos(house.two.con)
+
+
+def test_the_file_is_not_opened_for_each_photo_of_a_page(house, monkeypatch):  # noqa: F811
+    two, opened = house.two.sharing, []
+    before = two._open
+    monkeypatch.setattr(two, "_open", lambda: opened.append(1) or before())
+    for _ in range(1000):
+        two.is_on("one")
+    assert len(opened) <= 2
+    two.part("one")
+    assert not two.is_on("one")

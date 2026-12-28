@@ -58,6 +58,7 @@ log = logging.getLogger(__name__)
 FAR = "No está conectado"  # it may be off, closed or in another network: nobody knows which
 
 PAIRS = "pairs"  # in the settings
+FRESH = 1.0  # seconds that what was read of them is used again
 MET = "introduced"  # the same: the keys given to each two that met through this one
 PARTED = "parted"  # who was taken out of the house, and when
 AT_ONCE = 1000  # files in each request
@@ -312,7 +313,7 @@ class Sharing:
         self._database, self._media = database, media
         self._look = look  # finds the computers of the network: where each one is
         self._looked = -SEARCH
-        self._seen: dict[str, tuple[str, int]] = {}  # what was found then, for all of them
+        self._found: dict[str, tuple[str, int]] = {}  # what was found then, for all of them
         self._known: dict[str | None, tuple[float, Known]] = {}  # what each one may know
         self._keeps: set[str] = set()  # those whose version does not pass on what is only for it
         self._writers = ThreadPoolExecutor(8)  # thousands of small files
@@ -343,6 +344,7 @@ class Sharing:
         self._folders: dict[str, list] = {}  # what each one shares: their ids and names
         self._pages: dict[str, str] = {}  # the same of each one, for the disk of the television
         self._me: str | None = None
+        self._safe: tuple[float, set[str]] = (-FRESH, set())  # who can give photos, and since when
         self._old: dict[tuple[str, int], float] = {}  # those with an older version, until when
         self.port = 0  # where this one answers the others
         self._places: dict[str, tuple[str, int]] = {}  # from where the others call
@@ -374,9 +376,11 @@ class Sharing:
         """Return the computers this one is paired with: name, key, where, and who calls."""
         con = self._open()
         try:
-            return db.read_setting(con, PAIRS, {})
+            found = db.read_setting(con, PAIRS, {})
         finally:
             con.close()
+        self._safe = time.monotonic(), {one for one, pair in found.items() if pair.get("safe")}
+        return found
 
     def _change(self, change: Callable[[dict], None]) -> None:
         con = self._open()
@@ -391,6 +395,7 @@ class Sharing:
                 sync.turn_on(con)
         finally:
             con.close()
+            self._safe = -FRESH, set()
 
     def let(self, computer: str, name: str) -> str:
         """Pair with a computer that has asked for it. Return its key."""
@@ -1140,8 +1145,10 @@ class Sharing:
 
     def is_on(self, computer: str) -> bool:
         """Tell whether a computer of the house answers now, and gives its photos."""
-        pair = self.pairs().get(computer, {})
-        return (computer not in self._off or self._comes(computer)) and bool(pair.get("safe"))
+        # It is asked for each photo of a page, which may be 50,000: it is not read for each one
+        if time.monotonic() - self._safe[0] > FRESH:
+            self.pairs()
+        return (computer not in self._off or self._comes(computer)) and computer in self._safe[1]
 
     def find_holders(self, photo: int) -> list[tuple[str, dict]]:
         """Return the computers of the house that have a photo, first those that answer now."""
@@ -1582,8 +1589,8 @@ class Sharing:
         """Return where a computer is in the network. One search is for all of them."""
         if time.monotonic() - self._looked >= SEARCH:
             self._looked = time.monotonic()
-            self._seen = self._look()
-        return self._seen.get(computer)
+            self._found = self._look()
+        return self._found.get(computer)
 
     def bring(self, con: sqlite3.Connection, stop: threading.Event, step: Callable) -> int:
         """Bring what the others already processed of our pending files. Return how many."""
