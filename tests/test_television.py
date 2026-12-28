@@ -185,3 +185,19 @@ def test_the_guide_shows_the_menus_of_each_television(monkeypatch, build, old):
     answer = io.BytesIO(json.dumps(told).encode())
     monkeypatch.setattr(television.urllib.request, "urlopen", lambda *_, **more: answer)
     assert television.is_old(IP) is old
+
+
+def test_the_television_of_another_home_is_offered_once(con, monkeypatch):
+    here = {IP: ("bedroom", "Dormitorio")}
+    monkeypatch.setattr(televisions, "ask_name", lambda ip: here.get(ip, ("", "")))
+    monkeypatch.setattr(televisions, "answers", lambda ip, port, wait=1: ip in here)
+    monkeypatch.setattr(televisions, "find_televisions", lambda address, port=0: list(here))
+    assert televisions.find_new(con, "192.168.1.2") is None  # nobody has used any yet
+    televisions.remember(con, IP)
+    here["192.168.1.48"] = ("living", "Salón")
+    assert televisions.find_new(con, "192.168.1.2") is None  # there is one of those known
+    del here[IP]
+    found = televisions.find_new(con, "192.168.1.2")
+    assert (found["ip"], found["name"]) == ("192.168.1.48", "Salón")
+    televisions.turn_down(con, found["id"])
+    assert televisions.find_new(con, "192.168.1.2") is None

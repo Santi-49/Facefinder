@@ -594,17 +594,21 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
     async def follow_television() -> None:
         """Go on with the television that is here, if this computer or its address changed."""
 
-        def look() -> str:
+        def look() -> tuple[str, dict | None]:
             con = db.connect(config.DB_PATH)
             try:
-                return televisions.follow(con, local_address())
+                here = local_address()
+                return televisions.follow(con, here), televisions.find_new(con, here)
             finally:
                 con.close()
 
-        if not saver.is_watched:  # else it is this one
-            with contextlib.suppress(Exception):
-                if found := await run.io_bound(look):
-                    log.info("The television is now %s", found)
+        if saver.is_watched:  # it is this one
+            lib.new_television = None
+            return
+        with contextlib.suppress(Exception):
+            found, lib.new_television = await run.io_bound(look)
+            if found:
+                log.info("The television is now %s", found)
 
     app.timer(FOLLOW_EVERY, follow_television)
 

@@ -437,6 +437,7 @@
       '<h2>La tele y los móviles</h2>',
       television,
       line('screens', 'Móviles y otras pantallas', named(SCREENS, state.screens_control), () => `<div class="row"><button class="btn" data-do="code">${coded ? 'Ya está en la tele' : 'Mostrar el código en la tele'}</button>${
+  home && screens ? `<a class="btn" href="${safe(screens)}" target="_blank" rel="noopener">Abrir la segunda pantalla</a>` : ''}${
   tip('Sale diez segundos. Se escanea con el wifi de casa y sirve hasta las 6:00. También sale pulsando OK dos veces en el mando.')}</div>
         <div class="choice">Qué pueden buscar${choices('all_photos', TAKE, state.all_photos)}</div>
         <p>${state.all_photos ? 'Todas en las que salga algún invitado.' : 'Solo las que guardes con OK en el mando.'}</p>
@@ -828,7 +829,7 @@
     if (target.dataset.find && key === 'Enter') target.blur();  // puts the keyboard away
   });
 
-  fetch(`${api}/screens`).then((answer) => (answer.ok ? answer.json() : '')).then((link) => { screens = link; }).catch(() => {});
+  fetch(`${api}/screens`).then((answer) => (answer.ok ? answer.json() : '')).then((link) => { screens = link; draw(); }).catch(() => {});
 
   let asked = 0;  // when it was asked for the televisions
   root.addEventListener('change', (event) => {
@@ -863,6 +864,8 @@
         failed = 0;
         state = await answer.json();
         draw();
+        const offered = new URLSearchParams(location.search).get('tele');  // from the notice that there is one
+        if (home && offered) { history.replaceState(null, '', location.pathname); open = 'tv'; addTele(offered); }
         if (state.pin) askNumber();
         if (home && state.tv_ip && Date.now() - asked > (open === 'tv' ? 8000 : 60000)) { asked = Date.now(); askTeles(); }
       }

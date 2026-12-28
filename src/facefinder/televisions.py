@@ -28,6 +28,7 @@ log = logging.getLogger(__name__)
 
 KNOWN = "televisions"  # in the settings: {"id", "ip", "name", "network"} of each one
 AGAIN = 6 * 3600  # seconds until one that is on is asked again
+UNWANTED = "tv_unwanted"  # the same: those that were offered and are not wanted
 LET = "tv_let"  # the same: those that have let this computer in
 
 
@@ -196,6 +197,27 @@ def follow(con: sqlite3.Connection, address: str) -> str:
             _note(con, ip, identity, name)
             return ip if ip != now else ""
     return ""
+
+
+def find_new(con: sqlite3.Connection, address: str) -> dict | None:
+    """Return a television of this home that has never been used, if none of those known is here.
+
+    It is only for who already uses one: so nobody has to look for the settings in another home.
+    """
+    known = list_known(con)
+    if not known or any(is_there(one["ip"]) for one in known):
+        return None
+    seen = {one["id"] for one in known} | set(read_setting(con, UNWANTED, []))
+    for ip in find_televisions(address, REMOTE):
+        identity, name = ask_name(ip)
+        if identity and identity not in seen:
+            return {"id": identity, "ip": ip, "name": name or f"Tele {ip}"}
+    return None
+
+
+def turn_down(con: sqlite3.Connection, identity: str) -> None:
+    """Do not offer a television again. It can always be added by hand."""
+    _write(con, UNWANTED, [*read_setting(con, UNWANTED, []), identity])
 
 
 class Updates:

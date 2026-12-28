@@ -11,7 +11,7 @@ from pathlib import Path
 
 from nicegui import app, run, ui
 
-from . import config, db, faraway, people, remind
+from . import config, db, faraway, people, remind, televisions
 from .cloud import computer_of
 from .engine import Engine
 from .externals import External
@@ -68,6 +68,7 @@ class Library:
     has_window: Callable[[], bool] = field(default=lambda: True)
     open_window: Callable[[], bool] = field(default=lambda: False)  # if there was none
     reminder: Reminder | None = None  # that a disk has to be brought up to date
+    new_television: dict | None = None  # that is in this wifi and could show the photos
     far: list[faraway.Far] = field(default_factory=list)  # what is not connected now
     damaged: bool = False  # whether the database cannot be read whole
     put_off: int = 0  # how many photos were left for later, not to ask again for them
@@ -514,10 +515,11 @@ def page(lib: Library, here: str) -> ui.element:
     recognised = lib.work.recognitions
     update_seen: tuple = ()
     asking, offered, reminded = "", lib.asks_to_process(), lib.reminder
+    television = lib.new_television
     far_seen: list[faraway.Far] = []
 
     def refresh() -> None:
-        nonlocal runs, recognised, update_seen, asking, offered, reminded, far_seen
+        nonlocal runs, recognised, update_seen, asking, offered, reminded, far_seen, television
         if far_seen != lib.far:
             far_seen = lib.far
             said, why = faraway.say(far_seen)
@@ -576,9 +578,14 @@ def page(lib: Library, here: str) -> ui.element:
             offered = lib.asks_to_process()
             pending_card.refresh()
             reminder_card.refresh()
+            television_card.refresh()
+        if television != lib.new_television:
+            television = lib.new_television
+            television_card.refresh()
         if reminded != lib.reminder:
             reminded = lib.reminder
             reminder_card.refresh()
+            television_card.refresh()
         waiting = lib.doors and lib.doors.waiting()
         if asking != (waiting[0] if waiting else ""):
             asking = waiting[0] if waiting else ""
@@ -666,6 +673,7 @@ def page(lib: Library, here: str) -> ui.element:
             remind.put_off(lib.con, told)
             lib.reminder = None
             reminder_card.refresh()
+            television_card.refresh()
 
         with ui.element("aside").classes("update").props("role=status"):
             html(f"<b>{escape(told.title)}</b>")
@@ -674,6 +682,27 @@ def page(lib: Library, here: str) -> ui.element:
                 go = "Ponerlo al día" if told.is_connected else "Ver cómo"
                 button(go, lambda: ui.navigate.to(told.address), "main")
                 button("Ahora no", later, "plain")
+
+    @ui.refreshable
+    def television_card() -> None:
+        """Offer the television of another home, when none of those known is here."""
+        found = lib.new_television
+        # Only one of these notices at once, as all of them are in the same corner
+        if not found or lib.asks_to_process() or lib.reminder or here == "Salvapantallas":
+            return
+
+        def refuse() -> None:
+            televisions.turn_down(lib.con, found["id"])
+            lib.new_television = None
+            television_card.refresh()
+
+        with ui.element("aside").classes("update").props("role=status"):
+            html("<b>Hay otra tele en este wifi</b>")
+            html(escape(found["name"]), "p")
+            with ui.element("div").classes("row"):
+                to = f"/salvapantallas?tele={found['ip']}"
+                button("Poner las fotos", lambda: ui.navigate.to(to), "main")
+                button("No", refuse, "plain")
 
     @ui.refreshable
     def pending_card() -> None:
@@ -689,6 +718,7 @@ def page(lib: Library, here: str) -> ui.element:
         def later() -> None:
             lib.put_off = lib.work.counts[db.PENDING]
             pending_card.refresh()
+            television_card.refresh()
 
         some = [count(photos, "foto", "fotos")] if photos else []
         some += [count(videos, "vídeo", "vídeos")] if videos else []
@@ -708,6 +738,7 @@ def page(lib: Library, here: str) -> ui.element:
     update_card()
     pending_card()
     reminder_card()
+    television_card()
     refresh()
     ui.timer(2, refresh)
     return ui.element("main").classes("page")
