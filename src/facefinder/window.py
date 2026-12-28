@@ -133,19 +133,26 @@ def take_bar(address: str) -> None:
         import webview
         from System import Action
 
-        done = []
+        done, last = [], [None]  # the page that was asked for last
+
+        def begins(_, told) -> None:
+            last[0] = told.NavigationId
 
         def come_back(_, told) -> None:
             """Try again a page that did not come, as when the computer went to sleep meanwhile.
 
             Else there is only the page of errors of Windows, without even a button to close.
             """
-            if told.IsSuccess or str(told.WebErrorStatus) == "OperationCanceled":
-                return  # the second one is only that another page was asked for
+            # A page that is left for another one ends like that too. There is nothing to ask for
+            # again, and doing it would leave the other one: the window stayed white for ever
+            page = told.NavigationId
+            if told.IsSuccess or page != last[0]:
+                return
 
             def again() -> None:
-                time.sleep(1)
-                form.Invoke(Action(lambda: form.webview.CoreWebView2.Reload()))
+                time.sleep(2)
+                if page == last[0]:
+                    form.Invoke(Action(lambda: form.webview.CoreWebView2.Reload()))
 
             Thread(target=again, daemon=True).start()
 
@@ -154,6 +161,7 @@ def take_bar(address: str) -> None:
             if inside and not done:
                 # From now on, what the page marks moves the window, as the bar did
                 inside.Settings.IsNonClientRegionSupportEnabled = True
+                inside.NavigationStarting += begins
                 inside.NavigationCompleted += come_back
                 done.append(_without_bar(form.Handle.ToInt64()))
 
