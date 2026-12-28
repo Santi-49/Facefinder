@@ -2,7 +2,9 @@
 
 import asyncio
 import json
+import logging
 import re
+import sqlite3
 import sys
 from collections.abc import Callable
 from html import escape
@@ -11,7 +13,20 @@ from pathlib import Path
 
 from nicegui import run, ui
 
-from . import cloud, config, db, drives, externals, folders, idle, move, startup, sync
+from . import (
+    cloud,
+    config,
+    db,
+    drives,
+    externals,
+    folders,
+    idle,
+    move,
+    report,
+    starts,
+    startup,
+    sync,
+)
 from .backup_page import backup_section
 from .disk_page import disk_section
 from .eject import eject_button
@@ -39,6 +54,9 @@ from .shell import (
     text_field,
 )
 from .update import restart
+from .viewer import show_file
+
+log = logging.getLogger(__name__)
 
 GUIDE = "https://github.com/Santi-49/Facefinder/blob/main/docs/ayuda.md"
 RAW_GUIDE = "https://raw.githubusercontent.com/Santi-49/Facefinder/main/docs/ayuda.md"
@@ -529,6 +547,46 @@ def bring_before(lib: Library) -> None:
         button("Traerlo", bring).style("margin-top:14px")
 
 
+def say_start(told: list[dict]) -> str:
+    """Return how long it took to open the last time that somebody waited for it."""
+    for one in reversed(told):
+        if seconds := one["steps"].get("photos"):
+            text = f"{seconds:.1f}".replace(".", ",")
+            return f"La última vez tardó {text} segundos en abrirse y enseñar las fotos."
+    return ""
+
+
+def advanced(lib: Library) -> None:
+    """Show what is only needed when something fails."""
+
+    async def save() -> None:
+        making.props("disabled")
+        try:
+            path = await run.io_bound(
+                report.build,
+                lib.database,
+                config.CACHE_DIR,
+                config.EXPORT_DIR,
+                version("facefinder"),
+            )
+        except (OSError, sqlite3.Error) as error:
+            log.warning("The report could not be written: %s", error)
+            tell("No se ha podido guardar. Prueba otra vez.")
+            return
+        finally:
+            making.props(remove="disabled")
+        tell("Informe guardado en Imágenes, Facefinder.", "Ver dónde", lambda: show_file(path))
+
+    with ui.element("details").classes("tip gap"):
+        html("Avanzado", "summary")
+        if text := say_start(starts.read(config.CACHE_DIR)):
+            html(text, "p")
+        html("Si algo falla o va lento, guarda un informe y pásaselo a quien te ayude, aunque sea"
+             " desde otro ordenador. Lleva los errores y los tiempos. No lleva fotos, y se quitan"
+             " los nombres, las carpetas y las claves.", "p")  # fmt: skip
+        making = button("Guardar el informe", save).style("margin-top:14px")
+
+
 def settings_page(lib: Library) -> None:
     """Show the settings that are not about the photos or the television."""
     with page(lib, "Ajustes"), ui.element("div").classes("work"):
@@ -630,6 +688,7 @@ def settings_page(lib: Library) -> None:
             button("Cómo funciona", lambda: ui.navigate.to("/como-funciona"))
             button("Copiar para un asistente", copy_question)
             button("Guía en internet", lambda: ui.navigate.to(GUIDE, new_tab=True), "plain")
+        advanced(lib)
         html("Lo de la tele, los móviles y el PIN está en"
              ' <a href="/salvapantallas">Salvapantallas</a>.', "p").classes(
             "mute gap")  # fmt: skip

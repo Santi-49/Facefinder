@@ -15,6 +15,7 @@ import threading
 import time
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
+from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import uuid4
@@ -32,11 +33,13 @@ from . import (
     externals,
     guard,
     idle,
+    journal,
     move,
     pages,
     remind,
     saver_web,
     stall,
+    starts,
     startup,
     televisions,
     window,
@@ -331,6 +334,7 @@ def build_door(lib: Library) -> None:
     def move(action: Literal["ready", "minimize", "maximize", "close"]) -> None:
         ours = app.native.main_window
         if action == "ready":
+            app.state.start.reach("bar")
             lib.own_bar = True
         elif ours and action == "minimize":
             ours.minimize()
@@ -692,20 +696,32 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
         ui.run_javascript(f"import('{script}')")
 
 
-def _keep_log() -> None:
-    """Write what happens to a file, as usually there is no console to see it in."""
-    config.CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    path = config.CACHE_DIR / "facefinder.log"
-    path.write_text("")
-    # To append, as the web server closes the file and only this mode opens it again
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(name)s: %(message)s",
-        handlers=[logging.FileHandler(path, encoding="utf-8")],
-        force=True,
-    )
-    if sys.stdout is None:  # some libraries expect to be able to write to it
-        sys.stdout = sys.stderr = open(os.devnull, "w")  # noqa: SIM115
+def _say_doing(lib: Library, saver: Saver) -> str:
+    """Return what the program is busy with, for the log."""
+    doing = [
+        text
+        for text, on in (
+            ("processing", lib.work.running),
+            ("the television is watching", saver.is_watched),
+            ("with its window", lib.has_window()),
+        )
+        if on
+    ]
+    return ", ".join(doing) or "in the background"
+
+
+def listen_to_pages(start: starts.Start) -> None:
+    """Note what only the page knows: when the photos are seen, and its own errors."""
+
+    @app.post("/seen")
+    def seen() -> None:
+        if not start.hidden:  # else it was opened long after
+            start.reach("photos")
+
+    @app.post("/trouble")
+    async def trouble(request: Request) -> None:
+        text = (await request.body())[:3000].decode("utf-8", "replace")
+        log.warning("In the page: %s", text)
 
 
 def _leave() -> None:
@@ -725,7 +741,10 @@ def _find_trips(trips: Trips) -> None:
 
 
 def _launch(native: bool, hidden: bool) -> None:
-    _keep_log()
+    journal.keep(config.CACHE_DIR)
+    start = starts.Start(config.CACHE_DIR, version("facefinder"), hidden)
+    start.reach("program")
+    app.state.start = start
     upgrade(config.DB_PATH, config.ROOT / ".env")
     con = db.connect(config.DB_PATH)
     # The pages must not wait for a hard disk: they keep the database in memory, and leave
@@ -737,7 +756,9 @@ def _launch(native: bool, hidden: bool) -> None:
         with con:
             con.execute("INSERT OR IGNORE INTO settings VALUES ('library', ?)", (uuid4().hex[:8],))
     cache = config.CACHE_DIR / db.library(con)
+    start.reach("database")
     db.backup(con, cache / "backup")
+    start.reach("copy")
     find_moved(con)
     db.choose_covers(con)
     media = Media(config.DB_PATH, cache)
@@ -818,10 +839,16 @@ def _launch(native: bool, hidden: bool) -> None:
     if saver.settings.on:
         network.set(True)
     app.on_startup(lambda: setattr(app.state, "opened", True))
+    app.on_startup(lambda: start.reach("ready"))
+    app.on_exception(lambda error: log.error("A page failed", exc_info=error))
+    use = journal.Use()
+    app.timer(journal.NOTE_EVERY, lambda: use.note(_say_doing(lib, saver)), immediate=False)
+    listen_to_pages(start)
     app.on_startup(lambda: stall.watch(core.loop))
     app.on_startup(work.check_folder)
     app.on_shutdown(_leave)
     app.on_shutdown(saver.keep_place)
+    app.on_shutdown(start.close)
     app.add_middleware(guard.OnlyHere)
     build_door(lib)
     native = native and sys.platform == "win32" and bool(importlib.util.find_spec("webview"))
@@ -835,6 +862,7 @@ def _launch(native: bool, hidden: bool) -> None:
         keep_window(lib, hidden and bool(list_folders(con)))
         # In the process of the window, which is another one
         app.native.start_args.update(func=window.take_bar, args=(f"http://127.0.0.1:{port}",))
+    start.reach("prepared")
     ui.run(
         title="Facefinder",
         favicon=STATIC / "facefinder.ico",

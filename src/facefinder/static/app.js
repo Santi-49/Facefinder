@@ -271,6 +271,28 @@ let toldAt = 0;
   fetch('/used', { method: 'POST' }).catch(() => {});
 }, { passive: true }));
 
+// What only the page knows, for the log
+let troubles = 0;
+const trouble = (text) => { if (troubles++ < 5) fetch('/trouble', { method: 'POST', body: `${location.pathname}: ${text}` }).catch(() => {}); };
+addEventListener('error', (event) => { if (event.message) trouble(`${event.message} (${event.filename}:${event.lineno})\n${event.error?.stack || ''}`); });
+addEventListener('unhandledrejection', (event) => trouble(event.reason?.stack || event.reason));
+
+// When the first photos are there, which is when it is open for whoever waits
+if (!sessionStorage.getItem('seen')) {
+  const end = Date.now() + 120000;
+  const look = setInterval(() => {
+    const inside = [...document.querySelectorAll('.page img')].filter((one) => {
+      const at = one.getBoundingClientRect();
+      return at.width > 30 && at.top < innerHeight && at.bottom > 0;
+    });
+    if (Date.now() > end) clearInterval(look);
+    if (!inside.length || document.querySelector('.bones') || !inside.every((one) => one.complete)) return;
+    clearInterval(look);
+    sessionStorage.setItem('seen', 1);
+    fetch('/seen', { method: 'POST' }).catch(() => {});
+  }, 100);
+}
+
 // The buttons of the bar of the window
 document.addEventListener('click', (event) => {
   const button = event.target.closest?.('[data-window]');
