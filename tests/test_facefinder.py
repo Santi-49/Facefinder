@@ -829,6 +829,7 @@ def test_adds_the_new_columns_to_version_2(tmp_path):
     con.execute("DROP VIEW house")
     con.execute("DROP VIEW album")
     con.execute("DROP TABLE looks")
+    con.execute("DROP INDEX faces_light")
     for table, columns in db.NEW_COLUMNS.items():
         for column in columns:
             con.execute(f"ALTER TABLE {table} DROP COLUMN {column.split()[0]}")
@@ -870,6 +871,7 @@ def test_opening_the_second_version_keeps_everything(tmp_path):
     con.execute("DROP VIEW house")
     con.execute("DROP VIEW album")
     con.execute("DROP TABLE looks")
+    con.execute("DROP INDEX faces_light")
     for table, columns in db.NEW_COLUMNS.items():
         for column in columns:
             con.execute(f"ALTER TABLE {table} DROP COLUMN {column.split()[0]}")

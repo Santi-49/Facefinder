@@ -265,10 +265,11 @@ def choose_best(lib: Library, photos: list[db.Photo]) -> list[db.Photo]:
     Somebody without a name counts if they are not just passing by.
     """
     con = lib.con
+    # Without DISTINCT, as it would go by the photos and read all the table
     known = {
         i
         for (i,) in con.execute(
-            "SELECT DISTINCT f.photo_id FROM faces f LEFT JOIN people n ON n.id = f.person_id"
+            "SELECT f.photo_id FROM faces f LEFT JOIN people n ON n.id = f.person_id"
             " WHERE COALESCE(NOT n.hidden, f.h >= ?) AND f.photo_id NOTNULL",
             (FAR,),
         )

@@ -140,7 +140,9 @@ CREATE TABLE IF NOT EXISTS kept_here (  -- what another computer told only to th
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS files_photo ON files(photo_id, state);
 CREATE INDEX IF NOT EXISTS faces_photo ON faces(photo_id);
-CREATE INDEX IF NOT EXISTS faces_person ON faces(person_id, photo_id);
+DROP INDEX IF EXISTS faces_person;
+-- With all that is asked of the faces, as reading them one by one also reads their embeddings
+CREATE INDEX IF NOT EXISTS faces_light ON faces(person_id, photo_id, w, h, quality, score, second);
 CREATE INDEX IF NOT EXISTS photos_stack ON photos(stack);
 -- The photos that can be seen, each with one of its files
 CREATE VIEW IF NOT EXISTS album AS
