@@ -54,7 +54,7 @@ Las que otro ordenador comparte contigo salen también aquí, en Fotos, Personas
 las búsquedas. Hace falta la 1.37 en los dos.
 
 - **Con una nube:** no están en este ordenador. Al abrirlas se traen, y después ya se ven solas.
-- **Con la nube tachada:** ese ordenador no contesta. Se ven las que ya habías abierto. Para verlas
+- **Con la nube tachada:** ese ordenador no está conectado. Se ven las que ya habías abierto. Para verlas
   todas, en Biblioteca, «Miniaturas con el otro apagado». Ocupan unos 1,3 GB cada 42.000 fotos.
 - **Guardar una copia aquí:** al abrir la foto, trae el archivo original.
 - **Solo las de aquí, o solo las otras:** en Fotos, en los filtros.
