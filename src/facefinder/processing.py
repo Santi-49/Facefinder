@@ -29,7 +29,7 @@ from .sync import is_on, name_faces
 
 log = logging.getLogger(__name__)
 
-METHOD = 2  # raised when the way to recognise the faces gets better, to do it again
+METHOD = 3  # raised when the way to recognise the faces gets better, to do it again
 MOST_WAIT = 15  # seconds left to the screensaver between two batches
 REVIEW_EVERY = 5000  # photos between two rounds of recognition
 TRIES, BUSY = 5, 10  # times that it goes on if the database is busy, and seconds between them
@@ -293,6 +293,7 @@ class Processor:
     def _recognise(self, con: sqlite3.Connection) -> None:
         self.state = "recognising"
         self._corrected = False
+        self._remember(con, unrecognised=1)  # if it is closed before the end, it is done later
         stack_photos(con)
         absorb(con)
         identify(con)
