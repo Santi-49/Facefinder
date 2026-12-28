@@ -9,6 +9,8 @@ from . import cloud
 from .externals import External, find_only_in
 from .share import Sharing
 
+MOST = 3  # that are told one by one. All of them are in Biblioteca
+
 
 @dataclass(frozen=True)
 class Far:
@@ -38,20 +40,30 @@ def look(con: sqlite3.Connection, sharing: Sharing | None, disks: Iterable[Exter
     return far
 
 
+def _count(photos: int) -> str:
+    return f"{photos:,} fotos".replace(",", ".") if photos != 1 else "1 foto"
+
+
 def say(far: list[Far]) -> tuple[str, str]:
     """Return what is seen, in few words, and what is explained to whoever asks."""
     if not far:
         return "", ""
-    parts = []
-    for one in far:
-        many = f"{one.photos:,}".replace(",", ".")
-        photos = f"{many} fotos" if one.photos > 1 else "1 foto"
-        parts.append(
-            f"{photos} están en el disco «{one.name}». Conéctalo para verlas enteras."
-            if one.is_disk
-            else f"{photos} están en {one.name}. Para verlas, enciéndelo y abre Facefinder allí."
+    far = sorted(far, key=lambda one: -one.photos)  # first those that are missed more
+    first, end = far[0], "Lo demás funciona igual."
+    if len(far) == 1:
+        what = (
+            f"{_count(first.photos)} en este disco. Conéctalo para verlas enteras."
+            if first.is_disk
+            else f"{_count(first.photos)} en ese ordenador. Para verlas, enciéndelo y abre"
+            " Facefinder allí."
         )
-    text = f"{far[0].name} no está conectado"
-    if len(far) > 1:
-        text = f"{far[0].name} y {len(far) - 1} más, sin conectar"
-    return text, "\n".join([*parts, "Lo demás funciona igual."])
+        return f"{first.name} no está conectado", f"{what}\n{end}"
+    lines = [f"{one.name}: {_count(one.photos)}" for one in far[:MOST]]
+    if rest := far[MOST:]:
+        lines.append(f"Y {len(rest)} más: {_count(sum(one.photos for one in rest))}")
+    how = "Para verlas, conecta el disco o enciende el ordenador con Facefinder abierto."
+    if all(one.is_disk for one in far):
+        how = "Conecta el disco para verlas enteras."
+    elif not any(one.is_disk for one in far):
+        how = "Para verlas, enciende el ordenador y abre Facefinder allí."
+    return f"{first.name} y {len(far) - 1} más, sin conectar", "\n".join([*lines, how, end])
