@@ -672,3 +672,34 @@ def test_who_gives_what_it_processed_says_so_only_meanwhile(house, monkeypatch):
     assert one.sending() == ["two"]
     monkeypatch.setattr(share, "SENDING", 0)
     assert not one.sending()
+
+
+def test_one_that_is_off_does_not_use_up_the_search_of_the_others(house, monkeypatch):
+    sharing = house.two.sharing
+    (computer,) = sharing.pairs()
+    right = sharing.pairs()[computer]
+    where = right["ip"], right.get("port")
+    sharing._change(lambda pairs: pairs[computer].update(ip="192.0.2.7"))
+    asked, searches = sharing._ask, []
+
+    def ask(pair, *args):
+        if pair["ip"] != where[0]:
+            raise ConnectionError
+        return asked(pair, *args)
+
+    monkeypatch.setattr(sharing, "_ask", ask)
+    monkeypatch.setattr(sharing, "_look", lambda: searches.append(1) or {computer: where})
+    far = {"name": "Lejos", "ip": "192.0.2.8", "port": 1, "key": "k", "calls": True}
+    assert not sharing._reach("far", far)
+    assert sharing._reach(computer, dict(sharing.pairs()[computer]))
+    assert len(searches) == 1
+    assert sharing.pairs()[computer]["ip"] == where[0]
+
+
+def test_what_is_already_known_is_not_asked_and_it_takes_no_time(tmp_path):
+    from facefinder.stock import Stock
+
+    many = [f"{number:064x}" for number in range(30_000)]
+    begun = time.monotonic()
+    assert Stock(tmp_path / "house.db").fill(many, many, pytest.fail, lambda: True) == 0
+    assert time.monotonic() - begun < 3

@@ -1,5 +1,7 @@
 """Other computers of the house with Facefinder: find them, and see here what they are showing."""
 
+import contextlib
+import ipaddress
 import json
 import logging
 import secrets
@@ -84,6 +86,20 @@ def list_addresses() -> list[str]:
         return sorted(set(socket.gethostbyname_ex(socket.gethostname())[2]))
     except OSError:
         return []
+
+
+def list_networks(address: str) -> list[str]:
+    """Return one address of this computer in each of its networks, first the one that is given.
+
+    With a VPN or a virtual machine, the way out to the internet is not always that of the house.
+    """
+    found = {address.rpartition(".")[0]: address}
+    for one in list_addresses():
+        with contextlib.suppress(ValueError):
+            ip = ipaddress.ip_address(one)
+            if ip.is_private and not ip.is_loopback and not ip.is_link_local:
+                found.setdefault(one.rpartition(".")[0], one)
+    return list(found.values())
 
 
 class Doors:
@@ -217,11 +233,12 @@ class Nearby:
 
     def look(self, address: str) -> list[Computer]:
         """Look for them in the network. It takes a few seconds."""
-        found = [
+        found = list(dict.fromkeys(
             (ip, port)
+            for one in list_networks(address)
             for port in dict.fromkeys((self._house, self._port))
-            for ip in find_televisions(address, port)
-        ]
+            for ip in find_televisions(one, port)
+        ))  # fmt: skip
         with ThreadPoolExecutor(8) as pool:
             all_ = [one for one in pool.map(lambda where: self._greet(*where), found) if one]
         # The same one answers in both

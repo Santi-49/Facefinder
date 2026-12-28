@@ -289,6 +289,7 @@ class Sharing:
         self._database, self._media = database, media
         self._look = look  # finds the computers of the network: where each one is
         self._looked = -SEARCH
+        self._seen: dict[str, tuple[str, int]] = {}  # what was found then, for all of them
         self._known: dict[str | None, tuple[float, Known]] = {}  # what each one may know
         self._keeps: set[str] = set()  # those whose version does not pass on what is only for it
         self._writers = ThreadPoolExecutor(8)  # thousands of small files
@@ -1068,6 +1069,13 @@ class Sharing:
         found = [(one, pairs[one]) for one in some if one in pairs]
         return sorted(found, key=lambda one: not self.is_on(one[0]))
 
+    def is_asking(self) -> bool:
+        """Tell whether it is not known yet what some computer that is on has."""
+        return any(
+            self.is_on(one) and not (self._stock.exists and self._stock.held_by(one))
+            and one not in self._stocked for one in self.pairs()
+        )  # fmt: skip
+
     def list_held(self) -> set[bytes]:
         """Return all the photos that the other computers have, by their contents."""
         if not self._stock.exists:
@@ -1321,17 +1329,15 @@ class Sharing:
 
     def _reach(self, computer: str, pair: dict) -> bool:
         """Tell whether a computer answers, looking for it if it has another address."""
-        for again in (False, True):
-            if again:
-                if time.monotonic() - self._looked < SEARCH:
-                    return False
-                self._looked = time.monotonic()
-                found = self._look().get(computer)
-                if not found or found == (pair.get("ip"), pair.get("port")):
-                    return False
+        tried = {(pair.get("ip"), pair.get("port"))}
+        for find in (None, self._places.get, self._search):  # where it was, or called from, or is
+            if find:
+                found = find(computer)
+                if not found or found in tried:
+                    continue
+                tried.add(found)
                 place = dict(zip(("ip", "port"), found, strict=True))
                 pair |= place
-                self._change(lambda pairs, p=place: pairs.get(computer, {}).update(p))
             try:
                 here = f"watching={int(self.showing())}&version_={version('facefinder')}"
                 pair |= self._ask(pair, f"mark?{here}&port={self.port}&meets=1&keeps=1")
@@ -1340,10 +1346,20 @@ class Sharing:
                 self.versions[computer] = str(pair.get("version", ""))[:20]
                 self._hear(computer, bool(pair.get("watching")))
                 self._screens[computer] = str(pair.get("screen", ""))[:40]
+                if find:
+                    self._change(lambda pairs, p=place: pairs.get(computer, {}).update(p))
                 return True
-            except ConnectionError:
-                continue
+            except ConnectionError as error:
+                if computer not in self._off:  # it is said once
+                    log.warning("%s does not answer in %s: %s", pair["name"], pair.get("ip"), error)
         return False
+
+    def _search(self, computer: str) -> tuple[str, int] | None:
+        """Return where a computer is in the network. One search is for all of them."""
+        if time.monotonic() - self._looked >= SEARCH:
+            self._looked = time.monotonic()
+            self._seen = self._look()
+        return self._seen.get(computer)
 
     def bring(self, con: sqlite3.Connection, stop: threading.Event, step: Callable) -> int:
         """Bring what the others already processed of our pending files. Return how many."""
@@ -1665,10 +1681,13 @@ class Sharing:
             con = self._open()
             try:
                 if not pair["calls"]:  # it only looks for what the other one may have
-                    if not self._call(computer, pair):
+                    # The other one may not find this one: then it is told where it is
+                    if not self._call(computer, pair) and not self._reach(computer, pair):
                         self._off.add(computer)
+                        self.said[computer] = FAR
                         continue
                     self._off.discard(computer)
+                    self.said[computer] = "Al día"
                     if list_pending(con) and self._has_news(con, computer, pair):
                         self.share()
                     else:
