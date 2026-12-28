@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.50.2](https://github.com/Santi-49/Facefinder/compare/v1.50.1...v1.50.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* recognising the faces goes on if it was closed before the end ([3fd3c95](https://github.com/Santi-49/Facefinder/commit/3fd3c95b3e74480081d66e849d0e64c7790bf854))
+* the opening screen does not learn from a time that went wrong ([cf66e76](https://github.com/Santi-49/Facefinder/commit/cf66e76c1ebc6e0685a60a35cb0b4c8339d3f112))
+* the photos of other computers no longer stop the pages, nor cut what is shared ([7cb747b](https://github.com/Santi-49/Facefinder/commit/7cb747bf4c46a07e9deea78eeae3dac6bc6ee844))
+
 ## [1.50.1](https://github.com/Santi-49/Facefinder/compare/v1.50.0...v1.50.1) (2026-12-28)
 
 
