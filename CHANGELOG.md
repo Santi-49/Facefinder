@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.45.0](https://github.com/Santi-49/Facefinder/compare/v1.44.0...v1.45.0) (2026-12-28)
+
+
+### Features
+
+* note how long it takes to open, keep the log, and save a report without private things ([aced74b](https://github.com/Santi-49/Facefinder/commit/aced74bb73196ca1eb27b52edd95bd59a36a5ccf))
+
+
+### Documentation
+
+* tell about the report in the help and in the tutorial ([29a6513](https://github.com/Santi-49/Facefinder/commit/29a65133573cef077808f3ca73e0500d759eec4e))
+
 ## [1.44.0](https://github.com/Santi-49/Facefinder/compare/v1.43.0...v1.44.0) (2026-12-27)
 
 
