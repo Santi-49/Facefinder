@@ -25,6 +25,7 @@ from .shell import (
     html,
     info,
     number,
+    quoted,
     switch,
     tell,
     text_field,
@@ -418,7 +419,7 @@ def disk_section(lib: Library, on_chosen: Callable[[], None] | None = None) -> N
 
     def tick_box(text: str, on: bool, change) -> None:
         box = ui.element("button").classes("tick").on("click", change)
-        box.props(f'role=checkbox aria-checked={str(on).lower()} aria-label="{escape(text)}"')
+        box.props(f"role=checkbox aria-checked={str(on).lower()} aria-label={quoted(text)}")
 
     def origins() -> None:
         """Let the user choose the folders, also those that the other computers share."""

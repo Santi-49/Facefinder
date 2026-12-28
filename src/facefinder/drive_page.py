@@ -29,9 +29,13 @@ def drive_page(lib: Library, only_television: bool = False) -> None:
     keeps, shows = not only_television, only_television or lib.has_television()
     plan: backup.Plan | None = None
     problem, choosing = "", False
+    in_it: dict | None = None
 
     def there() -> dict | None:
         """Return the disk that is in the television now, if it can be used."""
+        return in_it
+
+    def look_in_television() -> dict | None:
         told = saver and saver.state()["disk"]
         return told if told and told["there"] and saver.disk_wish != "on" else None
 
@@ -250,7 +254,9 @@ def drive_page(lib: Library, only_television: bool = False) -> None:
     seen: tuple = ()
 
     async def tick() -> None:
-        nonlocal disks, seen
+        nonlocal disks, seen, in_it
+        # In another thread, as it may be choosing among all the photos
+        in_it = await run.io_bound(look_in_television)
         now = (
             copier.running, copier.done // 10_000_000, copier.text,
             *((filler.running, filler.done // 5, filler.text) if filler else ()),

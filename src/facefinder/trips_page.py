@@ -32,6 +32,7 @@ from .shell import (
     menu,
     page,
     photo_tile,
+    quoted,
     switch,
     tell,
     text_field,
@@ -180,7 +181,7 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
                 chip = (
                     ui.element("button")
                     .classes("chip on")
-                    .props(f'title="Quitar: {escape(who.name)}"')
+                    .props(f"title={quoted(f'Quitar: {who.name}')}")
                 )
                 with chip.on("click", lambda: update(person=0)):
                     html(f'<img src="{face_url(who.cover)}" alt="">{escape(who.name)}'

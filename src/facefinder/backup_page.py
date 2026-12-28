@@ -15,7 +15,19 @@ from .backup import BackupError
 from .disk_page import _size as write_size
 from .disk_page import list_disks
 from .drives import is_there
-from .shell import Library, ask_folder, button, count, html, info, number, page, switch, tell
+from .shell import (
+    Library,
+    ask_folder,
+    button,
+    count,
+    html,
+    info,
+    number,
+    page,
+    quoted,
+    switch,
+    tell,
+)
 from .update import restart
 
 log = logging.getLogger(__name__)
@@ -297,7 +309,7 @@ def backup_page(
         with ui.element("div").classes("place"):
             html(f"<b>{name}</b><small>{count(many, 'foto o vídeo', 'fotos y vídeos')}</small>")
             box = ui.element("button").classes("tick").on("click", lambda: turn(folder))
-            box.props(f'role=checkbox aria-checked={str(on).lower()} aria-label="{name}"')
+            box.props(f"role=checkbox aria-checked={str(on).lower()} aria-label={quoted(path)}")
 
     def where() -> None:
         """Choose the disk."""

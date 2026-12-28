@@ -126,3 +126,12 @@ def test_many_things_that_are_not_connected_are_still_said_in_few_lines():
     assert len(lines) == 6
     assert lines[0] == "Disco 7: 7.000 fotos"
     assert lines[3] == "Y 5 más: 10.050 fotos"
+
+
+def test_a_path_of_windows_can_be_the_name_of_a_button():
+    from nicegui.props import Props
+
+    from facefinder.shell import quoted
+
+    path = 'C:\\Users\\ana\\Fotos de "verano" \\x'
+    assert Props.parse(f"role=checkbox aria-label={quoted(path)}")["aria-label"] == path

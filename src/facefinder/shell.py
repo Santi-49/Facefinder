@@ -1,5 +1,6 @@
 """What all the pages share: the header, buttons, messages and choosing a person."""
 
+import json
 import sqlite3
 import time
 from collections.abc import Callable, Iterable, Iterator
@@ -236,14 +237,18 @@ def icon(name: str) -> str:
     return f'<svg class="icon" aria-hidden="true"><use href="{source}"></use></svg>'
 
 
+def quoted(text: str) -> str:
+    """Write a text between quotes, for props(): a path of Windows has bars that would break it."""
+    return json.dumps(" ".join(text.split()), ensure_ascii=False)
+
+
 def button(text: str, on_click: Callable, kind: str = "", image: str = "") -> ui.element:
     """Create a button. When its icon is one that everybody knows, 'only' leaves out the text."""
     with ui.element("button").classes(f"btn {kind}").on("click", on_click) as element:
         words = "" if "only" in kind.split() else escape(text)
         html((icon(image) if image else "") + words, "span").classes("label")
     if "only" in kind.split():
-        said = escape(text).replace("\\", "/")  # a path of Windows would end the text there
-        element.props(f'title="{said}" aria-label="{said}"')
+        element.props(f"title={quoted(text)} aria-label={quoted(text)}")
     return element
 
 
@@ -657,7 +662,7 @@ def page(lib: Library, here: str) -> ui.element:
             with ui.element("div").classes("row"):
                 if updater.at_end:
                     html("Se instalará al terminar.", "span").classes("mute")
-                    button("No", lambda: at_end(False), "plain")
+                    button("Cancelar", lambda: at_end(False), "plain")
                 else:
                     button("Actualizar al terminar", lambda: at_end(True), "main")
                     button("Ocultar", hide, "plain")
@@ -854,7 +859,7 @@ async def ask_who(lib: Library, folder: Folder) -> bool:
                     box = ui.element("button").classes("tick")
                     box.on("click", lambda _, one=computer: mark(one))
                     box.props(f'role=checkbox aria-checked={str(on).lower()}'
-                              f' aria-label="Compartir con {name}"')  # fmt: skip
+                              f" aria-label={quoted(f'Compartir con {name}')}")  # fmt: skip
             html("No se lo dirán a los demás, ni sale en el disco de la tele.", "p").classes("mute")
 
         def turn(value: str) -> None:
@@ -899,7 +904,7 @@ async def ask_shared(lib: Library, begins: bool = False) -> bool:
                     box = ui.element("button").classes("tick")
                     box.on("click", lambda _, i=folder.id: turn(i))
                     box.props(f'role=checkbox aria-checked={str(shared).lower()}'
-                              f' aria-label="Compartir {name}"')  # fmt: skip
+                              f" aria-label={quoted(f'Compartir {name}')}")  # fmt: skip
 
         def turn(folder: int) -> None:
             private.symmetric_difference_update({folder})
