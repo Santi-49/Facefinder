@@ -7,7 +7,6 @@ load: nothing else can be imported here. If it fails, the program opens without 
 import ctypes
 import json
 import math
-import os
 import sys
 import threading
 import time
@@ -16,6 +15,7 @@ from pathlib import Path
 
 WIDE, HIGH = 380, 176  # before the scale of the screen
 USUAL = 12.0  # seconds, the first time
+APP = "nicegui.Facefinder"  # as NiceGUI calls the window: with another one, they are two programs
 MOST = 120  # seconds, in case nobody closes it
 LONGEST = 30.0  # seconds: longer than this, something went wrong and nothing is learnt from it
 LATEST = 3  # times that are looked at
@@ -132,7 +132,8 @@ class _Splash:
             (user.PeekMessageW, ctypes.c_int, (handle, handle, number, number, number)),
             (user.TranslateMessage, ctypes.c_int, (handle,)),
             (user.DispatchMessageW, ctypes.c_ssize_t, (handle,)),
-            (user.GetForegroundWindow, handle, ()),
+            (user.GetWindow, handle, (handle, number)),
+            (user.IsWindowVisible, ctypes.c_int, (handle,)),
             (user.GetWindowThreadProcessId, wintypes.DWORD, (handle, handle)),
             (gdi.CreateSolidBrush, handle, (wintypes.DWORD,)),
             (gdi.CreateFontW, handle, (*[ctypes.c_int] * 5, *[wintypes.DWORD] * 8,
@@ -236,6 +237,9 @@ class _Splash:
                 ("menu", wintypes.LPCWSTR), ("name", wintypes.LPCWSTR),
             ]  # fmt: skip
 
+        shell = ctypes.WinDLL("shell32")
+        shell.SetCurrentProcessExplicitAppUserModelID.argtypes = [wintypes.LPCWSTR]
+        shell.SetCurrentProcessExplicitAppUserModelID(APP)
         ours = kernel.GetModuleHandleW(None)
         style = Class(0x00020000, answer, 0, 0, ours, icon, None, None, None, "FacefinderSplash")
         user.RegisterClassW(ctypes.byref(style))
@@ -259,14 +263,30 @@ class _Splash:
             if self._look():
                 user.InvalidateRect(here, None, 0)
             # Over our own window, which is empty at first, but never over another program
-            owner = wintypes.DWORD()
-            user.GetWindowThreadProcessId(user.GetForegroundWindow(), ctypes.byref(owner))
-            is_ours = owner.value == os.getpid() or owner.value in _children()
-            user.SetWindowPos(here, handle(-1 if is_ours else -2), 0, 0, 0, 0, 0x0013)
+            if window := self._find_over(user, here):
+                before = user.GetWindow(window, 3)  # the one over it, or none
+                user.SetWindowPos(here, before, 0, 0, 0, 0, 0x0013)
             self.closed.wait(0.06)
         user.DestroyWindow(here)
         for one in (*brushes.values(), *fonts):
             gdi.DeleteObject(one)
+
+    def _find_over(self, user, here: int) -> int | None:
+        """Return our own window, if it is over this one."""
+        ours, found = _children(), []
+        kind = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
+
+        @kind
+        def see(window: int, _: int) -> int:  # from the top to the bottom
+            owner = wintypes.DWORD()
+            user.GetWindowThreadProcessId(window, ctypes.byref(owner))
+            if owner.value in ours and user.IsWindowVisible(window):
+                found.append(window)
+            return int(not found and window != here)
+
+        if ours:
+            user.EnumWindows(see, None)
+        return found[0] if found else None
 
     def _look(self) -> bool:
         """See how it goes. Return whether there is something else to say."""

@@ -37,8 +37,8 @@ Type: filesandordirs; Name: "{app}\_internal"
 Source: "..\dist\Facefinder\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Facefinder"; Filename: "{app}\Facefinder.exe"
-Name: "{autodesktop}\Facefinder"; Filename: "{app}\Facefinder.exe"
+Name: "{autoprograms}\Facefinder"; Filename: "{app}\Facefinder.exe"; AppUserModelID: "nicegui.Facefinder"
+Name: "{autodesktop}\Facefinder"; Filename: "{app}\Facefinder.exe"; AppUserModelID: "nicegui.Facefinder"
 
 [Registry]
 ; Whether it opens with the computer is chosen in the program: see startup.py

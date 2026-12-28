@@ -135,11 +135,26 @@ def take_bar(address: str) -> None:
 
         done = []
 
+        def come_back(_, told) -> None:
+            """Try again a page that did not come, as when the computer went to sleep meanwhile.
+
+            Else there is only the page of errors of Windows, without even a button to close.
+            """
+            if told.IsSuccess or str(told.WebErrorStatus) == "OperationCanceled":
+                return  # the second one is only that another page was asked for
+
+            def again() -> None:
+                time.sleep(1)
+                form.Invoke(Action(lambda: form.webview.CoreWebView2.Reload()))
+
+            Thread(target=again, daemon=True).start()
+
         def change() -> None:
             inside = form.webview.CoreWebView2
             if inside and not done:
                 # From now on, what the page marks moves the window, as the bar did
                 inside.Settings.IsNonClientRegionSupportEnabled = True
+                inside.NavigationCompleted += come_back
                 done.append(_without_bar(form.Handle.ToInt64()))
 
         for _ in range(300):  # the window, and the browser inside, take a moment to be there

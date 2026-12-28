@@ -26,8 +26,10 @@ from facefinder import config, db
 config.DB_PATH = Path({str(place)!r}) / "faces.db"
 config.CACHE_DIR = Path({str(place)!r}) / "cache"
 config.CACHE_DIR.mkdir(exist_ok=True)
+from facefinder import splash
 from facefinder.folders import add_folder
 if __name__ == "__main__":
+    splash.show(config.CACHE_DIR)
     con = db.connect(config.DB_PATH)
     add_folder(con, Path({str(place / "fotos")!r}))
     con.close()
@@ -65,7 +67,11 @@ script = place / "open.py"
 script.write_text(CODE, "utf-8")
 log = open(OUT / "log.txt", "w")
 program = subprocess.Popen([sys.executable, str(script)], stdout=log, stderr=log, env=os.environ)
-time.sleep(45)
+began = time.time()
+for i in range(40):  # the splash has to be over the window until it goes
+    picture(f"1-{i:02}-opening.png")
+    print(i, round(time.time() - began, 1), flush=True)
+time.sleep(max(0, 45 - (time.time() - began)))
 picture("1-open.png")
 port = int((place / "cache" / "open.port").read_text())
 
