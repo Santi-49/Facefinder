@@ -173,8 +173,27 @@ class Connection(sqlite3.Connection):
 
     def __enter__(self) -> "Connection":
         if not self.in_transaction:
-            self.execute("BEGIN IMMEDIATE")
+            waiting = object()
+            _waiting.add(waiting)
+            try:
+                self.execute("BEGIN IMMEDIATE")
+            finally:
+                _waiting.discard(waiting)
         return super().__enter__()
+
+
+_waiting: set[object] = set()  # those that want to write, in any thread
+
+
+def give_turn() -> None:
+    """Let the others write, between two parts of a long work.
+
+    SQLite does not have a queue: who waits only tries now and then, so whoever writes one time
+    after another would always be first.
+    """
+    end = time.monotonic() + 1
+    while _waiting and time.monotonic() < end:
+        time.sleep(0.005)
 
 
 def is_busy(error: Exception) -> bool:
@@ -517,20 +536,29 @@ def choose_covers(con: sqlite3.Connection) -> None:
             """UPDATE people SET cover_fixed = 0
                WHERE cover_fixed AND (SELECT person_id FROM faces WHERE id = cover_id) IS NOT id"""
         )
-        con.execute(
-            """WITH candidates AS (
-                 SELECT f.id, f.person_id, f.w, f.score, f.quality, p.year,
-                        p.folder LIKE 'casa:%' AS away,
-                        MAX(CASE WHEN f.w >= 90 THEN p.year END) OVER (PARTITION BY f.person_id)
-                            AS last
-                 FROM faces f JOIN house p ON p.id = f.photo_id WHERE f.person_id IS NOT NULL),
-               best AS (
-                 SELECT id, person_id, ROW_NUMBER() OVER (PARTITION BY person_id ORDER BY
-                     away, w < 90, COALESCE(year, 0) <= last - ?, quality DESC, score DESC) AS place
-                 FROM candidates)
-               UPDATE people SET cover_id = best.id FROM best
-               WHERE best.person_id = people.id AND place = 1 AND NOT cover_fixed""",
-            (RECENT,),
+    # It looks at every face, so it is not done while nobody else can write
+    best = con.execute(
+        """WITH candidates AS (
+             SELECT f.id, f.person_id, f.w, f.score, f.quality, p.year,
+                    p.folder LIKE 'casa:%' AS away,
+                    MAX(CASE WHEN f.w >= 90 THEN p.year END) OVER (PARTITION BY f.person_id)
+                        AS last
+             FROM faces f JOIN house p ON p.id = f.photo_id WHERE f.person_id IS NOT NULL),
+           best AS (
+             SELECT id, person_id, ROW_NUMBER() OVER (PARTITION BY person_id ORDER BY
+                 away, w < 90, COALESCE(year, 0) <= last - ?, quality DESC, score DESC) AS place
+             FROM candidates)
+           SELECT best.id, person_id FROM best JOIN people n ON n.id = person_id
+           WHERE place = 1 AND NOT cover_fixed AND cover_id IS NOT best.id""",
+        (RECENT,),
+    ).fetchall()
+    if not best:
+        return
+    with con:
+        con.executemany(
+            """UPDATE people SET cover_id = ?1 WHERE id = ?2 AND NOT cover_fixed
+               AND (SELECT person_id FROM faces WHERE id = ?1) = ?2""",
+            best,
         )
 
 

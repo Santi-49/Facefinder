@@ -115,6 +115,7 @@ def update(
             break
         some = new[first : first + AT_ONCE]
         told, files = stock.read(some), stock.files_of(some)
+        db.give_turn()
         with con:
             for digest, one in zip(some, told, strict=True):
                 if one and digest in files:

@@ -22,13 +22,14 @@ import time
 import uuid
 from base64 import b64decode, b64encode
 from collections.abc import Callable, Iterable
+from itertools import batched
 from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
 
 from . import safe
-from .db import HOUSE, from_blobs, read_setting, to_blob
+from .db import HOUSE, from_blobs, give_turn, read_setting, to_blob
 from .families import replace
 from .folders import is_theirs
 from .people import is_named
@@ -74,6 +75,7 @@ DISK = (
 TEXTS = (*DISK, "label_names")  # what is copied as it is
 DISK_PEOPLE = ("disk_people", "disk_family", "disk_who")
 KEPT = 20  # exchanges that can be undone
+AT_ONCE = 1000  # records each time: while they are written, nobody else can save anything
 PRIVATE = "private_folders"  # in the settings, those that are not shared with all the house
 HERE = "here"  # who told it, when it was this computer: see kept_here in db.py
 SOME = "folder_for"  # and, of those, the computers that do know of each one
@@ -221,6 +223,7 @@ def write_message(con: sqlite3.Connection, computer: str | None = None) -> dict:
     """Return everything that another computer needs, or any of them if it is not said which."""
     if not is_on(con):
         raise SyncError("Primero hay que encender la sincronización.")
+    _catch_up(con)
     with con:
         _collect(con)
         _note_hidden(con)
@@ -397,7 +400,8 @@ def read_message(
 ) -> Changes:
     """Take the decisions of another computer. Return how many changed something here.
 
-    It is done whole or not at all, and doing it twice changes nothing.
+    It is done in parts, for the user to save something meanwhile. If it is cut, the other computer
+    tells it all again, and doing it twice changes nothing.
     """
     if not is_on(con):
         raise SyncError("Primero hay que encender la sincronización.")
@@ -408,23 +412,37 @@ def read_message(
     now = time.time() * 1000 if now is None else now
     if message["now"] - now > MOST_LATE:  # the other way round, the other computer will notice
         raise SyncError("Los relojes no coinciden. Pon en hora los dos ordenadores.")
+    _catch_up(con)
     with con:
         _collect(con)
         batch = con.execute("SELECT COALESCE(MAX(batch), 0) + 1 FROM sync_undo").fetchone()[0]
         _hear_only(con, computer or message["from"], message)
-        news = [Record(*record) for record in message["records"]]
-        won = [record for record in news if _store(con, record, batch)]
+    news = [Record(*record) for record in message["records"]]
+    known = {
+        (kind, key): Record(kind, key, None, bool(manual), *more).rank
+        for kind, key, manual, *more in con.execute(
+            "SELECT kind, key, manual, stamp, origin FROM sync_records"
+        )
+    }
+    better = [r for r in news if (r.kind, r.key) not in known or known[r.kind, r.key] < r.rank]
+    won = []
+    for some in batched(better, AT_ONCE, strict=False):
+        give_turn()
+        with con:
+            won += [record for record in some if _store(con, record, batch)]
+    with con:
         con.executemany(
             "INSERT OR REPLACE INTO sync_looks VALUES (?, ?)", message.get("looks", {}).items()
         )
-        _show(con)
-        better = "examples" in message and _keep_examples(con, message["from"], message["examples"])
+        root, here = _show_the_rest(con)
+        learnt = "examples" in message and _keep_examples(con, message["from"], message["examples"])
         con.execute("DELETE FROM sync_undo WHERE batch <= ?", (batch - KEPT,))
         newest = max([_get(con, "sync_seen", 0), *(record.stamp for record in news)])
         _set(con, "sync_seen", newest)
+    _show_faces_in_parts(con, root, here)
     who = [record for record in won if record.kind != "saver"]  # what changes who is who
     changes = Changes(len(who))
-    changes.decided = better or any(r.manual or r.kind == "person" for r in who)
+    changes.decided = learnt or any(r.manual or r.kind == "person" for r in who)
     return changes
 
 
@@ -541,13 +559,36 @@ def _set(con: sqlite3.Connection, key: str, value) -> None:
 # From the tables of the program to the records
 
 
+def _catch_up(con: sqlite3.Connection) -> None:
+    """Write as records most of what was changed here, letting the others write now and then."""
+    while con.execute("SELECT COUNT(*) FROM sync_dirty").fetchone()[0] > AT_ONCE:
+        give_turn()
+        with con:
+            if _note_changes(con, AT_ONCE):
+                _show(con)
+
+
 def _collect(con: sqlite3.Connection) -> None:
     """Write as records what was changed here, whoever did it."""
     me = _get(con, "sync_id", "")
+    again = _note_changes(con)
+    con.execute("DELETE FROM sync_joined")
+    con.execute(
+        "DELETE FROM sync_people WHERE person_id NOT IN (SELECT id FROM people) OR person_id IN"
+        " (SELECT id FROM people WHERE name GLOB 'Grupo [0-9]*')"
+    )
+    again |= _collect_more(con, me)
+    if again:
+        _show(con)
+
+
+def _note_changes(con: sqlite3.Connection, many: int = -1) -> bool:
+    """Do it with some of them, or all. Return whether an older record has to be shown."""
+    me = _get(con, "sync_id", "")
     rows = con.execute(
         "SELECT kind, id, manual, MAX(time, CASE WHEN time > 0 THEN seen + 1 ELSE 0 END)"
-        " FROM sync_dirty ORDER BY kind DESC, id"  # the people first
-    ).fetchall()
+        " FROM sync_dirty ORDER BY kind DESC, id LIMIT ?", (many,),  # the people first
+    ).fetchall()  # fmt: skip
     newest, again = _get(con, "sync_seen", 0), False
     went = _find_joined(con)
     for kind, item, manual, stamp in rows:
@@ -571,16 +612,12 @@ def _collect(con: sqlite3.Connection) -> None:
             again |= bool(old and old.rank > new.rank)
         else:
             again |= bool(old and old.value)
-    con.execute("DELETE FROM sync_dirty")
-    con.execute("DELETE FROM sync_joined")
-    con.execute(
-        "DELETE FROM sync_people WHERE person_id NOT IN (SELECT id FROM people) OR person_id IN"
-        " (SELECT id FROM people WHERE name GLOB 'Grupo [0-9]*')"
+    con.executemany(
+        "DELETE FROM sync_dirty WHERE kind = ? AND id = ?",
+        [(kind, item) for kind, item, *_ in rows],
     )
     _set(con, "sync_seen", newest)
-    again |= _collect_more(con, me)
-    if again:
-        _show(con)
+    return again
 
 
 # The groups of people, the photos taken out of the television and what is not a trip
@@ -935,14 +972,34 @@ def _join(con: sqlite3.Connection, one: str, other: str, stamp: int = 0) -> None
 
 def _show(con: sqlite3.Connection) -> None:
     """Write the people and the faces as the records say."""
+    root, here = _show_the_rest(con)
+    con.execute("INSERT INTO sync_quiet VALUES (1)")
+    _put_right(con, _find_wrong(con, root, here))
+    con.execute("DELETE FROM sync_quiet")
+
+
+def _show_the_rest(con: sqlite3.Connection) -> tuple[dict[str, str], dict[str, int]]:
+    """Write all but the faces. Return which person stays of each one, and who they are here."""
     con.execute("INSERT INTO sync_quiet VALUES (1)")
     root, alive = _list_people(con)
     while _join_alike(con, alive):
         root, alive = _list_people(con)
     here = _show_people(con, root, alive)
-    _show_faces(con, root, here)
     _show_more(con, here)
     con.execute("DELETE FROM sync_quiet")
+    return root, here
+
+
+def _show_faces_in_parts(
+    con: sqlite3.Connection, root: dict[str, str], here: dict[str, int]
+) -> None:
+    """Write the faces, which are many. To see which ones change, nobody has to wait."""
+    for some in batched(_find_wrong(con, root, here), AT_ONCE, strict=False):
+        give_turn()
+        with con:
+            con.execute("INSERT INTO sync_quiet VALUES (1)")
+            _put_right(con, some)
+            con.execute("DELETE FROM sync_quiet")
 
 
 def _list_people(con: sqlite3.Connection) -> tuple[dict[str, str], dict[str, dict]]:
@@ -1037,13 +1094,18 @@ def known_faces(con: sqlite3.Connection) -> dict[str, list[list[int]]]:
 
 def name_faces(con: sqlite3.Connection) -> None:
     """Give each face to whom it is said to be, with nobody to ask."""
+    _catch_up(con)
     with con:
         _collect(con)
-        _show(con)
+        root, here = _show_the_rest(con)
+    _show_faces_in_parts(con, root, here)
 
 
-def _show_faces(con: sqlite3.Connection, root: dict[str, str], here: dict[str, int]) -> None:
-    """Give each face to whom its record says. Those of photos that are not here wait."""
+def _find_wrong(con: sqlite3.Connection, root: dict[str, str], here: dict[str, int]) -> list[tuple]:
+    """Return the faces that are not of whom their records say, and what changes in each one.
+
+    Those of photos that are not here wait.
+    """
     there: dict[str, list[tuple]] = {}
     for digest, *face in con.execute(
         "SELECT p.hash, f.id, f.person_id, f.source, f.x, f.y, f.w, f.h, f.second"
@@ -1062,6 +1124,7 @@ def _show_faces(con: sqlite3.Connection, root: dict[str, str], here: dict[str, i
         if found and _overlap(_place(found[3:]), box) >= OVERLAP:
             best[found] = max(best.get(found, record), record, key=lambda record: record.rank)
     named = set(here.values())
+    wrong = []
     for (face, person, source, *_), record in best.items():
         uid = record.value["person"] if record.value else None
         wanted = here.get(root.get(uid, uid))
@@ -1070,7 +1133,18 @@ def _show_faces(con: sqlite3.Connection, root: dict[str, str], here: dict[str, i
             continue  # taken out of somebody, and since then in a group of only this computer
         if wanted == person and (new == "manual") == (source == "manual"):
             continue
-        if record.manual and person is not None and wanted != person:
+        reject = record.manual and person is not None and wanted != person
+        wrong.append((face, person, source, wanted, new, reject))
+    return wrong
+
+
+def _put_right(con: sqlite3.Connection, faces: Iterable[tuple]) -> None:
+    """Give each face to whom it is, unless somebody has changed it since it was looked at."""
+    for face, person, source, wanted, new, reject in faces:
+        now = con.execute("SELECT person_id, source FROM faces WHERE id = ?", (face,)).fetchone()
+        if now != (person, source):
+            continue
+        if reject:
             con.execute(
                 "INSERT OR IGNORE INTO rejections SELECT ?, id FROM people WHERE id = ?",
                 (face, person),
