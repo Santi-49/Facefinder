@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.48.0](https://github.com/Santi-49/Facefinder/compare/v1.47.0...v1.48.0) (2026-12-28)
+
+
+### Features
+
+* offer the television of another home and open the second screen from the settings ([134a132](https://github.com/Santi-49/Facefinder/commit/134a132eb2f3ce6d5f8a2c081a2b636ba317713f))
+* the house has no name, and it is said while the photos of the others are looked at ([dc79620](https://github.com/Santi-49/Facefinder/commit/dc796207f3e590954016830f71f44138a4fabff4))
+
+
+### Bug Fixes
+
+* a computer that is off does not stop the others from being found ([2fdc867](https://github.com/Santi-49/Facefinder/commit/2fdc867ab9becf6241e588f09d6089290f107448))
+* keep it short when many disks or computers are not connected ([7ba94c2](https://github.com/Santi-49/Facefinder/commit/7ba94c22ad0f6d3003895c1a4cae6c92596ece26))
+* the outlines do not pile up, and what is known is already written ([5b88c47](https://github.com/Santi-49/Facefinder/commit/5b88c47bf8045af958c70b45d4fcda69507d8866))
+* the program does not hang after receiving the photos of another computer ([f15bf27](https://github.com/Santi-49/Facefinder/commit/f15bf2723e10bfff102b96e7c0afd0e9f9641cf3))
+
+
+### Performance Improvements
+
+* read much less of the disk to open the photos ([d5d91c1](https://github.com/Santi-49/Facefinder/commit/d5d91c1dcb71a0786a622b05e0110ed27a373294))
+
 ## [1.47.0](https://github.com/Santi-49/Facefinder/compare/v1.46.0...v1.47.0) (2026-12-28)
 
 
