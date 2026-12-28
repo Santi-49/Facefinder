@@ -2,11 +2,13 @@
 
 import logging
 import sqlite3
+import time
+from itertools import batched, pairwise
 from pathlib import Path
 
 import numpy as np
 
-from .db import PHOTO, Photo, from_blobs, person_id, to_blob
+from .db import PHOTO, Photo, from_blobs, give_turn, person_id, to_blob
 from .engine import Engine, decode
 from .index import PHOTOS
 from .people import is_named
@@ -24,7 +26,16 @@ NEIGHBOURS = 5
 LEARN = 0.6
 LEARN_MARGIN = 0.15
 ROUNDS = 3
+SAME = 0.001  # a score that changes by less is not written again
+WRITTEN = 2000  # faces each time: while they are written, nobody else can save anything
 MAX_EXAMPLES = 40  # per person and year, so that nobody weighs more for having more photos
+# With many people, each face is compared only with the examples of those it looks like, by the
+# average of each year. Comparing all with all took minutes and gigabytes, for the same names
+FINALISTS = 16
+PART = 4000  # faces at once, so that the memory does not grow with the photos
+
+
+_ALL = [slice(None)]
 
 
 def score_people(vectors: np.ndarray, refs: np.ndarray, groups: list[np.ndarray]) -> np.ndarray:
@@ -34,13 +45,54 @@ def score_people(vectors: np.ndarray, refs: np.ndarray, groups: list[np.ndarray]
         similarity = vectors[start : start + 2000] @ refs.T
         similarity[similarity > 0.999] = -1  # the face itself, or a copy of the same photo
         for column, members in enumerate(groups):
-            k = min(NEIGHBOURS, len(members))
-            closest = np.partition(similarity[:, members], -k, axis=1)[:, -k:]
+            some = similarity[:, members]
+            k = min(NEIGHBOURS, some.shape[1])
+            closest = np.partition(some, -k, axis=1)[:, -k:]
             others = closest > -1  # in a small group, the face itself must not lower the mean
             totals = np.where(others, closest, 0).sum(axis=1)
             scores[start : start + 2000, column] = np.where(
                 others.any(axis=1), totals / np.maximum(others.sum(axis=1), 1), -1
             )
+    return scores
+
+
+class Yearbook:
+    """How each person looks in each year, to know at once who a face can be."""
+
+    def __init__(self, refs: np.ndarray, owners: np.ndarray, years: np.ndarray) -> None:
+        """The examples have to be in order: those of a person together, and of each year too."""
+        new_person = np.r_[True, owners[1:] != owners[:-1]]
+        size = np.diff(np.r_[np.flatnonzero(new_person), len(owners)])
+        many = np.repeat(size > MAX_EXAMPLES, size)  # with fewer, one page for all the years
+        starts = np.flatnonzero(new_person | many & np.r_[True, years[1:] != years[:-1]])
+        pages = np.add.reduceat(refs, starts, axis=0)
+        self._pages = pages / np.maximum(np.linalg.norm(pages, axis=1, keepdims=True), 1e-9)
+        self._people = np.flatnonzero(new_person[starts])
+
+    def score(self, vectors: np.ndarray) -> np.ndarray:
+        """Return how much each face looks like each person in their best year, roughly."""
+        return np.maximum.reduceat(vectors @ self._pages.T, self._people, axis=1)
+
+
+def choose_finalists(rough: np.ndarray) -> np.ndarray:
+    """Return which people are worth comparing with each face, one by one."""
+    if rough.shape[1] <= FINALISTS:
+        return np.ones(rough.shape, bool)
+    best = np.argpartition(rough, -FINALISTS, axis=1)[:, -FINALISTS:]
+    chosen = np.zeros(rough.shape, bool)
+    np.put_along_axis(chosen, best, True, axis=1)
+    return chosen
+
+
+def score_finalists(
+    vectors: np.ndarray, refs: np.ndarray, groups: list[np.ndarray], chosen: np.ndarray
+) -> np.ndarray:
+    """Score faces only against the people chosen for each one. The others have the lowest."""
+    scores = np.full(chosen.shape, -1, np.float32)
+    for column, members in enumerate(groups):
+        rows = np.flatnonzero(chosen[:, column])
+        if len(rows):
+            scores[rows, column] = score_people(vectors[rows], refs[members], _ALL)[:, 0]
     return scores
 
 
@@ -113,20 +165,24 @@ def recognise(con: sqlite3.Connection, vectors: np.ndarray) -> list[int | None]:
 
 def identify(con: sqlite3.Connection, threshold: float = THRESHOLD) -> int:
     """Name every face that looks like a known person. Return how many have a name."""
-    rows = con.execute(
-        """SELECT f.id, f.photo_id, f.person_id, f.source, f.embedding, COALESCE(p.year, 0),
-                  p.duration IS NOT NULL
+    rows, looks = [], []
+    for *row, look in con.execute(
+        """SELECT f.id, f.photo_id, f.person_id, f.source, f.score, COALESCE(p.year, 0),
+                  p.duration IS NOT NULL, f.embedding
            FROM faces f LEFT JOIN photos p ON p.id = f.photo_id WHERE f.embedding IS NOT NULL"""
-    ).fetchall()
+    ):
+        rows.append(row)
+        looks.append(look)
     trusted = np.array([row[3] in ("manual", "reference") for row in rows], bool)
     told = read_told(con)
     if not rows or not (trusted.any() or told):
         return 0
-    vectors = from_blobs([row[4] for row in rows])
+    # The examples may be faces of here, or told by another computer. Those go after. They stay as
+    # they are kept, in half the memory
+    pool = np.frombuffer(b"".join(looks + [row[1] for row in told]), np.float16).reshape(-1, 512)
+    del looks
     moving = np.array([bool(row[6]) for row in rows])  # faces of a video are not clear enough
     given = np.array([row[2] or 0 for row in rows]) * trusted
-    # The examples may be faces of here, or told by another computer. Those go after
-    pool = from_blobs([row[4] for row in rows] + [row[1] for row in told])
     years = np.array([row[5] for row in rows] + [row[2] for row in told])
     sound = np.r_[trusted, np.ones(len(told), bool)]
     others = np.array([row[0] for row in told], int)
@@ -137,21 +193,38 @@ def identify(con: sqlite3.Connection, threshold: float = THRESHOLD) -> int:
     # A face the user took away from a person never goes back
     row_of = {row[0]: i for i, row in enumerate(rows)}
     column_of = {int(person): i for i, person in enumerate(people)}
-    rejected = [
-        (row_of[face], column_of[person])
-        for face, person in con.execute("SELECT face_id, person_id FROM rejections")
-        if face in row_of and person in column_of
-    ]
+    rejected = np.array(
+        [
+            (row_of[face], column_of[person])
+            for face, person in con.execute("SELECT face_id, person_id FROM rejections")
+            if face in row_of and person in column_of
+        ],
+        int,
+    ).reshape(-1, 2)
+
+    def compare(everyone: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Return who each face looks most like, how much, and the distance to the next one."""
+        examples = choose_examples(everyone, years, sound)
+        refs, whose = pool[examples].astype(np.float32), everyone[examples]
+        known, starts = np.unique(whose, return_index=True)
+        columns = np.searchsorted(people, known)
+        groups = [slice(*ends) for ends in pairwise([*starts, len(whose)])]
+        book = Yearbook(refs, whose, years[examples])
+        told = []
+        for first in range(0, len(rows), PART):
+            vectors = pool[first : min(first + PART, len(rows))].astype(np.float32)
+            chosen = choose_finalists(book.score(vectors))
+            scores = np.full((len(vectors), len(people)), -1, np.float32)
+            scores[:, columns] = score_finalists(vectors, refs, groups, chosen)
+            here = rejected[(rejected[:, 0] >= first) & (rejected[:, 0] < first + PART)]
+            scores[here[:, 0] - first, here[:, 1]] = -1
+            told.append(decide(scores, named))
+            time.sleep(0)  # the pages may be waiting
+        return tuple(map(np.concatenate, zip(*told, strict=True)))
 
     owners = given
     for _ in range(ROUNDS):
-        everyone = np.r_[owners, others]
-        examples = choose_examples(everyone, years, sound)
-        groups = [np.flatnonzero(everyone[examples] == p) for p in people]
-        scores = score_people(vectors, pool[examples], groups)
-        for face, person in rejected:
-            scores[face, person] = -1
-        best, top, gap = decide(scores, named)
+        best, top, gap = compare(np.r_[owners, others])
         learnt = (top >= LEARN) & (gap >= LEARN_MARGIN) & ~trusted & ~moving
         if (np.where(learnt, people[best], given) == owners).all():
             break
@@ -164,7 +237,7 @@ def identify(con: sqlite3.Connection, threshold: float = THRESHOLD) -> int:
     taken = {(row[1], row[2]) for row in rows if row[3] == "manual" and row[1]}
     updates, count = [], len(taken)
     for i in np.argsort(-top):
-        face, photo, current, source, *_ = rows[i]
+        face, photo, current, source, before, *_ = rows[i]
         if source == "manual" or photo is None:
             continue
         person = int(people[best[i]]) if sure[i] else None
@@ -175,15 +248,19 @@ def identify(con: sqlite3.Connection, threshold: float = THRESHOLD) -> int:
             count += 1
         kept = source == "reference" and person == current
         label = "reference" if kept else "auto" if person else None
-        updates.append((person, label, float(top[i]), face, person, person))
-    with con:
-        # The user may have corrected a face, or merged a person, in the meantime
-        con.executemany(
-            """UPDATE faces SET person_id = ?, source = ?, score = ?
-               WHERE id = ? AND source IS NOT 'manual'
-                 AND (? IS NULL OR EXISTS (SELECT 1 FROM people WHERE id = ?))""",
-            updates,
-        )
+        score = float(top[i])
+        if (person, label) != (current, source) or before is None or abs(score - before) > SAME:
+            updates.append((person, label, score, face, person, person))
+    for some in batched(updates, WRITTEN, strict=False):
+        give_turn()
+        with con:
+            # The user may have corrected a face, or merged a person, in the meantime
+            con.executemany(
+                """UPDATE faces SET person_id = ?, source = ?, score = ?
+                   WHERE id = ? AND source IS NOT 'manual'
+                     AND (? IS NULL OR EXISTS (SELECT 1 FROM people WHERE id = ?))""",
+                some,
+            )
     return count
 
 

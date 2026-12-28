@@ -8,12 +8,23 @@ import logging
 import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass
+from itertools import pairwise
 
 import numpy as np
 
 from .db import from_blobs
 from .group import CLEAR, MIN_WIDTH
-from .identify import LEARN, NEIGHBOURS, THRESHOLD, choose_examples, read_told, score_people
+from .identify import (
+    LEARN,
+    NEIGHBOURS,
+    THRESHOLD,
+    Yearbook,
+    choose_examples,
+    choose_finalists,
+    read_told,
+    score_finalists,
+    score_people,
+)
 from .people import is_named
 
 log = logging.getLogger(__name__)
@@ -59,8 +70,11 @@ def absorb(con: sqlite3.Connection) -> int:
     people = [int(p) for p in np.unique(owners) if (owners == p).sum() >= NEIGHBOURS]
     if not people:
         return 0
+    chosen, owners = chosen[here := np.isin(owners, people)], owners[here]
     examples = from_blobs([known[i][1] for i in chosen])
-    members = [np.flatnonzero(owners == person) for person in people]
+    starts = np.unique(owners, return_index=True)[1]
+    members = [slice(*ends) for ends in pairwise([*starts, len(owners)])]
+    book = Yearbook(examples, owners, np.array([known[i][2] for i in chosen]))
     different = set(con.execute("SELECT a, b FROM different"))
     rejected = set(con.execute("SELECT face_id, person_id FROM rejections"))
 
@@ -68,7 +82,9 @@ def absorb(con: sqlite3.Connection) -> int:
     for group in groups:
         here = faces[group]
         some = here[:: max(1, len(here) // SAMPLE)][:SAMPLE]
-        scores = score_people(from_blobs([rows[i][3] for i in some]), examples, members)
+        vectors = from_blobs([rows[i][3] for i in some])
+        worth = choose_finalists(book.score(vectors).mean(axis=0, keepdims=True))
+        scores = score_finalists(vectors, examples, members, np.repeat(worth, len(some), axis=0))
         typical = np.median(scores, axis=0)
         order = np.argsort(-typical)
         best = order[0]
