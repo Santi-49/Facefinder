@@ -69,7 +69,7 @@ ordenador: sigue donde lo dejó.
 | Que se abra al encender el ordenador | «Ajustes», el botón de la rueda dentada |
 | Que siga o no al cerrar la ventana | «Ajustes», «Al cerrar la ventana» |
 | Volver a abrirlo o cerrarlo del todo | El icono junto al reloj, con el botón derecho |
-| Cambiar el nombre de la casa, o salir de ella | «Biblioteca», «Otros ordenadores de casa» |
+| Salir de la casa | «Biblioteca», «Otros ordenadores de casa» |
 | Que salgan en la tele unas fotos concretas | Elígelas, o abre una, y pulsa «Poner en la cola de la tele». Salen cuando les toca. «Vaciar la cola», en «Salvapantallas», lo quita |
 | Enseñar fotos en la tele mientras las miras | «En directo», arriba a la derecha. La foto que abres sale en la tele al momento, y no pasa sola. «Salir del directo» lo deja como estaba. Solo puede estar una persona a la vez |
 | Poner en la tele las fotos de este ordenador | «Salvapantallas», «Tomar el control» |
@@ -77,6 +77,7 @@ ordenador: sigue donde lo dejó.
 | Saber qué hay en cada disco externo | «Biblioteca», «Discos». Pone si está conectado, cuántas fotos están solo ahí y si lleva una copia de seguridad. Con «Cambiar el nombre» lo llamas como quieras |
 | Ver las fotos de un disco que no está conectado | Se siguen viendo en pequeño, con la marca de un disco. Al abrir una, pone cuál tienes que conectar para verla entera |
 | Desconectar un disco con tus fotos | «Biblioteca», botón de los tres puntos de la carpeta, «Expulsar el disco». Facefinder deja de usarlo al momento. Al volver a conectarlo, sigue solo |
+| Usar la tele de otra casa | Al abrir Facefinder allí con esa tele encendida, sale un aviso en una esquina: «Poner las fotos». La primera vez hay que aceptar el ordenador en la tele con el mando. Las que ya conoce las usa solas |
 | Que la tele siga sola con su disco, con ordenadores encendidos | «Salvapantallas», «Teles», «Dejar la tele sola». Vuelve al pulsar «Tomar el control» en cualquier ordenador de la casa. Hace falta un disco preparado en la tele |
 | Que la tele funcione sin el ordenador | «Biblioteca», «Preparar un disco», y marca «Ponerlas en la tele con el ordenador apagado» |
 | Elegir la calidad del disco de la tele | Al prepararlo, «Elegir qué sale en la tele». Pone lo que ocuparía cada una. Después, «Biblioteca», «Cambiar» |

@@ -307,12 +307,6 @@ def library_page(lib: Library) -> None:
                     " estás con todos. Se ponen al día solos cuando están abiertos en la misma red."
                     " Las fotos de los demás se ven con una nube, sin copiarlas."
                 ), "h2")  # fmt: skip
-            if pairs:
-                with ui.element("div").classes("row").style("margin:4px 0 10px"):
-                    html(f"La casa se llama «{escape(lib.sharing.house_name())}».", "p").classes(
-                        "mute"
-                    )
-                    button("Cambiar el nombre", rename_house, "plain")
             computers = lib.nearby.computers.values() if lib.nearby else ()
             for computer, pair in pairs.items():
                 with ui.element("div").classes("place"):
@@ -382,6 +376,10 @@ def library_page(lib: Library) -> None:
             text = (
                 f"{count(many, 'foto o vídeo', 'fotos y vídeos')} que no están en este ordenador."
             )
+            if lib.sharing.is_asking():
+                text = "Mirando qué fotos tienen…"
+            elif not many:
+                text = "Todas las suyas están también en este ordenador."
             html(text, "p").classes("mute").style("margin:8px 0 12px")
             small = db.read_setting(lib.con, HOUSE_THUMBS, False)
             html("Miniaturas con el otro apagado" + info(
@@ -450,12 +448,6 @@ def library_page(lib: Library) -> None:
             others.refresh()
             tell("Este ordenador ya no comparte nada. Lo que sabe se queda.")
 
-        async def rename_house() -> None:
-            name = await ask_text("¿Cómo se llama la casa?", lib.sharing.house_name())
-            if name:
-                lib.sharing.name_house(name)
-                others.refresh()
-
         def same(ask: sync.Ask) -> None:
             sync.answer(lib.con, ask.uid, True)
             others.refresh()
@@ -495,6 +487,7 @@ def library_page(lib: Library) -> None:
                 if now != said:
                     said = now
                     others.refresh()
+                    others_photos.refresh()
             if ran and not work.running:
                 redraw()  # it has just counted them again
             ran = work.running
