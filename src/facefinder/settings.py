@@ -34,7 +34,7 @@ from .nearby import Computer, computer_name, set_computer_name
 from .pages import choose_folder
 from .pairing import pair_with
 from .saver_web import local_address
-from .share import HOUSE_PHOTOS, HOUSE_THUMBS
+from .share import FAR, HOUSE_PHOTOS, HOUSE_THUMBS
 from .shell import (
     Library,
     ask_folder,
@@ -54,7 +54,7 @@ from .shell import (
     text_field,
 )
 from .update import restart
-from .viewer import show_file
+from .viewer import open_file, show_file
 
 log = logging.getLogger(__name__)
 
@@ -322,16 +322,16 @@ def library_page(lib: Library) -> None:
                         now = f"Sincronizando, {going.share:.0%}".replace("%", " %")
                     elif computer in lib.sharing.sending():
                         now = "Le está llegando lo procesado aquí"
-                    which = lib.sharing.versions.get(computer, "")
-                    if which and which != version("facefinder"):
-                        now = (
-                            now.rstrip(".…")
-                            + f". Tiene la versión {which}, y este la {version('facefinder')}"
-                        )
-                    elif which:
-                        now = now.rstrip(".…") + f". Versión {which}, como este"
+                    which, ours = lib.sharing.versions.get(computer, ""), version("facefinder")
+                    if which and which != ours:
+                        now = now.rstrip(".…") + ". Tiene otra versión"
+                    details = [f"Tiene la versión {which}, y este la {ours}."] if which else []
+                    if now.startswith(FAR):
+                        details = ["Puede estar apagado, con Facefinder cerrado o en otro wifi. Al"
+                                   " volver se pone al día solo.", *details]  # fmt: skip
                     depends = say_missing(*missing.get(computer, (0, 0)), len(pairs))
-                    html(f"<b>{escape(pair['name'])}</b><small role=status>{escape(now)}</small>"
+                    html(f"<b>{escape(pair['name'])}</b><small role=status>{escape(now)}"
+                         f"{info(' '.join(details)) if details else ''}</small>"
                          f"{depends}")  # fmt: skip
                     button("Quitar de la casa", lambda c=computer: part(c), "plain")
             for ask in sync.questions(lib.con) if pairs and sync.is_on(lib.con) else []:
@@ -345,9 +345,9 @@ def library_page(lib: Library) -> None:
                 return
             computers = [one for one in computers if one.id not in pairs]
             if not computers and not pairs:
-                html("Aquí salen los que tengan Facefinder abierto en la misma red.", "p").classes(
-                    "mute"
-                )
+                html(
+                    "Abre Facefinder en el otro ordenador, con el mismo wifi, y saldrá aquí.", "p"
+                ).classes("mute")
             for other in computers:
                 with ui.element("div").classes("place"):
                     detail = "Está poniendo fotos en la tele" if other.watching else "Abierto"
@@ -542,8 +542,8 @@ def bring_before(lib: Library) -> None:
 
     with ui.element("div") as box:
         html("Lo de antes", "h2").classes("gap")
-        html(f"Ya usabas Facefinder en {escape(str(found))}. Puedes traer los nombres, las caras y"
-             " los ajustes. Allí no se cambia nada.", "p").classes("mute")  # fmt: skip
+        html(f"Puedes traer los nombres, las caras y los ajustes de {escape(str(found))}.",
+             "p").classes("mute")  # fmt: skip
         button("Traerlo", bring).style("margin-top:14px")
 
 
@@ -581,10 +581,15 @@ def advanced(lib: Library) -> None:
         html("Avanzado", "summary")
         if text := say_start(starts.read(config.CACHE_DIR)):
             html(text, "p")
-        html("Si algo falla o va lento, guarda un informe y pásaselo a quien te ayude, aunque sea"
-             " desde otro ordenador. Lleva los errores y los tiempos. No lleva fotos, y se quitan"
-             " los nombres, las carpetas y las claves.", "p")  # fmt: skip
-        making = button("Guardar el informe", save).style("margin-top:14px")
+        html("Si algo falla o va lento, guarda un informe para quien te ayude." + info(
+            "Lleva los errores y los tiempos. No lleva fotos, y se quitan los nombres, las carpetas"
+            " y las claves."
+        ), "p")  # fmt: skip
+        with ui.element("div").classes("row").style("margin-top:14px"):
+            making = button("Guardar el informe", save)
+            licences = Path(getattr(sys, "_MEIPASS", "")) / "LICENCIAS.txt"
+            if config.FROZEN and licences.is_file():
+                button("Licencias", lambda: open_file(licences), "plain")
 
 
 def settings_page(lib: Library) -> None:
@@ -681,8 +686,9 @@ def settings_page(lib: Library) -> None:
 
             ui.timer(1, tick)
         html("Ayuda", "h2").classes("gap")
-        html("Si tienes una duda, pregúntasela a un asistente de IA: copia el texto y pégalo allí."
-             " No lleva fotos ni nombres.", "p").classes("mute")  # fmt: skip
+        html("¿Una duda? Copia el texto y pégalo en un asistente de IA." + info(
+            "Le explica qué es Facefinder para que te pueda ayudar. No lleva fotos ni nombres."
+        ), "p").classes("mute")  # fmt: skip
         with ui.element("div").classes("row").style("margin-top:14px"):
             button("Ver el tutorial", lambda: ui.navigate.to("/tutorial"), "main")
             button("Cómo funciona", lambda: ui.navigate.to("/como-funciona"))

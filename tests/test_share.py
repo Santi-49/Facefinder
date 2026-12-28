@@ -193,7 +193,7 @@ def test_two_files_with_the_same_name_and_size_are_not_confused(house, con):
 def test_a_computer_that_is_off_or_has_left_stops_nothing(house):
     house.off = True
     house.two.sharing.round()
-    assert house.two.sharing.said["one"] == "Apagado o en otra red"
+    assert house.two.sharing.said["one"] == "No está conectado"
     assert house.bring() == 0
     house.off = False
     house.one.sharing.part("two")

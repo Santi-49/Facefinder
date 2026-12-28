@@ -158,7 +158,7 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
             ("No sacar en la tele", "No vuelve a salir allí. La foto no se borra."),
             ("Pasar a un viaje", "La añade a un viaje, o crea uno con ella."),
             ("Mostrar en la carpeta", "Abre la carpeta donde está el archivo."),
-            ("La nube", "La foto está en otro ordenador de la casa. Tachada, ese ordenador no contesta."),
+            ("La nube", "La foto está en otro ordenador de la casa. Tachada, ese ordenador no está conectado."),
             ("Guardar una copia aquí", "Trae la foto entera a este ordenador."),
             ("Cerrar", "Vuelve a la lista. También con Esc."),
         ),

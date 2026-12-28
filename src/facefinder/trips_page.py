@@ -276,9 +276,11 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
             return
         html("Todavía no hay viajes", "h1")
         html(
-            "Se encuentran solos, por la fecha y el lugar que guardan las fotos del móvil: lo que"
-            " está lejos de casa es un viaje. También por el nombre de la carpeta, si es el de un"
-            " sitio.",
+            "Se encuentran solos, por la fecha y el lugar de las fotos."
+            + info(
+                "Lo que está lejos de casa es un viaje. También vale el nombre de la carpeta, si es"
+                " el de un sitio."
+            ),
             "p",
         ).classes("mute lead")
         if lib.work.counts[db.PENDING]:

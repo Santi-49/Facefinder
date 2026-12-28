@@ -120,7 +120,7 @@ class Viewer:
         files = db.files_of(lib.con, photo)
         there = await run.io_bound(lambda: [file for file in files if is_there(file)])
         away = None if there else self._find_away(photo, bool(files))
-        index = self._index
+        self._away, index = away, self._index
         if away and not video:
             files = [f for f in [await run.io_bound(lib.media.get, "preview", photo, True)] if f]
         path = files[0].name if files else ""
@@ -156,16 +156,7 @@ class Viewer:
                         const face = event.target.closest('[data-face]');
                         if (face) emit(Number(face.dataset.face)); }""")  # fmt: skip
                 else:
-                    text = "Esta foto no se puede leer. Puede que el archivo esté dañado."
-                    if away:
-                        text = f"Está en {escape(away[0])}, que ahora no contesta. Enciéndelo para"
-                        text += " verla."
-                    elif photo in self._lib.in_disks:
-                        name = escape(self._lib.in_disks[photo])
-                        text = f"Está en el disco {name}. Conéctalo para verla entera."
-                    elif self._lib.absent:
-                        text = "No se encuentra esta foto. Si está en un disco externo, conéctalo."
-                    html(text, "p")
+                    self._say_where(photo, away)
                 if len(copies) > 1:
                     self._choose_copy(photo, copies)
                 live_button(self._lib, self._begin, "over")
@@ -209,7 +200,7 @@ class Viewer:
                 if away:
                     html("Dónde está", "h2")
                     html(f"{icon('cloud' if away[1] else 'cloud-off')}<span>En {escape(away[0])}"
-                         f"{'' if away[1] else ', que ahora no contesta'}</span>",
+                         f"{'' if away[1] else ', que no está conectado'}</span>",
                          "p").classes("mute where")  # fmt: skip
                     if away[1]:
                         button("Guardar una copia aquí", self._save_here, "", "download")
@@ -219,6 +210,24 @@ class Viewer:
                     button("Mostrar en la carpeta", lambda: show_file(files[0]), "", "folder")
             for item in self._photos[self._index + 1 : self._index + 2]:  # ready for the next step
                 html(f'<link rel="prefetch" as="image" href="/media/preview/{item}">')
+
+    def _say_where(self, photo: int, away: tuple[str, bool] | None) -> None:
+        """Explain why a photo is not seen, and what to do. Usually nothing is wrong with it."""
+        image, title = "", "Esta foto no se puede abrir"
+        text = "Puede que el archivo esté dañado."
+        if away:
+            image, title = "cloud-off", f"Esta foto está en {away[0]}"
+            text = "Ahora no está conectado. Para verla, enciéndelo y abre Facefinder allí."
+        elif photo in self._lib.in_disks:
+            image, title = "disk", f"Esta foto está en el disco «{self._lib.in_disks[photo]}»"
+            text = "Ahora no está conectado. Conéctalo para verla."
+        elif self._lib.absent:
+            title = "No encuentro esta foto"
+            text = "Si está en un disco externo, conéctalo."
+        small = image and self._lib.media.path("thumb", photo).exists()
+        top = f'<img src="/media/thumb/{photo}" alt="">' if small else ""
+        html(f"{top}{icon(image) if image else ''}<h2>{escape(title)}</h2>"
+             f'<p class="mute">{escape(text)}</p>').classes("apart")  # fmt: skip
 
     def _find_away(self, photo: int, was_here: bool) -> tuple[str, bool] | None:
         """Return the name of the computer that has a photo, and whether it answers."""
@@ -240,7 +249,7 @@ class Viewer:
             tell("Copiando…")
             failed = await run.io_bound(copy_photos, [photo], folder, self._lib.media.away)
             if failed:
-                tell("No se ha podido traer. ¿Sigue encendido ese ordenador?")
+                tell("No se ha podido copiar. ¿Sigue encendido ese ordenador?")
             else:
                 tell("Copiada.", "Abrir carpeta", lambda: show_file(folder))
 
@@ -335,6 +344,9 @@ class Viewer:
                 ).style("display:contents")
             else:
                 spot.classes("unplayable")
+                if self._away or video in self._lib.in_disks:
+                    self._say_where(video, self._away)
+                    return
             html("Este vídeo no se puede ver aquí. Prueba con el reproductor.", "p")
 
     def _list_moments(self, seconds: list[float]) -> None:

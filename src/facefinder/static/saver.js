@@ -43,7 +43,7 @@
   let failed = 0;  // times in a row that the computer has not answered
   function silent() {
     failed = 3;
-    put('note', '<div class="bar note" role="status"><span>El ordenador no contesta. ¿Está encendido, con Facefinder abierto?</span></div>');
+    put('note', '<div class="bar note" role="status"><span>El ordenador no está conectado. Enciéndelo y abre Facefinder.</span></div>');
   }
 
   // Only what has changed is drawn again, so that nothing blinks under the finger
@@ -141,7 +141,7 @@
     const known = state.families.find((family) => family.home);
     homely = known ? known.people.slice() : [];
     $('first').innerHTML = `<dialog class="saver-plan" aria-label="Quiénes viven en casa"><h1>¿Quiénes vivís en casa?</h1>
-      <p>Cuando no hay invitados, en la tele salen fotos vuestras. Lo puedes cambiar luego en los ajustes, en Los de casa.</p>
+      <p>Sin invitados, en la tele salen fotos vuestras. Se puede cambiar luego.</p>
       <div class="strip saver-people" data-part="homely"></div>
       <div class="row saver-apply"><button class="btn push" data-do="usual-all">Que salga todo el mundo</button><button class="btn main" data-do="usual-done">Guardar</button></div></dialog>`;
     const dialog = $('first').firstChild;
@@ -362,18 +362,19 @@
     put('set', settings());
     if (home) {
       put('phone', `<section class="saver-phone"><img src="${api}/qr.svg" alt="Código para abrir los controles en el móvil">
-        <div><h2>Desde el móvil</h2><p>Con el wifi de casa, escanea el código. ${state.pin && number ? `Cada móvil pide este PIN una vez: <b>${safe(number)}</b>` : 'Quien lo abra puede ver las fotos y cambiarlas.'}</p></div></section>
+        <div><h2>Desde el móvil</h2><p>Escanea el código con el wifi de casa. ${state.pin && number ? `PIN: <b>${safe(number)}</b>` : ''}</p></div></section>
         <button class="btn" data-do="on" data-value="false">${icon('power')}Apagar el salvapantallas</button>`);
     }
   }
 
   // Each setting is a line with its value, and only one is open
   const INFO = '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 9.2v4.6M10 6.2v.1"/></svg>';
+  const tip = (text) => (home ? `<i class="info" data-tip="${safe(text)}">${INFO}</i>` : `<p>${text}</p>`);
   function line(key, name, value, content, about = '') {
     const here = open === key;
-    const mark = about && !here ? `<i class="info" data-tip="${safe(about)}">${INFO}</i>` : '';
+    const mark = about && home ? tip(about) : '';  // in a phone there is no pointer: it is read inside
     return `<div class="line"><button data-do="open" data-value="${key}" aria-expanded="${here}"><b>${name}</b>${mark}<span>${value}</span>${ARROW}</button>
-      ${here ? `<div class="more">${content()}</div>` : ''}</div>`;
+      ${here ? `<div class="more">${about && !home ? `<p>${about}</p>` : ''}${content()}</div>` : ''}</div>`;
   }
 
   // To forget what has been seen from a moment on, as this browser writes the hours
@@ -395,7 +396,7 @@
   const named = (options, value) => (options.find(([one]) => one === value) || [0, ''])[1];
   const what = () => (state.everything ? 'all' : state.scenery ? 'places' : 'people');
   const visit = (show) => (show.guest_scenery ? 'places' : 'people');
-  const VISIT = { people: 'En todas sale alguno de ellos.', places: 'En todas sale alguno de ellos, y a veces un paisaje sin nadie de un viaje en el que estuvieron.' };
+  const VISIT = { people: 'En todas sale alguno de ellos.', places: 'Sale alguno de ellos, y a veces un paisaje de sus viajes.' };
   const often = (key) => (state[key] ? state[`${key}_every`] : -1);
   const every = (key) => (state[key] ? `Cada ${named(EVERY, often(key))}`.replace('1 h', 'hora') : 'No');
 
@@ -408,45 +409,43 @@
     const year = (value, text, on) => `<button class="btn ${on ? 'main' : ''}" data-do="year" data-value="${value}" aria-pressed="${on}">${text}</button>`;
     const loud = state.videos ? state.volume : -1;
     const words = WORDS.filter(([key]) => state[key]).map(([, name]) => name);
-    const pin = home ? line('pin', 'PIN para el móvil', state.pin ? 'Puesto' : 'No', () => `<p>Quien abra los ajustes desde el móvil lo escribe una vez, y ese móvil ya lo recuerda. No cambia hasta que tú lo cambies aquí.</p>
-        <div class="row"><input class="field" data-pin inputmode="numeric" autocomplete="off" maxlength="8" placeholder="${state.pin ? 'PIN nuevo' : 'De 4 a 8 números'}" aria-label="PIN">
+    const pin = home ? line('pin', 'PIN para el móvil', state.pin ? 'Puesto' : 'No', () => `<div class="row"><input class="field" data-pin inputmode="numeric" autocomplete="off" maxlength="8" placeholder="${state.pin ? 'PIN nuevo' : 'De 4 a 8 números'}" aria-label="PIN">
         <button class="btn main" data-do="pin">Guardar</button>${state.pin ? '<button class="btn" data-do="pin" data-value="none">Quitar</button>' : ''}</div>
-        <p role="status">${pinned}</p>`) : '';
+        <p role="status">${pinned}</p>`, 'Cada móvil lo escribe una vez, y ya lo recuerda. Sin él no se pueden cambiar los ajustes.') : '';
     const television = home ? line('tv', 'Teles', brief(), screensList) : '';
     const main = [
       '<h2>Las fotos</h2>',
       line('what', 'Qué sale', named(...(state.visitors ? [WHAT_GUESTS, visit(state)] : [WHAT, what()])), () => `<div class="choice">Sin invitados${choices('what', WHAT, what())}</div>
-        <p>${{ people: 'En todas sale alguien.', places: 'Fotos con personas y, entre las de un viaje, alguna del sitio.', all: 'Todas las fotos, también las de paisajes o de nadie conocido. Se saltan las borrosas, las oscuras, las capturas y los papeles.' }[what()]}</p>
+        <p>${{ people: 'En todas sale alguien.', places: 'Con personas y, en los viajes, alguna del sitio.', all: 'Todas, también los paisajes. Se saltan las borrosas y los papeles.' }[what()]}</p>
         <div class="choice">Con invitados${choices('what-guests', WHAT_GUESTS, visit(state))}</div>
         <p>${VISIT[visit(state)]}</p>`),
-      state.everything ? '' : line('family', 'Los de casa', state.family.length ? names(state.family) : 'Sale todo el mundo', () => `<p>Son quienes salen cuando no hay invitados. Es el mismo grupo que en Personas.</p>
-        ${finder('usual', usual)}<div class="strip saver-people" data-usual>${usualFaces()}</div>
-        ${state.family.length ? '<button class="btn" data-do="usual-none">Que salga todo el mundo</button>' : ''}`),
+      state.everything ? '' : line('family', 'Los de casa', state.family.length ? names(state.family) : 'Sale todo el mundo', () => `${finder('usual', usual)}<div class="strip saver-people" data-usual>${usualFaces()}</div>
+        ${state.family.length ? '<button class="btn" data-do="usual-none">Que salga todo el mundo</button>' : ''}`,
+        'Quienes salen cuando no hay invitados. Es el mismo grupo que en Personas.'),
       line('seconds', 'Cada foto', state.seconds ? named(DURATIONS, state.seconds) || `${state.seconds} s` : `Auto, ${state.pace} s`, () => `${choices('seconds', automatic(!state.seconds && state.pace), state.seconds)}
         <label class="row">Otro tiempo <input class="field" type="number" data-seconds inputmode="numeric" min="3" max="3600" value="${named(DURATIONS, state.seconds) ? '' : state.seconds}" placeholder="8" style="width: 96px"> segundos</label>
-        <p>Auto: con invitados, reparte sus fotos hasta que se vayan. En todas sale alguno de ellos, y ninguna se repite mientras queden otras.</p>
-        ${state.count && state.visitors ? `<p>${enough(state.count, state.pace, !state.seconds, Date.now() / 1000, state.until)}</p>` : ''}`),
+        ${state.count && state.visitors ? `<p>${enough(state.count, state.pace, !state.seconds, Date.now() / 1000, state.until)}</p>` : ''}`,
+        'En Auto, con invitados, sus fotos se reparten hasta que se vayan, sin repetir.'),
       line('videos', 'Vídeos', state.videos ? (loud ? `Volumen ${named(VOLUMES, loud).toLowerCase()}` : 'Sin sonido') : 'No', () => `${choices('videos', VOLUMES, loud)}
-        <p>${state.films ? 'De vez en cuando, 25 segundos de un vídeo donde salís.' : 'Todavía no hay ninguno procesado: van después de las fotos.'}${state.videos && !loud ? ' Si subes el volumen con el mando de la tele, se oye solo el que está saliendo.' : ''}</p>`),
+        ${state.films ? '' : '<p>Todavía no hay ninguno procesado.</p>'}`,
+        'De vez en cuando salen 25 segundos de un vídeo vuestro. Sin sonido, se oye si subes el volumen con el mando.'),
       line('years', 'Años', years.length > 4 ? `${years.length} elegidos` : years.join(', ') || 'Todos', () => `<div class="row">${
         year(0, 'Todos', !years.length)}${state.all_years.map((y) => year(y, y, years.includes(y))).join('')}</div>`),
       line('trips', 'Viajes', state.trips.length ? (state.trips.length > 1 ? `${state.trips.length} elegidos` : safe(state.trips[0].split('|')[2])) : 'Todas las fotos', journeyList),
       line('words', 'Texto en la foto', words.join(', ').toLowerCase().replace(/^./, (c) => c.toUpperCase()) || 'Nada', () => `<div class="row">${WORDS.map(([key, name]) =>
-        `<button class="btn ${state[key] ? 'main' : ''}" data-do="option" data-value="${key}" aria-pressed="${state[key]}">${name}</button>`).join('')}</div>
-        <p>El lugar solo sale si la foto guarda la ubicación.</p>`),
+        `<button class="btn ${state[key] ? 'main' : ''}" data-do="option" data-value="${key}" aria-pressed="${state[key]}">${name}</button>`).join('')}</div>`, 'El lugar solo sale si la foto guarda dónde se hizo.'),
       '<h2>La tele y los móviles</h2>',
       television,
-      line('screens', 'Móviles y otras pantallas', named(SCREENS, state.screens_control), () => `<p>Ven lo que sale en la tele, vuelven a fotos anteriores y descargan las que quieran.</p>
-        <button class="btn" data-do="code">${coded ? 'Ya está en la tele' : 'Mostrar el código en la tele'}</button>
-        <p>Sale diez segundos en la tele. Se escanea con el wifi de casa y sirve hasta las 6:00. También sale pulsando OK dos veces en el mando.</p>
+      line('screens', 'Móviles y otras pantallas', named(SCREENS, state.screens_control), () => `<div class="row"><button class="btn" data-do="code">${coded ? 'Ya está en la tele' : 'Mostrar el código en la tele'}</button>${
+  tip('Sale diez segundos. Se escanea con el wifi de casa y sirve hasta las 6:00. También sale pulsando OK dos veces en el mando.')}</div>
         <div class="choice">Qué pueden buscar${choices('all_photos', TAKE, state.all_photos)}</div>
-        <p>${state.all_photos ? 'Todas en las que salga algún invitado, y de nadie más.' : 'Solo las que guardes con OK en el mando o con el botón Guardar.'} Con el PIN, cualquiera.</p>
+        <p>${state.all_photos ? 'Todas en las que salga algún invitado.' : 'Solo las que guardes con OK en el mando.'}</p>
         <div class="choice">Qué hacen en la tele${choices('screens_control', SCREENS, state.screens_control)}</div>
-        ${state.screens_control ? '' : '<p>Los móviles que hayan escrito el PIN de los ajustes pueden cambiarla siempre.</p>'}
         ${home ? `<details class="tip"><summary>Usar una tableta u otro ordenador</summary><p>Este enlace no caduca:</p>
         <div class="saver-screens"><img src="${api}/screens.svg" alt="Código para abrirlo en otra pantalla"><div>
         <p><a href="${safe(screens)}" target="_blank" rel="noopener">${safe(screens)}</a></p>
-        <div class="row">${navigator.clipboard ? `<button class="btn" data-do="copy">${copied ? 'Copiado' : 'Copiar el enlace'}</button>` : ''}</div></div></div></details>` : ''}`),
+        <div class="row">${navigator.clipboard ? `<button class="btn" data-do="copy">${copied ? 'Copiado' : 'Copiar el enlace'}</button>` : ''}</div></div></div></details>` : ''}`,
+        'Ven lo que sale en la tele y se descargan fotos. Quien tenga el PIN puede buscar y cambiarlo todo.'),
       state.kept.length ? line('kept', 'Fotos guardadas', String(state.kept.length), () => `<p>Las que guardas con OK en el mando, para los invitados.</p>
         <div class="saver-next">${state.kept.map((id) => `<div class="shot"><img src="${media}/thumb/${id}" alt="">
           <button class="away" data-do="unkeep" data-value="${id}" title="Quitar" aria-label="Quitar">${CROSS}</button></div>`).join('')}</div>
@@ -456,35 +455,30 @@
     const rest = [
       '<h2>Qué fotos salen</h2>',
       home ? line('folders', 'Carpetas', folders.length === state.folders.length ? 'Todas' : folders.map((f) => safe(f.name)).join(', ') || 'Ninguna', () => `<div class="row">${
-        state.folders.map((f) => `<button class="btn ${folders.includes(f) ? 'main' : ''}" data-do="folder" data-value="${f.id}" aria-pressed="${folders.includes(f)}">${safe(f.name)}</button>`).join('')}</div>
-        <p>Solo cambia lo que sale en la tele.</p>`) : '',
+        state.folders.map((f) => `<button class="btn ${folders.includes(f) ? 'main' : ''}" data-do="folder" data-value="${f.id}" aria-pressed="${folders.includes(f)}">${safe(f.name)}</button>`).join('')}</div>`, 'Solo cambia lo que sale en la tele.') : '',
       state.unwanted.length ? line('unwanted', 'Fotos que quitaste', String(state.unwanted.length), () => `<p>No salen en la tele. Toca una para que pueda volver a salir.</p>
         <div class="saver-next">${state.unwanted.slice(0, 60).map((id) => `<button class="shot" data-do="accept" data-value="${id}" title="Que vuelva a salir" aria-label="Que vuelva a salir"><img src="${media}/thumb/${id}" alt="" loading="lazy"></button>`).join('')}</div>`) : '',
-      line('avoid', 'Quién no sale nunca', state.avoid.length ? names(state.avoid) : 'Nadie', () => `<p>No sale ninguna foto donde aparezca, tampoco con invitados.</p>
-        ${finder('avoid', unwelcome)}<div class="strip saver-people" data-avoid>${avoidFaces()}</div>`),
+      line('avoid', 'Quién no sale nunca', state.avoid.length ? names(state.avoid) : 'Nadie', () => `${finder('avoid', unwelcome)}<div class="strip saver-people" data-avoid>${avoidFaces()}</div>`,
+        'No sale ninguna foto donde aparezca, tampoco con invitados.'),
       '<h2>En qué orden</h2>',
-      line('calm', 'Orden', named(ORDER, state.calm), () => `${choices('calm', ORDER, state.calm)}
-        <p>Poco a poco: dos o tres fotos de cada momento y después otro cercano en el tiempo. Mezclado: salta de un año a otro.</p>`,
+      line('calm', 'Orden', named(ORDER, state.calm), () => `${choices('calm', ORDER, state.calm)}`,
         'Poco a poco sigue un momento y luego otro cercano. Mezclado salta de un año a otro.'),
       line('memory', 'Recordar las vistas', named(MEMORY, state.memory), () => `<div class="saver-count">${counters()}</div>${choices('memory', MEMORY, state.memory)}
-        <p>Una foto que ya ha salido no vuelve hasta que pase este tiempo, si quedan otras.</p>
         <div class="choice">Olvidar solo lo último<div class="row"><button class="btn" data-do="forget" data-value="1">Última hora</button><button class="btn" data-do="forget" data-value="24">Último día</button></div></div>
         <label class="row">Desde <input class="field" type="datetime-local" data-forget value="${local(opened)}"> hasta ahora <button class="btn" data-do="forget">Olvidar</button></label>
         <p role="status">${forgotten}</p>
         ${sure ? '<p>Se olvidan todas las que han salido, y pueden volver desde el principio. No se puede deshacer.</p><div class="row"><button class="btn main" data-do="again">Olvidarlas todas</button><button class="btn" data-do="again-ask">No</button></div>'
     : '<button class="btn" data-do="again-ask">Empezar de cero…</button>'}`,
         'Cuánto tiene que pasar para que una foto que ya ha salido pueda volver.'),
-      line('pairs', 'Antes y ahora', every('pairs'), () => `${choices('pairs', EVERY, often('pairs'))}
-        <p>Las mismas personas en dos fotos con años de diferencia.</p>`,
+      line('pairs', 'Antes y ahora', every('pairs'), () => `${choices('pairs', EVERY, often('pairs'))}`,
         'Las mismas personas en dos fotos, con años de diferencia.'),
-      line('birthdays', 'Cumpleaños', every('birthdays'), () => `${choices('birthdays', EVERY, often('birthdays'))}
-        <p>El día de su cumpleaños, una foto suya de cada año, sin repetir.</p>`,
+      line('birthdays', 'Cumpleaños', every('birthdays'), () => `${choices('birthdays', EVERY, often('birthdays'))}`,
         'El día de su cumpleaños, una foto suya de cada año.'),
       home && state.tv_ip ? '<h2>En pruebas</h2>' : '',
       home && state.tv_ip ? line('cast', 'Google Cast', state.cast_id ? 'En pruebas' : 'No', cast, 'Para manejar la tele desde los móviles de casa sin abrir nada.') : '',
     ];
     return `${main.join('')}<button class="btn plain saver-advanced" data-do="advanced" aria-expanded="${advanced}">Ajustes avanzados ${ARROW}</button>
-      ${advanced ? `<p class="mute">No hace falta tocar nada de esto: ya funciona bien así.</p>${rest.join('')}` : ''}`;
+      ${advanced ? `<p class="mute">Ya funciona bien así.</p>${rest.join('')}` : ''}`;
   }
 
   // They are many, and only asked for when they are going to be seen
@@ -533,9 +527,8 @@
   }
 
   function cast() {
-    return `<p>Con esto, los móviles Android que estén en el wifi de casa muestran un aviso mientras salen las fotos, con botones para pasarlas. Es el mismo que sale con Spotify o YouTube.</p>
-      <p>Google no dice qué móvil pulsa, así que los botones son para todos o para nadie: solo funcionan si en Móviles y otras pantallas dejas que cambien la tele. Quien tenga el PIN puede cambiarla siempre desde la página del móvil.</p>
-      <p><b>No hace falta para nada más.</b> Las fotos, los invitados, el código y ver la tele desde el móvil funcionan igual sin él. Pide una cuenta de desarrollador de Google, que cuesta 5 $ una sola vez, y media hora.</p>
+    return `<p>Los móviles Android de casa muestran botones para pasar las fotos, como con Spotify. <b>No hace falta para nada más.</b> ${
+  tip('Pide una cuenta de desarrollador de Google, que cuesta 5 $ una sola vez, y media hora. Los botones solo funcionan si en Móviles y otras pantallas dejas que cambien la tele.')}</p>
       ${state.cast_id ? `<p>Código de la aplicación: <b>${safe(state.cast_id)}</b></p>
       <div class="row"><button class="btn" data-do="cast-check">Comprobar</button><button class="btn" data-do="cast-try">Probar en la tele</button><button class="btn" data-do="guide" data-value="cast">Ver los pasos</button><button class="btn" data-do="cast-off">Quitar</button></div>`
     : '<button class="btn" data-do="guide" data-value="cast">Configurarlo paso a paso</button>'}
@@ -571,7 +564,7 @@
     return on.length === 1 ? `Fotos en ${nameOf(on[0])}` : on.length ? `Fotos en ${on.length}` : teles.length === 1 ? nameOf(teles[0]) : `${teles.length} teles`;
   }
 
-  const whereIs = (one) => (one.showing ? 'Mostrando las fotos' : one.here ? 'En este wifi' : one.network ? `No contesta. Está en el wifi ${safe(one.network)}` : 'No contesta: está apagada o en otro wifi');
+  const whereIs = (one) => (one.showing ? 'Mostrando las fotos' : one.here ? 'En este wifi' : one.network ? `No está conectada. Es del wifi ${safe(one.network)}` : 'No está conectada');
 
   function times(one) {
     const known = tv && !tv.problem;

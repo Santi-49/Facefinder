@@ -39,6 +39,7 @@ from .shell import (
     html,
     hush,
     icon,
+    info,
     label,
     menu,
     number,
@@ -399,12 +400,11 @@ def photos_page(lib: Library, search: Search) -> None:
             {p.id: p.name for p in sorted(everyone, key=lambda p: -p.photos)},
         )
         if text and not lib.text.ready:
-            note = tell("Preparando la búsqueda. La primera vez descarga un modelo de 300 MB.")
+            note = tell("Preparando la búsqueda. Solo tarda la primera vez.")
             try:
                 await run.io_bound(lib.text.prepare)
             except OSError:
-                tell("Hace falta internet, solo la primera vez, para buscar por lo que se ve. De"
-                     " momento se busca por el lugar y el nombre.")  # fmt: skip
+                tell("Para buscar por lo que se ve hace falta internet, solo la primera vez.")
             if not note.is_deleted:
                 note.delete()
         update(text=text, people=[*search.people, *(i for i in found if i not in search.people)])
@@ -900,9 +900,10 @@ def people_page(lib: Library, limit: int) -> None:
                 rows.refresh()
 
             with ui.dialog(value=True) as dialog, ui.element("div").classes("ask"):
-                html("Ordenar los grupos", "h2")
-                html("Así salen en Fotos, en Personas y en el salvapantallas. Los de casa van"
-                     " siempre los primeros.", "p").classes("mute")  # fmt: skip
+                html("Ordenar los grupos" + info(
+                    "Así salen en Fotos, en Personas y en el salvapantallas. Los de casa van"
+                    " siempre los primeros."
+                ), "h2")  # fmt: skip
                 rows()
                 button("Listo", dialog.close, "main")
             dialog.on("hide", lambda: (dialog.delete(), known.refresh()))
@@ -1101,17 +1102,17 @@ def people_page(lib: Library, limit: int) -> None:
             def title() -> None:
                 here = [p for p in lib.people() if p.id in left and not p.hidden]
                 here = [p for p in here if not people.is_named(p.name)]
-                html(f"{count(len(here), 'persona', 'personas')} por nombrar", "h2")
+                html(f"{count(len(here), 'persona', 'personas')} por nombrar{info(text)}", "h2")
 
-            title()
             share = db.share_named(lib.con)
             text = (
-                "Basta con los primeros, que son los que más salen con vuestra gente. Si escribes"
-                " un nombre que ya existe, se unen."
+                "No hace falta nombrarlas todas. Los primeros son los que más salen con vuestra"
+                " gente. Si escribes un nombre que ya existe, se unen."
             )
             if share:
                 text += f" El {share * 100:.0f} % de las fotos ya tiene a alguien con nombre."
-            html(text, "p").classes("mute")
+            title()
+            html("Empieza por los primeros, que son los que más salen.", "p").classes("mute")
             with ui.element("div").classes("groups"):
                 for person in unnamed[:limit]:
                     group(person, title.refresh)
@@ -1178,8 +1179,9 @@ def people_page(lib: Library, limit: int) -> None:
                 return
             with ui.element("div").classes("question"):
                 html("¿Tampoco te interesan?", "h2")
-                html("Salen casi siempre con gente que has quitado, como los compañeros de una"
-                     " clase. Toca a quien sí te interese.", "p").classes("mute")  # fmt: skip
+                html("Salen con gente que has quitado. Toca a quien sí te interese.", "p").classes(
+                    "mute"
+                )
                 with ui.element("div").classes("strip"):
                     for person in some:
                         item = ui.element("button").classes("who on")
@@ -1543,9 +1545,7 @@ def person_page(lib: Library, person: int) -> None:
                 html("Buscando las caras que más se parecen…", "p").classes("mute")
                 return
             if not searched:
-                html("Mira las caras sin nombre que más se parecen y di cuáles son suyas. Es"
-                     " opcional: sirve sobre todo si sale en menos fotos de las que esperabas.",
-                     "p").classes("mute")  # fmt: skip
+                html("Búscalas si crees que faltan.", "p").classes("mute")
                 button("Buscar", look_for_more).style("margin-top:14px")
                 return
             if not waiting:
@@ -1593,8 +1593,7 @@ def welcome_page(lib: Library, here: str) -> None:
     def places() -> None:
         if not chosen:
             html("Encuentra a cualquiera en tus fotos", "h1")
-            html("Todo se queda en este ordenador. Ninguna foto se sube a internet, se cambia ni se"
-                 " mueve.", "p").classes("mute")  # fmt: skip
+            html("Todo se queda en este ordenador. Tus fotos no se tocan.", "p").classes("mute")
             with ui.element("div").classes("row"):
                 button("Elegir carpetas con fotos", add, "main")
                 button(
@@ -1608,8 +1607,7 @@ def welcome_page(lib: Library, here: str) -> None:
                     button("Recuperarla", lambda: ui.navigate.to("/copia"))
             return
         html("¿Tienes fotos en algún otro sitio?", "h1")
-        html("Otra carpeta, un disco duro, un USB o una carpeta de la red. Añádelos todos ahora,"
-             " o más adelante en Biblioteca.", "p").classes("mute")  # fmt: skip
+        html("Otra carpeta, un disco o un USB. También puedes hacerlo luego.", "p").classes("mute")
         with ui.element("div").classes("chosen"):
             for path in chosen:
                 with ui.element("div").classes("place"):
@@ -1634,8 +1632,7 @@ def welcome_page(lib: Library, here: str) -> None:
             box.on(
                 "change", lambda e: choose_boot(e.args), js_handler="(e) => emit(e.target.checked)"
             )
-            html("Abrirse al encender el ordenador y seguir en segundo plano, para que la tele"
-                 " tenga fotos. Se cambia en Ajustes.", "span")  # fmt: skip
+            html("Abrirse al encender el ordenador, para que la tele tenga fotos", "span")
 
     def choose_boot(on: bool) -> None:
         nonlocal with_it
@@ -1649,8 +1646,8 @@ def welcome_page(lib: Library, here: str) -> None:
             html(f"Sale un aviso en una esquina, con el número {code}.", "p").classes("mute")
             return
         html("Otro ordenador ya usa Facefinder", "h1")
-        html("Emparéjalos antes de empezar: trae los nombres y lo que ya ha mirado, y aquí solo se"
-             " procesa lo que falte. Las fotos no se copian.", "p").classes("mute")  # fmt: skip
+        html("Emparéjalos y vendrán los nombres y lo ya procesado. Es mucho más rápido.",
+             "p").classes("mute")  # fmt: skip
         with ui.element("div").classes("chosen"):
             for other in others():
                 with ui.element("div").classes("place"):
@@ -1736,9 +1733,11 @@ def welcome_page(lib: Library, here: str) -> None:
         )  # fmt: skip
         html("".join(f"<li>{icon(image)}<b>{title}</b>{text}</li>" for image, title, text in gains),
              "ul")  # fmt: skip
-        html("<b>La primera vez tarda.</b> Descarga 1 GB y mira cada foto una vez. Con muchas son"
-             " horas, y el ordenador va más cargado. Puedes pausarlo o apagarlo cuando quieras, y"
-             " usar mientras lo que ya esté.", "p").classes("mute cost")  # fmt: skip
+        html("<b>La primera vez tarda, a veces horas.</b> Puedes pausarlo o apagar el ordenador"
+             " cuando quieras." + info(
+                 "Descarga 1 GB y mira cada foto una vez. Mientras, el ordenador va más cargado, y"
+                 " ya puedes usar lo que esté listo."
+             ), "p").classes("mute cost")  # fmt: skip
 
 
 def processing_page(lib: Library) -> None:
@@ -1761,7 +1760,7 @@ def processing_page(lib: Library) -> None:
                 title = f"Procesado el {percent(done, total)}"
             else:
                 title = "Todo está procesado"
-            html(title, "h1")
+            html(title + (info(" ".join(explain_work(indexing))) if pending else ""), "h1")
             html(f'<i style="width:{share:.2f}%"></i>').classes("meter")
             photos, videos, _ = work.work
             left = [count(photos, "foto", "fotos")] if photos else []
@@ -1769,32 +1768,12 @@ def processing_page(lib: Library) -> None:
             everything = count(done, "foto o vídeo", "fotos y vídeos")
             text = f"Faltan {' y '.join(left)}." if left else f"{everything}."
             html(f"{text} {remaining(pending)}", "p")
-            if pending:
-                html("Mira cada foto una sola vez, para saber quién sale y qué se ve. Mientras"
-                     ' tanto, pon nombre a las caras que vayan saliendo en <a href="/personas">'
-                     "Personas</a>. Puedes pausar o apagar el ordenador: sigue donde lo dejó.",
+            if pending and (indexing or not work.running):
+                html("Puedes seguir usando Facefinder o apagar el ordenador: sigue donde lo dejó."
+                     if indexing else "Así se sabe quién sale en cada una y qué se ve.",
                      "p").classes("mute")  # fmt: skip
-                if lib.sharing and lib.sharing.pairs() and work.state != "sharing":
-                    html("Lo que ya ha mirado otro ordenador llega solo, sin pulsar nada. Esto es"
-                         " lo que ninguno ha mirado todavía.", "p").classes("mute")  # fmt: skip
             if lib.fetcher and lib.fetcher.text:
                 html(lib.fetcher.text, "p").classes("mute")
-            if indexing and work.uses_gpu is not None:
-                device = (
-                    "la tarjeta gráfica" if work.uses_gpu else "el procesador, que es más lento"
-                )
-                html(f"Usa {device}.", "p").classes("mute")
-            if indexing and work.later:
-                left = count(work.later, "foto", "fotos")
-                html(
-                    "Hay partes del disco que no se leen bien. Para no atascarse, deja"
-                    f" {left} de esas zonas para el final.",
-                    "p",
-                ).classes("mute")
-            if work.gpu_problem:
-                html(
-                    f"La tarjeta gráfica ha fallado: {escape(work.gpu_problem[:300])}", "p"
-                ).classes("mute")
             with ui.element("div").classes("row").style("margin-top:22px"):
                 if indexing:
                     stop = button("Parando…" if work.stopping else "Pausar", work.stop)
@@ -1808,11 +1787,31 @@ def processing_page(lib: Library) -> None:
                     button("Buscar fotos nuevas", work.check_folder)
                 button("Ver las carpetas", lambda: ui.navigate.to("/biblioteca"), "plain")
             if work.error:
-                html(f"Se ha parado por un error: {escape(work.error)}", "p").style(
+                html(escape(work.error), "p").props("role=alert").style(
                     "color:var(--bad); margin-top:16px"
                 )
             if broken:
                 unreadable(broken)
+
+        def explain_work(indexing: bool) -> list[str]:
+            """Say the details, only for whoever asks for them."""
+            said = ["Mira cada foto una sola vez, para saber quién sale y qué se ve."]
+            if lib.sharing and lib.sharing.pairs():
+                said.append("Lo que ya ha mirado otro ordenador de casa llega solo.")
+            if indexing and work.uses_gpu is not None:
+                said.append(
+                    "Usa la tarjeta gráfica, que es lo más rápido."
+                    if work.uses_gpu
+                    else "Usa el procesador, que es más lento que una tarjeta gráfica."
+                )
+            if work.gpu_problem:
+                said.append("La tarjeta gráfica ha fallado, y sigue sin ella.")
+            if indexing and work.later:
+                left = count(work.later, "foto queda", "fotos quedan")
+                said.append(f"Una parte del disco no se lee bien: {left} para el final.")
+            if work.videos_unknown:
+                said.append("El tiempo que falta no cuenta los vídeos.")
+            return said
 
         def synchronising() -> None:
             """Show how it goes with another computer, which is not to process anything."""
@@ -1834,14 +1833,16 @@ def processing_page(lib: Library) -> None:
                     text = f"Listas {number(ready)} de {number(files)}."
                     html(text, "p").props("role=status")
             text = (
-                "Los otros ordenadores de la casa no contestan, pero ya le habían dicho a este"
-                " quién sale en muchas. Solo tiene que leerlas para saber cuáles son. Lo que falte"
-                " vendrá cuando contesten."
+                "Los otros ordenadores no están conectados, pero ya habían dicho quién sale en"
+                " muchas. Lo que falte vendrá cuando se conecten."
                 if recalls
-                else "Trae lo que ya se ha mirado allí: quién sale, qué se ve y dónde. Las fotos no"
-                " se copian. Lo que nadie haya mirado se procesa después."
+                else "Trae quién sale, qué se ve y dónde. Las fotos no se copian. Lo que nadie haya"
+                " mirado se procesa después."
             )
-            html(text, "p").classes("mute")
+            short = "Usa lo que ya sabían los otros ordenadores." if recalls else (
+                "Trae lo que ya sabe el otro ordenador."
+            )  # fmt: skip
+            html(short + info(text), "p").classes("mute")
             with ui.element("div").classes("row").style("margin-top:22px"):
                 button("Parando…" if work.stopping else "Pausar", work.stop)
 
@@ -1858,9 +1859,8 @@ def processing_page(lib: Library) -> None:
             if left is None:
                 return "El tiempo que falta se calcula al empezar."
             verb = "Quedan" if work.running else "Tardaría"
-            rest = ", sin contar los vídeos" if work.videos_unknown else ""
             hours = "unas " if left >= 3600 else ""
-            return f"{verb} {hours}{duration(left)}{rest}."
+            return f"{verb} {hours}{duration(left)}."
 
         def unreadable(broken: int) -> None:
             text = count(broken, "archivo no se puede leer", "archivos no se pueden leer")
@@ -1869,8 +1869,8 @@ def processing_page(lib: Library) -> None:
             if not broken_seen:
                 return
             html(
-                "Suelen ser fotos dañadas o copiadas a medias. El resto funciona igual. Si son"
-                " muchas, haz una copia de seguridad de tus fotos cuanto antes.", "p",
+                "Suelen estar dañadas o a medio copiar. Si son muchas, haz una copia de seguridad"
+                " cuanto antes: el disco puede estar fallando.", "p",
             ).classes("mute").style("margin:4px 0 12px")  # fmt: skip
             if not work.running:
                 button("Volver a intentarlo", work.retry_unreadable).style("margin-bottom:12px")
@@ -1892,7 +1892,7 @@ def processing_page(lib: Library) -> None:
                    WHERE year IS NOT NULL GROUP BY year ORDER BY year"""
             ).fetchall()
             if any(done < total for _, done, total in rows):  # otherwise it says nothing
-                html("Lo que está mirado de cada año", "h2").classes("gap")
+                html("Por años", "h2").classes("gap")
                 html(
                     "".join(
                         f'<div title="{number(done)} de {number(total)}">'
@@ -1905,8 +1905,9 @@ def processing_page(lib: Library) -> None:
         status()
         coverage()
         if lib.con.execute("SELECT 1 FROM faces WHERE embedding IS NULL LIMIT 1").fetchone():
-            html("Las fotos sin procesar ya se pueden buscar, pero con los nombres del programa"
-                 " antiguo, que fallan más.", "p").classes("mute gap")  # fmt: skip
+            html("En las fotos sin procesar, los nombres pueden fallar más.", "p").classes(
+                "mute gap"
+            )
 
         def tick() -> None:
             nonlocal seen

@@ -122,7 +122,7 @@ document.addEventListener("error", ({ target }) => {
 }, true);
 document.addEventListener("load", ({ target }) => target.classList?.remove("waiting"), true);
 
-const CLOUDS = { c: ['cloud', 'Está en otro ordenador de casa'], C: ['cloud-off', 'Está en otro ordenador, que ahora no contesta'], d: ['disk', 'Está en un disco que no está conectado'] };
+const CLOUDS = { c: ['cloud', 'Está en otro ordenador de casa'], C: ['cloud-off', 'Está en otro ordenador, que ahora no está conectado'], d: ['disk', 'Está en un disco que no está conectado'] };
 
 // A photo or a video, from the little that is sent of each one: see photo_tile
 function tile(text) {
@@ -261,6 +261,7 @@ document.addEventListener('click', (event) => {
   }
 });
 arrive();
+document.querySelectorAll('.q-loading-bar').forEach((bar) => bar.setAttribute('aria-label', 'Cargando'));
 addEventListener('pageshow', () => { document.querySelector('.page')?.classList.remove('going'); document.querySelector('.bones')?.remove(); });
 
 // So that it only updates by itself while nobody is using it
@@ -324,7 +325,7 @@ document.addEventListener('click', (event) => {
   document.addEventListener('pointerover', (e) => { if (mark(e)) show(mark(e)); else if (e.pointerType === 'mouse') hide(); });
   document.addEventListener('focusin', (e) => { if (mark(e)) show(mark(e)); else hide(); });
   // Inside a line that unfolds, touching it unfolds it, and it is explained there
-  document.addEventListener('click', (e) => { if (mark(e) && !e.target.closest('.line')) { e.preventDefault(); show(mark(e)); } else hide(); });
+  document.addEventListener('click', (e) => { if (mark(e) && !e.target.closest('.line > button')) { e.preventDefault(); show(mark(e)); } else hide(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
   addEventListener('scroll', hide, true);
 }

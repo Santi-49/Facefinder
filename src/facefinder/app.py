@@ -15,13 +15,14 @@ import threading
 import time
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import uuid4
 
 from fastapi import Body, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from nicegui import app, core, run, ui
 from nicegui import native as native_window
 from nicegui.native import find_open_port
@@ -31,6 +32,7 @@ from . import (
     db,
     drives,
     externals,
+    faraway,
     guard,
     idle,
     journal,
@@ -247,7 +249,7 @@ def build(lib: Library) -> None:
                 for disk in disks if not disk.here
                 for photo in externals.find_only_in(con, set(disk.folders))
             }  # fmt: skip
-            return changed, disks, away
+            return changed, disks, away, faraway.look(con, lib.sharing, disks)
         finally:
             con.close()
 
@@ -257,7 +259,8 @@ def build(lib: Library) -> None:
         before = lib.absent
         await run.io_bound(drives.look_for_unplugged)
         lib.absent = await run.io_bound(find_absent, [Path(path) for (path,) in paths])
-        moved, lib.externals, lib.in_disks = await run.io_bound(look_at_disks, lib.database)
+        found = await run.io_bound(look_at_disks, lib.database)
+        moved, lib.externals, lib.in_disks, lib.far = found
         if moved:  # a folder may be under another letter
             paths = lib.con.execute("SELECT path FROM folders WHERE active").fetchall()
             lib.absent = await run.io_bound(find_absent, [Path(path) for (path,) in paths])
@@ -765,13 +768,60 @@ def _find_trips(trips: Trips) -> None:
         con.close()
 
 
+def _open_database() -> sqlite3.Connection:
+    """Open the database or, if it is damaged, the last good copy of it."""
+    asked = config.DATA_DIR / config.RECOVER
+    try:
+        if asked.exists():
+            asked.unlink()
+            raise sqlite3.DatabaseError("the user has asked for the copy")
+        upgrade(config.DB_PATH, config.ROOT / ".env")
+        return db.connect(config.DB_PATH)
+    except sqlite3.OperationalError:  # it is busy, or there is no space: the file is not wrong
+        raise
+    except sqlite3.DatabaseError as error:
+        log.error("The database cannot be used: %s", error)
+        when = db.recover(config.DB_PATH)
+        if not when:
+            raise
+        day = datetime.fromtimestamp(when)
+        _say(f"Los datos estaban dañados y se ha recuperado la copia del {day:%d/%m a las %H:%M}."
+             " Puede faltar lo que hicieras después. Tus fotos no se han tocado.")  # fmt: skip
+        return db.connect(config.DB_PATH)
+
+
+SORRY = """<!doctype html><html lang="es"><meta charset="utf-8"><title>Facefinder</title>
+<meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/static/style.css">
+<main class="page sorry"><h1>{title}</h1><p class="mute">{text}</p>
+<p><a class="btn main" href="/">Ir a Fotos</a></p></main></html>"""
+
+
+def say_errors() -> None:
+    """Have pages of our own for what goes wrong, instead of those of the web server."""
+
+    @app.exception_handler(404)
+    async def not_found(request: Request, error: HTTPException) -> Response:
+        if "text/html" not in request.headers.get("accept", ""):
+            return JSONResponse({"detail": "Not Found"}, 404)
+        text = "Puede que ya no exista, o que haya cambiado de sitio."
+        return HTMLResponse(SORRY.format(title="Esta página no está", text=text), 404)
+
+    @app.exception_handler(Exception)
+    async def failed(request: Request, error: Exception) -> Response:
+        log.error("A page failed: %s", request.url.path, exc_info=error)
+        if "text/html" not in request.headers.get("accept", ""):
+            return JSONResponse({"detail": "Internal Server Error"}, 500)
+        text = ("Vuelve a probar. Si se repite, guarda el informe en Ajustes, Avanzado, y pásaselo"
+                " a quien te ayude.")  # fmt: skip
+        return HTMLResponse(SORRY.format(title="Algo ha fallado", text=text), 500)
+
+
 def _launch(native: bool, hidden: bool) -> None:
     journal.keep(config.CACHE_DIR)
     start = starts.Start(config.CACHE_DIR, version("facefinder"), hidden)
     start.reach("program")
     app.state.start = start
-    upgrade(config.DB_PATH, config.ROOT / ".env")
-    con = db.connect(config.DB_PATH)
+    con = _open_database()
     # The pages must not wait for a hard disk: they keep the database in memory, and leave
     # writing it down to the system. The background work still makes sure that it is.
     con.execute("PRAGMA cache_size = -32000")  # KB
@@ -782,14 +832,18 @@ def _launch(native: bool, hidden: bool) -> None:
             con.execute("INSERT OR IGNORE INTO settings VALUES ('library', ?)", (uuid4().hex[:8],))
     cache = config.CACHE_DIR / db.library(con)
     start.reach("database")
-    db.backup(con, cache / "backup")
-    start.reach("copy")
     find_moved(con)
     db.choose_covers(con)
     media = Media(config.DB_PATH, cache)
     work = Processor(config.DB_PATH, config.MODELS_DIR, media)
     lib = Library(con, media, work, config.MODELS_DIR, config.DB_PATH)
     build(lib)
+
+    def copy_database() -> None:
+        lib.damaged = not db.backup(config.DB_PATH, cache / "backup")
+
+    # It reads all of it, so nobody waits for it
+    app.on_startup(lambda: threading.Thread(target=copy_database, daemon=True).start())
     lib.fetcher = Fetcher(config.MODELS_DIR)
     lib.fetcher.start()
     if config.FROZEN and sys.platform == "win32":
@@ -871,6 +925,7 @@ def _launch(native: bool, hidden: bool) -> None:
     app.timer(journal.LOOK_EVERY, events.note)
     app.timer(journal.NOTE_EVERY, lambda: use.note(_say_doing(lib, saver)), immediate=False)
     listen_to_pages(start)
+    say_errors()
     app.on_startup(lambda: stall.watch(core.loop))
     app.on_startup(work.check_folder)
     app.on_shutdown(_leave)

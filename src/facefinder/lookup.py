@@ -203,8 +203,7 @@ def lookup_page(lib: Library) -> None:
         def drop_area() -> None:
             pending = lib.work.counts[db.PENDING]
             html(
-                "Encuentra a las personas que salen en ella, tengan nombre o no. "
-                "Tu foto no se guarda.", "p",
+                "Encuentra a quien sale en ella. Tu foto no se guarda.", "p",
             ).classes("mute").style("margin-top:10px")  # fmt: skip
             with ui.element("div").classes("drop"):
                 upload = ui.upload(on_upload=receive, auto_upload=True, max_files=1)

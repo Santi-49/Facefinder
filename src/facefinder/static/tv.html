@@ -464,7 +464,7 @@ function go(action) {
     show(state.current);
   }).catch(() => {
     waiting = 0;
-    if (action === 'previous' || !goAlone()) note('El ordenador no contesta.', 5);
+    if (action === 'previous' || !goAlone()) note('El ordenador no está conectado.', 5);
   });
 }
 
@@ -490,7 +490,7 @@ function hold(on) {
 window.media = (button) => {
   if (button === 'next' || button === 'previous') { go(button); return; }
   const on = button === 'toggle' ? !paused : button === 'pause';
-  act('pause', on).then(() => hold(on)).catch(() => note('El ordenador no contesta.', 5));
+  act('pause', on).then(() => hold(on)).catch(() => note('El ordenador no está conectado.', 5));
 };
 const MEDIA = {
   MediaPlayPause: 'toggle', MediaPlay: 'play', MediaPause: 'pause', MediaStop: 'pause',
@@ -688,7 +688,7 @@ function keep(slide) {
 }
 
 function showCode(on) {
-  act('code', on).then(ask1).catch(() => note('El ordenador no contesta.', 5));
+  act('code', on).then(ask1).catch(() => note('El ordenador no está conectado.', 5));
 }
 
 // What each button does, for whoever has not used it for a while
@@ -828,7 +828,7 @@ function open() {
     $('note').hidden = true;
     $('panel').hidden = false;
     draw();
-  }).catch(() => note('El ordenador no contesta.', 5));
+  }).catch(() => note('El ordenador no está conectado.', 5));
 }
 
 // How the remote is used. Each one has the keys that are pressed, and what is seen then
@@ -961,7 +961,7 @@ document.addEventListener('keydown', (event) => {
     Promise.all(removed.map((id) => act('reject', id))).then(() => {
       note('Esta foto no volverá a salir. Pulsa OK para deshacerlo.', 7);
       ask1();
-    }).catch(() => { removed = null; note('El ordenador no contesta.', 5); });
+    }).catch(() => { removed = null; note('El ordenador no está conectado.', 5); });
   } else if (key === 'Enter' && !event.repeat) {
     pressOk();
   }

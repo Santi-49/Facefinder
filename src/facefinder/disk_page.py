@@ -205,8 +205,9 @@ def disk_section(lib: Library, on_chosen: Callable[[], None] | None = None) -> N
             " hay que volver a desenchufarlo. Solo, no sirve como copia de seguridad, pero puede"
             " estar en el mismo disco: la tele usa las fotos de la copia, sin repetirlas."
         ), "h2").classes("gap").props("id=disco-tele")  # fmt: skip
-        html("Con un disco o un USB preparado, la tele sigue poniendo fotos con el ordenador"
-             " apagado.", "p").classes("mute").style("margin:4px 0 14px")  # fmt: skip
+        html("Para que la tele ponga fotos con el ordenador apagado.", "p").classes("mute").style(
+            "margin:4px 0 14px"
+        )
         if filler.running:
             going(f"{filler.disk}", filler.done, filler.total, filler.stop)
             return
@@ -234,8 +235,7 @@ def disk_section(lib: Library, on_chosen: Callable[[], None] | None = None) -> N
         busy = now and now["busy"] and now["total"] > now["copied"]
         if busy:
             going("El disco de la tele", now["copied"], now["total"], leave, "Dejar de usarlo")
-            html("Deja el ordenador encendido y las fotos en la tele. Si se corta, sigue por donde"
-                 " iba.", "p").classes("mute")  # fmt: skip
+            html("Deja encendido el ordenador y la tele hasta que acabe.", "p").classes("mute")
             return
         text = "Pon las fotos en la tele para ver cómo va"
         if now and not now["there"]:

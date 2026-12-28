@@ -50,6 +50,8 @@ from .video import is_video
 
 log = logging.getLogger(__name__)
 
+FAR = "No está conectado"  # it may be off, closed or in another network: nobody knows which
+
 PAIRS = "pairs"  # in the settings
 MET = "introduced"  # the same: the keys given to each two that met through this one
 PARTED = "parted"  # who was taken out of the house, and when
@@ -1354,7 +1356,7 @@ class Sharing:
                         self.is_alone = False
                         brought += self._bring(con, computer, pair, stop, step)
                 except (ShareError, ConnectionError) as error:
-                    self.said[computer] = str(error) or "Se ha cortado. Lo vuelve a intentar solo"
+                    self.said[computer] = str(error) or "Se ha cortado. Vuelve a probar solo"
         finally:
             self.going = None
         return brought
@@ -1537,6 +1539,10 @@ class Sharing:
             for computer in self.pairs()
         )
 
+    def is_off(self, computer: str) -> bool:
+        """Tell whether it did not answer the last time."""
+        return computer in self._off
+
     def count_off(self) -> int:
         """Return how many did not answer the last time, without asking anybody."""
         return len(self._off)
@@ -1670,7 +1676,7 @@ class Sharing:
                     continue
                 if not self._reach(computer, pair):
                     self._off.add(computer)
-                    self.said[computer] = "Apagado o en otra red"
+                    self.said[computer] = FAR
                     continue
                 self._off.discard(computer)
                 if pair.get("meets"):
@@ -1693,10 +1699,10 @@ class Sharing:
             except (ShareError, sync.SyncError) as error:
                 self.said[computer] = str(error)
             except ConnectionError:
-                self.said[computer] = "Se ha cortado. Lo vuelve a intentar solo"
+                self.said[computer] = "Se ha cortado. Vuelve a probar solo"
             except Exception:
                 log.exception("It could not be shared")
-                self.said[computer] = "No se ha podido. Lo vuelve a intentar solo"
+                self.said[computer] = "No se ha podido. Vuelve a probar solo"
             finally:
                 con.close()
         self._go_alone()

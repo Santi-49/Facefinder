@@ -177,13 +177,15 @@ def drive_page(lib: Library, only_television: bool = False) -> None:
             text = f"{text} libres." if plan.missing else "Tus fotos ya están todas."
             html(text, "p").style("margin-top:18px")
             if plan.away:
-                html(f"{number(plan.away)} no se pueden copiar ahora: su disco no contesta.",
+                html(f"{number(plan.away)} no se copian ahora: su disco no está conectado.",
                      "p").classes("mute")  # fmt: skip
             if not plan.fits:
                 html("No caben todas. Usa otro disco, o pulsa «Elegir qué lleva».", "p")
         if shows and is_whole() and not has_exfat(place):
-            html("Este disco está en NTFS, y muchas teles no lo leen. Con exFAT sí, pero cambiarlo"
-                 " borra todo lo que tenga.", "p").style("margin-top:10px")  # fmt: skip
+            html("Puede que tu tele no lea este disco." + info(
+                "Está en formato NTFS, que muchas teles no leen. Con exFAT sí, pero cambiarlo borra"
+                " todo lo que tenga."
+            ), "p").style("margin-top:10px")  # fmt: skip
         return True
 
     def chosen() -> None:

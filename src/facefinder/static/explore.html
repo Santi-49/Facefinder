@@ -120,7 +120,7 @@ async function look(changes = {}) {
   if (turn !== asked) return;  // something else has been asked for meanwhile
   $('photos').classList.remove('looking');
   if (!answer) {
-    $('photos').innerHTML = '<p class="mute">El ordenador no contesta. Vuelve a intentarlo en un momento.</p>';
+    $('photos').innerHTML = '<p class="mute">El ordenador no está conectado. Enciéndelo y abre Facefinder.</p>';
     return;
   }
   found = answer;
@@ -214,7 +214,7 @@ function drawPin(problem = '') {
     sheet.querySelector('.main').disabled = true;
     const reply = await fetch('open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value, keep }) }).catch(() => null);
     if (reply && reply.ok) { query.set('ver', 'todas'); sheet.close(); startAgain(); return; }
-    drawPin(reply ? reply.status === 429 ? 'Espera unos segundos y vuelve a probar.' : 'Ese no es el PIN.' : 'El ordenador no contesta.');
+    drawPin(reply ? reply.status === 429 ? 'Espera unos segundos y vuelve a probar.' : 'Ese no es el PIN.' : 'El ordenador no está conectado.');
     sheet.querySelector('input').focus();
   };
 }
@@ -315,7 +315,7 @@ async function ask(method = 'GET', id = 0) {
     if (reply.ok) { ({ control, photos: queue } = await reply.json()); drawQueue(); }
     else if (reply.status === 403) { control = false; drawQueue(); }  // it has just been turned off
     else if (reply.status === 409) large.querySelector('.foot span').textContent = 'La cola está llena. Espera a que salgan algunas.';
-  } catch { if (method !== 'GET') large.querySelector('.foot span').textContent = 'El ordenador no contesta.'; }
+  } catch { if (method !== 'GET') large.querySelector('.foot span').textContent = 'El ordenador no está conectado.'; }
 }
 
 function openSheet(name) {
@@ -398,7 +398,7 @@ async function download(button) {
   const reply = await fetch('zip', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: ids }) }).catch(() => null);
   if (!reply || !reply.ok) {
     button.disabled = false;
-    $('picked').querySelector('b').textContent = reply ? 'Alguna ya no se puede descargar' : 'El ordenador no contesta';
+    $('picked').querySelector('b').textContent = reply ? 'Alguna ya no se puede descargar' : 'El ordenador no está conectado';
     return;
   }
   location.href = `zip/${await reply.json()}`;  // it is a file, so the page stays

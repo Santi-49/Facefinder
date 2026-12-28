@@ -11,7 +11,7 @@ from pathlib import Path
 
 from nicegui import app, run, ui
 
-from . import db, people, remind
+from . import config, db, faraway, people, remind
 from .cloud import computer_of
 from .engine import Engine
 from .externals import External
@@ -29,7 +29,7 @@ from .saver import Saver
 from .search import TextSearch
 from .share import Sharing
 from .trips import Trips
-from .update import Updater
+from .update import Updater, restart
 from .video import write_time
 
 STATIC = Path(__file__).parent / "static"
@@ -68,6 +68,8 @@ class Library:
     has_window: Callable[[], bool] = field(default=lambda: True)
     open_window: Callable[[], bool] = field(default=lambda: False)  # if there was none
     reminder: Reminder | None = None  # that a disk has to be brought up to date
+    far: list[faraway.Far] = field(default_factory=list)  # what is not connected now
+    damaged: bool = False  # whether the database cannot be read whole
     put_off: int = 0  # how many photos were left for later, not to ask again for them
     idle_since: float | None = None  # since when there are photos that nobody processes
     own_bar: bool = False  # whether the page has to do what the bar of the window did
@@ -194,8 +196,7 @@ def count(value: int, one: str, many: str) -> str:
 
 def percent(done: int, total: int) -> str:
     """Write a percentage that never says 100 before the end."""
-    value = min(done / total * 100, 99.9) if done < total else 100
-    return f"{value:.1f}".replace(".", ",").removesuffix(",0") + " %"
+    return f"{min(int(done / total * 100), 99) if done < total else 100} %"
 
 
 def duration(seconds: float) -> str:
@@ -460,6 +461,20 @@ def live_button(lib: Library, on_begin: Callable | None = None, kind: str = "") 
     ui.timer(1, lambda: shown.refresh() if seen != live.on else None)
 
 
+def damaged_card(lib: Library) -> None:
+    """Offer the last good copy of the names and the faces."""
+
+    def recover() -> None:
+        (config.DATA_DIR / config.RECOVER).touch()
+        restart(lib.leave)
+
+    with ui.element("aside").classes("update").props("role=alert"):
+        html("<b>Se han dañado los datos de Facefinder</b>")
+        html("Tus fotos están bien. Hay una copia de los nombres y las caras de otro día.", "p")
+        with ui.element("div").classes("row"):
+            button("Recuperar la copia", recover, "main")
+
+
 def page(lib: Library, here: str) -> ui.element:
     """Create the header and return the container for the page."""
     style, script = (  # with the date, so that the window never keeps an old version
@@ -481,6 +496,7 @@ def page(lib: Library, here: str) -> ui.element:
                 f"{name}</a>"
                 for name, target in TABS
             ), "nav")  # fmt: skip
+        far = html("").classes("far-away")
         status = html("").classes("status")
         if not new and here in LIVE_IN:
             live_button(lib)
@@ -498,9 +514,21 @@ def page(lib: Library, here: str) -> ui.element:
     recognised = lib.work.recognitions
     update_seen: tuple = ()
     asking, offered, reminded = "", lib.asks_to_process(), lib.reminder
+    far_seen: list[faraway.Far] = []
 
     def refresh() -> None:
-        nonlocal runs, recognised, update_seen, asking, offered, reminded
+        nonlocal runs, recognised, update_seen, asking, offered, reminded, far_seen
+        if far_seen != lib.far:
+            far_seen = lib.far
+            said, why = faraway.say(far_seen)
+            image = icon("disk" if all(one.is_disk for one in far_seen) else "cloud-off")
+            far.set_content(
+                f'<button type="button" class="info" data-tip="{escape(why, quote=True)}"'
+                f' aria-label="{escape(f"{said}. {why}", quote=True)}">{image}'
+                f"<span>{escape(said)}</span></button>"
+                if said
+                else ""
+            )
         work = lib.work
         if work.recognitions != recognised and not (work.running and work.state == "recognising"):
             recognised = work.recognitions
@@ -580,8 +608,8 @@ def page(lib: Library, here: str) -> ui.element:
         with ui.element("aside").classes("update").props("role=status"):
             if other.computer:
                 html(f"<b>{escape(other.name)} quiere compartirlo todo con este</b>")
-                html(f"Comprueba que allí sale el número {escape(other.code)}. Se comparten las"
-                     " personas y todo lo procesado, no las fotos.", "p")  # fmt: skip
+                html(f"Comprueba que allí sale el número {escape(other.code)}. Elige qué"
+                     " carpetas puede ver.", "p")  # fmt: skip
                 with ui.element("div").classes("row"):
                     button("Elegir carpetas", choose, "main")
                     button("No", lambda: answer(False), "plain")
@@ -666,14 +694,16 @@ def page(lib: Library, here: str) -> ui.element:
         some += [count(videos, "vídeo", "vídeos")] if videos else []
         with ui.element("aside").classes("update").props("role=status"):
             html(f"<b>Hay {' y '.join(some)} sin procesar</b>")
-            html("Al procesar se sabe quién sale, y ya puede salir en la tele.", "p")
+            html("Para saber quién sale en ellas.", "p")
             if off := lib.sharing and lib.sharing.list_off():
-                html(f"{escape(' y '.join(off))} no contesta. Si ya las tiene miradas, enciéndelo y"
-                     " se traen solas, mucho más rápido.", "p")  # fmt: skip
+                html(f"Si {escape(' y '.join(off))} ya las tiene, enciéndelo y vendrán solas.",
+                     "p")  # fmt: skip
             with ui.element("div").classes("row"):
                 button("Procesar", start, "main")
                 button("Ahora no", later, "plain")
 
+    if lib.damaged:
+        damaged_card(lib)
     door_card()
     update_card()
     pending_card()
