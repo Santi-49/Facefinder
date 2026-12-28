@@ -1,5 +1,6 @@
 """Nobody else in the network can listen, pretend to be one of the house, nor fill this one."""
 
+import random
 import socket
 import threading
 import time
@@ -27,14 +28,17 @@ def certificates():
 
 
 def find_two() -> int:
-    """Return an open port, whose next one is open too."""
+    """Return an open port, whose next one is open too.
+
+    Not of those that the system gives by itself, as another connection could take the second one.
+    """
     while True:
+        port = random.randrange(20000, 32000, 2)
         with socket.socket() as one, socket.socket() as two:
-            one.bind(("127.0.0.1", 0))
-            port = one.getsockname()[1]
             try:
-                two.bind(("127.0.0.1", port + 1))
-            except (OSError, OverflowError):
+                one.bind(("0.0.0.0", port))
+                two.bind(("0.0.0.0", port + 1))
+            except OSError:
                 continue
             return port
 
