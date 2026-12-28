@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.51.1](https://github.com/Santi-49/Facefinder/compare/v1.51.0...v1.51.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* the faces wait until the window is open, and leave half of the computer to who uses it ([2f2a962](https://github.com/Santi-49/Facefinder/commit/2f2a962054a5bdf5875b1915cd238d5301c92104))
+* the window no longer stays white when the first page takes long ([acb117b](https://github.com/Santi-49/Facefinder/commit/acb117b39448b92045b6a014a9864a9ee804bcb7))
+
 ## [1.51.0](https://github.com/Santi-49/Facefinder/compare/v1.50.2...v1.51.0) (2026-12-28)
 
 
