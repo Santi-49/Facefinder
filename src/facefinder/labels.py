@@ -5,6 +5,7 @@ ones of that trip.
 """
 
 import json
+import logging
 import sqlite3
 import threading
 from collections import Counter
@@ -13,8 +14,10 @@ from pathlib import Path
 
 import numpy as np
 
-from .db import from_blobs, read_setting
+from .db import from_blobs, join, read_setting
 from .trips import Trip, find_again
+
+log = logging.getLogger(__name__)
 
 FILE = Path(__file__).with_name("static") / "labels.npz"  # see tools/make_labels.py
 # What each one looks like, in the two languages in which the model understands best
@@ -94,6 +97,8 @@ class Labels:
         self._lock = threading.Lock()
         self._version: tuple = ()
         self._photos: dict[int, set[int]] = {}
+        self._landscapes: set[int] = set()
+        self._looking = threading.Event()
 
     def _look(self, con: sqlite3.Connection) -> dict[int, set[int]]:
         version = con.execute("SELECT COUNT(*), MAX(rowid) FROM looks").fetchone()
@@ -105,13 +110,34 @@ class Labels:
                     hits = _recognise(from_blobs([vector for _, vector in some], 768))
                     for (photo, _), row in zip(some, hits, strict=True):
                         found.setdefault(photo, set()).update(np.flatnonzero(row).tolist())
+                wanted = {i for i, label in enumerate(LABELS) if label in LANDSCAPES}
+                self._landscapes = {photo for photo, some in found.items() if some & wanted}
                 self._photos, self._version = found, version
             return self._photos
 
     def landscapes(self, con: sqlite3.Connection) -> set[int]:
-        """Return the photos of a landscape."""
-        wanted = {i for i, label in enumerate(LABELS) if label in LANDSCAPES}
-        return {photo for photo, some in self._look(con).items() if some & wanted}
+        """Return the photos of a landscape among those that are already known.
+
+        To know all of them takes seconds, so it goes on apart, and the next time they are there.
+        """
+        version = con.execute("SELECT COUNT(*), MAX(rowid) FROM looks").fetchone()
+        if version != self._version and version[0] <= PIECE:
+            self._look(con)  # it is at once
+        elif version != self._version and not self._looking.is_set():
+            self._looking.set()
+            database = Path(con.execute("PRAGMA database_list").fetchone()[2])
+            threading.Thread(target=self._look_apart, args=(database,), daemon=True).start()
+        return self._landscapes
+
+    def _look_apart(self, database: Path) -> None:
+        con = join(database)
+        try:
+            self._look(con)
+        except sqlite3.Error as error:  # it will be tried again
+            log.info("The landscapes could not be looked for: %s", error)
+        finally:
+            con.close()
+            self._looking.clear()
 
     def of(self, con: sqlite3.Connection, trips: Sequence[Trip]) -> dict[str, list[str]]:
         """Return the labels of each trip, by its key."""

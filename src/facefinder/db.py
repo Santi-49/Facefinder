@@ -437,6 +437,12 @@ def _meet(con: sqlite3.Connection, video: int, people: Sequence[int]) -> bool:
     return len(moments) == len(set(people)) and bool(set.intersection(*moments.values()))
 
 
+def has_photos(con: sqlite3.Connection) -> bool:
+    """Tell whether there is any photo to show, without reading them all."""
+    rows = con.execute("SELECT path, hash IS NULL FROM house")
+    return any(not (waits and is_video(path)) for path, waits in rows)
+
+
 def all_photos(con: sqlite3.Connection, waiting: bool = False) -> list[Photo]:
     """Return everything that has been processed, the latest first.
 

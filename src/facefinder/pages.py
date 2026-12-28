@@ -520,7 +520,7 @@ def photos_page(lib: Library, search: Search) -> None:
         def follow() -> None:
             """Show the first photos as soon as they are found."""
             nonlocal empty
-            if empty and db.all_photos(lib.con, waiting=True):
+            if empty and db.has_photos(lib.con):
                 empty = False
                 content.refresh()
 
@@ -795,7 +795,7 @@ def photos_page(lib: Library, search: Search) -> None:
             unselect()
 
         content()
-        empty = search.is_empty and not db.all_photos(lib.con, waiting=True)
+        empty = search.is_empty and not db.has_photos(lib.con)
         if empty:
             ui.timer(2, follow)
 
