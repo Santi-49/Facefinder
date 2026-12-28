@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.50.0](https://github.com/Santi-49/Facefinder/compare/v1.49.0...v1.50.0) (2026-12-28)
+
+
+### Features
+
+* choose apart what the backup keeps and what the television shows, with everything marked ([9045732](https://github.com/Santi-49/Facefinder/commit/9045732d11e76bf8889817414e494e02d32e40c2))
+* only the photos are seen in the disk of the backup ([23dd39b](https://github.com/Santi-49/Facefinder/commit/23dd39be1de4f713689af19ba5b8b153bfef2185))
+
 ## [1.49.0](https://github.com/Santi-49/Facefinder/compare/v1.48.0...v1.49.0) (2026-12-28)
 
 
