@@ -551,8 +551,8 @@ button.shot { padding: 0; border: 0; background: none; cursor: pointer; } button
 .window button:hover { background: var(--soft); color: var(--ink); } .window button[data-window="close"]:hover { background: #c42b1c; color: #fff; } .window button:focus-visible { outline-offset: -3px; } @media (max-width: 860px) { .top.own .name { display: none; } }
 
 /* What is not connected now: seen from everywhere, and calm, as nothing is wrong */
-.top .far-away { flex: none; margin-left: auto; } .far-away:not(:empty) + .status { margin-left: 0; } .far-away .info { display: flex; gap: 8px; align-items: center; width: auto; height: 40px; margin: 0; padding: 0 12px; border-radius: 20px; font-size: 15px; font-weight: 500; white-space: nowrap; }
-.far-away .info svg { width: 20px; height: 20px; } .far-away .info span { max-width: 300px; overflow: hidden; text-overflow: ellipsis; } @media (max-width: 1360px) { .far-away .info span { display: none; } .far-away .info { padding: 0 10px; } }
+.top .far-away { flex: none; margin-left: auto; } .far-away:not(:empty) + .status { margin-left: 0; } .far-away .info { display: flex; gap: 8px; align-items: center; width: auto; height: 40px; margin: 0; padding: 0 10px; border-radius: 20px; font-size: 15px; font-weight: 500; white-space: nowrap; }
+.far-away .info svg { width: 20px; height: 20px; }
 .top.own .far-away { app-region: no-drag; }
 .sorry { padding-top: 18vh; text-align: center; } .sorry .btn { text-decoration: none; margin-top: 18px; }
 .stage .apart img { display: block; max-width: 220px; max-height: 220px; margin: 0 auto 20px; border-radius: 12px; opacity: .8; }
@@ -653,3 +653,15 @@ h3.group { margin: 22px 0 8px; font-size: 17px; font-weight: 600; }
 .tick[aria-checked="mixed"]::before { background: var(--accent); border-color: var(--accent); } .tick[aria-checked="mixed"]::after { content: ""; position: absolute; left: 17px; top: 23px; width: 14px; height: 3px; border-radius: 2px; background: var(--on-accent); }
 .option-row { justify-content: space-between; padding: 8px 0; } .go { margin-top: 26px; display: grid; justify-items: start; gap: 14px; } .total { font-weight: 600; }
 .group-row { justify-content: space-between; margin-top: 22px; } .group-row h3.group { margin: 0; }
+
+/* When the tabs do not fit: see fit() in app.js */
+.top.t1 .status span + span { display: none; }
+.top.t2 { gap: 16px; } .top.t2 nav { gap: 20px; } .top.t2 .btn.live:not(.on) { width: 40px; padding: 0; justify-content: center; font-size: 0; }
+.top.t3 .name { display: none; }
+.top.t4 { gap: 10px; padding-left: 18px; } .top.t4 nav { gap: 16px; } .top.t4 .back { width: 44px; padding: 0; justify-content: center; font-size: 0; }
+
+/* A photo that cannot be seen whole, as its computer is off */
+.tile.far:not(.unplugged) .cloud { color: #ff8f80; }
+
+.slow-ones { position: fixed; z-index: 30; left: 50%; bottom: 24px; transform: translateX(-50%); box-sizing: border-box; max-width: calc(100vw - 32px); display: flex; gap: 10px; align-items: center; padding: 11px 18px; border-radius: 14px; background: var(--ink); color: var(--bg); font-size: 15px; font-weight: 500; pointer-events: none; }
+.slow-ones .icon { flex: none; width: 20px; height: 20px; }

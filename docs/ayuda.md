@@ -100,8 +100,8 @@ ordenador: sigue donde lo dejó.
 | Guardar un informe de lo que falla o va lento | «Ajustes», «Avanzado», «Guardar el informe». Queda en Imágenes, en la carpeta Facefinder, para pasarlo a quien te ayude. Lleva los errores y cuánto tarda en abrirse. No lleva fotos, y se quitan los nombres, las carpetas y las claves |
 | Saber cuánto tarda en abrirse | «Ajustes», «Avanzado» |
 | Buscar una versión nueva | «Ajustes», «Versión» |
-| Que se miren solas las fotos nuevas | «Ajustes», «Fotos nuevas». De serie, tras cinco minutos sin tocar el ordenador y si está enchufado. Al tocarlo, para |
-| Ver las fotos de otro ordenador | Emparéjalos. Salen en «Fotos» con una nube. Tachada, ese ordenador no está conectado |
+| Que se procesen solas las fotos nuevas | «Ajustes», «Fotos nuevas». De serie, tras cinco minutos sin tocar el ordenador y si está enchufado. Al tocarlo, para |
+| Ver las fotos de otro ordenador | Emparéjalos. Salen en «Fotos» con una nube. En rojo y tachada, ese ordenador no está conectado |
 | Guardar aquí una foto de otro ordenador | Ábrela, «Guardar una copia aquí» |
 | Ver aquí lo que otro ordenador pone en la tele | Emparéjalos. En «Salvapantallas» sale lo mismo que en la tele, con «Tomar el control» |
 | Ver cuánto falta por mirar | Arriba a la derecha, en el estado |
@@ -214,10 +214,13 @@ fotos casi todos los meses.
 mucho, y se pueden equivocar. Hacen falta varias fotos de lo mismo, y que no salga igual en casi todos
 los viajes. Si las cambias, valen las tuyas.
 
-**Algunas fotos salen con una nube tachada, o arriba pone que un ordenador no está conectado.** No es
+**Algunas fotos salen con una nube roja y tachada, o arriba hay un ordenador tachado.** No es
 un fallo. Esas fotos están en ese ordenador, que ahora está apagado, con Facefinder cerrado o en otro
 wifi. Enciéndelo y abre Facefinder allí: vuelven solas. Con un disco pasa lo mismo: conéctalo. Lo
 demás funciona igual.
+
+**Pone que las fotos vienen de otro ordenador y tardan un poco más.** Llegan por el wifi la primera vez que
+las miras. Después se quedan guardadas aquí, en pequeño, y salen al momento.
 
 **Avisa de que se han dañado los datos.** Tus fotos están bien: es lo que Facefinder sabe de ellas.
 Pulsa «Recuperar la copia». Se guarda una cada día, de los últimos siete que lo hayas abierto. Si no

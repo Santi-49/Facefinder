@@ -290,6 +290,43 @@ const trouble = (text) => { if (troubles++ < 5) fetch('/trouble', { method: 'POS
 addEventListener('error', (event) => { if (event.message) trouble(`${event.message} (${event.filename}:${event.lineno})\n${event.error?.stack || ''}`); });
 addEventListener('unhandledrejection', (event) => trouble(event.reason?.stack || event.reason));
 
+// The tabs come first: when they do not fit, what is beside them loses its text, from the least needed
+function fit(top, tabs) {
+  const steps = ['t1', 't2', 't3', 't4'];
+  top.classList.remove(...steps);
+  for (const step of steps) {
+    if (tabs.scrollWidth <= tabs.clientWidth + 1) break;
+    top.classList.add(step);
+  }
+}
+new MutationObserver((_, waiting) => {
+  const top = document.querySelector('.top'), tabs = top?.querySelector('nav');
+  if (!tabs) return;
+  waiting.disconnect();
+  const again = () => fit(top, tabs);
+  new ResizeObserver(again).observe(top);
+  new MutationObserver(again).observe(top, { childList: true, subtree: true });
+  document.fonts?.ready.then(again);
+}).observe(document, { childList: true, subtree: true });
+
+// The pictures that another computer of the house gives take longer. It is only said while they are
+// awaited, as the next time they are already here
+let awaited = 0;
+setInterval(() => {
+  if (!document.documentElement.dataset.house || document.hidden) return;
+  const late = [...document.querySelectorAll('.page img[src*="/media/"]')].filter((one) => {
+    if (one.complete || one.closest('.far')) return false;
+    const at = one.getBoundingClientRect();
+    if (!at.width || at.top > innerHeight || at.bottom < 0) return false;
+    return one.src.includes('/media/face/') || one.closest('.tile')?.querySelector('.cloud');
+  }).length;
+  awaited = late > 2 ? awaited + 1 : 0;
+  const said = document.querySelector('.slow-ones');
+  if (awaited >= 3 && !said) {
+    document.body.insertAdjacentHTML('beforeend', '<div class="slow-ones" role="status"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#cloud"></use></svg>Vienen de otro ordenador y tardan un poco más. La próxima vez salen antes.</div>');
+  } else if (!late) said?.remove();
+}, 700);
+
 // When the first photos are there, which is when it is open for whoever waits
 if (!sessionStorage.getItem('seen')) {
   const end = Date.now() + 120000;

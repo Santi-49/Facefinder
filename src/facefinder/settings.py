@@ -610,10 +610,10 @@ def settings_page(lib: Library) -> None:
                    startup.stays(lib.con), set_closing)  # fmt: skip
 
             html("Fotos nuevas" + info(
-                "Se miran cuando llevas cinco minutos sin tocar el ordenador, si está enchufado. En"
-                " cuanto lo tocas, para. También puedes hacerlo cuando quieras."
+                "Se procesan cuando llevas cinco minutos sin tocar el ordenador, si está enchufado."
+                " En cuanto lo tocas, para. También puedes hacerlo cuando quieras."
             ), "h2").classes("gap").style("margin-bottom:14px")  # fmt: skip
-            switch({"Mirarlas cuando no uso el ordenador": True, "Solo cuando lo diga": False},
+            switch({"Procesarlas cuando no uso el ordenador": True, "Solo cuando lo diga": False},
                    idle.is_wanted(lib.con), set_alone)  # fmt: skip
 
         def set_alone(wanted: bool) -> None:

@@ -91,8 +91,10 @@ class Others:
         return computer == "a"
 
 
-def test_what_is_not_connected_is_said_only_if_some_photo_needs_it(con):
-    assert faraway.look(con, Others(), []) == []
+def test_what_is_not_connected_is_said_with_what_needs_it(con):
+    empty = faraway.look(con, Others(), [])
+    assert empty == [faraway.Far("El portátil", 0)] and "0 fotos" not in faraway.say(empty)[1]
+    assert faraway.look(con, None, [External("1", "USB", "E:\\", False, 0, [], False)]) == []
     with con:
         for one in "ab":
             folder = con.execute(
