@@ -20,7 +20,7 @@ from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
 from . import cloud, config, db, move, sync
-from .drives import is_file, is_folder, is_there, settle
+from .drives import hide, is_file, is_folder, is_there, settle
 from .folders import clean_name, is_theirs
 from .index import SKIPPED, list_files
 from .nearby import computer_name
@@ -127,6 +127,7 @@ def _write_list(folder: Path, listed: dict) -> None:
     partial = folder / f"{LIST}.part"
     partial.write_text(json.dumps(listed, ensure_ascii=False), "utf-8")
     partial.replace(folder / LIST)
+    hide(folder / LIST)
 
 
 def _find_files(
@@ -387,7 +388,7 @@ def _explain(folder: Path) -> None:
     (folder / README).write_text(
         "Copia de seguridad hecha con Facefinder.\n\n"
         f"- «{PHOTOS}»: las fotos y los vídeos originales, en sus mismas carpetas.\n"
-        f"- «{NAMES}»: quién sale en cada una. No tiene contraseña.\n"
+        f"- «{NAMES}», que está oculta: quién sale en cada una. No tiene contraseña.\n"
         f"- «{ASIDE}»: las que estaban dañadas o cambiadas, si has arreglado alguna.\n\n"
         "Para recuperarlo todo, instala Facefinder y elige «Recuperar una copia».\n"
         "Las fotos también se pueden abrir y copiar sin él.\n",
@@ -416,6 +417,7 @@ def _copy_names(con: sqlite3.Connection, folder: Path) -> None:
     finally:
         copy.close()
     partial.replace(target)
+    hide(target.parent)
 
 
 # To see whether the copy is still well, and to repair it

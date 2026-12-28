@@ -127,3 +127,12 @@ def eject(path: Path) -> bool:
             return True
         time.sleep(0.5)
     return False
+
+
+def hide(path: Path) -> None:
+    """Hide a file or folder in the file explorer, as the user has nothing to do with it."""
+    if sys.platform == "win32" and path.exists():
+        kernel = ctypes.windll.kernel32
+        now = kernel.GetFileAttributesW(str(path))
+        if now != -1:
+            kernel.SetFileAttributesW(str(path), now | 0x2)
