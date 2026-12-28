@@ -2,7 +2,6 @@
 
 import sys
 import threading
-import time
 from pathlib import Path
 
 import pytest
@@ -82,7 +81,7 @@ def test_a_drive_that_is_left_is_like_an_unplugged_one_until_it_comes_back(
 
 def test_the_work_leaves_a_drive_and_goes_on_later(con, tmp_path, index):
     work = Processor(tmp_path / "faces.db", tmp_path, index.media)
-    reading = threading.Event()
+    reading, looked = threading.Event(), threading.Event()
 
     def read(own):
         work.state = "indexing"
@@ -90,12 +89,13 @@ def test_the_work_leaves_a_drive_and_goes_on_later(con, tmp_path, index):
         work._stop.wait(10)
         work._remember(own, processing=0)
         work.state = "recognising"
-        time.sleep(0.2)
+        looked.wait(10)
 
     work._launch(read)
     reading.wait(5)
     work.let_go()
     assert work.running and not work.stopping  # it does not wait for what does not read
+    looked.set()
     work.wait()
     row = con.execute("SELECT value FROM settings WHERE key = 'processing'").fetchone()
     assert int(row[0]) == 1
