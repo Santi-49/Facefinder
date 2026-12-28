@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.49.0](https://github.com/Santi-49/Facefinder/compare/v1.48.0...v1.49.0) (2026-12-28)
+
+
+### Features
+
+* photos come also from a computer that does not let others in, and see how the sharing goes ([1f92f01](https://github.com/Santi-49/Facefinder/commit/1f92f01781905b59b29f74048938c7030bcdceda))
+* see the videos of another computer while they come, and how much is left ([2961db0](https://github.com/Santi-49/Facefinder/commit/2961db08db3f6ecf502c25b3c8dbacbb94bf318d))
+* show how it goes while the program opens, and open sooner ([8e35e12](https://github.com/Santi-49/Facefinder/commit/8e35e12753e563a4f506c32b4cead26b2b22d1ce))
+
+
+### Bug Fixes
+
+* choose the folders of a disk also in Windows ([4486d0c](https://github.com/Santi-49/Facefinder/commit/4486d0c1e35144a776e2c0e4a20bef1503c6abd7))
+
+
+### Performance Improvements
+
+* do not stop whoever saves something while the computers share ([c8b0178](https://github.com/Santi-49/Facefinder/commit/c8b0178a041d62fda80fc541cfac61c58c61d70f))
+* recognise the faces five times faster, with a third of the memory ([0881174](https://github.com/Santi-49/Facefinder/commit/0881174cdc69062519f8db6e55882de40b17ddcd))
+
 ## [1.48.0](https://github.com/Santi-49/Facefinder/compare/v1.47.0...v1.48.0) (2026-12-28)
 
 
