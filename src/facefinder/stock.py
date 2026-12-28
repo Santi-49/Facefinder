@@ -91,8 +91,9 @@ class Stock:
         """Bring what is missing. 'here' are those processed in this computer. Return how many."""
         con = self.open()
         try:
-            kept = {digest.hex() for (digest,) in con.execute("SELECT hash FROM photos")}
-            missing = [one for one in theirs if one not in kept.union(here)]
+            known = {digest.hex() for (digest,) in con.execute("SELECT hash FROM photos")}
+            known.update(here)
+            missing = [one for one in theirs if one not in known]
             brought = 0
             for first in range(0, len(missing), AT_ONCE):
                 if not goes_on() or shutil.disk_usage(self._path.parent).free < ROOM:
