@@ -121,6 +121,11 @@ class Viewer:
         there = await run.io_bound(lambda: [file for file in files if is_there(file)])
         away = None if there else self._find_away(photo, bool(files))
         self._away, index = away, self._index
+        if away and away[1] and not video and not lib.media.path("preview", photo).exists():
+            self._content.clear()  # it may take some seconds
+            with self._content, ui.element("div").classes("stage"):
+                button("Cerrar", self._dialog.close, "only", "close").classes("shut")
+                self._say_where(photo, away, coming=True)
         if away and not video:
             files = [f for f in [await run.io_bound(lib.media.get, "preview", photo, True)] if f]
         path = files[0].name if files else ""
@@ -211,11 +216,17 @@ class Viewer:
             for item in self._photos[self._index + 1 : self._index + 2]:  # ready for the next step
                 html(f'<link rel="prefetch" as="image" href="/media/preview/{item}">')
 
-    def _say_where(self, photo: int, away: tuple[str, bool] | None) -> None:
+    def _say_where(self, photo: int, away: tuple[str, bool] | None, coming: bool = False) -> None:
         """Explain why a photo is not seen, and what to do. Usually nothing is wrong with it."""
         image, title = "", "Esta foto no se puede abrir"
         text = "Puede que el archivo esté dañado."
-        if away:
+        if coming:
+            image, title = "cloud", f"Trayéndola de {away[0]}"
+            text = "Las que no están en este ordenador tardan un poco más."
+        elif away and away[1]:
+            image, title = "cloud", f"{away[0]} no ha podido traerla"
+            text = "Está encendido, pero ocupado, o el disco de la foto no está conectado allí."
+        elif away:
             image, title = "cloud-off", f"Esta foto está en {away[0]}"
             text = "Ahora no está conectado. Para verla, enciéndelo y abre Facefinder allí."
         elif photo in self._lib.in_disks:
@@ -227,7 +238,10 @@ class Viewer:
         small = image and self._lib.media.path("thumb", photo).exists()
         top = f'<img src="/media/thumb/{photo}" alt="">' if small else ""
         html(f"{top}{icon(image) if image else ''}<h2>{escape(title)}</h2>"
-             f'<p class="mute">{escape(text)}</p>').classes("apart")  # fmt: skip
+             f'<p class="mute">{escape(text)}</p>').classes(
+            "apart coming" if coming else "apart").props("role=status")  # fmt: skip
+        if away and away[1] and not coming:
+            button("Volver a probar", self._show, "main").classes("again")
 
     def _find_away(self, photo: int, was_here: bool) -> tuple[str, bool] | None:
         """Return the name of the computer that has a photo, and whether it answers."""

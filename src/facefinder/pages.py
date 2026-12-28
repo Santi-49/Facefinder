@@ -4,6 +4,7 @@ import copy
 import json
 import re
 import sys
+import time
 from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -46,6 +47,7 @@ from .shell import (
     page,
     percent,
     photo_tile,
+    quoted,
     switch,
     tell,
     tell_change,
@@ -566,7 +568,11 @@ def photos_page(lib: Library, search: Search) -> None:
                 return
             with ui.element("div").classes("chips").style("margin-top:14px"):
                 for text, change in used:
-                    chip = ui.element("button").classes("chip").props(f'title="Quitar: {text}"')
+                    chip = (
+                        ui.element("button")
+                        .classes("chip")
+                        .props(f"title={quoted(f'Quitar: {text}')}")
+                    )
                     chip.on("click", lambda _, change=change: update(**change))
                     with chip:
                         html(escape(text) + icon("close"), "span").classes("label").style(
@@ -1741,6 +1747,15 @@ def welcome_page(lib: Library, here: str) -> None:
              ), "p").classes("mute cost")  # fmt: skip
 
 
+def ago_text(moment: float) -> str:
+    """Say how long ago something was."""
+    minutes = int((time.time() - moment) / 60)
+    if minutes < 60:
+        return f"hace {minutes} min"
+    hours = minutes // 60
+    return f"hace {hours} h" if hours < 48 else f"hace {hours // 24} días"
+
+
 def processing_page(lib: Library) -> None:
     """Show how much is processed, how long is left, and start or pause it."""
     work = lib.work
@@ -1793,6 +1808,54 @@ def processing_page(lib: Library) -> None:
                 )
             if broken:
                 unreadable(broken)
+
+        @ui.refreshable
+        def with_others() -> None:
+            """Say how it goes with each of the other computers of the house."""
+            sharing = lib.sharing
+            pairs = sharing.pairs() if sharing else {}
+            if not pairs:
+                return
+            html("Con los otros ordenadores" + info(
+                "Se ponen al día solos cuando están abiertos en el mismo wifi. Cada uno manda lo"
+                " que sabe. Las fotos no se copian."
+            ), "h2").classes("gap").style("margin-bottom:14px")  # fmt: skip
+            for computer, pair in pairs.items():
+                bar, lines = None, []
+                state = sharing.said.get(computer, "Buscándolo…").rstrip(".")
+                if not sharing.is_off(computer):
+                    going, coming = sharing.going, sharing.coming.get(computer)
+                    if going and going.name == pair["name"]:
+                        bar, state = going.share, "Trayendo lo que ya ha mirado"
+                    elif coming:
+                        bar = coming[0] / max(1, coming[1])
+                        left = number(coming[1] - coming[0])
+                        state = f"Recibiendo quién sale en sus fotos, faltan {left}"
+                    elif computer in sharing.sending():
+                        state = "Le está llegando lo de aquí"
+                    at = sharing.agreed.get(computer)
+                    ago = "" if not at else ", hace un momento" if time.time() - at < 120 else (
+                        f", {ago_text(at)}")  # fmt: skip
+                    lines.append((bool(at), f"Personas, viajes y ajustes{ago}"))
+                    known = known_of.get(computer, 0)
+                    text = f"Sus fotos: {number(known)}" if known else "Sus fotos"
+                    lines.append((bool(known) and not coming, text))
+                with ui.element("div").classes("place synced"):
+                    html(f"<b>{escape(pair['name'])}</b><small role=status>{escape(state)}</small>"
+                         + "".join(f'<span class="{"done" if done else ""}">'
+                                   f"{icon('check') if done else '<i></i>'}{escape(text)}</span>"
+                                   for done, text in lines))  # fmt: skip
+                if bar is not None:
+                    html(f'<i style="width:{100 * bar:.1f}%"></i>').classes("meter")
+
+        async def count_known() -> None:
+            """See how many photos of each one are known here."""
+            nonlocal known_of
+            if lib.sharing and lib.sharing.pairs():
+                known_of = await run.io_bound(
+                    lambda: {one: lib.sharing.count_known(one) for one in lib.sharing.pairs()}
+                )
+                with_others.refresh()
 
         def explain_work(indexing: bool) -> list[str]:
             """Say the details, only for whoever asks for them."""
@@ -1903,15 +1966,19 @@ def processing_page(lib: Library) -> None:
                 ).classes("coverage")
 
         broken_seen = False
+        known_of: dict[str, int] = {}
         status()
+        with_others()
         coverage()
+        ui.timer(0.1, count_known, once=True)
+        ui.timer(20, count_known)
         if lib.con.execute("SELECT 1 FROM faces WHERE embedding IS NULL LIMIT 1").fetchone():
             html("En las fotos sin procesar, los nombres pueden fallar más.", "p").classes(
                 "mute gap"
             )
 
         def tick() -> None:
-            nonlocal seen
+            nonlocal seen, seen_others
             now = (
                 work.state,
                 work.running,
@@ -1926,6 +1993,14 @@ def processing_page(lib: Library) -> None:
                 seen = now
                 status.refresh()
                 coverage.refresh()
+            sharing = lib.sharing
+            other = sharing and (
+                dict(sharing.said), dict(sharing.coming), tuple(sharing.sending()),
+                sharing.going and round(sharing.going.share, 2),
+            )  # fmt: skip
+            if other != seen_others:
+                seen_others = other
+                with_others.refresh()
 
-        seen = None
+        seen = seen_others = None
         ui.timer(1, tick)

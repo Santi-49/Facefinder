@@ -12,6 +12,7 @@ may have with another name or in another folder are read, to compare what is ins
 See sync.py for how the names and the corrections are merged.
 """
 
+import asyncio
 import contextlib
 import json
 import logging
@@ -23,11 +24,13 @@ import sqlite3
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from base64 import b64decode, b64encode
 from collections import Counter, deque
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
 from hashlib import sha256
 from importlib.metadata import version
 from itertools import islice
@@ -59,6 +62,10 @@ AT_ONCE = 1000  # files in each request
 WHOLE = 100  # the same, with their pictures
 READ = 40  # the same, when they have to be read
 AHEAD = 3  # requests that are answered while others are being kept
+ERRANDS = 8  # seconds that a computer waits to know whether something is wanted of it
+COMES = 40  # the same, since it came for the last time, to count on it
+BROUGHT = 25  # and until it brings the next part
+PART = 4 << 20  # bytes of each one
 EVERY = 15  # seconds between two rounds
 SENDING = 10  # seconds since the last thing that was given, to say that it goes on
 LOOK = 5  # seconds between two looks at who has the television
@@ -280,6 +287,19 @@ class Progress:
         self.share = max(self.share, share)
 
 
+@dataclass
+class Errand:
+    """Something that a computer that cannot be asked has to bring."""
+
+    path: str
+    to: Path | None = None  # else it stays in the memory
+    data: bytearray = field(default_factory=bytearray)
+    news: threading.Event = field(default_factory=threading.Event)
+    is_asked: bool = False
+    is_whole: bool = False
+    is_missing: bool = False
+
+
 class Sharing:
     """The computers that this one is paired with, and what goes from one to another."""
 
@@ -323,6 +343,13 @@ class Sharing:
         self._old: dict[tuple[str, int], float] = {}  # those with an older version, until when
         self.port = 0  # where this one answers the others
         self._places: dict[str, tuple[str, int]] = {}  # from where the others call
+        self._errands: dict[str, dict[str, Errand]] = {}  # what is wanted of each one
+        self.coming: dict[str, tuple[int, int]] = {}  # what is being told of the photos of each one
+        self.agreed: dict[str, float] = {}  # when the names and the settings were the same
+        self._came: dict[str, float] = {}  # when each one came to see it
+        self._deaf: set[str] = set()  # those that cannot be asked, although they come
+        self._leads: set[str] = set()  # those that cannot ask this one: it does it for both
+        self._runners: set[str] = set()  # those that somebody is seeing what they want
         self._shown: dict[str, float] = {}  # when each one last had the television
         self.said: dict[str, str] = {}  # how it goes with each one
         self._told_at: dict[str, float] = {}  # when something of the photos was given to each one
@@ -714,6 +741,27 @@ class Sharing:
     def _note_sent(self, computer: str) -> None:
         self._told_at[computer] = time.monotonic()
 
+    def _find_picture(self, computer: str, kind: str, digest: str, box: str = "") -> Path:
+        """Return a photo that another computer may see, or a small copy of it."""
+        con = self._open()
+        try:
+            hidden = self._private(con, computer)[0]
+            found = None if digest in hidden else stock.list_files(con, digest)
+            face = kind == "face" and found and _find_face(con, found[0], box)
+        except ValueError:
+            raise HTTPException(400) from None
+        finally:
+            con.close()
+        if not found or kind == "face" and not face:
+            raise HTTPException(404)
+        if kind == "file":
+            path = self._media.original(found[0])
+        else:
+            path = self._media.get(kind, face or found[0], hurry=True)
+        if not path:
+            raise HTTPException(404)
+        return path
+
     def key_of(self, computer: str) -> str | None:
         """Return the key of a paired computer."""
         return self.pairs().get(computer, {}).get("key")
@@ -782,6 +830,7 @@ class Sharing:
                     "shares": self._mark_shares(con, done),
                     "meets": True,
                     "keeps": True,
+                    "deaf": computer in self._deaf,
                     "version": version("facefinder"),
                     "watching": self.showing(),
                     # Only so that nobody hears it
@@ -935,24 +984,43 @@ class Sharing:
             computer: str = Depends(check),
         ) -> FileResponse:
             """Give a photo that somebody opens in another computer."""
-            con = self._open()
-            try:
-                hidden = self._private(con, computer)[0]
-                found = None if digest in hidden else stock.list_files(con, digest)
-                face = kind == "face" and found and _find_face(con, found[0], box)
-            except ValueError:
-                raise HTTPException(400) from None
-            finally:
-                con.close()
-            if not found or kind == "face" and not face:
-                raise HTTPException(404)
-            if kind == "file":
-                path = self._media.original(found[0])
+            return FileResponse(self._find_picture(computer, kind, digest, box))
+
+        @router.get("/errands")
+        async def errands(computer: str = Depends(check)) -> dict:
+            """Say what is wanted of a computer that cannot be asked, as soon as it is."""
+            for _ in range(ERRANDS * 5):
+                self._came[computer] = time.monotonic()
+                some = self._errands.get(computer, {})
+                if wanted := [(t, one.path) for t, one in list(some.items()) if not one.is_asked]:
+                    for ticket, _ in wanted:
+                        some[ticket].is_asked = True
+                    return {"wanted": wanted}
+                await asyncio.sleep(0.2)
+            return {"wanted": []}
+
+        @router.post("/errand/{ticket}")
+        async def errand(
+            ticket: str,
+            request: Request,
+            last: bool = True,
+            missing: bool = False,
+            computer: str = Depends(check),
+        ) -> None:
+            """Take a part of what was wanted."""
+            one = self._errands.get(computer, {}).get(ticket)
+            if not one:
+                raise HTTPException(404)  # nobody waits for it any more
+            piece = await request.body()
+            if one.to:
+                with one.to.open("ab") as target:
+                    target.write(piece)
+            elif len(one.data) + len(piece) > guard.MOST_KNOWN:
+                raise HTTPException(413)
             else:
-                path = self._media.get(kind, face or found[0], hurry=True)
-            if not path:
-                raise HTTPException(404)
-            return FileResponse(path)
+                one.data += piece
+            one.is_missing, one.is_whole = missing, last
+            one.news.set()
 
         @router.get("/stock")
         def list_stock(computer: str = Depends(check)) -> dict:
@@ -1013,6 +1081,7 @@ class Sharing:
                 raise HTTPException(400, str(error)) from None
             finally:
                 con.close()
+            self.agreed[computer] = time.time()
             if changes.decided:  # else it already says who each one is
                 self.recognise()
             return {"message": answer}
@@ -1055,7 +1124,7 @@ class Sharing:
     def is_on(self, computer: str) -> bool:
         """Tell whether a computer of the house answers now, and gives its photos."""
         pair = self.pairs().get(computer, {})
-        return computer not in self._off and bool(pair.get("safe"))
+        return (computer not in self._off or self._comes(computer)) and bool(pair.get("safe"))
 
     def find_holders(self, photo: int) -> list[tuple[str, dict]]:
         """Return the computers of the house that have a photo, first those that answer now."""
@@ -1068,6 +1137,10 @@ class Sharing:
         some = self._stock.find_holders(row[0]) if row and row[0] and pairs else []
         found = [(one, pairs[one]) for one in some if one in pairs]
         return sorted(found, key=lambda one: not self.is_on(one[0]))
+
+    def count_known(self, computer: str) -> int:
+        """Return how many of the photos of a computer are known here."""
+        return len(self._stock.held_by(computer)) if self._stock.exists else 0
 
     def is_asking(self) -> bool:
         """Tell whether it is not known yet what some computer that is on has."""
@@ -1113,14 +1186,14 @@ class Sharing:
         some = [self._stock.held_by(one) for one in self.pairs() if self.is_on(one)]
         return {digest.hex() for theirs in some for digest in theirs}
 
-    def _near(self, photo: int) -> list[dict]:
+    def _near(self, photo: int) -> list[tuple[str, dict]]:
         near = []
         for one, pair in self.find_holders(photo):
             place = self._places.get(one)
             if not pair.get("ip") and place:
                 pair |= {"ip": place[0], "port": place[1]}
             if self.is_on(one) and pair.get("ip"):
-                near.append(pair)
+                near.append((one, pair))
         return near
 
     def bring_picture(self, kind: str, item: int, to: Path | None = None) -> bytes | None:
@@ -1138,9 +1211,9 @@ class Sharing:
             row = con.execute("SELECT hash FROM photos WHERE id = ?", (photo,)).fetchone()
         finally:
             con.close()
-        for pair in self._near(photo):
+        for computer, pair in self._near(photo):
             try:
-                return self._get(pair, f"picture/{kind}/{row[0].hex()}{box}", to)
+                return self._bring_file(computer, pair, f"picture/{kind}/{row[0].hex()}{box}", to)
             except (ShareError, ConnectionError):
                 continue
         return None
@@ -1308,6 +1381,83 @@ class Sharing:
         except (OSError, ValueError) as error:
             raise ConnectionError(str(error)) from None
 
+    # Some computers can ask others and not be asked, as Windows closes the door to what comes from
+    # outside. Then what is wanted of them is left written, and they come for it and bring it
+
+    def _bring_file(
+        self, computer: str, pair: dict, path: str, to: Path | None = None
+    ) -> bytes | None:
+        """Ask for a file or, if there is no way to get there, have that computer bring it."""
+        if computer not in self._deaf or not self._comes(computer):
+            try:
+                socket.create_connection((pair["ip"], pair.get("port", 8123) + 1), 3).close()
+                return self._get(pair, path, to)
+            except OSError as error:
+                log.info("%s has to bring it: %s", pair["name"], error)
+                self._deaf.add(computer)
+        if not self._comes(computer):
+            raise ConnectionError
+        if to:
+            to.unlink(missing_ok=True)  # half of it, if it was cut
+        ticket, errand = secrets.token_urlsafe(12), Errand(path, to)
+        self._errands.setdefault(computer, {})[ticket] = errand
+        try:
+            while errand.news.wait(BROUGHT):  # each time that a part comes
+                errand.news.clear()
+                if errand.is_missing:
+                    raise ShareError(OLD)
+                if errand.is_whole:
+                    return b"" if to else bytes(errand.data)
+        finally:
+            self._errands[computer].pop(ticket, None)
+        raise ConnectionError
+
+    def _comes(self, computer: str) -> bool:
+        """Tell whether a computer is coming to see what is wanted of it."""
+        return time.monotonic() - self._came.get(computer, -COMES) < COMES
+
+    def _run_errands(self, computer: str) -> None:
+        """See all the time what another computer wants from this one, and take it there."""
+        while computer in self.pairs():
+            pair = self.pairs()[computer]
+            if place := self._places.get(computer):
+                pair |= dict(zip(("ip", "port"), place, strict=True))
+            if computer in self._off or not pair.get("safe") or not pair.get("ip"):
+                time.sleep(LOOK)
+                continue
+            try:
+                for ticket, path in self._ask(pair, "errands")["wanted"]:
+                    self._take_to(computer, pair, ticket, path)
+            except ShareError:  # its version does not know this
+                time.sleep(SEARCH)
+            except (ConnectionError, OSError, KeyError, TypeError, ValueError):
+                time.sleep(LOOK)
+        self._runners.discard(computer)
+
+    def _take_to(self, computer: str, pair: dict, ticket: str, path: str) -> None:
+        """Take a photo to who has asked for it, in parts, as a video may be very long."""
+        asked = re.fullmatch(
+            r"picture/(thumb|preview|face|file)/([0-9a-f]{64})(?:\?box=([\d.,-]{1,80}))?", str(path)
+        )
+        found = None
+        if asked:
+            with contextlib.suppress(HTTPException):
+                found = self._find_picture(computer, asked[1], asked[2], asked[3] or "")
+        way = safe.opener(self._me, pair["key"])
+        url = f"https://{pair['ip']}:{pair.get('port', 8123) + 1}/compartir/{pair['key']}/errand/"
+        url += urllib.parse.quote(str(ticket), "")
+        size = found.stat().st_size if found else 0
+        with found.open("rb") if found else contextlib.nullcontext() as file:
+            sent, more = 0, True
+            while more:
+                piece = file.read(PART) if file else b""
+                sent += len(piece)
+                more = bool(piece) and sent < size
+                how = f"?last={int(not more)}&missing={int(not found)}"
+                kind = {"Content-Type": "application/octet-stream"}
+                request = urllib.request.Request(url + how, piece, kind)
+                way.open(request, timeout=60).close()
+
     def _get(self, pair: dict, path: str, to: Path | None = None) -> bytes | None:
         """Ask for a file. It only goes to who can talk without being heard."""
         if not pair.get("safe"):
@@ -1348,11 +1498,19 @@ class Sharing:
                 self._screens[computer] = str(pair.get("screen", ""))[:40]
                 if find:
                     self._change(lambda pairs, p=place: pairs.get(computer, {}).update(p))
+                self._deaf.discard(computer)
+                self._note_leads(computer, pair)
                 return True
             except ConnectionError as error:
                 if computer not in self._off:  # it is said once
                     log.warning("%s does not answer in %s: %s", pair["name"], pair.get("ip"), error)
+        if self._comes(computer) or computer in self._places:
+            self._deaf.add(computer)
         return False
+
+    def _note_leads(self, computer: str, pair: dict) -> None:
+        """Remember whether another computer said that it cannot ask this one."""
+        (self._leads.add if pair.get("deaf") else self._leads.discard)(computer)
 
     def _search(self, computer: str) -> tuple[str, int] | None:
         """Return where a computer is in the network. One search is for all of them."""
@@ -1430,7 +1588,14 @@ class Sharing:
             return [one | {"from": computer} if one and one.get("only") else one for one in told]
 
         self.said[computer] = "Guardando lo que ha procesado"
-        self._stock.fill(here, theirs, ask, lambda: not self.busy())
+
+        def going(done: int, total: int) -> None:
+            self.coming[computer] = done, total
+
+        try:
+            self._stock.fill(here, theirs, ask, lambda: not self.busy(), going)
+        finally:
+            self.coming.pop(computer, None)
         where = listed.get("in") or [0] * len(theirs)
         self._stock.note_held(
             computer, {bytes.fromhex(one): int(i) for one, i in zip(theirs, where, strict=True)}
@@ -1545,6 +1710,7 @@ class Sharing:
                 if pair.get("keeps"):
                     self._keeps.add(computer)
                 self._screens[computer] = str(pair.get("screen", ""))[:40]
+                self._note_leads(computer, pair)
                 return True
         return False
 
@@ -1654,6 +1820,7 @@ class Sharing:
         with self._names:
             marks = sync.mark(con), pair["mark"]
             if self._last.get(computer) == marks:
+                self.agreed[computer] = time.time()
                 return False
             decided = sync.mark(con, decided=True), pair.get("decided", pair["mark"])
             at, before = self._decided.get(computer, (-CALM, None))
@@ -1666,6 +1833,7 @@ class Sharing:
             now = self._ask(pair, "mark")
             pair["mark"] = now["mark"]
             self._last[computer] = sync.mark(con), pair["mark"]
+            self.agreed[computer] = time.time()
             decided = sync.mark(con, decided=True), now.get("decided", now["mark"])
             self._decided[computer] = time.monotonic(), decided
         return changes.decided
@@ -1680,9 +1848,13 @@ class Sharing:
         for computer, pair in self.pairs().items():
             con = self._open()
             try:
-                if not pair["calls"]:  # it only looks for what the other one may have
+                # It only looks for what the other one may have, unless that one cannot ask
+                if not pair["calls"] and computer not in self._leads:
                     # The other one may not find this one: then it is told where it is
                     if not self._call(computer, pair) and not self._reach(computer, pair):
+                        if self._comes(computer):  # it does its part from there
+                            self._off.discard(computer)
+                            continue
                         self._off.add(computer)
                         self.said[computer] = FAR
                         continue
@@ -1694,6 +1866,9 @@ class Sharing:
                         self._stock_up(con, computer, pair)
                     continue
                 if not self._reach(computer, pair):
+                    if self._comes(computer):
+                        self._off.discard(computer)
+                        continue
                     self._off.add(computer)
                     self.said[computer] = FAR
                     continue
@@ -1750,6 +1925,11 @@ class Sharing:
 
         def watch() -> None:
             while True:
+                for computer in self.pairs().keys() - self._runners:
+                    self._runners.add(computer)
+                    threading.Thread(
+                        target=self._run_errands, args=(computer,), daemon=True
+                    ).start()
                 self.look_at_televisions()
                 time.sleep(LOOK)
 

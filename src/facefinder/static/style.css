@@ -556,6 +556,7 @@ button.shot { padding: 0; border: 0; background: none; cursor: pointer; } button
 .top.own .far-away { app-region: no-drag; }
 .sorry { padding-top: 18vh; text-align: center; } .sorry .btn { text-decoration: none; margin-top: 18px; }
 .stage .apart img { display: block; max-width: 220px; max-height: 220px; margin: 0 auto 20px; border-radius: 12px; opacity: .8; }
+.stage .coming .icon { animation: going .9s ease-in-out infinite alternate; } .stage:has(> .again) { flex-direction: column; gap: 20px; }
 .stage .apart { max-width: 420px; text-align: center; } .stage .apart .icon { display: block; margin: 0 auto; width: 44px; height: 44px; color: var(--mute); } .stage .apart h2 { margin: 14px 0 6px; }
 
 /* A mark that explains something, and what it says */
@@ -642,3 +643,5 @@ h3.group { margin: 22px 0 8px; font-size: 17px; font-weight: 600; }
 @media (max-width: 960px) { .tour { display: block; } .tour nav { display: none; } }
 @media (max-width: 700px) { .tour .t-inside [data-t]::after { transform: scale(1.7); } }
 .t-status { white-space: nowrap; font-size: 13px; } .t-tabs[data-t] { gap: 15px; } .tour .t-inside .btn.plain.push[data-t] { margin-left: auto; }
+.synced > div { display: grid; gap: 3px; } .synced span { display: flex; align-items: center; gap: 8px; color: var(--mute); font-size: 15px; } .synced span .icon { width: 18px; height: 18px; color: var(--accent); } .synced span i { width: 8px; height: 8px; margin: 5px; border-radius: 50%; background: var(--bar); }
+.synced + .meter { margin: -4px 0 14px; }

@@ -214,3 +214,33 @@ def test_a_computer_cannot_send_this_one_anywhere(tmp_path):
     sharing._hear_house([], {})
     assert "two" in sharing.pairs()
     assert sync._is_place("192.168.1.35") and not sync._is_place("127.0.0.1")
+
+
+def test_who_cannot_be_asked_comes_for_what_is_wanted_and_brings_it(pair, tmp_path, monkeypatch):
+    key = join(pair)
+    pair.update()
+    pair.two._old.clear()
+    assert pair.two._reach("one", dict(pair.two.pairs()["one"]))
+    (film := tmp_path / "film.mp4").write_bytes(bytes(range(256)) * 40_000)  # in several parts
+    digest = "ab" * 32
+
+    def find(computer, kind, wanted, box=""):
+        if wanted != digest:
+            raise share.HTTPException(404)
+        return film
+
+    monkeypatch.setattr(pair.two, "_find_picture", find)
+    closed = {"name": "Dos", "ip": "127.0.0.1", "port": 1, "key": key, "safe": True}
+    with pytest.raises(ConnectionError):  # it has not come yet, so nobody waits for it
+        pair.one._bring_file("two", closed, f"picture/preview/{digest}")
+    threading.Thread(target=pair.two._run_errands, args=("one",), daemon=True).start()
+    end = time.monotonic() + 10
+    while not pair.one._comes("two") and time.monotonic() < end:
+        time.sleep(0.05)
+    assert pair.one._bring_file("two", closed, f"picture/preview/{digest}") == film.read_bytes()
+    target = tmp_path / "copy.mp4"
+    assert pair.one._bring_file("two", closed, f"picture/file/{digest}", target) == b""
+    assert target.read_bytes() == film.read_bytes()
+    with pytest.raises(share.ShareError):
+        pair.one._bring_file("two", closed, f"picture/file/{'cd' * 32}")
+    pair.two._change(lambda pairs: pairs.clear())

@@ -87,6 +87,7 @@ class Stock:
         theirs: Iterable[str],
         ask: Callable[[list[str]], list[dict | None]],
         goes_on: Callable[[], bool],
+        going: Callable[[int, int], None] = lambda done, total: None,
     ) -> int:
         """Bring what is missing. 'here' are those processed in this computer. Return how many."""
         con = self.open()
@@ -102,6 +103,7 @@ class Stock:
                 with con:
                     for told in answer:
                         brought += bool(told) and self._keep(con, told)
+                going(min(first + AT_ONCE, len(missing)), len(missing))
             return brought
         finally:
             con.close()

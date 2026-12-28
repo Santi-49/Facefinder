@@ -62,6 +62,7 @@ GUIDE = "https://github.com/Santi-49/Facefinder/blob/main/docs/ayuda.md"
 RAW_GUIDE = "https://raw.githubusercontent.com/Santi-49/Facefinder/main/docs/ayuda.md"
 
 SETTLE = 1  # seconds without choosing folders before counting and looking for photos again
+MOST_NAMED = 24  # folders, of those that are not used
 
 
 def last_error(log: str) -> str:
@@ -129,7 +130,11 @@ def library_page(lib: Library) -> None:
                     detail += f". {escape(told)}"
                 left_out = folders.list_ignored(lib.con, folder.id)
                 if left_out:
-                    detail += "<br>Menos estas: " + escape(", ".join(left_out))
+                    names = ", ".join(left_out[:MOST_NAMED])
+                    if rest := len(left_out) - MOST_NAMED:
+                        names += f" y {number(rest)} más" if rest > 0 else ""
+                    many = count(len(left_out), "carpeta sin usar", "carpetas sin usar")
+                    detail += f"<br>{many}{info(names)}"
                 html(f"<b>{escape(str(folder.path))}</b><small>{detail}</small>")
                 here = (folder.id, "")
                 text = "Cerrar" if here in opened else "Elegir qué se usa"
@@ -323,10 +328,10 @@ def library_page(lib: Library) -> None:
                     if now.startswith(FAR):
                         details = ["Puede estar apagado, con Facefinder cerrado o en otro wifi. Al"
                                    " volver se pone al día solo.", *details]  # fmt: skip
-                    depends = say_missing(*missing.get(computer, (0, 0)), len(pairs))
+                    if depends := say_missing(*missing.get(computer, (0, 0)), len(pairs)):
+                        details = [depends, *details]
                     html(f"<b>{escape(pair['name'])}</b><small role=status>{escape(now)}"
-                         f"{info(' '.join(details)) if details else ''}</small>"
-                         f"{depends}")  # fmt: skip
+                         f"{info(chr(10).join(details)) if details else ''}</small>")  # fmt: skip
                     button("Quitar de la casa", lambda c=computer: part(c), "plain")
             for ask in sync.questions(lib.con) if pairs and sync.is_on(lib.con) else []:
                 with ui.element("div").classes("place"):
@@ -513,7 +518,7 @@ def say_missing(photos: int, only: int, computers: int) -> str:
     text = f"Tiene {count(photos, 'foto o vídeo', 'fotos y vídeos')} que no están aquí"
     if computers > 1:  # else it is clear
         text += f", y {number(only)} no están en ningún otro" if only else ", y otro también"
-    return f"<small>{text}</small>"
+    return f"{text}."
 
 
 def bring_before(lib: Library) -> None:
