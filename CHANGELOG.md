@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.46.0](https://github.com/Santi-49/Facefinder/compare/v1.45.0...v1.46.0) (2026-12-28)
+
+
+### Features
+
+* note in the log what happens, and not only what fails ([db7d564](https://github.com/Santi-49/Facefinder/commit/db7d564aa76a26266ef11c227778600d19060b2c))
+
+
+### Documentation
+
+* say how much the log can take ([651245e](https://github.com/Santi-49/Facefinder/commit/651245eec085ef8e3602c6f15413462f7b33f119))
+
 ## [1.45.0](https://github.com/Santi-49/Facefinder/compare/v1.44.0...v1.45.0) (2026-12-28)
 
 
