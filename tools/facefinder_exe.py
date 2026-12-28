@@ -6,7 +6,7 @@ import sys
 import traceback
 from pathlib import Path
 
-from facefinder.cli import main
+from facefinder import config, splash
 
 
 def check() -> None:
@@ -46,7 +46,9 @@ def check() -> None:
 
 
 if __name__ == "__main__":
-    multiprocessing.freeze_support()  # the window is another process of the same .exe
+    # The window is another process of the same .exe, and it does not need all the libraries that
+    # the program does: they are loaded after this, or it would take twice as long to open
+    multiprocessing.freeze_support()
     if sys.argv[1:2] == ["check"]:  # only when it is built
         try:
             check()
@@ -54,4 +56,12 @@ if __name__ == "__main__":
             Path(sys.argv[2]).write_text(traceback.format_exc(), encoding="utf-8")
             sys.exit(1)
         sys.exit()
-    main(sys.argv[1:] or ["app"])
+    order = sys.argv[1:] or ["app"]
+    if order == ["app"]:
+        splash.show(config.CACHE_DIR)
+    from facefinder.cli import main
+
+    try:
+        main(order)
+    finally:
+        splash.close()

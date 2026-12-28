@@ -23,7 +23,7 @@ from fastapi import APIRouter, Body, Depends, FastAPI, HTTPException, Request, R
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import disk, guard, safe
+from . import disk, guard, polite, safe
 from .explore import Pins, explore
 from .media import Media
 from .nearby import HOUSE_PORT, PORT, SAFE_PORT, Doors, door, local_address
@@ -459,6 +459,7 @@ class Network:
             self._thread.join(5)
 
     def _run(self, server: uvicorn.Server) -> None:
+        polite.lead()
         try:
             server.run()
         except SystemExit:  # how uvicorn says that the port is taken

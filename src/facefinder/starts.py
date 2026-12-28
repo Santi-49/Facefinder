@@ -9,6 +9,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from . import splash
+
 log = logging.getLogger(__name__)
 
 NAME = "starts.json"
@@ -83,6 +85,7 @@ class Start:
                 return
             seconds = self.told["steps"][step] = round(max(0, time.time() - self._began), 2)
             self._write()
+        splash.reach(step)
         log.info("%s: %.2f s after being opened", step, seconds)
 
     def close(self) -> None:

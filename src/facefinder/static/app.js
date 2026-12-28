@@ -272,6 +272,7 @@ document.addEventListener('click', (event) => {
   }
 });
 arrive();
+if (!sessionStorage.getItem('drawn')) requestAnimationFrame(() => { sessionStorage.setItem('drawn', 1); fetch('/drawn', { method: 'POST' }).catch(() => {}); });
 document.querySelectorAll('.q-loading-bar').forEach((bar) => bar.setAttribute('aria-label', 'Cargando'));
 addEventListener('pageshow', () => { document.querySelector('.page')?.classList.remove('going'); clear(); });
 

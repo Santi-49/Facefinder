@@ -15,6 +15,8 @@ from collections.abc import Callable
 from pathlib import Path
 from threading import Thread
 
+from . import polite
+
 log = logging.getLogger(__name__)
 
 # Background and text, as --bg and --ink in style.css
@@ -242,6 +244,7 @@ class Keeper:
             target=native_mode._open_window, args=self._arguments, daemon=True
         )
         self._process.start()
+        polite.release(self._process.sentinel)
         Thread(target=self._watch, args=(self._process,), daemon=True).start()
         return True
 

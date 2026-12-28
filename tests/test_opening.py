@@ -189,7 +189,7 @@ def test_the_program_goes_on_without_its_window_only_if_it_was_asked(monkeypatch
 
     class Process:
         def __init__(self, **_):
-            self.shut = threading.Event()
+            self.shut, self.sentinel = threading.Event(), 0
             windows.append(self)
 
         def start(self):

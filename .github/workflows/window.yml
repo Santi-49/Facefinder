@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches-ignore: [main]
-    paths: [src/facefinder/window.py, tools/try_window.py, .github/workflows/window.yml]
+    paths: [src/facefinder/window.py, src/facefinder/splash.py, tools/try_window.py, .github/workflows/window.yml]
 
 permissions:
   contents: read

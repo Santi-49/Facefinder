@@ -38,8 +38,10 @@ from . import (
     journal,
     move,
     pages,
+    polite,
     remind,
     saver_web,
+    splash,
     stall,
     starts,
     startup,
@@ -297,6 +299,7 @@ def launch(native: bool = True, hidden: bool = False) -> None:
 
 def _say(text: str) -> None:
     """Tell something when there is no window yet."""
+    splash.close()
     if sys.platform == "win32":  # there may be no console to read this in
         ctypes.windll.user32.MessageBoxW(0, text, "Facefinder", 0x40)
     else:
@@ -750,6 +753,11 @@ def listen_to_pages(start: starts.Start) -> None:
         if not start.hidden:  # else it was opened long after
             start.reach("photos")
 
+    @app.post("/drawn")
+    def drawn() -> None:
+        """A page is on the screen, with or without its photos."""
+        splash.close()
+
     @app.post("/trouble")
     async def trouble(request: Request) -> None:
         text = (await request.body())[:3000].decode("utf-8", "replace")
@@ -837,7 +845,6 @@ def _launch(native: bool, hidden: bool) -> None:
     cache = config.CACHE_DIR / db.library(con)
     start.reach("database")
     find_moved(con)
-    db.choose_covers(con)
     media = Media(config.DB_PATH, cache)
     work = Processor(config.DB_PATH, config.MODELS_DIR, media)
     lib = Library(con, media, work, config.MODELS_DIR, config.DB_PATH)
@@ -845,6 +852,11 @@ def _launch(native: bool, hidden: bool) -> None:
 
     def copy_database() -> None:
         lib.damaged = not db.backup(config.DB_PATH, cache / "backup")
+        mine = db.connect(config.DB_PATH)
+        try:
+            db.choose_covers(mine)
+        finally:
+            mine.close()
 
     # It reads all of it, so nobody waits for it
     app.on_startup(lambda: threading.Thread(target=copy_database, daemon=True).start())
@@ -931,6 +943,7 @@ def _launch(native: bool, hidden: bool) -> None:
     listen_to_pages(start)
     say_errors()
     app.on_startup(lambda: stall.watch(core.loop))
+    app.on_startup(polite.lead)
     app.on_startup(work.check_folder)
     app.on_shutdown(_leave)
     app.on_shutdown(saver.keep_place)

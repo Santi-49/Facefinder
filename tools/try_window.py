@@ -47,6 +47,20 @@ def picture(name: str) -> None:
     subprocess.run(["powershell", "-NoProfile", "-Command", order], check=True)
 
 
+SPLASH = """
+import time
+from pathlib import Path
+from facefinder import splash
+splash.show(Path("nowhere"))
+time.sleep(3)
+splash.reach("program")
+time.sleep(27)
+"""
+before = subprocess.Popen([sys.executable, "-c", SPLASH])
+time.sleep(12)
+picture("0-splash.png")
+before.kill()
+
 script = place / "open.py"
 script.write_text(CODE, "utf-8")
 log = open(OUT / "log.txt", "w")

@@ -10,7 +10,7 @@ import urllib.error
 from collections import deque
 from pathlib import Path
 
-from . import db
+from . import db, polite
 from .absorb import absorb
 from .duplicates import stack_photos
 from .engine import Engine
@@ -225,6 +225,7 @@ class Processor:
 
     def _run(self, work) -> None:
         con = db.connect(self._database)
+        polite.step_back(True)
         try:
             for tries in range(TRIES, 0, -1):
                 try:
@@ -241,6 +242,7 @@ class Processor:
             self._refresh(con)
             con.close()
             self.state = "idle"
+            polite.step_back(False)
         if self.queued and not self._stop.is_set():
             self.queued = False
             self._run(self._index)
