@@ -213,5 +213,6 @@ los viajes. Si las cambias, valen las tuyas.
 ## Tus datos
 
 - Los nombres, las caras y los ajustes: `%LOCALAPPDATA%\Programs\Facefinder\data`.
-- Copias de los últimos siete días y el registro de errores: `%LOCALAPPDATA%\facefinder`.
+- Copias de los últimos siete días y el registro de lo que pasa: `%LOCALAPPDATA%\facefinder`. El
+  registro nunca ocupa más de 10 MB: lo más antiguo se borra solo.
 - Actualizar o desinstalar no borra ninguna de las dos.
