@@ -26,6 +26,7 @@ from facefinder import config, db
 config.DB_PATH = Path({str(place)!r}) / "faces.db"
 config.CACHE_DIR = Path({str(place)!r}) / "cache"
 config.CACHE_DIR.mkdir(exist_ok=True)
+SLOW = 4
 from facefinder import splash
 from facefinder.folders import add_folder
 if __name__ == "__main__":
@@ -33,7 +34,16 @@ if __name__ == "__main__":
     con = db.connect(config.DB_PATH)
     add_folder(con, Path({str(place / "fotos")!r}))
     con.close()
-    from facefinder import app
+    import time
+    from facefinder import app, pages
+    page = pages.photos_page
+
+    def slow(*args):  # as with many photos: the window asks for it again before it has come
+        print("page", round(time.time(), 1), flush=True)
+        time.sleep(SLOW)
+        page(*args)
+
+    pages.photos_page = slow
     app.launch()
 """
 
