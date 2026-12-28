@@ -1,6 +1,7 @@
 """Runs the neural networks on the graphics card, or on the processor if that fails."""
 
 import ctypes
+import hashlib
 import importlib.util
 import logging
 import sys
@@ -41,16 +42,16 @@ _turn = threading.Lock()  # one file at a time, and never the same one twice
 arrived: dict[str, float] = {}  # how much of each file has been downloaded, from 0 to 1
 
 
-def download(url: str, path: Path) -> None:
-    """Download a file, without leaving half of it if it is interrupted."""
+def download(url: str, path: Path, digest: str) -> None:
+    """Download a file, if it is the one that is expected, without ever leaving half of it."""
     if path.exists():
         return
     with _turn:
         if not path.exists():
-            _download(url, path)
+            _download(url, path, digest)
 
 
-def _download(url: str, path: Path) -> None:
+def _download(url: str, path: Path, digest: str) -> None:
     def going(pieces: int, size: int, total: int) -> None:
         arrived[path.name] = min(1.0, pieces * size / total) if total > 0 else 0.0
 
@@ -58,6 +59,11 @@ def _download(url: str, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_suffix(".part")
     urllib.request.urlretrieve(url, partial, going)
+    with partial.open("rb") as file:
+        found = hashlib.file_digest(file, "sha256").hexdigest()
+    if found != digest:  # somebody has changed it there, or it was damaged on the way
+        partial.unlink()
+        raise OSError(f"{path.name} is not the file that was expected")
     partial.replace(path)
 
 

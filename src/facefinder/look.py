@@ -8,8 +8,17 @@ from tokenizers import Tokenizer
 
 from .model import Model, download
 
-SOURCE = "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/main/"
+# Always the same version of them, whatever is published there later
+SOURCE = (
+    "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/"
+    "dedd1e35000301332db9d8d769b3c0f9d5af72ad/"
+)
 VISION, TEXT, TOKENS = "siglip2_vision.onnx", "siglip2_text.onnx", "siglip2_tokenizer.json"
+DIGESTS = {
+    VISION: "c0573e3f4140c3a7c4e9cc5912bd6b26a033b46a6a8e8af26cbea262b163bcad",
+    TEXT: "3a0603d3a00c05a80a6ded4743c16aaac7b1e62cdcc7e362e7ce418659b96400",
+    TOKENS: "cb9140fae3ac5122c972d37adf83e1248471a38147ad76f8215c8872c6fd8322",
+}
 SIDE = 224
 LENGTH = 64
 # Averaging a few ways of saying it is more reliable than a bare word
@@ -27,13 +36,13 @@ def _unit(vector: np.ndarray) -> np.ndarray:
 
 def download_vision(models: Path) -> None:
     """Download what describes the photos, the first time."""
-    download(SOURCE + "onnx/vision_model.onnx", models / VISION)
+    download(SOURCE + "onnx/vision_model.onnx", models / VISION, DIGESTS[VISION])
 
 
 def download_words(models: Path) -> None:
     """Download what understands the words, the first time."""
-    download(SOURCE + "tokenizer.json", models / TOKENS)
-    download(SOURCE + "onnx/text_model_int8.onnx", models / TEXT)
+    download(SOURCE + "tokenizer.json", models / TOKENS, DIGESTS[TOKENS])
+    download(SOURCE + "onnx/text_model_int8.onnx", models / TEXT, DIGESTS[TEXT])
 
 
 class Looker:

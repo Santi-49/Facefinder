@@ -22,6 +22,10 @@ DETECTOR_URL = (
 )
 RECOGNISER_URL = "https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_l.zip"
 ARCHIVE = "buffalo_l.zip"
+DIGESTS = {
+    DETECTOR: "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+    ARCHIVE: "80ffe37d8a5940d59a7384c201a2a38d4741f2f3c51eef46ebb28218a7b0ca2f",
+}
 MAX_SIDE = 1600
 register_heif_opener()  # so that Pillow opens the photos of an iPhone, here and everywhere else
 MIN_FACE = 28
@@ -64,10 +68,10 @@ def download_models(folder: Path) -> None:
 
 def _download_models(folder: Path) -> None:
     folder.mkdir(parents=True, exist_ok=True)
-    download(DETECTOR_URL, folder / DETECTOR)
+    download(DETECTOR_URL, folder / DETECTOR, DIGESTS[DETECTOR])
     if not (folder / RECOGNISER).exists():
         archive = folder / ARCHIVE
-        download(RECOGNISER_URL, archive)
+        download(RECOGNISER_URL, archive, DIGESTS[ARCHIVE])
         with zipfile.ZipFile(archive) as zipped:
             name = next(n for n in zipped.namelist() if n.endswith(RECOGNISER))
             partial = folder / "recogniser.part"
