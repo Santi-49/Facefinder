@@ -81,13 +81,14 @@ ordenador: sigue donde lo dejó.
 | Ver un vídeo que está en otro ordenador | Ábrelo: se puede ver mientras llega, y arriba dice cuánto ha llegado |
 | Usar la tele de otra casa | Al abrir Facefinder allí con esa tele encendida, sale un aviso en una esquina: «Poner las fotos». La primera vez hay que aceptar el ordenador en la tele con el mando. Las que ya conoce las usa solas |
 | Que la tele siga sola con su disco, con ordenadores encendidos | «Salvapantallas», «Teles», «Dejar la tele sola». Vuelve al pulsar «Tomar el control» en cualquier ordenador de la casa. Hace falta un disco preparado en la tele |
-| Que la tele funcione sin el ordenador | «Biblioteca», «Preparar un disco», y marca «Ponerlas en la tele con el ordenador apagado» |
-| Elegir la calidad del disco de la tele | Al prepararlo, «Elegir qué sale en la tele». Pone lo que ocuparía cada una. Después, «Biblioteca», «Cambiar» |
-| Elegir qué fotos van en el disco de la tele | Al prepararlo, «Elegir qué sale en la tele»: por personas, años y lugar, como en una búsqueda. Debajo se eligen las carpetas. Después solo se añaden las fotos nuevas que lo cumplan |
+| Que la tele funcione sin el ordenador | «Biblioteca», «Preparar un disco», y marca «Verlas en la tele» |
+| Elegir la calidad y cuántas fotos van en el disco de la tele | Al prepararlo, solo con «Verlas en la tele» marcado, «Elegir qué fotos», abajo del todo. Si el disco lleva también la copia, la tele usa los originales |
+| Elegir qué fotos van en un disco | Al prepararlo, cada cosa tiene su botón «Elegir qué fotos»: uno para la copia de seguridad y otro para la tele. Está todo marcado, y se quitan carpetas, personas, años o las fotos sin nadie. Se recuerda para ponerlo al día |
+| Ver a mano lo que hay en la copia de seguridad | Abre el disco en el explorador de archivos: «Copia de Facefinder», «Fotos», con tus mismas carpetas. Lo que usa el programa está oculto |
 | Manejar la tele desde el móvil con el ordenador apagado | En la tele, arriba en el mando, y escanea el código con el wifi de casa |
 | Elegir quién puede ser invitado con el ordenador apagado | En el mismo sitio, «Quién podrá ser invitado sin el ordenador»: abre un grupo y toca las caras |
 | Ver para qué sirve cada botón | La rueda, «Ver el tutorial». Enseña cada pantalla dibujada con sus botones numerados. Se puede volver a empezar cuando quieras |
-| Hacer una copia de seguridad de las fotos | «Biblioteca», «Preparar un disco», y marca «Guardar mis fotos» |
+| Hacer una copia de seguridad de las fotos | «Biblioteca», «Preparar un disco», y marca «Copia de seguridad» |
 | Saber cuándo toca ponerla al día | Avisa en una esquina al conectar el disco de la copia, o si pasa un mes y hay muchas fotos nuevas. Lo mismo con el disco de la tele |
 | Ver si la copia sigue bien, y arreglarla | «Biblioteca», «Copia de seguridad», elige el disco, «Revisar la copia» |
 | Copiar solo a alguien, unos años o un viaje | Búscalo en «Fotos» o ábrelo en «Viajes», botón de los tres puntos, «Copia de seguridad» |
@@ -161,7 +162,7 @@ solo las fotos, en una carpeta aparte, y los nombres de ahora no cambian.
 ### Un solo disco para la copia y para la tele
 
 1. En «Biblioteca», «Preparar un disco», elige el disco y deja marcadas las dos cosas.
-2. Si quieres, «Elegir qué sale en la tele»: por personas, años, lugar o carpetas.
+2. Si quieres, «Elegir qué fotos»: por carpetas, personas o años.
 3. Pulsa «Preparar el disco». Primero guarda las fotos y después prepara las de la tele.
 
 La tele enseña las fotos de la propia copia, sin repetirlas, y solo las que cumplen tu búsqueda. Los

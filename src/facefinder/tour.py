@@ -433,17 +433,19 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
         + _line("Mi disco (E:)", _btn("Elegir", 1, "main"), 0, "800 GB libres")
         + _row(_btn("Elegir una carpeta", 0, "plain"), _btn("Recuperar una copia de seguridad", 2, "plain"))
         + "<h2>Para qué</h2>"
-        + _line("Guardar mis fotos", f'<span class="t-tick" data-t="3">{TICK}</span>', 0, "Los originales, con los nombres y las caras")
-        + _line("Ponerlas en la tele con el ordenador apagado", f'<span class="t-tick" data-t="4">{TICK}</span>', 0, "Quien tenga el disco puede ver esas fotos")
-        + _row(_btn("Preparar el disco", 5, "main"), _btn("Elegir qué se guarda", 6, "plain"), _btn("Elegir qué sale en la tele", 7, "plain"), style="margin-top:20px"),
+        + _line("Copia de seguridad", f'<span class="t-tick" data-t="3">{TICK}</span>', 0, "Todo, 48.000 fotos y vídeos")
+        + _row(_btn("Elegir qué fotos", 4), style="margin:4px 0 14px")
+        + _line("Verlas en la tele", f'<span class="t-tick" data-t="5">{TICK}</span>', 0, "31.000 fotos y vídeos, sin fotos sin nadie")
+        + _row(_btn("Elegir qué fotos", 6), style="margin:4px 0 14px")
+        + _row(_btn("Preparar el disco", 7, "main"), style="margin-top:20px"),
         (
             ("Elegir", "El disco o el USB, conectado al ordenador o a la tele."),
             ("Recuperar una copia de seguridad", "En un ordenador nuevo, trae las fotos de un disco con sus nombres."),
-            ("Guardar mis fotos", "Una copia de seguridad, por si se estropea el ordenador."),
-            ("Ponerlas en la tele", "Conecta después el disco a la tele, y salen sin el ordenador."),
+            ("Copia de seguridad", "Guarda tus originales, por si se estropea el ordenador."),
+            ("Elegir qué fotos se guardan", "Está todo marcado. Quita carpetas, personas o años."),
+            ("Verlas en la tele", "Conecta después el disco a la tele, y salen sin el ordenador."),
+            ("Elegir qué fotos salen", "Lo mismo, pero para la tele. Por ejemplo, sin paisajes."),
             ("Preparar el disco", "Empieza. Si se corta, sigue por donde iba."),
-            ("Elegir qué se guarda", "Todo, o solo algunas personas, años o carpetas."),
-            ("Elegir qué sale en la tele", "Lo mismo, para la tele, y con qué calidad."),
         ),
     ),
     (

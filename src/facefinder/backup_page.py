@@ -10,8 +10,9 @@ from pathlib import Path
 
 from nicegui import run, ui
 
-from . import backup, cloud, db, folders, remind
+from . import backup, choice, db, folders, remind
 from .backup import BackupError
+from .choose_page import Chooser
 from .disk_page import _size as write_size
 from .disk_page import list_disks
 from .drives import is_there
@@ -24,7 +25,6 @@ from .shell import (
     info,
     number,
     page,
-    quoted,
     switch,
     tell,
 )
@@ -196,9 +196,7 @@ def backup_page(
     """Copy everything, some folders, or the photos of a search. The disk may be chosen already."""
     copier = copier_of(lib)
     places = folders.list_folders(lib.con)
-    theirs = cloud.list_house_folders(lib.con) if places else []
-    used = {folder.id for folder in places}  # the folders that are copied
-    some = whole = opened = looking = False
+    whole = opened = looking = False
     disks: list[tuple[Path, str]] = []
     place: Path | None = None
     plan: backup.Plan | None = None
@@ -210,14 +208,14 @@ def backup_page(
         nonlocal place, plan, quick, looking, problem
         place, plan, looking, problem = path, None, True, ""
         section.refresh()
-        asked = path, set(used), whole, chosen
+        asked = path, whole, chosen
 
         def look() -> tuple[backup.Plan, backup.Check | None]:
             con = db.connect(lib.database)
             try:
-                only = sorted(used) if some else None
                 near = lib.sharing.list_near() if lib.sharing else set()
-                plan = backup.look(con, path, only, chosen and chosen[1], whole, near)
+                photos = choice.find_for_copy(con, choice.read_copy(con))
+                plan = backup.look(con, path, None, chosen[1] if chosen else photos, whole, near)
                 return plan, backup.check(con, plan.folder) if backup.find_copy(path) else None
             finally:
                 con.close()
@@ -227,7 +225,7 @@ def backup_page(
         except (BackupError, OSError) as error:
             found = state = None
             said = str(error) if isinstance(error, BackupError) else "No se puede leer ese disco."
-        if asked != (place, used, whole, chosen):  # it was changed meanwhile
+        if asked != (place, whole, chosen):  # it was changed meanwhile
             return
         plan, quick, looking, problem = found, state, False, "" if found else said
         section.refresh()
@@ -241,18 +239,6 @@ def backup_page(
         if path := await ask_folder():
             await choose(path)
 
-    async def set_some(value: bool) -> None:
-        nonlocal some
-        some = value
-        used.clear()  # each one is chosen, so that nothing is copied without knowing it
-        if not value:
-            used.update(folder.id for folder in places)
-        await again()
-
-    async def turn(folder: int) -> None:
-        used.symmetric_difference_update({folder})
-        await again()
-
     async def set_whole(value: bool) -> None:
         nonlocal whole
         whole = value
@@ -265,7 +251,7 @@ def backup_page(
 
     def begin() -> None:
         copier.bring = lib.media.away
-        copier.copy(plan, not chosen and {folder.id for folder in places} <= used)
+        copier.copy(plan, not chosen)
         section.refresh()
 
     def what() -> None:
@@ -277,39 +263,13 @@ def backup_page(
                 html(f"<b>{escape(chosen[0])}</b><small>{many}, y las casi iguales</small>")
                 button("Copiar todas las fotos", take_all)
             return
-        with ui.element("div").classes("row").style("margin:14px 0"):
-            switch({"Todo": False, "Solo algunas carpetas": True}, some, set_some)
-            html(info(
-                "Lo que has quitado en Biblioteca no se copia. Para copiar solo a alguien, unos"
-                " años o un viaje, búscalo en Fotos o ábrelo en Viajes: está en los tres puntos."
-            ), "span")  # fmt: skip
-        if not some:
-            total = count(sum(folder.photos for folder in places), "foto o vídeo", "fotos y vídeos")
-            html(f"{total}, y siempre los nombres y las caras.", "p").classes("mute")
-            return
-        names = {one: pair["name"] for one, pair in lib.sharing.pairs().items()} if theirs else {}
-        here = [(folder.id, str(folder.path), folder.photos) for folder in places]
-        house, ours = (
-            [(one.id, f"{one.name}, en {names.get(one.computer, 'otro ordenador')}", one.photos)
-             for one in theirs if one.is_only_ours == only]
-            for only in (False, True)
-        )  # fmt: skip
-        for title, group in (
-            ("Este ordenador", here), ("De la casa", house), ("Solo contigo", ours),
-        ):  # fmt: skip
-            if group and theirs:
-                html(title, "h3").classes("group")
-            for one in group:
-                one_folder(*one)
-        if theirs:
-            html("Las de otro ordenador vienen por el wifi. Déjalo encendido.", "p").classes("mute")
-
-    def one_folder(folder: int, path: str, many: int) -> None:
-        on, name = folder in used, escape(path)
+        less = Chooser(lib, choice.read_copy(lib.con), lambda: None, is_copy=True).tell()
         with ui.element("div").classes("place"):
-            html(f"<b>{name}</b><small>{count(many, 'foto o vídeo', 'fotos y vídeos')}</small>")
-            box = ui.element("button").classes("tick").on("click", lambda: turn(folder))
-            box.props(f"role=checkbox aria-checked={str(on).lower()} aria-label={quoted(path)}")
+            html(f"<b>{escape(less) if less else 'Todo'}</b>"
+                 "<small>Y siempre los nombres y las caras</small>")  # fmt: skip
+            button(
+                "Elegir qué fotos", lambda: ui.navigate.to(f"/disco{'?ahora=1' if place else ''}")
+            )
 
     def where() -> None:
         """Choose the disk."""

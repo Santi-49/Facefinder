@@ -1467,8 +1467,7 @@ class Sharing:
 
     def _run_errands(self, computer: str) -> None:
         """See all the time what another computer wants from this one, and take it there."""
-        while computer in self.pairs():
-            pair = self.pairs()[computer]
+        while pair := self.pairs().get(computer):
             if place := self._places.get(computer):
                 pair |= dict(zip(("ip", "port"), place, strict=True))
             if computer in self._off or not pair.get("safe") or not pair.get("ip"):

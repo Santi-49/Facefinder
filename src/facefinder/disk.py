@@ -24,8 +24,9 @@ from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
 from . import backup, db, sync
+from .choice import Choice
 from .db import MISSING, files_of, library
-from .drives import is_folder, is_there, settle
+from .drives import hide, is_folder, is_there, settle
 from .engine import decode
 from .media import PREVIEW_SIDE, Media, shrink, to_jpeg
 from .saver import Photo, Saver, find_for_disk, write_date
@@ -175,6 +176,12 @@ def weigh(
         for photo in wanted.values()
     )
     return len(wanted), small, whole
+
+
+def weigh_choice(saver: Saver, choice: Choice, most: int) -> tuple[int, int, int]:
+    """The same with what is being chosen, that is not saved yet."""
+    told = choice.write()
+    return weigh(saver, most, None, told.pop("folders"), told | {"choice": 1})
 
 
 def _fit(plan: Plan) -> None:
@@ -512,7 +519,11 @@ def _is_ours(folder: Path) -> bool:
 
 def _begin(folder: Path) -> None:
     """Make the folder. It is hidden, as the user has nothing to do there."""
+    top = folder.parents[len(OURS.parts) - 2]
+    is_new = not top.exists()
     folder.mkdir(parents=True, exist_ok=True)
+    if is_new:  # else it may be of another program
+        hide(top)
     _write(folder / MARK, json.dumps({"facefinder": 1}).encode())
     (folder / ".nomedia").touch()  # otherwise the gallery of the television shows them too
     for partial in folder.glob("photos/*/*.part"):  # of when it was cut short

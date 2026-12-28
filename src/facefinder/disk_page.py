@@ -1,34 +1,27 @@
 """Prepare the disk of the television from the library, wherever it is connected."""
 
 import ctypes
-import json
 import logging
 import os
 import sys
 import threading
-from collections.abc import Callable
 from html import escape
 from pathlib import Path
 
 from nicegui import run, ui
 
 from . import db, disk, drives, remind
-from .folders import list_folders, list_subfolders
 from .media import Media
-from .saver import Saver, is_search
+from .saver import Saver
 from .shell import (
     Library,
     ask_sure,
     button,
     count,
-    face_url,
     html,
     info,
     number,
-    quoted,
-    switch,
     tell,
-    text_field,
 )
 
 log = logging.getLogger(__name__)
@@ -138,65 +131,22 @@ def has_exfat(path: Path) -> bool:
     return not known or kind.value.upper() != "NTFS"
 
 
-def disk_section(lib: Library, on_chosen: Callable[[], None] | None = None) -> None:
-    """Show the disk of the television, or only what to choose for one that is being prepared."""
+def disk_section(lib: Library) -> None:
+    """Show the disk of the television."""
     saver = lib.saver
     if not saver:
         return
     lib.filler = lib.filler or Filler(saver, lib.media)
     filler = lib.filler
-    most, opened, seen = 2000, False, None
-    original, who = False, set()  # nothing changes until it is saved
+    seen = None
     # It is asked in another thread: the photos of the television may be being chosen meanwhile
     wish, now = "", None
-    weight: tuple[int, int, int] | None = None  # how many photos, and their two sizes
-
-    me = db.library(lib.con) or "first"
-    unfolded = ""  # the group whose faces are seen
-    inside = 0  # the folder whose folders are seen
-    sources: dict[str, dict] = {}
-    nothing = {"who": [], "any": True, "years": None, "place": ""}
-    search = dict(nothing)
-
-    def read_sources(kept: dict[str, dict]) -> dict[str, dict]:
-        """Return the folders that go now. Those that nobody has left out, all of them."""
-        every = {me: [folder.id for folder in list_folders(lib.con)]}
-        others = lib.sharing.folders() if lib.sharing else {}
-        every |= {computer: [one for one, _ in some] for computer, (_, some) in others.items()}
-        return kept | {one: {"in": ids, "out": []} for one, ids in every.items() if one not in kept}
-
-    def chosen_folders() -> dict[str, dict]:
-        """Return the folders to save. With all of them, none is said: so do those of later."""
-        others = lib.sharing.folders() if lib.sharing else {}
-        every = {computer: {one for one, _ in some} for computer, (_, some) in others.items()}
-        every[me] = {folder.id for folder in list_folders(lib.con)}
-        return {
-            one: some for one, some in sources.items()
-            if some["out"] or set(some["in"]) != every.get(one)
-        }  # fmt: skip
-
-    def read_search(kept: dict) -> None:
-        search.update({key: kept.get(key, value) for key, value in nothing.items()})
 
     def ask() -> tuple[str, dict | None]:
         return saver.disk_wish, saver.state()["disk"]
 
-    def keep() -> None:
-        saver.choose_disk_people(sorted(who))
-        saver.choose_disk_folders(chosen_folders())
-        saver.choose_disk_search(search)
-
-    def chosen() -> None:
-        keep()
-        saver.limit_disk(most, original)
-        on_chosen()
-
     @ui.refreshable
     def section() -> None:
-        if on_chosen:
-            if opened:
-                change()
-            return
         if wish != "on" and not filler.running and not filler.text:
             return
         html("Disco para la tele" + info(
@@ -214,8 +164,6 @@ def disk_section(lib: Library, on_chosen: Callable[[], None] | None = None) -> N
             return
         if wish == "on":
             in_television(now)
-            if opened:
-                change()
             return
         if filler.text:
             html(escape(filler.text), "p").props("role=status").style("margin-bottom:14px")
@@ -252,250 +200,11 @@ def disk_section(lib: Library, on_chosen: Callable[[], None] | None = None) -> N
             text = "Preparando las fotos…"
         with ui.element("div").classes("place"):
             html(f"<b>El disco de la tele</b><small role=status>{text}</small>")
-            if not opened:
-                button("Cambiar", edit)
+            button("Cambiar", lambda: ui.navigate.to("/disco?para=tele&en=tele"))
             button("Dejar de usarlo", leave, "plain")
 
-    async def edit() -> None:
-        nonlocal opened, most, original, who, sources
-        most, original, who, chosen_ones, sought = await run.io_bound(
-            lambda: (
-                saver.disk_most, saver.disk_original, set(saver.disk_people),
-                saver.disk_folders, saver.disk_search,
-            )
-        )  # fmt: skip
-        opened, sources = True, read_sources(chosen_ones)
-        read_search(sought)
-        await measure()
-
-    def change() -> None:
-        """Choose again how many photos and who, with the disk where it is."""
-        amount()
-        which()
-        origins()
-        guests()
-        button("Guardar", chosen if on_chosen else use, "main")
-
-    def amount() -> None:
-        with ui.element("div").classes("row").style("margin:14px 0"):
-            html("Cuántas fotos" + info(
-                "Si no caben todas, van de todos los años. Aunque luego cambies el salvapantallas,"
-                " el disco sigue igual hasta que lo guardes aquí otra vez."
-            ), "span")  # fmt: skip
-            switch(SOME, most, set_most)
-        with ui.element("div").classes("row").style("margin:14px 0"):
-            html("Calidad" + info(
-                "A tamaño de tele se ven igual en la pantalla y ocupan mucho menos. La original"
-                " sirve si algún día quieres sacar las fotos del disco."
-            ), "span")  # fmt: skip
-            switch({"Tamaño de tele": False, "Original": True}, original, set_original)
-        if weight:
-            many, small, whole = weight
-            text = f"{count(many, 'foto', 'fotos')}. A tamaño de tele, unos {_size(small)}."
-            html(f"{text} Originales, unos {_size(whole)}.", "p").classes("mute")
-        else:
-            html("Calculando cuánto ocupan…", "p").classes("mute")
-
-    async def measure() -> None:
-        """Calculate in the background what the chosen photos take up."""
-        nonlocal weight
-        weight = None
-        section.refresh()
-
-        def now() -> tuple:
-            return most, sorted(who), json.dumps(sources), json.dumps(search)
-
-        asked = now()
-        found = await run.io_bound(disk.weigh, saver, *asked[:2], *map(json.loads, asked[2:]))
-        if asked == now():  # it may have been changed meanwhile
-            weight = found
-            section.refresh()
-
-    def pick(what: str, chosen: set[int], change, home: bool) -> bool:
-        """Let the user choose people one by one, or by groups. Return whether there is anyone."""
-        everyone, families = saver.list_people()
-        named = {person["id"]: person for person in everyone}
-        groups = [
-            (family["name"], [i for i in family["people"] if i in named])
-            for family in families if home or not family["home"]
-        ]  # fmt: skip
-        grouped = {person for family in families for person in family["people"]}
-        groups.append(("Los demás", [person for person in named if person not in grouped]))
-        groups = [(name, some) for name, some in groups if some]
-        with ui.element("div").classes("row"):
-            for name, some in groups:
-                on = len(chosen & set(some))
-                kind = "main" if on == len(some) else "some" if on else ""
-                fold = button(name, lambda name=name: show_group(what + name), f"fold {kind}")
-                part = f"{on} de " if 0 < on < len(some) else ""
-                fold.props(f'data-amount="{part}{len(some)}"')
-                fold.props(f"aria-expanded={str(what + name == unfolded).lower()}")
-        for name, some in groups:
-            if what + name == unfolded:
-                whole = set(some) <= chosen
-                button("Quitar a todos" if whole else "Elegir a todos",
-                       lambda some=some, on=not whole: change(some, on)
-                       ).style("margin:14px 0")  # fmt: skip
-                with ui.element("div").classes("strip").style("margin-bottom:14px"):
-                    for person in some:
-                        on = person in chosen
-                        face = ui.element("button").classes("who on" if on else "who")
-                        face.props(f"aria-pressed={str(on).lower()}")
-                        with face.on("click", lambda _, i=person, on=on: change([i], not on)):
-                            html(f'<img src="{face_url(named[person]["face"])}" alt="">'
-                                 f"<b>{escape(named[person]['name'])}</b>"
-                                 ).style("display:contents")  # fmt: skip
-        return bool(groups)
-
-    def which() -> None:
-        """Let the user look for the photos of the disk as in Fotos: who, when and where."""
-        html("Qué fotos" + info(
-            "Sin elegir nada, van las que salen en la tele sin invitados. Si eliges personas, años"
-            " o un lugar, van solo las que lo cumplan. Después solo se añaden las nuevas que"
-            " también lo cumplan."
-        ), "h2").classes("gap").style("margin-bottom:14px")  # fmt: skip
-        people = set(search["who"])
-        pick("search ", people, look_for, True)
-        if len(people) > 1:
-            with ui.element("div").classes("row").style("margin:14px 0"):
-                html("Tienen que salir", "span")
-                switch({"Cualquiera de ellos": True, "Todos juntos": False}, search["any"],
-                       lambda value: update(any=value))  # fmt: skip
-        years = [y for y, in lib.con.execute(
-            "SELECT DISTINCT year FROM photos WHERE year > 0 ORDER BY year")]  # fmt: skip
-        first, last = search["years"] or (0, 0)
-        with ui.element("div").classes("row").style("margin:14px 0"):
-            for text, chosen, change in (
-                ("Desde", first, lambda y: set_years(y, last)),
-                ("Hasta", last, lambda y: set_years(first, y)),
-            ):
-                options = f'<option value="0">{text} cualquier año</option>' + "".join(
-                    f'<option value="{y}"{" selected" if y == chosen else ""}>{text} {y}</option>'
-                    for y in years
-                )
-                html(options, "select").classes("field").style("width:auto").props(
-                    f'aria-label="{text}"'
-                ).on(
-                    "change", lambda e, change=change: change(int(e.args)),
-                    js_handler="(e) => emit(e.target.value)",
-                )  # fmt: skip
-            text_field(lambda text: update(place=" ".join(text.split())[:60]),
-                       'placeholder="Un lugar: Cadaqués, Italia…" aria-label="Lugar"',
-                       search["place"]).style("width:260px")  # fmt: skip
-
-    async def update(**changes) -> None:
-        search.update(changes)
-        await measure()
-
-    async def look_for(people: list[int], on: bool) -> None:
-        now = set(search["who"])
-        await update(who=sorted(now | set(people) if on else now - set(people)))
-
-    async def set_years(first: int, last: int) -> None:
-        if last and first > last:
-            first, last = last, first
-        await update(years=[first, last or 9999] if first or last else None)
-
-    def guests() -> None:
-        """Let the user choose who can be a guest without the computer."""
-        html("Quién podrá ser invitado sin el ordenador", "h2").classes("gap").style(
-            "margin-bottom:14px"
-        )
-        chosen = who
-        if not pick("guests ", chosen, turn, False):
-            return
-        text = "Sin invitados salen todas las del disco. " if is_search(search) else (
-            "Los de casa salen siempre. ")  # fmt: skip
-        text += (
-            "El disco guarda el nombre y la cara de estas personas."
-            if chosen else "Sin elegir a nadie, el disco no guarda nombres ni caras."
-        )  # fmt: skip
-        html(text, "p").classes("mute").style("margin:8px 0 14px")
-
-    def show_group(name: str) -> None:
-        nonlocal unfolded
-        unfolded = "" if name == unfolded else name
-        section.refresh()
-
-    def tick_box(text: str, on: bool, change) -> None:
-        box = ui.element("button").classes("tick").on("click", change)
-        box.props(f"role=checkbox aria-checked={str(on).lower()} aria-label={quoted(text)}")
-
-    def origins() -> None:
-        """Let the user choose the folders, also those that the other computers share."""
-        html("De qué carpetas" + info(
-            "Las de otros ordenadores de casa las lleva cada uno al disco, por la red, cuando está"
-            " encendido y el disco está en la tele. Las nuevas de estas carpetas llegan solas."
-        ), "h2").classes("gap").style("margin-bottom:14px")  # fmt: skip
-        for folder in list_folders(lib.con):
-            on = folder.id in sources[me]["in"]
-            with ui.element("div").classes("place"):
-                html(
-                    f"<b>{escape(str(folder.path))}</b>"
-                    f"<small>{count(folder.photos, 'foto o vídeo', 'fotos y vídeos')}</small>"
-                )
-                if on:
-                    here = folder.id == inside
-                    button("Cerrar" if here else "Elegir qué se usa",
-                           lambda i=folder.id: show_inside(i))  # fmt: skip
-                tick_box(str(folder.path), on, lambda _, i=folder.id: change_folder(me, i))
-            if on and folder.id == inside:
-                with ui.element("div").classes("branches"):
-                    for one in list_subfolders(lib.con, folder.id):
-                        key, name = f"{folder.id}/{one.path}", one.path
-                        used = key not in sources[me]["out"]
-                        with ui.element("div").classes("branch" if used else "branch out"):
-                            detail = count(one.photos, "foto o vídeo", "fotos y vídeos")
-                            html(f"<b>{escape(name)}</b><small>{detail}</small>")
-                            tick_box(name, used, lambda _, key=key: change_inside(key))
-        for computer, (name, some) in (lib.sharing.folders() if lib.sharing else {}).items():
-            for one, called in some:
-                with ui.element("div").classes("place"):
-                    html(f"<b>{escape(called)}</b><small>En {escape(name)}</small>")
-                    tick_box(called, one in sources.get(computer, {"in": [one]})["in"],
-                             lambda _, c=computer, i=one: change_folder(c, i))  # fmt: skip
-
-    def show_inside(folder: int) -> None:
-        nonlocal inside
-        inside = 0 if folder == inside else folder
-        section.refresh()
-
-    async def change_folder(computer: str, folder: int) -> None:
-        if computer not in sources:  # it has just been turned on
-            every = [one for one, _ in lib.sharing.folders()[computer][1]]
-            sources[computer] = {"in": every, "out": []}
-        some = set(sources[computer]["in"]) ^ {folder}
-        sources[computer] = sources[computer] | {"in": sorted(some)}
-        await measure()
-
-    async def change_inside(key: str) -> None:
-        sources[me] = sources[me] | {"out": sorted(set(sources[me]["out"]) ^ {key})}
-        await measure()
-
-    async def turn(people: list[int], on: bool) -> None:
-        nonlocal who
-        who = who | set(people) if on else who - set(people)
-        await measure()
-
-    async def set_most(value: int) -> None:
-        nonlocal most
-        most = value
-        await measure()
-
-    def set_original(value: bool) -> None:
-        nonlocal original
-        original = value
-        section.refresh()
-
-    def use() -> None:
-        nonlocal opened, wish
-        opened, wish = False, "on"
-        keep()
-        saver.use_disk(True, most, original)
-        section.refresh()
-
     async def leave() -> None:
-        nonlocal opened, wish
+        nonlocal wish
         text = (
             "La tele borra las copias que hizo Facefinder en él, y sin el ordenador no podrá"
             " poner fotos. Tus otros archivos no se tocan."
@@ -511,7 +220,7 @@ def disk_section(lib: Library, on_chosen: Callable[[], None] | None = None) -> N
 
         before = saver.disk_most, saver.disk_original
         saver.use_disk(False)
-        opened, wish = False, "off"
+        wish = "off"
         section.refresh()
         tell("La tele borra solo las copias que hizo Facefinder.", "Deshacer", undo)
 
@@ -524,8 +233,5 @@ def disk_section(lib: Library, on_chosen: Callable[[], None] | None = None) -> N
             section.refresh()
 
     section()
-    if on_chosen:
-        ui.timer(0.1, edit, once=True)
-        return
     ui.timer(0.1, tick, once=True)
     ui.timer(2, tick)

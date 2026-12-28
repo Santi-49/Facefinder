@@ -20,6 +20,7 @@ import cv2
 import numpy as np
 
 from . import db, remind, seen, televisions
+from .choice import Choice, find_by_who
 from .dates import MONTHS
 from .db import compare, read_setting
 from .families import HOME, Family, in_order, list_families, save_family
@@ -55,6 +56,7 @@ FILLING = 30  # seconds since the last photo that went to the disk. A video take
 COMING = 30  # seconds that the television may take to change of computer
 # What chooses the photos of the disk, as it was when it was prepared. What is never shown is of now
 DISK_SHOW = ("years", "trips", "everything", "scenery", "videos")
+DISK_KEPT = ("disk_show", "disk_family")
 DISK_FRESH = 30  # seconds that count what the television said about its disk
 EVERY_VIDEO = 7  # one slide in so many
 LEAST, STEP = 45, 240  # days between an event and the next one, when going little by little
@@ -223,13 +225,15 @@ def short_place(place: str | None) -> str:
 
 def is_search(search: dict) -> bool:
     """Tell whether something was asked for."""
-    return any(search.get(key) for key in ("who", "many", "years", "place"))
+    return any(search.get(key) for key in ("who", "many", "years", "place", "choice"))
 
 
 def find_for_disk(con: sqlite3.Connection, search: dict) -> set[int] | None:
     """Return the photos with some people, of some years and in a place, or None for any."""
     if not is_search(search):
         return None
+    if search.get("choice"):
+        return find_by_who(con, Choice.read(search))
     who, words = search.get("who", []), words_of(search.get("place", ""))
     first, last = search.get("years") or (0, 9999)
     found = {
@@ -1141,7 +1145,33 @@ class Saver:
         with self._lock:
             who = read_setting(self._con, "disk_who", [])
             search = read_setting(self._con, "disk_search", {})
-            return search | {"who": who} if search else {}
+            without = read_setting(self._con, "disk_out", [])
+            return search | {"who": who, "without": without} if search else {}
+
+    @property
+    def disk_choice(self) -> Choice:
+        """The same, as it is asked now: all, less what was taken out."""
+        search, folders = self.disk_search, self.disk_folders
+        if search.get("choice"):
+            return Choice.read(search | {"folders": folders})
+        known = search.get("who") or []  # until version 1.49, who had to be was what was chosen
+        with self._lock:
+            without = [p["id"] for p in self._people() if p["id"] not in known] if known else []
+        years = search.get("years")
+        return Choice(folders, tuple(without), not known, not known, years and tuple(years))
+
+    def choose_disk(self, choice: Choice) -> None:
+        """Say what the disk of the television has."""
+        told = choice.write()
+        folders, without = told.pop("folders"), told.pop("without")
+        rows = [
+            ("disk_folders", json.dumps(folders)),
+            ("disk_search", json.dumps(told | {"choice": 1})),
+            ("disk_out", json.dumps(without)),
+            ("disk_who", "[]"),
+        ]
+        with self._lock, self._con:
+            self._con.executemany("INSERT OR REPLACE INTO settings VALUES (?, ?)", rows)
 
     def choose_disk_search(self, search: dict) -> None:
         """Say what the photos of the disk have to be, now and when there are new ones."""
@@ -1909,7 +1939,7 @@ class Saver:
         with self._lock:
             show = " ".join(
                 str(self._saved(name))
-                for name in ("disk_show", "disk_family", "disk_folders", "disk_search", "disk_who")
+                for name in (*DISK_KEPT, "disk_folders", "disk_search", "disk_who", "disk_out")
             )
         return f"{self.disk_most} {self.disk_original} {self.disk_people} {show}"
 

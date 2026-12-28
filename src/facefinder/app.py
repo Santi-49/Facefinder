@@ -231,11 +231,12 @@ def build(lib: Library) -> None:
         backup_page(lib, lib.to_copy if solo else None, Path(place) if place else None)
 
     @ui.page("/disco", title="Preparar un disco")
-    def drive(para: str = "") -> None:
+    def drive(para: str = "", en: str = "", ahora: bool = False) -> None:
         if not list_folders(lib.con):
             ui.navigate.to("/")
             return
-        drive_page(lib, only_television=para == "tele")
+        last = db.read_setting(lib.con, LAST, {}).get("place") if ahora else ""
+        drive_page(lib, para == "tele", en == "tele", Path(last) if last else None)
 
     @ui.page("/como-funciona", title="Cómo funciona")
     def about() -> None:

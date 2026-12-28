@@ -73,7 +73,7 @@ DISK = (
     "tv_originals",
 )
 TEXTS = (*DISK, "label_names")  # what is copied as it is
-DISK_PEOPLE = ("disk_people", "disk_family", "disk_who")
+DISK_PEOPLE = ("disk_people", "disk_family", "disk_who", "disk_out")
 KEPT = 20  # exchanges that can be undone
 AT_ONCE = 1000  # records each time: while they are written, nobody else can save anything
 PRIVATE = "private_folders"  # in the settings, those that are not shared with all the house

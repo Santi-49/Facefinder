@@ -536,3 +536,32 @@ def test_a_backup_does_not_rely_on_what_the_television_has(ready, con, monkeypat
     theirs.parent.mkdir(parents=True)
     shutil.copy2(Path(folder, path), theirs)
     assert not backup.look(con, drive).outside
+
+
+def test_the_television_has_all_less_what_was_taken_out(con, saver):
+    from facefinder.choice import Choice
+
+    def found(chosen):
+        saver.choose_disk(chosen)
+        assert saver.disk_choice == chosen
+        return {photo.id for photo in saver.usual_photos()}
+
+    ids = {name: i for i, name in con.execute("SELECT id, name FROM people")}
+    ana = ids["Ana"]
+    everything = found(Choice())
+    before = saver.disk_mark
+    saver.change(everything=False, years=[1990])  # what is chosen later does not change it
+    assert found(Choice()) == everything
+    without = found(Choice(without=(ana,)))
+    rows = con.execute("SELECT photo_id FROM faces WHERE person_id = ?", (ana,))
+    only = {i for (i,) in rows} - without
+    assert without < everything and only and saver.disk_mark != before
+    assert found(Choice(nobody=False)) <= everything
+
+
+def test_who_was_chosen_before_stays_as_it_was(con, saver):
+    ids = {name: i for i, name in con.execute("SELECT id, name FROM people")}
+    saver.choose_disk_search({"who": [ids["Ana"]], "any": True, "years": [1999, 2000], "place": ""})
+    old = saver.disk_choice
+    assert ids["Ana"] not in old.without and ids["Ben"] in old.without
+    assert old.years == (1999, 2000) and not old.nobody and not old.unnamed
