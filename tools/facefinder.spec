@@ -1,7 +1,11 @@
 # How PyInstaller builds Facefinder.exe: see build_exe.bat
+import sys
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_data_files, copy_metadata
+
+sys.path.insert(0, SPECPATH)
+from licences import write  # noqa: E402
 
 STATIC = Path(SPECPATH).parent / "src" / "facefinder" / "static"
 
@@ -12,6 +16,7 @@ found = Analysis(
         *collect_data_files("nicegui"),
         *copy_metadata("facefinder"),  # to know its version
         (str(STATIC), "facefinder/static"),
+        (str(write(Path(SPECPATH).parent / "build" / "LICENCIAS.txt")), "."),
     ],
     excludes=["tkinter", "matplotlib", "pytest", "PIL._avif"],
 )
