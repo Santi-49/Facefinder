@@ -93,6 +93,7 @@ from .upgrade import upgrade
 log = logging.getLogger(__name__)
 
 
+IN_USE = 60  # seconds since the last touch of the keyboard or the mouse
 READERS = 2  # copies made at once: more only make a hard disk slower
 LIVE_EVERY = 15  # seconds between two times that it says that it is still live
 FOLLOW_EVERY = 300  # seconds between two looks at which television is here
@@ -169,7 +170,12 @@ def build(lib: Library) -> None:
         return FileResponse(path, headers={"Cache-Control": "max-age=3600"})
 
     @ui.page("/", title="Fotos")
-    def photos(request: Request) -> None:
+    def photos(request: Request) -> Response | None:
+        if getattr(app.state, "waits_bar", False):
+            # The window asks for its page again as soon as it has its own bar: see take_bar. With
+            # many photos, drawing it for nothing took seconds
+            app.state.waits_bar = False
+            return HTMLResponse("<script>setTimeout(() => location.reload(), 5000)</script>")
         if not list_folders(lib.con):
             pages.welcome_page(lib, "Fotos")
             return
@@ -363,6 +369,7 @@ def build_door(lib: Library) -> None:
         ours = app.native.main_window
         if action == "ready":
             app.state.start.reach("bar")
+            app.state.waits_bar = False
             lib.own_bar = True
         elif ours and action == "minimize":
             ours.minimize()
@@ -767,7 +774,7 @@ def _say_doing(lib: Library, saver: Saver) -> str:
     return ", ".join(doing) or "in the background"
 
 
-def listen_to_pages(start: starts.Start) -> None:
+def listen_to_pages(start: starts.Start, work: Processor) -> None:
     """Note what only the page knows: when the photos are seen, and its own errors."""
 
     @app.post("/seen")
@@ -779,6 +786,7 @@ def listen_to_pages(start: starts.Start) -> None:
     def drawn() -> None:
         """A page is on the screen, with or without its photos."""
         splash.close()
+        work.let_begin()
 
     @app.post("/trouble")
     async def trouble(request: Request) -> None:
@@ -963,7 +971,7 @@ def _launch(native: bool, hidden: bool) -> None:
     events = journal.Events(lambda: _look_around(lib, saver))
     app.timer(journal.LOOK_EVERY, events.note)
     app.timer(journal.NOTE_EVERY, lambda: use.note(_say_doing(lib, saver)), immediate=False)
-    listen_to_pages(start)
+    listen_to_pages(start, work)
     say_errors()
     app.on_startup(lambda: stall.watch(core.loop))
     app.on_startup(polite.lead)
@@ -975,6 +983,10 @@ def _launch(native: bool, hidden: bool) -> None:
     app.add_middleware(journal.Slow)
     build_door(lib)
     native = native and sys.platform == "win32" and bool(importlib.util.find_spec("webview"))
+    work.is_used = lambda: sys.platform == "win32" and idle.seconds_unused() < IN_USE
+    if native and not hidden:
+        work.opening = app.state.waits_bar = True
+        app.on_startup(lambda: work.let_begin(splash.MOST))  # in case no page is ever seen
     port = find_open_port() if native else 8090
     app.on_startup(lambda: move.tell_where(port))
     options = {"native": True, "window_size": (1440, 920)} if native else {}

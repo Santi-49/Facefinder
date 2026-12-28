@@ -1,6 +1,7 @@
 """A computer recognises whoever the others of the house know, although it has no photos of them."""
 
 import json
+import time
 
 import pytest
 from conftest import add_face, person_of, unit
@@ -9,6 +10,7 @@ from facefinder import db, families, folders, people, sync
 from facefinder.absorb import absorb
 from facefinder.group import group_unnamed
 from facefinder.identify import identify, read_told, recognise
+from facefinder.processing import Processor
 
 ANA, BEN = 1, 2
 
@@ -246,3 +248,35 @@ def test_it_says_how_much_is_recognised(con, family):
     said = []
     identify(con, going=said.append)
     assert said == sorted(said) and all(0 <= share < 1 for share in said) and said
+
+
+def test_the_faces_wait_for_the_first_page(tmp_path, monkeypatch):
+    done = []
+    monkeypatch.setattr(Processor, "_recognise", lambda self, con: done.append(1))
+    database = tmp_path / "faces.db"
+    db.connect(database).close()
+    work = Processor(database, tmp_path, None)
+    work.opening = True
+    work.recognise()
+    work.wait()
+    assert not done
+    work.let_begin(0)
+    end = time.monotonic() + 5
+    while not done and time.monotonic() < end:
+        time.sleep(0.01)
+    assert done and not work.opening
+
+
+def test_it_leaves_half_of_the_computer_to_who_uses_it(tmp_path):
+    database = tmp_path / "faces.db"
+    db.connect(database).close()
+    work = Processor(database, tmp_path, None)
+    began = work._rested = time.monotonic()
+    time.sleep(0.2)
+    work._rest()
+    assert time.monotonic() - began < 0.35
+    work.is_used, work._rested = lambda: True, time.monotonic()
+    began = time.monotonic()
+    time.sleep(0.2)
+    work._rest()
+    assert time.monotonic() - began >= 0.39

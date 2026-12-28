@@ -31,6 +31,8 @@ from .sync import is_on, name_faces
 log = logging.getLogger(__name__)
 
 METHOD = 4  # raised when the way to recognise the faces gets better, to do it again
+AFTER = 20  # seconds from when the first page is seen until the faces are recognised
+MOST_REST = 2.0  # seconds, of each time that it leaves the computer to who uses it
 MOST_WAIT = 15  # seconds left to the screensaver between two batches
 REVIEW_EVERY = 5000  # photos between two rounds of recognition
 TRIES, BUSY = 5, 10  # times that it goes on if the database is busy, and seconds between them
@@ -77,6 +79,10 @@ class Processor:
         self.is_alone = lambda: False  # whether none of those computers answered
         self.recalled = Progress("", whole=True)  # while it uses what they had told: see recall.py
         self.give_way = lambda: False  # whether someone else needs the disk more
+        self.is_used = lambda: False  # whether somebody is using the computer
+        self.opening = False  # until the first page is seen: see let_begin
+        self._late = False  # whether the faces wait for that
+        self._rested = time.monotonic()
         self.paused = False  # by the user, until it is started again
         self.is_alone_here = False  # whether it began because nobody uses the computer
         self._corrected = False
@@ -166,8 +172,31 @@ class Processor:
 
     def recognise(self) -> None:
         """Recognise again after the user's corrections, now or in the middle of the work."""
+        if self.opening:
+            self._late = True
+            return
         self._corrected = self.running
         self._launch(self._recognise)
+
+    def let_begin(self, wait: float = AFTER) -> None:
+        """Do what has waited for the first page, as both at once would take much longer to open."""
+
+        def begin() -> None:
+            self.opening = False
+            if self._late:
+                self._late = False
+                self.recognise()
+
+        if self.opening:
+            timer = threading.Timer(wait, begin)
+            timer.daemon = True
+            timer.start()
+
+    def _rest(self) -> None:
+        """Stop for as long as it has worked, if somebody uses the computer: half is theirs."""
+        if self.is_used():
+            self._stop.wait(min(time.monotonic() - self._rested, MOST_REST))
+        self._rested = time.monotonic()
 
     def retry_unreadable(self) -> None:
         """Try again with the photos that could not be read."""
@@ -275,7 +304,10 @@ class Processor:
             self._corrected = "unrecognised" in left
             self._index(con)
         elif corrected or "unrecognised" in left or self._is_outdated(con):
-            self._recognise(con)
+            if self.opening:
+                self._late = True
+            else:
+                self._recognise(con)
 
     def _can_read(self, con: sqlite3.Connection) -> bool:
         """Tell whether some of what is pending is in a disk that is plugged in."""
@@ -296,13 +328,14 @@ class Processor:
         self.state = "recognising"
         self._corrected = False
         self._remember(con, unrecognised=1)  # if it is closed before the end, it is done later
-        self.recognised = 0.0
+        self.recognised, self._rested = 0.0, time.monotonic()
 
         def part(start: float, end: float) -> Callable[[float], None]:
             """Return what a step calls, for the whole to go on from one to the next."""
 
             def going(share: float) -> None:
                 self.recognised = start + (end - start) * share
+                self._rest()
 
             return going
 
@@ -378,7 +411,7 @@ class Processor:
     def _go_through(self, con: sqlite3.Connection, engine: Engine, looker: Looker) -> bool:
         """Process everything pending. Return whether it left it because of new photos."""
         models = engine.model, looker.model
-        looked = time.monotonic()
+        looked = self._rested = time.monotonic()
         steps = deque([(time.monotonic(), 0, 0)], maxlen=200)
         handled = photos = 0  # the photos are those since the last recognition
         for step in index_photos(con, engine, looker, self._media, stop=self._stop):
@@ -406,6 +439,7 @@ class Processor:
             limit = time.monotonic() + MOST_WAIT
             while self.give_way() and time.monotonic() < limit and not self._stop.wait(0.2):
                 pass
+            self._rest()
             if self._stop.is_set():
                 break
             photos = photos if step.video_bytes else photos + step.files

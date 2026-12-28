@@ -1109,7 +1109,7 @@ def _find_wrong(con: sqlite3.Connection, root: dict[str, str], here: dict[str, i
 
     Those of photos that are not here wait.
     """
-    there: dict[str, list[tuple]] = {}
+    there: dict[str, dict[tuple[int, ...], tuple]] = {}
     for digest, *face in con.execute(
         "SELECT p.hash, f.id, f.person_id, f.source, f.x, f.y, f.w, f.h, f.second,"
         " COALESCE(f.quality, ?) < ?"
@@ -1117,16 +1117,18 @@ def _find_wrong(con: sqlite3.Connection, root: dict[str, str], here: dict[str, i
         " JOIN photos p ON p.id = f.photo_id WHERE p.hash NOTNULL AND f.w > 0",
         (CLEAR, CLEAR),
     ):
-        there.setdefault(digest.hex(), []).append(tuple(face))
+        there.setdefault(digest.hex(), {}).setdefault(tuple(_place(face[3:-1])), tuple(face))
     best: dict[tuple, Record] = {}
     for record in _records(con, "face"):
         uid = record.value["person"] if record.value else None
         if not record.manual and root.get(uid, uid) not in here:
             continue  # a guess of somebody who is not there any more
-        box = _box(record.key)
-        faces = there.get(record.key.partition(":")[0], ())
-        found = max(faces, key=lambda face: _overlap(_place(face[3:-1]), box), default=None)
-        if found and _overlap(_place(found[3:-1]), box) >= OVERLAP:
+        box = tuple(_box(record.key))
+        faces = there.get(record.key.partition(":")[0], {})
+        # Almost always it is in the very same place, and there may be 100,000
+        place = box if box in faces else max(faces, key=lambda at: _overlap(at, box), default=None)
+        if place and _overlap(place, box) >= OVERLAP:
+            found = faces[place]
             if found[-1] and not record.manual:
                 continue  # too blurred to say whose it is, although an older version did
             best[found] = max(best.get(found, record), record, key=lambda record: record.rank)
