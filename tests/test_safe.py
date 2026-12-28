@@ -238,6 +238,9 @@ def test_who_cannot_be_asked_comes_for_what_is_wanted_and_brings_it(pair, tmp_pa
     while not pair.one._comes("two") and time.monotonic() < end:
         time.sleep(0.05)
     assert pair.one._bring_file("two", closed, f"picture/preview/{digest}") == film.read_bytes()
+    part = pair.one._bring_with_size("two", closed, f"piece/{digest}?at=5000000")
+    assert part.data == film.read_bytes()[5_000_000 : 5_000_000 + share.PART]
+    assert (part.total, part.plays) == (10_240_000, False)
     target = tmp_path / "copy.mp4"
     assert pair.one._bring_file("two", closed, f"picture/file/{digest}", target) == b""
     assert target.read_bytes() == film.read_bytes()

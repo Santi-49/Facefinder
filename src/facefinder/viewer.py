@@ -10,6 +10,7 @@ from nicegui import background_tasks, run, ui
 from nicegui.events import KeyEventArguments
 
 from . import db, folders, off_television, people, trip_move
+from .arriving import Arriving
 from .dates import write, write_age
 from .drives import is_folder, is_there
 from .duplicates import set_main
@@ -123,9 +124,12 @@ class Viewer:
         self._away, index = away, self._index
         if away and away[1] and not video and not lib.media.path("preview", photo).exists():
             self._content.clear()  # it may take some seconds
-            with self._content, ui.element("div").classes("stage"):
+            with self._content, ui.element("aside").classes("side"):
                 button("Cerrar", self._dialog.close, "only", "close").classes("shut")
+            with self._content, ui.element("div").classes("stage").style("order:-1"):
                 self._say_where(photo, away, coming=True)
+                share = html("", "p").classes("share")
+                ui.timer(0.3, lambda: share.set_content(self._tell_share(photo)))
         if away and not video:
             files = [f for f in [await run.io_bound(lib.media.get, "preview", photo, True)] if f]
         path = files[0].name if files else ""
@@ -243,6 +247,11 @@ class Viewer:
         if away and away[1] and not coming:
             button("Volver a probar", self._show, "main").classes("again")
 
+    def _tell_share(self, photo: int) -> str:
+        """Say how much of a photo has come. At first it is still being made there."""
+        done = 100 * self._lib.sharing.share_of("preview", photo) if self._lib.sharing else 0
+        return f'<span class="meter"><i style="width:{done:.0f}%"></i></span>{done:.0f} %'
+
     def _find_away(self, photo: int, was_here: bool) -> tuple[str, bool] | None:
         """Return the name of the computer that has a photo, and whether it answers."""
         some = self._lib.sharing.find_holders(photo) if self._lib.sharing else []
@@ -340,7 +349,13 @@ class Viewer:
             )  # fmt: skip
             clock = ui.timer(
                 0.4,
-                lambda: waiting.set_content(f"<p>Preparando el vídeo, {done * 100:.0f} %</p>"),
+                lambda: waiting.set_content(
+                    f"<p>Preparando el vídeo, {done * 100:.0f} %</p>"
+                    if done
+                    else "<p>Trayendo el vídeo…</p>"
+                    if self._away
+                    else "<p>Preparando el vídeo…</p>"
+                ),
                 immediate=False,
             )
         ready = await run.io_bound(self._lib.media.film, video, going)
@@ -356,12 +371,29 @@ class Viewer:
                     f' poster="/media/thumb/{video}"'
                     " onerror=\"this.closest('.film').classList.add('unplayable')\"></video>"
                 ).style("display:contents")
+                if coming := self._lib.media.arriving.get(video):
+                    self._follow(coming)
             else:
                 spot.classes("unplayable")
                 if self._away or video in self._lib.in_disks:
                     self._say_where(video, self._away)
                     return
             html("Este vídeo no se puede ver aquí. Prueba con el reproductor.", "p")
+
+    def _follow(self, coming: Arriving) -> None:
+        """Say how much of a video has come, while it can already be seen."""
+        said = html("", "small").classes("arriving").props("role=status")
+        name = self._away[0] if self._away else "otro ordenador"
+
+        def look() -> None:
+            if coming.is_whole:
+                said.set_content("")
+                clock.cancel()
+                return
+            coming.look()
+            said.set_content(f"Llegando de {escape(name)}, {coming.share * 100:.0f} %")
+
+        clock = ui.timer(0.5, look)
 
     def _list_moments(self, seconds: list[float]) -> None:
         """Show when someone appears in a video, joining the moments that follow each other."""

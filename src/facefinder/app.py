@@ -7,7 +7,9 @@ import gc
 import importlib.util
 import json
 import logging
+import mimetypes
 import os
+import re
 import secrets
 import sqlite3
 import sys
@@ -133,12 +135,31 @@ def build(lib: Library) -> None:
             raise HTTPException(404)
 
     @app.get("/media/video/{item}")
-    def video(item: int) -> FileResponse:
+    def video(item: int, request: Request) -> Response:
         copy = lib.media.path("film", item).with_suffix(".mp4")
-        path = copy if copy.exists() else lib.media.original(item)
-        if path is None:
+        path = copy if copy.exists() else lib.media.original(item) or lib.media.name_arrived(item)
+        if path and path.exists():
+            return FileResponse(path)  # it sends only the part that is asked for
+        coming = lib.media.arriving.get(item)
+        if not coming:
             raise HTTPException(404)
-        return FileResponse(path)  # it sends only the part that is asked for
+        asked = re.fullmatch(r"bytes=(\d+)-(\d*)", request.headers.get("range", "bytes=0-"))
+        at = int(asked[1]) if asked else 0
+        if at >= coming.total:
+            raise HTTPException(416, headers={"Content-Range": f"bytes */{coming.total}"})
+        try:
+            data = coming.read(at)
+        except OSError:
+            raise HTTPException(502) from None
+        if asked and asked[2]:
+            data = data[: int(asked[2]) - at + 1]
+        said = {
+            "Accept-Ranges": "bytes",
+            "Cache-Control": "no-store",
+            "Content-Range": f"bytes {at}-{at + len(data) - 1}/{coming.total}",
+        }
+        # The window asks for the rest by itself, when it is going to need it
+        return Response(data, 206, said, media_type=mimetypes.guess_type(path)[0] or "video/mp4")
 
     @app.get("/media/{kind}/{item}")
     async def picture(kind: Literal["thumb", "face", "preview"], item: int) -> FileResponse:
@@ -912,6 +933,7 @@ def _launch(native: bool, hidden: bool) -> None:
     lib.sharing.showing = lambda: saver.is_watched
     lib.sharing.hand, lib.sharing.saw = saver.hand_over, saver.was_seen_elsewhere
     media.away, saver.near = lib.sharing.bring_picture, lib.sharing.list_near
+    media.piece = lib.sharing.bring_piece
     lib.sharing.page = lambda: television_address(saver)
     lib.sharing.screen = lambda: saver.settings.screen_key if saver.settings.on else ""
     lib.nearby.paired = lib.sharing.find_screen

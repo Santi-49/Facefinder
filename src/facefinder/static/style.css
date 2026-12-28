@@ -645,3 +645,5 @@ h3.group { margin: 22px 0 8px; font-size: 17px; font-weight: 600; }
 .t-status { white-space: nowrap; font-size: 13px; } .t-tabs[data-t] { gap: 15px; } .tour .t-inside .btn.plain.push[data-t] { margin-left: auto; }
 .synced > div { display: grid; gap: 3px; } .synced span { display: flex; align-items: center; gap: 8px; color: var(--mute); font-size: 15px; } .synced span .icon { width: 18px; height: 18px; color: var(--accent); } .synced span i { width: 8px; height: 8px; margin: 5px; border-radius: 50%; background: var(--bar); }
 .synced + .meter { margin: -4px 0 14px; }
+.film .arriving { position: absolute; left: 50%; top: 24px; transform: translateX(-50%); padding: 8px 16px; border-radius: 20px; background: rgb(0 0 0 / .65); color: #fff; font-size: 15px; } .film .arriving:empty { display: none; }
+.stage:has(> .share) { flex-direction: column; gap: 18px; } .stage .share { display: flex; align-items: center; gap: 12px; color: var(--mute); font-variant-numeric: tabular-nums; } .share .meter { display: block; width: 220px; height: 8px; margin: 0; }

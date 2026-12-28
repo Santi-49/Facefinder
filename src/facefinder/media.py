@@ -13,6 +13,7 @@ from av import FFmpegError
 from PIL import Image
 
 from . import db
+from .arriving import Arriving, Piece
 from .drives import is_left, is_there
 from .engine import decode
 from .video import frame_at, is_video, make_film, plays_anywhere, read_info
@@ -66,6 +67,8 @@ class Media:
         self._unreadable: set[int] = set()
         # Brings a copy of what only another computer of the house has: see share.py
         self.away: Callable[..., bytes | None] = lambda kind, item, to=None: None
+        self.piece: Callable[[int, int], Piece | None] = lambda item, at: None
+        self.arriving: dict[int, Arriving] = {}  # the video that is being brought
 
     def path(self, kind: str, item: int) -> Path:
         """Return where a copy lives. kind is 'thumb', 'face' or 'preview'."""
@@ -116,9 +119,11 @@ class Media:
         copy = self.path("film", video).with_suffix(".mp4")
         if copy.exists():
             return copy
-        source = self.original(video) or self._bring_film(video)
+        source = self.original(video)
         if source is None:
-            return None
+            source, is_coming = self._receive(video, going)
+            if source is None or is_coming:  # it is seen while it comes
+                return source
         partial = copy.with_suffix(f".{threading.get_ident()}")
         try:
             if plays_anywhere(source):
@@ -138,8 +143,31 @@ class Media:
             old.unlink(missing_ok=True)
         return copy
 
-    def _bring_film(self, video: int) -> Path | None:
-        """Bring a video that only another computer has, to see it here."""
+    def _receive(self, video: int, going: Callable[[float], bool]) -> tuple[Path | None, bool]:
+        """Bring a video that only another computer has.
+
+        Return also whether it is still coming, if it can already be seen.
+        """
+        name = self.name_arrived(video)
+        if not name or name.exists():
+            return name, False
+        coming = self.arriving.get(video)
+        if not coming:
+            first = self.piece(video, 0)
+            if not first:
+                return self._bring_film(video, name), False  # an older version gives it whole
+            for one in list(self.arriving):
+                self.arriving.pop(one).forget()
+            coming = Arriving(name, first, lambda at: self.piece(video, at))
+            self.arriving[video] = coming
+        coming.look()
+        if coming.plays:
+            coming.follow()
+            return name, not coming.is_whole
+        return (name if coming.fill(lambda share: going(share / 2)) else None), False
+
+    def name_arrived(self, video: int) -> Path | None:
+        """Return where the video of another computer is kept, once it is here."""
         con = sqlite3.connect(self._database)
         try:
             row = con.execute("SELECT path FROM files WHERE photo_id = ?", (video,)).fetchone()
@@ -147,16 +175,17 @@ class Media:
             con.close()
         if not row:
             return None
-        copy = self.path("film", video).with_name(f"{video}-casa{Path(row[0]).suffix.lower()}")
-        if not copy.exists():
-            copy.parent.mkdir(parents=True, exist_ok=True)
-            partial = copy.with_suffix(f".{threading.get_ident()}")
-            try:
-                if self.away("file", video, partial) is None:
-                    return None
-                partial.replace(copy)
-            finally:
-                partial.unlink(missing_ok=True)
+        return self.path("film", video).with_name(f"{video}-casa{Path(row[0]).suffix.lower()}")
+
+    def _bring_film(self, video: int, copy: Path) -> Path | None:
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        partial = copy.with_suffix(f".{threading.get_ident()}")
+        try:
+            if self.away("file", video, partial) is None:
+                return None
+            partial.replace(copy)
+        finally:
+            partial.unlink(missing_ok=True)
         return copy
 
     def size(self, file: Path) -> tuple[int, int]:

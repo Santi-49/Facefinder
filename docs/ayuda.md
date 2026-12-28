@@ -77,6 +77,8 @@ ordenador: sigue donde lo dejó.
 | Saber qué hay en cada disco externo | «Biblioteca», «Discos». Pone si está conectado, cuántas fotos están solo ahí y si lleva una copia de seguridad. Con «Cambiar el nombre» lo llamas como quieras |
 | Ver las fotos de un disco que no está conectado | Se siguen viendo en pequeño, con la marca de un disco. Al abrir una, pone cuál tienes que conectar para verla entera |
 | Desconectar un disco con tus fotos | «Biblioteca», botón de los tres puntos de la carpeta, «Expulsar el disco». Facefinder deja de usarlo al momento. Al volver a conectarlo, sigue solo |
+| Saber cómo va la sincronización con los otros ordenadores | Arriba a la derecha, el círculo de estado. Debajo de lo procesado, «Con los otros ordenadores» |
+| Ver un vídeo que está en otro ordenador | Ábrelo: se puede ver mientras llega, y arriba dice cuánto ha llegado |
 | Usar la tele de otra casa | Al abrir Facefinder allí con esa tele encendida, sale un aviso en una esquina: «Poner las fotos». La primera vez hay que aceptar el ordenador en la tele con el mando. Las que ya conoce las usa solas |
 | Que la tele siga sola con su disco, con ordenadores encendidos | «Salvapantallas», «Teles», «Dejar la tele sola». Vuelve al pulsar «Tomar el control» en cualquier ordenador de la casa. Hace falta un disco preparado en la tele |
 | Que la tele funcione sin el ordenador | «Biblioteca», «Preparar un disco», y marca «Ponerlas en la tele con el ordenador apagado» |

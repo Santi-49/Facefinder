@@ -31,6 +31,7 @@ from collections import Counter, deque
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from functools import lru_cache
 from hashlib import sha256
 from importlib.metadata import version
 from itertools import islice
@@ -38,18 +39,19 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import numpy as np
-from fastapi import APIRouter, Body, Depends, HTTPException, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from PIL import Image
 
 from . import cloud, db, guard, safe, seen, stock, sync
+from .arriving import PART, Piece
 from .content import hash_file
 from .drives import is_left
 from .engine import Face
 from .index import Loaded, Seen, link_file, progress, store_photo
 from .media import Media
 from .nearby import house_name
-from .video import is_video
+from .video import is_video, plays_anywhere
 
 log = logging.getLogger(__name__)
 
@@ -65,7 +67,6 @@ AHEAD = 3  # requests that are answered while others are being kept
 ERRANDS = 8  # seconds that a computer waits to know whether something is wanted of it
 COMES = 40  # the same, since it came for the last time, to count on it
 BROUGHT = 25  # and until it brings the next part
-PART = 4 << 20  # bytes of each one
 EVERY = 15  # seconds between two rounds
 SENDING = 10  # seconds since the last thing that was given, to say that it goes on
 LOOK = 5  # seconds between two looks at who has the television
@@ -294,6 +295,8 @@ class Errand:
     path: str
     to: Path | None = None  # else it stays in the memory
     data: bytearray = field(default_factory=bytearray)
+    total: int = 0  # bytes of all of it
+    plays: bool = False
     news: threading.Event = field(default_factory=threading.Event)
     is_asked: bool = False
     is_whole: bool = False
@@ -346,6 +349,7 @@ class Sharing:
         self._errands: dict[str, dict[str, Errand]] = {}  # what is wanted of each one
         self.coming: dict[str, tuple[int, int]] = {}  # what is being told of the photos of each one
         self.agreed: dict[str, float] = {}  # when the names and the settings were the same
+        self.arrived: dict[str, float] = {}  # how much has come of what is being brought
         self._came: dict[str, float] = {}  # when each one came to see it
         self._deaf: set[str] = set()  # those that cannot be asked, although they come
         self._leads: set[str] = set()  # those that cannot ask this one: it does it for both
@@ -986,6 +990,16 @@ class Sharing:
             """Give a photo that somebody opens in another computer."""
             return FileResponse(self._find_picture(computer, kind, digest, box))
 
+        @router.get("/piece/{digest}")
+        def piece(digest: str, at: int = 0, computer: str = Depends(check)) -> Response:
+            """Give a part of a video, to see it there while it goes."""
+            path = self._find_picture(computer, "file", digest)
+            with path.open("rb") as file:
+                file.seek(max(0, at))
+                data = file.read(PART)
+            said = {"X-Total": str(path.stat().st_size), "X-Plays": str(int(_plays(path)))}
+            return Response(data, media_type="application/octet-stream", headers=said)
+
         @router.get("/errands")
         async def errands(computer: str = Depends(check)) -> dict:
             """Say what is wanted of a computer that cannot be asked, as soon as it is."""
@@ -1005,6 +1019,8 @@ class Sharing:
             request: Request,
             last: bool = True,
             missing: bool = False,
+            total: int = 0,
+            plays: bool = False,
             computer: str = Depends(check),
         ) -> None:
             """Take a part of what was wanted."""
@@ -1019,6 +1035,7 @@ class Sharing:
                 raise HTTPException(413)
             else:
                 one.data += piece
+            one.total, one.plays = total, plays
             one.is_missing, one.is_whole = missing, last
             one.news.set()
 
@@ -1388,6 +1405,24 @@ class Sharing:
         self, computer: str, pair: dict, path: str, to: Path | None = None
     ) -> bytes | None:
         """Ask for a file or, if there is no way to get there, have that computer bring it."""
+        found = self._bring_with_size(computer, pair, path, to)
+        return found.data
+
+    def bring_piece(self, photo: int, at: int) -> Piece | None:
+        """Bring a part of the file of a photo or video, if somebody has it."""
+        con = self._open()
+        try:
+            row = con.execute("SELECT hash FROM photos WHERE id = ?", (photo,)).fetchone()
+        finally:
+            con.close()
+        for computer, pair in self._near(photo) if row and row[0] else ():
+            with contextlib.suppress(ShareError, ConnectionError):
+                return self._bring_with_size(computer, pair, f"piece/{row[0].hex()}?at={at}")
+        return None
+
+    def _bring_with_size(
+        self, computer: str, pair: dict, path: str, to: Path | None = None
+    ) -> Piece:
         if computer not in self._deaf or not self._comes(computer):
             try:
                 socket.create_connection((pair["ip"], pair.get("port", 8123) + 1), 3).close()
@@ -1407,10 +1442,24 @@ class Sharing:
                 if errand.is_missing:
                     raise ShareError(OLD)
                 if errand.is_whole:
-                    return b"" if to else bytes(errand.data)
+                    return Piece(b"" if to else bytes(errand.data), errand.total, errand.plays)
+                self._note_arrived(path, len(errand.data), errand.total)
         finally:
             self._errands[computer].pop(ticket, None)
+            self.arrived.pop(path, None)
         raise ConnectionError
+
+    def _note_arrived(self, path: str, done: int, total: int) -> None:
+        self.arrived[path] = done / total if total else 0.0
+
+    def share_of(self, kind: str, photo: int) -> float:
+        """Return how much has come of a picture that is being brought now."""
+        con = self._open()
+        try:
+            row = con.execute("SELECT hash FROM photos WHERE id = ?", (photo,)).fetchone()
+        finally:
+            con.close()
+        return self.arrived.get(f"picture/{kind}/{row[0].hex()}", 0.0) if row and row[0] else 0.0
 
     def _comes(self, computer: str) -> bool:
         """Tell whether a computer is coming to see what is wanted of it."""
@@ -1436,6 +1485,7 @@ class Sharing:
 
     def _take_to(self, computer: str, pair: dict, ticket: str, path: str) -> None:
         """Take a photo to who has asked for it, in parts, as a video may be very long."""
+        part = re.fullmatch(r"piece/([0-9a-f]{64})\?at=(\d{1,15})", str(path))
         asked = re.fullmatch(
             r"picture/(thumb|preview|face|file)/([0-9a-f]{64})(?:\?box=([\d.,-]{1,80}))?", str(path)
         )
@@ -1443,22 +1493,30 @@ class Sharing:
         if asked:
             with contextlib.suppress(HTTPException):
                 found = self._find_picture(computer, asked[1], asked[2], asked[3] or "")
+        if part:
+            with contextlib.suppress(HTTPException):
+                found = self._find_picture(computer, "file", part[1])
         way = safe.opener(self._me, pair["key"])
         url = f"https://{pair['ip']}:{pair.get('port', 8123) + 1}/compartir/{pair['key']}/errand/"
         url += urllib.parse.quote(str(ticket), "")
         size = found.stat().st_size if found else 0
+        total, plays = size, bool(part and found) and _plays(found)
         with found.open("rb") if found else contextlib.nullcontext() as file:
             sent, more = 0, True
+            if part and file:
+                file.seek(int(part[2]))
+                size = 0  # only one part of it
             while more:
                 piece = file.read(PART) if file else b""
                 sent += len(piece)
                 more = bool(piece) and sent < size
-                how = f"?last={int(not more)}&missing={int(not found)}"
+                how = f"?last={int(not more)}&missing={int(not found)}&total={total}"
+                how += f"&plays={int(plays)}"
                 kind = {"Content-Type": "application/octet-stream"}
                 request = urllib.request.Request(url + how, piece, kind)
                 way.open(request, timeout=60).close()
 
-    def _get(self, pair: dict, path: str, to: Path | None = None) -> bytes | None:
+    def _get(self, pair: dict, path: str, to: Path | None = None) -> Piece:
         """Ask for a file. It only goes to who can talk without being heard."""
         if not pair.get("safe"):
             raise ConnectionError
@@ -1467,15 +1525,24 @@ class Sharing:
         url = f"https://{pair['ip']}:{pair.get('port', 8123) + 1}/compartir/{pair['key']}/{path}"
         try:
             with safe.opener(self._me, pair["key"]).open(url, timeout=30) as answer:
-                if not to:
-                    return answer.read(guard.MOST_KNOWN)
-                with to.open("wb") as target:
-                    shutil.copyfileobj(answer, target, 1 << 20)
-                return b""
+                plays = answer.headers.get("X-Plays") == "1"
+                long = int(answer.headers.get("Content-Length") or 0)
+                total = int(answer.headers.get("X-Total") or long)
+                if to:
+                    with to.open("wb") as target:
+                        shutil.copyfileobj(answer, target, 1 << 20)
+                    return Piece(b"", total, plays)
+                data = bytearray()
+                while (piece := answer.read(1 << 16)) and len(data) < guard.MOST_KNOWN:
+                    data += piece
+                    self._note_arrived(path, len(data), long)
+                return Piece(bytes(data), total, plays)
         except urllib.error.HTTPError as error:
             raise ShareError(OLD) from error
         except OSError as error:
             raise ConnectionError(str(error)) from None
+        finally:
+            self.arrived.pop(path, None)
 
     def _reach(self, computer: str, pair: dict) -> bool:
         """Tell whether a computer answers, looking for it if it has another address."""
@@ -1943,6 +2010,14 @@ class Sharing:
                 with contextlib.suppress(ShareError, ConnectionError):  # an older one: in its round
                     here = f"showing?watching={int(self.showing())}"
                     self._hear(computer, bool(self._ask(pair, here)))
+
+
+@lru_cache(64)
+def _plays(path: Path) -> bool:
+    try:
+        return plays_anywhere(path)
+    except (OSError, ValueError, LookupError):  # it is damaged, or has no picture
+        return False
 
 
 def _seen_from_here(page: str, ip: str) -> str:
