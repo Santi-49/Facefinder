@@ -17,6 +17,8 @@ from pathlib import Path
 WIDE, HIGH = 380, 176  # before the scale of the screen
 USUAL = 12.0  # seconds, the first time
 MOST = 120  # seconds, in case nobody closes it
+LONGEST = 30.0  # seconds: longer than this, something went wrong and nothing is learnt from it
+LATEST = 3  # times that are looked at
 TELLS = {  # what is being done, and until which of the steps of starts.py
     "program": "Abriendo el programa",
     "prepared": "Abriendo tus datos",
@@ -48,15 +50,24 @@ def close() -> None:
 
 
 def read_times(folder: Path) -> dict[str, float]:
-    """Return when each step was done the last time that it was opened with a window."""
+    """Return when each step was done, in the quickest of the last times it had a window.
+
+    With the quickest, it goes slower near the end if this time takes longer. With a slow one, the
+    window would come when it has hardly begun.
+    """
+    found = []
     try:
-        for one in reversed(json.loads((folder / "starts.json").read_text("utf-8"))):
+        for one in json.loads((folder / "starts.json").read_text("utf-8")):
             if not one["hidden"] and "bar" in one["steps"]:
                 steps = one["steps"]
-                last = steps.get("photos", steps["bar"] * 1.2)
-                return {step: float(steps.get(step, last)) for step in TELLS} | {"drawn": last}
+                last = float(steps.get("photos", steps["bar"] * 1.2))
+                found.append({step: float(steps.get(step, last)) for step in TELLS})
+                found[-1]["drawn"] = last
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         pass
+    found = [one for one in found[-LATEST:] if one["drawn"] <= LONGEST]
+    if found:
+        return min(found, key=lambda one: one["drawn"])
     return {"program": USUAL * 0.5, "prepared": USUAL * 0.6, "bar": USUAL * 0.9, "drawn": USUAL}
 
 

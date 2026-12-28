@@ -33,6 +33,17 @@ def test_it_learns_how_long_it_took_the_last_time(tmp_path):
     assert (found["program"], found["bar"], found["drawn"]) == (1.0, 3.0, 4.0)
 
 
+def test_a_time_that_went_wrong_does_not_make_it_slow(tmp_path):
+    told = [
+        {"hidden": False, "steps": {"program": 1.0, "prepared": 2.0, "bar": bar, "photos": bar + 1}}
+        for bar in (4.0, 8.0, 6.0, 265.0)
+    ]
+    (tmp_path / "starts.json").write_text(json.dumps(told), "utf-8")
+    assert splash.read_times(tmp_path)["drawn"] == 7.0
+    (tmp_path / "starts.json").write_text(json.dumps(told[-1:]), "utf-8")
+    assert splash.read_times(tmp_path)["drawn"] == splash.USUAL
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="it is a window of Windows")
 def test_the_window_comes_and_goes(tmp_path):
     import ctypes
