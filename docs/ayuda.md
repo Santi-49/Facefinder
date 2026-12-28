@@ -93,6 +93,8 @@ ordenador: sigue donde lo dejó.
 | Compartirlo todo con otro ordenador | «Biblioteca», «Otros ordenadores de casa», «Emparejar» |
 | Leer cómo funciona todo | «Ajustes», «Cómo funciona» |
 | Preguntar una duda a un asistente de IA | «Ajustes», «Copiar para un asistente», y pégalo allí |
+| Guardar un informe de lo que falla o va lento | «Ajustes», «Avanzado», «Guardar el informe». Queda en Imágenes, en la carpeta Facefinder, para pasarlo a quien te ayude. Lleva los errores y cuánto tarda en abrirse. No lleva fotos, y se quitan los nombres, las carpetas y las claves |
+| Saber cuánto tarda en abrirse | «Ajustes», «Avanzado» |
 | Buscar una versión nueva | «Ajustes», «Versión» |
 | Que se miren solas las fotos nuevas | «Ajustes», «Fotos nuevas». De serie, tras cinco minutos sin tocar el ordenador y si está enchufado. Al tocarlo, para |
 | Ver las fotos de otro ordenador | Emparéjalos. Salen en «Fotos» con una nube. Tachada, ese ordenador no contesta |

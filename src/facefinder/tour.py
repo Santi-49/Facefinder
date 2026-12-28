@@ -470,7 +470,8 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
         + "<h2>Al cerrar la ventana</h2>" + _switch("Seguir en segundo plano|Cerrarse", 2)
         + "<h2>Versión</h2>" + _btn("Buscar actualizaciones", 3)
         + "<h2>Ayuda</h2>"
-        + _row(_btn("Ver el tutorial", 4, "main"), _btn("Cómo funciona", 5), _btn("Copiar para un asistente", 6)),
+        + _row(_btn("Ver el tutorial", 4, "main"), _btn("Cómo funciona", 5), _btn("Copiar para un asistente", 6))
+        + "<h2>Avanzado</h2>" + _btn("Guardar el informe", 7),
         (
             ("Nombre de este ordenador", "Así lo ven los otros de casa."),
             ("Al cerrar la ventana", "En segundo plano, la tele sigue con sus fotos. Gasta muy poco."),
@@ -478,6 +479,7 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
             ("Ver el tutorial", "Vuelve a empezar este."),
             ("Cómo funciona", "Todo explicado por temas, y qué tiene que estar encendido."),
             ("Copiar para un asistente", "Copia lo que hace Facefinder para preguntarle una duda a una IA. No lleva fotos ni nombres."),
+            ("Guardar el informe", "Si algo falla o va lento, para pasárselo a quien te ayude, sin fotos ni nombres."),
         ),
     ),
 )  # fmt: skip
