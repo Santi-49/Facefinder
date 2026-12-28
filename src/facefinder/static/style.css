@@ -320,13 +320,16 @@ body:has(.bar:not(.note)) .bar.note { bottom: 98px; } body:has(.bar:not(.note)) 
 .wheel { position: relative; flex-wrap: nowrap; gap: 28px; margin-bottom: 18px; } .wheel > :first-child { position: relative; flex: none; display: grid; place-items: center; width: 116px; height: 116px; }
 .wheel .ring { position: absolute; inset: 0; width: 116px; height: 116px; mask: radial-gradient(circle, transparent 48px, #000 49px); } .wheel b { font-size: 24px; font-weight: 600; } .wheel h1 { margin: 0 0 6px; }
 /* What is seen at once when changing the page, until it comes */
-.going > :not(.bones) { display: none; } .bones { animation: going 1.1s ease-in-out infinite alternate; } .bones i { display: block; flex: 0 1 auto; max-width: 100%; background: var(--soft); } .bones u { flex: 1; }
-.bones div { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; } .bones .work { display: block; } .bones .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px; } .bones .years { align-items: flex-end; gap: 4px; height: 74px; }
-.bones .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 34px 36px; align-items: start; } .bones .cards.trips { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 28px 20px; } .bones .cards span, .bones .line span { display: grid; gap: 9px; min-width: 0; } .bones .cards div { gap: 6px; margin: 0; }
-.bones .line { padding: 14px 0; margin: 0; border-top: 1px solid var(--line); } .bones .line + div:not(.line) { margin-top: 14px; }
-.bones .saver { display: grid; grid-template-columns: minmax(0, 735px) minmax(0, 1fr); gap: 32px; align-items: start; } .bones .saver > span { display: grid; gap: 14px; } .bones .next { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-@media (max-width: 800px) { .bones .cards, .bones .saver { grid-template-columns: 1fr; } .bones .grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); } }
-@keyframes going { to { opacity: .55; } } @media (prefers-reduced-motion: reduce) { .bones { animation: none; } }
+.going > :not(.bones) { display: none; } .bones i { display: block; flex: 0 1 auto; max-width: 100%; background: var(--soft); animation: going 1.1s ease-in-out infinite alternate; } .bones u { flex: 1; }
+.bone-row { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; } .bone-years { display: flex; align-items: flex-end; gap: 4px; height: 74px; margin-bottom: 40px; }
+.bones > h1 { margin: 34px 0 12px; } .bones .work > h2:not(.gap) { margin: 48px 0 14px; } .bones .work > p:empty { height: 14px; } .bones .work > p.mute { margin-bottom: 12px; } .bones .work > .bone-line + .bone-row { margin-top: 10px; }
+.bone-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px; }
+.bone-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 34px 36px; align-items: start; } .bone-cards.trips { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 28px 20px; }
+.bone-cards span, .bone-line span { display: grid; gap: 9px; min-width: 0; } .bone-cards .bone-row { gap: 6px; margin: 0; }
+.bone-line { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); }
+.bone-saver { display: grid; grid-template-columns: minmax(0, 735px) minmax(0, 1fr); gap: 32px; align-items: start; } .bone-saver > span { display: grid; gap: 14px; } .bone-next { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 800px) { .bone-cards, .bone-saver { grid-template-columns: 1fr; } .bone-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); } }
+@keyframes going { to { opacity: .55; } } @media (prefers-reduced-motion: reduce) { .bones i { animation: none; } }
 a.who { color: inherit; text-decoration: none; }
 .more-menu, .family-menu { padding: 8px; border-radius: 14px; background: var(--bg) !important; color: var(--ink); border: 1px solid var(--line); box-shadow: 0 8px 30px rgb(0 0 0 / .2); }
 .more-menu p { max-width: 260px; margin: 6px 14px 8px; font-size: 15px; }
