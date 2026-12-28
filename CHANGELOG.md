@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.47.0](https://github.com/Santi-49/Facefinder/compare/v1.46.0...v1.47.0) (2026-12-28)
+
+
+### Features
+
+* recover the last good copy if the data is damaged, and say the errors in plain words ([f846911](https://github.com/Santi-49/Facefinder/commit/f8469118676b32eecd60ef967d9d42617e6f33fa))
+* say calmly what is not connected, and keep the details for whoever asks ([5809f81](https://github.com/Santi-49/Facefinder/commit/5809f812cf5a4d94a1b5d21c686bfee2f94834b6))
+
+
+### Bug Fixes
+
+* use only the models that are expected, and always the same version ([3ae185a](https://github.com/Santi-49/Facefinder/commit/3ae185abf8ed05c84bcbdb29ce5285621462f8b7))
+
+
+### Documentation
+
+* security, and what to do when something is not connected ([605d9cf](https://github.com/Santi-49/Facefinder/commit/605d9cfb786c667b5047e4bd206991dc103a5e05))
+
 ## [1.46.0](https://github.com/Santi-49/Facefinder/compare/v1.45.0...v1.46.0) (2026-12-28)
 
 
