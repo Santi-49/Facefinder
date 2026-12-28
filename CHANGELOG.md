@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.50.1](https://github.com/Santi-49/Facefinder/compare/v1.50.0...v1.50.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* the first page opens without waiting for the landscapes ([dfa316b](https://github.com/Santi-49/Facefinder/commit/dfa316b725b28c5a2a4f58f2c82841d4a1673659))
+
 ## [1.50.0](https://github.com/Santi-49/Facefinder/compare/v1.49.0...v1.50.0) (2026-12-28)
 
 
