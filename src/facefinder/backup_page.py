@@ -119,6 +119,7 @@ class Copier:
             if self.after:
                 self.after()
         finally:
+            log.info("The backup ends: %d of %d", self.done, self.total)
             self.after = None
             self.ended += 1
             con.close()

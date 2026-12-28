@@ -3,9 +3,14 @@
 import json
 import logging
 import threading
+import time
 import zipfile
 
 import pytest
+from starlette.applications import Starlette
+from starlette.responses import PlainTextResponse
+from starlette.routing import Route
+from starlette.testclient import TestClient
 
 from facefinder import journal, report, starts
 
@@ -124,3 +129,41 @@ def test_the_times_of_opening_are_kept_and_say_how_it_ended(tmp_path, caplog):
 
 def test_the_memory_that_it_uses_is_known():
     assert 10 < journal.memory() < 20_000
+
+
+def test_the_log_never_grows_more_than_it_should(tmp_path, quiet, monkeypatch):
+    monkeypatch.setattr(journal, "LARGEST", 20_000)
+    journal.keep(tmp_path)
+    log = logging.getLogger("facefinder.test")
+    for number in range(5000):
+        log.info("Something else happens: %d", number)
+    (tmp_path / journal.CRASHES).write_text("x" * 30_000)
+    journal.Use(tmp_path / journal.CRASHES).note("in the background")
+    files = list(tmp_path.iterdir())
+    assert len(files) <= journal.OLDER + 2
+    assert sum(file.stat().st_size for file in files) <= 20_000 * (journal.OLDER + 1)
+
+
+def test_only_what_changes_is_written(caplog):
+    caplog.set_level(logging.INFO)
+    now = {"Television": "watching", "Guests": 0}
+    events = journal.Events(lambda: dict(now))
+    for _ in range(10):
+        events.note()
+    assert len(caplog.records) == 2
+    now["Guests"] = 3
+    events.note()
+    assert len(caplog.records) == 3
+    assert "Guests: 3, after 0 s of 0" in caplog.text
+
+
+def test_an_answer_that_takes_long_is_written(caplog, monkeypatch):
+    app = Starlette(routes=[
+        Route("/slow/{key}/{rest}", lambda _: time.sleep(0.05) or PlainTextResponse("")),
+        Route("/quick", lambda _: PlainTextResponse("")),
+    ])  # fmt: skip
+    client = TestClient(journal.Slow(app))
+    monkeypatch.setattr(journal, "SLOW", 0.04)
+    client.get("/slow/a/b")
+    client.get("/quick")
+    assert "s: /slow/a" in caplog.text and "quick" not in caplog.text

@@ -696,6 +696,31 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
         ui.run_javascript(f"import('{script}')")
 
 
+def _look_around(lib: Library, saver: Saver) -> dict[str, object]:
+    """Return how everything is, for the log. It asks nobody, so it costs nothing."""
+    work, updater, counts = lib.work, lib.updater, lib.work.counts
+    settings, sharing = saver.settings, lib.sharing
+    copier, filler = lib.copier, lib.filler
+    seen = {
+        "Work": work.state if work.running else "idle",
+        "Window": "open" if lib.has_window() else "closed",
+        "Screensaver": "on" if settings.on else "off",
+        "Television": "watching" if saver.is_watched else "not watching",
+        "Guests": len(settings.guests),
+        "Folders that are away": len(lib.absent),
+        "Disks": sum(disk.here for disk in lib.externals),
+        "Computers that do not answer": sharing.count_off() if sharing else 0,
+        "Backup": copier.doing if copier and copier.running else "idle",
+        "Disk of the television": "being filled" if filler and filler.running else "idle",
+    }
+    if not work.running:
+        seen["Photos"] = f"{counts[db.DONE]} done, {counts[db.PENDING]} pending"
+    if updater:
+        coming = f"downloading {updater.coming[0]}" if updater.coming else "none"
+        seen["Update"] = f"ready {updater.ready[0]}" if updater.ready else coming
+    return seen
+
+
 def _say_doing(lib: Library, saver: Saver) -> str:
     """Return what the program is busy with, for the log."""
     doing = [
@@ -841,7 +866,9 @@ def _launch(native: bool, hidden: bool) -> None:
     app.on_startup(lambda: setattr(app.state, "opened", True))
     app.on_startup(lambda: start.reach("ready"))
     app.on_exception(lambda error: log.error("A page failed", exc_info=error))
-    use = journal.Use()
+    use = journal.Use(config.CACHE_DIR / journal.CRASHES)
+    events = journal.Events(lambda: _look_around(lib, saver))
+    app.timer(journal.LOOK_EVERY, events.note)
     app.timer(journal.NOTE_EVERY, lambda: use.note(_say_doing(lib, saver)), immediate=False)
     listen_to_pages(start)
     app.on_startup(lambda: stall.watch(core.loop))
@@ -850,6 +877,7 @@ def _launch(native: bool, hidden: bool) -> None:
     app.on_shutdown(saver.keep_place)
     app.on_shutdown(start.close)
     app.add_middleware(guard.OnlyHere)
+    app.add_middleware(journal.Slow)
     build_door(lib)
     native = native and sys.platform == "win32" and bool(importlib.util.find_spec("webview"))
     port = find_open_port() if native else 8090

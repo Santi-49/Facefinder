@@ -1012,6 +1012,7 @@ class Saver:
 
     def change(self, **values) -> None:
         """Change some settings."""
+        log.info("Settings changed: %s", ", ".join(sorted(values)))
         with self._lock:
             for name, value in self._checked(values).items():
                 setattr(self.settings, name, value)

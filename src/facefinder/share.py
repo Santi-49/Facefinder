@@ -1537,6 +1537,10 @@ class Sharing:
             for computer in self.pairs()
         )
 
+    def count_off(self) -> int:
+        """Return how many did not answer the last time, without asking anybody."""
+        return len(self._off)
+
     def list_off(self) -> list[str]:
         """Return the names of the computers of the house that do not answer now."""
         return [pair["name"] for computer, pair in self.pairs().items() if computer in self._off]

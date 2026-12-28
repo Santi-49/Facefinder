@@ -8,8 +8,11 @@ import os
 import sys
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 from types import TracebackType
+
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 log = logging.getLogger(__name__)
 
@@ -19,6 +22,8 @@ LARGEST = 2_000_000  # bytes of each file
 OLDER = 3  # files, besides the one that is being written
 SAME = 5  # times that the same thing is written...
 WITHIN = 600  # ...in these seconds
+LOOK_EVERY = 5  # seconds between two looks at what the program is doing
+SLOW = 3  # seconds that nobody should wait for an answer
 NOTE_EVERY = 1800  # seconds between two notes of what it takes from the computer
 
 
@@ -119,10 +124,59 @@ def memory() -> int:
     return found.now // 1_000_000
 
 
+class Events:
+    """Notes what changes, as the television that begins or a disk that is unplugged.
+
+    It looks at everything in one place, instead of every part having to say it. While nothing
+    changes nothing is written, so a quiet week takes a few lines.
+    """
+
+    def __init__(self, look: Callable[[], dict[str, object]]) -> None:
+        self._look = look
+        self._before: dict[str, tuple[object, float]] = {}  # what there was, and since when
+
+    def note(self) -> None:
+        """Write what is not as it was the last time."""
+        now = time.monotonic()
+        for name, value in self._look().items():
+            before, since = self._before.get(name, (None, now))
+            if name in self._before and value == before:
+                continue
+            self._before[name] = value, now
+            if before is None:
+                log.info("%s: %s", name, value)
+            else:
+                log.info("%s: %s, after %.0f s of %s", name, value, now - since, before)
+
+
+class Slow:
+    """Notes the answers that take long, which is what somebody feels as a slow program."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Answer as always, looking at the clock."""
+        if scope["type"] != "http":
+            await self._app(scope, receive, send)
+            return
+        start = time.monotonic()
+
+        async def answer(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                seconds = time.monotonic() - start
+                if seconds > SLOW:
+                    log.warning("Slow, %.1f s: %s", seconds, "/".join(scope["path"].split("/")[:3]))
+            await send(message)
+
+        await self._app(scope, receive, answer)
+
+
 class Use:
     """Notes from time to time what the program takes from the computer."""
 
-    def __init__(self) -> None:
+    def __init__(self, crashes: Path) -> None:
+        self._crashes = crashes
         self._at, self._work = time.monotonic(), time.process_time()
 
     def note(self, doing: str) -> None:
@@ -130,4 +184,6 @@ class Use:
         now, work = time.monotonic(), time.process_time()
         share = (work - self._work) / max(now - self._at, 1) * 100
         self._at, self._work = now, work
+        if self._crashes.exists() and self._crashes.stat().st_size > LARGEST:
+            os.truncate(self._crashes, 0)  # the others are cut by themselves
         log.info("Memory %d MB, processor %.1f %% of a core. %s", memory(), share, doing)
