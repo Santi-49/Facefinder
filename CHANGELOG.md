@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.51.0](https://github.com/Santi-49/Facefinder/compare/v1.50.2...v1.51.0) (2026-12-28)
+
+
+### Features
+
+* the tabs always fit, and what comes from another computer is told apart ([d0efc60](https://github.com/Santi-49/Facefinder/commit/d0efc60dd37964781b9cdb7bbf257b72ed518c26))
+
+
+### Bug Fixes
+
+* learn how people grow from what another computer recognised, and nothing from blurred faces ([facbc19](https://github.com/Santi-49/Facefinder/commit/facbc19ffa1fe5168521f477c866fe91db25332b))
+* only one icon while it opens, with the progress over the window, which comes back after a sleep ([032bc80](https://github.com/Santi-49/Facefinder/commit/032bc802700d2720e390ae0bd187ab683997a39d))
+
 ## [1.50.2](https://github.com/Santi-49/Facefinder/compare/v1.50.1...v1.50.2) (2026-12-28)
 
 
