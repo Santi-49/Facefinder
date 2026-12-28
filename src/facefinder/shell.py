@@ -511,6 +511,8 @@ def page(lib: Library, here: str) -> ui.element:
              f"{GEAR}</a>")  # fmt: skip
         if lib.own_bar:
             html(WINDOW).classes("window")
+    if lib.sharing and lib.sharing.pairs():  # some pictures come from there: see app.js
+        ui.run_javascript("document.documentElement.dataset.house = 1")
     ui.run_javascript(  # in a narrow window not all of them fit
         "const here = document.querySelector('nav .here');"
         "if (here) here.parentElement.scrollLeft ="
@@ -528,11 +530,11 @@ def page(lib: Library, here: str) -> ui.element:
         if far_seen != lib.far:
             far_seen = lib.far
             said, why = faraway.say(far_seen)
-            image = icon("disk" if all(one.is_disk for one in far_seen) else "cloud-off")
+            image = icon("disk" if all(one.is_disk for one in far_seen) else "computer-off")
+            tip = escape(f"{said}\n{why}", quote=True)
             far.set_content(
-                f'<button type="button" class="info" data-tip="{escape(why, quote=True)}"'
-                f' aria-label="{escape(f"{said}. {why}", quote=True)}">{image}'
-                f"<span>{escape(said)}</span></button>"
+                f'<button type="button" class="info" data-tip="{tip}"'
+                f' aria-label="{escape(f"{said}. {why}", quote=True)}">{image}</button>'
                 if said
                 else ""
             )
@@ -554,7 +556,8 @@ def page(lib: Library, here: str) -> ui.element:
         elif work.running and work.state in ("starting", "indexing"):
             text = f"Procesando, {percent(done, total)}"
         elif work.running and work.state == "recognising":
-            text = "Reconociendo caras"
+            share = work.recognised * 100
+            text = f"Reconociendo caras, {share:.0f} %"
         elif sent := lib.sending():
             text = sent
         elif pending:

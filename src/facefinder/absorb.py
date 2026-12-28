@@ -7,6 +7,7 @@ The same person makes several groups, one for each age, before anybody names the
 import logging
 import sqlite3
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import pairwise
 
@@ -36,14 +37,14 @@ AGREE = 0.7  # part of the faces that have to be of that person one by one
 TOGETHER = 0.05
 
 
-def absorb(con: sqlite3.Connection) -> int:
+def absorb(con: sqlite3.Connection, going: Callable[[float], None] = lambda share: None) -> int:
     """Move the faces of the groups that are clearly somebody known. Return how many groups."""
     rows = con.execute(
         """SELECT f.id, f.person_id, f.photo_id, f.embedding, COALESCE(p.year, 0), f.source,
-                  COALESCE(f.score, 0) >= ? AND p.duration IS NULL
+                  COALESCE(f.score, 0) >= ? AND p.duration IS NULL, COALESCE(f.quality, ?) >= ?
            FROM faces f JOIN people n ON n.id = f.person_id AND NOT n.hidden
            LEFT JOIN photos p ON p.id = f.photo_id WHERE f.embedding IS NOT NULL""",
-        (LEARN,),
+        (LEARN, CLEAR, CLEAR),
     ).fetchall()
     names = dict(con.execute("SELECT id, name FROM people"))
     faces: defaultdict[int, list[int]] = defaultdict(list)
@@ -56,7 +57,7 @@ def absorb(con: sqlite3.Connection) -> int:
     known = [
         (row[1], row[3], row[4], row[5] != "auto")
         for row in rows
-        if is_named(names[row[1]]) and (row[5] != "auto" or row[6])
+        if row[7] and is_named(names[row[1]]) and (row[5] != "auto" or row[6])
     ]
     hidden = {person for (person,) in con.execute("SELECT id FROM people WHERE hidden")}
     known += [(*one, True) for one in read_told(con) if one[0] not in hidden]
@@ -79,7 +80,8 @@ def absorb(con: sqlite3.Connection) -> int:
     rejected = set(con.execute("SELECT face_id, person_id FROM rejections"))
 
     given = 0
-    for group in groups:
+    for i, group in enumerate(groups):
+        going(i / len(groups))
         here = faces[group]
         some = here[:: max(1, len(here) // SAMPLE)][:SAMPLE]
         vectors = from_blobs([rows[i][3] for i in some])
@@ -136,8 +138,9 @@ def candidates(con: sqlite3.Connection, person: int, many: int = 60) -> list[Can
         """SELECT f.embedding FROM faces f LEFT JOIN photos p ON p.id = f.photo_id
            WHERE f.person_id = ? AND f.embedding IS NOT NULL
              AND (f.source != 'auto' OR (f.score >= ? AND p.duration IS NULL))
+             AND COALESCE(f.quality, ?) >= ?
            ORDER BY f.source = 'auto', f.quality DESC LIMIT 400""",
-        (person, LEARN),
+        (person, LEARN, CLEAR, CLEAR),
     ).fetchall()
     examples += [(blob,) for one, blob, _ in read_told(con) if one == person]
     rows = con.execute(

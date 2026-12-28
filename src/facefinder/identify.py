@@ -3,13 +3,16 @@
 import logging
 import sqlite3
 import time
+from collections.abc import Callable
 from itertools import batched, pairwise
 from pathlib import Path
 
 import numpy as np
 
+from . import sync
 from .db import PHOTO, Photo, from_blobs, give_turn, person_id, to_blob
 from .engine import Engine, decode
+from .group import CLEAR
 from .index import PHOTOS
 from .people import is_named
 
@@ -131,7 +134,7 @@ def read_told(con: sqlite3.Connection) -> list[tuple[int, bytes, int]]:
                LEFT JOIN rejections r ON r.face_id = f.id AND r.person_id = e.person_id
                WHERE p.hash = e.hash AND (r.face_id IS NOT NULL
                    OR (f.person_id = e.person_id AND f.source != 'auto')))"""
-    ).fetchall()
+    ).fetchall() + sync.read_heard(con)
 
 
 def recognise(con: sqlite3.Connection, vectors: np.ndarray) -> list[int | None]:
@@ -140,8 +143,9 @@ def recognise(con: sqlite3.Connection, vectors: np.ndarray) -> list[int | None]:
         """SELECT f.person_id, f.embedding, COALESCE(p.year, 0), f.source != 'auto' FROM faces f
            LEFT JOIN photos p ON p.id = f.photo_id
            WHERE f.embedding IS NOT NULL AND f.person_id IS NOT NULL
-             AND (f.source != 'auto' OR (f.score >= ? AND p.duration IS NULL))""",
-        (LEARN,),
+             AND (f.source != 'auto' OR (f.score >= ? AND p.duration IS NULL))
+             AND COALESCE(f.quality, ?) >= ?""",
+        (LEARN, CLEAR, CLEAR),
     ).fetchall()
     rows += [(person, blob, year, 1) for person, blob, year in read_told(con)]
     if not rows or not len(vectors):
@@ -163,17 +167,26 @@ def recognise(con: sqlite3.Connection, vectors: np.ndarray) -> list[int | None]:
     return [int(people[b]) if s else None for b, s in zip(best, sure, strict=True)]
 
 
-def identify(con: sqlite3.Connection, threshold: float = THRESHOLD) -> int:
+def identify(
+    con: sqlite3.Connection,
+    threshold: float = THRESHOLD,
+    going: Callable[[float], None] = lambda share: None,
+) -> int:
     """Name every face that looks like a known person. Return how many have a name."""
+    turns = 0
     rows, looks = [], []
     for *row, look in con.execute(
         """SELECT f.id, f.photo_id, f.person_id, f.source, f.score, COALESCE(p.year, 0),
-                  p.duration IS NOT NULL, f.embedding
-           FROM faces f LEFT JOIN photos p ON p.id = f.photo_id WHERE f.embedding IS NOT NULL"""
+                  p.duration IS NOT NULL, COALESCE(f.quality, ?) >= ?, f.embedding
+           FROM faces f LEFT JOIN photos p ON p.id = f.photo_id WHERE f.embedding IS NOT NULL""",
+        (CLEAR, CLEAR),
     ):
         rows.append(row)
         looks.append(look)
-    trusted = np.array([row[3] in ("manual", "reference") for row in rows], bool)
+    # Faces that are blurred or lying down look like each other, whoever they are. With one of them
+    # as an example, somebody would get all the others
+    clear = np.array([bool(row[7]) for row in rows], bool)
+    trusted = np.array([row[3] in ("manual", "reference") for row in rows], bool) & clear
     told = read_told(con)
     if not rows or not (trusted.any() or told):
         return 0
@@ -211,7 +224,10 @@ def identify(con: sqlite3.Connection, threshold: float = THRESHOLD) -> int:
         groups = [slice(*ends) for ends in pairwise([*starts, len(whose)])]
         book = Yearbook(refs, whose, years[examples])
         told = []
+        nonlocal turns
+        turns += 1
         for first in range(0, len(rows), PART):
+            going((turns - 1 + first / len(rows)) / (ROUNDS + 1))
             vectors = pool[first : min(first + PART, len(rows))].astype(np.float32)
             chosen = choose_finalists(book.score(vectors))
             scores = np.full((len(vectors), len(people)), -1, np.float32)
@@ -225,13 +241,14 @@ def identify(con: sqlite3.Connection, threshold: float = THRESHOLD) -> int:
     owners = given
     for _ in range(ROUNDS):
         best, top, gap = compare(np.r_[owners, others])
-        learnt = (top >= LEARN) & (gap >= LEARN_MARGIN) & ~trusted & ~moving
+        learnt = (top >= LEARN) & (gap >= LEARN_MARGIN) & ~trusted & ~moving & clear
         if (np.where(learnt, people[best], given) == owners).all():
             break
         owners = np.where(learnt, people[best], given)
     sure = (top >= threshold) & (gap >= MARGIN)
     # An example only leaves its person when it clearly does not belong there
     sure |= trusted & (people[best] == given) & (top >= KEEP)
+    sure &= clear
 
     # Nobody appears twice in a photo: the best face keeps the name
     taken = {(row[1], row[2]) for row in rows if row[3] == "manual" and row[1]}

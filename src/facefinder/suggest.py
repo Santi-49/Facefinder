@@ -6,6 +6,7 @@ from itertools import groupby
 import numpy as np
 
 from .db import from_blobs
+from .group import CLEAR
 from .people import is_named
 
 LIKELY = 0.35
@@ -36,8 +37,9 @@ def suggest(con: sqlite3.Connection) -> int:
         """SELECT f.person_id, f.photo_id, f.embedding FROM faces f
            JOIN people n ON n.id = f.person_id
            WHERE f.embedding IS NOT NULL AND f.photo_id IS NOT NULL AND NOT n.hidden
-             AND f.source IN ('manual', 'reference')
-           ORDER BY f.person_id"""
+             AND f.source IN ('manual', 'reference') AND COALESCE(f.quality, ?) >= ?
+           ORDER BY f.person_id""",
+        (CLEAR, CLEAR),
     ).fetchall()
     names = dict(con.execute("SELECT id, name FROM people"))
     answered = set(con.execute("SELECT a, b FROM different"))

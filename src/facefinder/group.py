@@ -1,6 +1,7 @@
 """Gather the faces that nobody has named yet into groups of the same person."""
 
 import sqlite3
+from collections.abc import Callable
 
 import numpy as np
 
@@ -16,16 +17,20 @@ MIN_WIDTH = 40
 CLEAR = 17.5
 
 
-def cluster(vectors: np.ndarray, min_faces: int = MIN_FACES) -> list[np.ndarray]:
+def cluster(
+    vectors: np.ndarray,
+    min_faces: int = MIN_FACES,
+    going: Callable[[float], None] = lambda share: None,
+) -> list[np.ndarray]:
     """Group similar vectors, starting from those with most neighbours.
 
     Faces only join a group through its first face, so two people never end up
     together because of a chain of lookalikes.
     """
-    counts = np.concatenate(
-        [(vectors[i : i + 1000] @ vectors.T >= SAME).sum(axis=1)
-         for i in range(0, len(vectors), 1000)] or [np.zeros(0, int)]
-    )  # fmt: skip
+    counts = np.zeros(len(vectors), int)
+    for i in range(0, len(vectors), 1000):
+        going(i / len(vectors))
+        counts[i : i + 1000] = (vectors[i : i + 1000] @ vectors.T >= SAME).sum(axis=1)
     free = np.ones(len(vectors), bool)
     groups = []
     for seed in np.argsort(-counts, kind="stable"):
@@ -56,7 +61,9 @@ def _centre(vectors: np.ndarray) -> np.ndarray:
     return mean / np.linalg.norm(mean)
 
 
-def group_unnamed(con: sqlite3.Connection) -> int:
+def group_unnamed(
+    con: sqlite3.Connection, going: Callable[[float], None] = lambda share: None
+) -> int:
     """Create a group for each unknown person seen several times. Return how many."""
     with con:
         con.execute(
@@ -73,7 +80,7 @@ def group_unnamed(con: sqlite3.Connection) -> int:
              AND COALESCE(quality, ?) >= ?""",
         (MIN_WIDTH, CLEAR, CLEAR),
     ).fetchall()
-    groups = cluster(from_blobs([row[1] for row in rows])) if rows else []
+    groups = cluster(from_blobs([row[1] for row in rows]), going=going) if rows else []
     with con:
         con.execute(
             "DELETE FROM people WHERE name GLOB 'Grupo [0-9]*'"

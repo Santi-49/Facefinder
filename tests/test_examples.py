@@ -189,3 +189,60 @@ def test_a_few_faces_of_each_year_are_told(house):
     years = [year for year, *_ in told]
     assert set(years) == {0, 2012, 2013}  # what the program recognised is not told
     assert years.count(2012) == sync.SHARED * 2  # of the two people
+
+
+def test_somebody_is_known_in_the_years_that_only_another_computer_recognised(con):
+    """What was vouched for is of when they were a child: see read_heard."""
+    ana = db.person_id(con, "Ana", create=True)
+    for i in range(5):
+        add_face(con, f"child{i}.jpg", unit(1, 0.4, i), ana, "manual", 2005)
+    con.commit()
+    sync.turn_on(con)
+    sync.write_message(con)
+    uid = con.execute("SELECT uid FROM sync_people WHERE person_id = ?", (ana,)).fetchone()[0]
+
+    def grown(i: int, told: bool, origin: str = "other") -> int:
+        face = add_face(con, f"grown{i}.jpg", unit(2, 0.4, 50 + i), None, None, 2026)
+        digest = i.to_bytes(32, "big")
+        con.execute(
+            "UPDATE photos SET hash = ? WHERE id = (SELECT photo_id FROM faces WHERE id = ?)",
+            (digest, face),
+        )
+        con.execute("UPDATE faces SET x=1, y=2, w=90, h=90, quality=22 WHERE id = ?", (face,))
+        if told:
+            con.execute(
+                "INSERT INTO sync_records VALUES ('face', ?, ?, 0, 1, ?)",
+                (f"{digest.hex()}:1,2,90,90", json.dumps({"person": uid}), origin),
+            )
+        return face
+
+    for i in range(6):
+        grown(i, told=True)
+    new = grown(9, told=False)
+    con.commit()
+    assert len(sync.read_heard(con)) == 6
+    identify(con)
+    assert person_of(con, new) == ana
+    # Who has recognised somebody most does not learn it from the others
+    for i in range(20, 30):
+        grown(i, told=True, origin=con.execute(
+            "SELECT value FROM settings WHERE key = 'sync_id'").fetchone()[0])  # fmt: skip
+    assert sync.read_heard(con) == []
+
+
+def test_a_blurred_face_teaches_nothing_and_has_no_name(con, family):
+    ana, _ = family
+    blurred = [add_face(con, f"blur{i}.jpg", unit(7, 0.3, i)) for i in range(6)]
+    con.executemany("UPDATE faces SET quality = 11 WHERE id = ?", [(face,) for face in blurred])
+    con.execute("UPDATE faces SET person_id = ?, source = 'manual' WHERE id = ?", (ana, blurred[0]))
+    like_them = add_face(con, "clear.jpg", unit(7, 0.3, 90))
+    con.commit()
+    identify(con)
+    assert person_of(con, blurred[0]) == ana  # what the user says stays
+    assert all(person_of(con, face) is None for face in [*blurred[1:], like_them])
+
+
+def test_it_says_how_much_is_recognised(con, family):
+    said = []
+    identify(con, going=said.append)
+    assert said == sorted(said) and all(0 <= share < 1 for share in said) and said

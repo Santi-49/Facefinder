@@ -8,6 +8,7 @@ import threading
 import time
 import urllib.error
 from collections import deque
+from collections.abc import Callable
 from pathlib import Path
 
 from . import db, polite
@@ -29,7 +30,7 @@ from .sync import is_on, name_faces
 
 log = logging.getLogger(__name__)
 
-METHOD = 3  # raised when the way to recognise the faces gets better, to do it again
+METHOD = 4  # raised when the way to recognise the faces gets better, to do it again
 MOST_WAIT = 15  # seconds left to the screensaver between two batches
 REVIEW_EVERY = 5000  # photos between two rounds of recognition
 TRIES, BUSY = 5, 10  # times that it goes on if the database is busy, and seconds between them
@@ -64,6 +65,7 @@ class Processor:
         self._stop = threading.Event()
         self.state = "idle"  # idle, scanning, sharing, recalling, starting, indexing, recognising
         self.error = ""
+        self.recognised = 0.0  # how much is done, from 0 to 1, while it recognises
         self.counts = {db.PENDING: 0, db.DONE: 0, db.UNREADABLE: 0}
         self.work = (0, 0, 0)  # photos and videos pending, and the size of those videos
         self.speed = 0.0  # photos per second
@@ -294,14 +296,25 @@ class Processor:
         self.state = "recognising"
         self._corrected = False
         self._remember(con, unrecognised=1)  # if it is closed before the end, it is done later
+        self.recognised = 0.0
+
+        def part(start: float, end: float) -> Callable[[float], None]:
+            """Return what a step calls, for the whole to go on from one to the next."""
+
+            def going(share: float) -> None:
+                self.recognised = start + (end - start) * share
+
+            return going
+
         stack_photos(con)
-        absorb(con)
-        identify(con)
+        absorb(con, part(0.02, 0.1))
+        identify(con, going=part(0.1, 0.8))
         if self.is_alone() and is_on(
             con
         ):  # others of the house may have said who somebody is, before it was here
             name_faces(con)
-        group_unnamed(con)
+        group_unnamed(con, part(0.8, 0.95))
+        part(0.95, 1)(0)
         suggest(con)
         db.choose_covers(con)
         self._remember(con, unrecognised=0, method=METHOD)

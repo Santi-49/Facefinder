@@ -413,7 +413,7 @@ def test_learns_from_the_corrections_without_ending_the_work(con, photos, tmp_pa
     monkeypatch.setattr("facefinder.processing.Looker", lambda models: FakeLooker())
     monkeypatch.setattr("facefinder.processing.LEARN_EVERY", 0)
     monkeypatch.setattr(
-        "facefinder.processing.identify", lambda con: rounds.append(work.counts[db.PENDING])
+        "facefinder.processing.identify", lambda con, going: rounds.append(work.counts[db.PENDING])
     )
     add_folder(con, photos)
     path = tmp_path / "faces.db"

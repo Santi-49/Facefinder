@@ -1767,6 +1767,7 @@ def processing_page(lib: Library) -> None:
             broken, total = work.counts[db.UNREADABLE], sum(work.counts.values())
             share = done / total * 100 if total else 0
             indexing = work.running and work.state in ("sharing", "starting", "indexing")
+            naming = work.running and work.state == "recognising" and not pending
             if work.running and work.state in ("sharing", "recalling"):
                 synchronising()
                 return
@@ -1774,6 +1775,9 @@ def processing_page(lib: Library) -> None:
                 title = "Buscando tus fotos…" if work.running else "Añade una carpeta con fotos"
             elif pending:
                 title = f"Procesado el {percent(done, total)}"
+            elif naming:  # nothing is left to open: only to know who is who
+                share = work.recognised * 100
+                title = f"Reconociendo caras, {share:.0f} %"
             else:
                 title = "Todo está procesado"
             html(title + (info(" ".join(explain_work(indexing))) if pending else ""), "h1")
@@ -1783,6 +1787,8 @@ def processing_page(lib: Library) -> None:
             left += [count(videos, "vídeo", "vídeos")] if videos else []
             everything = count(done, "foto o vídeo", "fotos y vídeos")
             text = f"Faltan {' y '.join(left)}." if left else f"{everything}."
+            if naming:
+                text += " Ya están todas, y se está viendo quién sale en cada una."
             html(f"{text} {remaining(pending)}", "p")
             if pending and (indexing or not work.running):
                 html("Puedes seguir usando Facefinder o apagar el ordenador: sigue donde lo dejó."
@@ -1914,7 +1920,7 @@ def processing_page(lib: Library) -> None:
             if work.state == "scanning":
                 return "Buscando fotos nuevas…"
             if work.state == "recognising":
-                return "Reconociendo las caras…"
+                return "Reconociendo las caras…" if pending else ""
             if work.state == "starting":
                 return "Preparando el reconocimiento…"
             if not pending:
@@ -1986,6 +1992,7 @@ def processing_page(lib: Library) -> None:
                 work.stopping,
                 tuple(work.counts.values()),
                 work.error,
+                round(work.recognised, 2),
                 lib.fetcher and lib.fetcher.text,
                 lib.sharing and lib.sharing.going and round(lib.sharing.going.share, 2),
             )

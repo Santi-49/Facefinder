@@ -32,6 +32,7 @@ from . import safe
 from .db import HOUSE, from_blobs, give_turn, read_setting, to_blob
 from .families import replace
 from .folders import is_theirs
+from .group import CLEAR
 from .people import is_named
 from .places import fold
 
@@ -39,6 +40,8 @@ log = logging.getLogger(__name__)
 
 VERSION = 1
 SHARED = 3  # faces of each person and year that are told, as examples to recognise them
+HEARD = 10  # the same, of those that another computer recognised by itself
+HEARD_LEAST = 3  # with fewer in a year, a mistake would look as typical as the rest
 NAME = "facefinder-"  # of the files in the shared folder
 MOST_LATE = 3600_000  # milliseconds between two clocks. Beyond that, 'last' means nothing
 ALIKE = 0.5  # two people with the same name and faces at least this alike are the same
@@ -1108,9 +1111,11 @@ def _find_wrong(con: sqlite3.Connection, root: dict[str, str], here: dict[str, i
     """
     there: dict[str, list[tuple]] = {}
     for digest, *face in con.execute(
-        "SELECT p.hash, f.id, f.person_id, f.source, f.x, f.y, f.w, f.h, f.second"
+        "SELECT p.hash, f.id, f.person_id, f.source, f.x, f.y, f.w, f.h, f.second,"
+        " COALESCE(f.quality, ?) < ?"
         " FROM faces f"
-        " JOIN photos p ON p.id = f.photo_id WHERE p.hash NOTNULL AND f.w > 0"
+        " JOIN photos p ON p.id = f.photo_id WHERE p.hash NOTNULL AND f.w > 0",
+        (CLEAR, CLEAR),
     ):
         there.setdefault(digest.hex(), []).append(tuple(face))
     best: dict[tuple, Record] = {}
@@ -1120,8 +1125,10 @@ def _find_wrong(con: sqlite3.Connection, root: dict[str, str], here: dict[str, i
             continue  # a guess of somebody who is not there any more
         box = _box(record.key)
         faces = there.get(record.key.partition(":")[0], ())
-        found = max(faces, key=lambda face: _overlap(_place(face[3:]), box), default=None)
-        if found and _overlap(_place(found[3:]), box) >= OVERLAP:
+        found = max(faces, key=lambda face: _overlap(_place(face[3:-1]), box), default=None)
+        if found and _overlap(_place(found[3:-1]), box) >= OVERLAP:
+            if found[-1] and not record.manual:
+                continue  # too blurred to say whose it is, although an older version did
             best[found] = max(best.get(found, record), record, key=lambda record: record.rank)
     named = set(here.values())
     wrong = []
@@ -1200,6 +1207,54 @@ def _look_alike(con: sqlite3.Connection, one: str, other: str) -> bool:
 # The faces that teach the other computers who somebody is
 
 
+def read_heard(con: sqlite3.Connection) -> list[tuple[int, bytes, int]]:
+    """Return some faces that another computer recognised: person, embedding and year.
+
+    Those that somebody vouches for may all be of when a person was a child. Each person is only
+    learnt from the computer that has recognised them most, so that two of them never go on
+    convincing each other of a mistake. Of each year, only the faces most like the rest are used.
+    """
+    if not is_on(con):
+        return []
+    root = _find_roots(con)
+    here = {root(uid): person for uid, person in con.execute("SELECT * FROM sync_people")}
+    known = {person for (person,) in con.execute("SELECT id FROM people")}
+    told: dict[tuple[int, str], int] = {}
+    for uid, origin, many in con.execute(
+        "SELECT json_extract(value, '$.person'), origin, COUNT(*) FROM sync_records"
+        " WHERE kind = 'face' AND NOT manual AND value != 'null' GROUP BY 1, 2"
+    ):
+        if (person := here.get(root(uid))) in known:
+            told[person, origin] = told.get((person, origin), 0) + many
+    leads: dict[int, tuple[int, str]] = {}
+    for (person, origin), many in told.items():
+        leads[person] = max(leads.get(person, (0, "")), (many, origin))
+    me = _get(con, "sync_id", "")
+    rejected = set(con.execute("SELECT face_id, person_id FROM rejections"))
+    years: dict[tuple[int, int], list[bytes]] = {}
+    for face, uid, origin, year, look in con.execute(
+        """SELECT f.id, json_extract(r.value, '$.person'), r.origin, COALESCE(p.year, 0),
+                  f.embedding
+           FROM faces f JOIN photos p ON p.id = f.photo_id CROSS JOIN sync_records r
+             ON r.kind = 'face' AND r.key = LOWER(HEX(p.hash)) || ':' || f.x || ',' || f.y
+                || ',' || f.w || ',' || f.h
+           WHERE p.hash NOTNULL AND p.duration IS NULL AND f.embedding NOTNULL
+             AND f.source IS NOT 'manual' AND COALESCE(f.quality, 0) >= ?
+             AND NOT r.manual AND r.value != 'null' AND r.origin != ?""",
+        (CLEAR, me),
+    ):
+        person = here.get(root(uid))
+        if person in leads and leads[person][1] == origin and (face, person) not in rejected:
+            years.setdefault((person, year), []).append(look)
+    found = []
+    for (person, year), looks in years.items():
+        if len(looks) >= HEARD_LEAST:
+            faces = from_blobs(looks)
+            typical = np.argsort(-(faces @ faces.mean(axis=0)), kind="stable")[:HEARD]
+            found += [(person, looks[i], year) for i in typical]
+    return found
+
+
 def _tell_examples(
     con: sqlite3.Connection, people: Iterable[str], private: set[str]
 ) -> dict[str, list]:
@@ -1220,10 +1275,11 @@ def _tell_examples(
                      FROM sync_people s JOIN faces f ON f.person_id = s.person_id
                      LEFT JOIN photos p ON p.id = f.photo_id
                      WHERE f.embedding NOTNULL AND f.source != 'auto'
+                       AND COALESCE(f.quality, ?4) >= ?4
                        AND s.uid IN (SELECT value FROM json_each(?1)))
                WHERE hash NOT IN (SELECT value FROM json_each(?2)))
            WHERE place <= ?3""",
-        (json.dumps(list(people)), json.dumps(list(private)), SHARED),
+        (json.dumps(list(people)), json.dumps(list(private)), SHARED, CLEAR),
     )
     told: dict[str, list] = {}
     for uid, year, digest, look in rows:
