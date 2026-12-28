@@ -17,7 +17,6 @@ KEPT = 60
 STEPS = {
     "program": "Windows carga el programa y sus librerías",
     "database": "se abren los datos",
-    "copy": "se guarda la copia diaria de los datos",
     "prepared": "se prepara todo lo demás",
     "ready": "el programa ya responde",
     "bar": "la ventana ya está en la pantalla",

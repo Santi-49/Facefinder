@@ -12,4 +12,5 @@ DB_PATH = DATA_DIR / "faces.db"
 MODELS_DIR = DATA_DIR / "models"
 # Thumbnails and backups live on the system drive, away from the photos
 CACHE_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".cache") / "facefinder"
+RECOVER = "recover"  # next to the database, to begin again with its last good copy
 EXPORT_DIR = Path.home() / "Pictures" / "Facefinder"

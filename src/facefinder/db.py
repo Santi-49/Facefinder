@@ -2,6 +2,7 @@
 
 import json
 import logging
+import shutil
 import sqlite3
 import time
 from collections import Counter
@@ -15,6 +16,8 @@ import numpy as np
 from .video import is_video
 
 log = logging.getLogger(__name__)
+
+COPIES = "copies.txt"  # next to the database, where its copies are
 
 # files.state
 # KNOWN: another computer of the house told who is in it, but nobody processed it here. See recall
@@ -220,12 +223,69 @@ def connect(path: Path) -> sqlite3.Connection:
     return con
 
 
-def backup(con: sqlite3.Connection, folder: Path) -> None:
-    """Copy the database to another drive. The last seven weekdays are kept."""
+def is_whole(path: Path) -> bool:
+    """Tell whether a copy of a database, which nobody is using, can be read to the end."""
+    try:
+        con = sqlite3.connect(path.resolve().as_uri() + "?immutable=1", uri=True)
+        try:
+            return con.execute("PRAGMA quick_check(1)").fetchone()[0] == "ok"
+        finally:
+            con.close()
+    except sqlite3.DatabaseError:
+        return False
+
+
+def backup(database: Path, folder: Path) -> bool:
+    """Copy the database to another drive. The last seven weekdays are kept.
+
+    A damaged one never takes the place of a good copy. Return whether it was whole.
+    """
     folder.mkdir(parents=True, exist_ok=True)
-    target = sqlite3.connect(folder / f"faces-{time.localtime().tm_wday}.db")
-    con.backup(target)
-    target.close()
+    partial = folder / "faces.part"
+    partial.unlink(missing_ok=True)
+    source, target = sqlite3.connect(database, timeout=TURN), sqlite3.connect(partial)
+    try:
+        source.backup(target)
+    except sqlite3.DatabaseError as error:
+        if is_busy(error):
+            raise
+        log.error("The database cannot be copied: %s", error)
+        return False
+    finally:
+        source.close()
+        target.close()
+    if not is_whole(partial):
+        log.error("The database is damaged: the copies of the other days stay as they are")
+        partial.unlink()
+        return False
+    partial.replace(folder / f"faces-{time.localtime().tm_wday}.db")
+    database.with_name(COPIES).write_text(str(folder), "utf-8")  # to find them without opening it
+    return True
+
+
+def recover(database: Path) -> float | None:
+    """Put the last good copy in the place of a damaged database, which is kept next to it.
+
+    Return when the copy is from, or None if there is none.
+    """
+    try:
+        folder = Path(database.with_name(COPIES).read_text("utf-8"))
+    except OSError:
+        return None
+    copies = sorted(folder.glob("faces-[0-6].db"), key=lambda p: p.stat().st_mtime, reverse=True)
+    good = next((path for path in copies if is_whole(path)), None)
+    if not good:
+        return None
+    partial = database.with_name("faces.part")
+    shutil.copyfile(good, partial)
+    now = f"{time.time():.0f}"
+    for end in ("", "-wal", "-shm"):  # what was not in the file yet belongs to the damaged one
+        old = database.with_name(database.name + end)
+        if old.exists():
+            old.replace(database.with_name(f"faces-damaged-{now}.db{end}"))
+    partial.replace(database)
+    log.warning("The database was damaged, and a copy has taken its place")
+    return good.stat().st_mtime
 
 
 def read_setting(con: sqlite3.Connection, key: str, usual):

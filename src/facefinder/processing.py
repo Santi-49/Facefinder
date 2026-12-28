@@ -1,10 +1,12 @@
 """Runs the slow work in the background, so that the interface never waits."""
 
+import errno
 import logging
 import math
 import sqlite3
 import threading
 import time
+import urllib.error
 from collections import deque
 from pathlib import Path
 
@@ -34,6 +36,23 @@ TRIES, BUSY = 5, 10  # times that it goes on if the database is busy, and second
 LEARN_EVERY = 900  # seconds between two rounds because of corrections, as each takes minutes
 READING = ("scanning", "sharing", "recalling", "starting", "indexing")  # it uses the disks
 LOOK_EVERY = 600  # seconds between two searches of new photos, while there are only videos left
+
+
+def say_problem(error: Exception) -> str:
+    """Say what the user can do about an error. The whole of it is in the log."""
+    text = explain(error).lower()
+    if getattr(error, "errno", None) == errno.ENOSPC or "disk is full" in text:
+        return "No queda sitio en el disco. Libera un poco y vuelve a empezar."
+    if "malformed" in text or "not a database" in text:
+        return "Los datos están dañados. Cierra Facefinder y vuelve a abrirlo."
+    if isinstance(error, urllib.error.URLError):
+        return "Falta descargar el reconocimiento, y para eso hace falta internet."
+    if isinstance(error, MemoryError):
+        return "No queda memoria. Cierra otros programas y vuelve a empezar."
+    return (
+        "Algo ha fallado. Vuelve a empezar: sigue por donde iba. Si se repite, guarda el informe en"
+        " Ajustes, Avanzado."
+    )
 
 
 class Processor:
@@ -217,7 +236,7 @@ class Processor:
                     log.warning("The database was busy: it goes on where it was")
         except Exception as error:
             log.exception("Background work failed: %s", explain(error))
-            self.error = explain(error)
+            self.error = say_problem(error)
         finally:
             self._refresh(con)
             con.close()
