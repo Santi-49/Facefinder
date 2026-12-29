@@ -153,8 +153,8 @@ def _pictures(saver: Saver, media: Media) -> APIRouter:
         return _send(path if path.exists() else None)  # it sends only the part asked for
 
     @router.get("/film/{item}")
-    def film(item: int) -> FileResponse:
-        return _send(saver.film_path(item))
+    def film(item: int, copy: bool = False) -> FileResponse:
+        return _send(saver.mend(item) if copy else saver.film_path(item))
 
     @router.get("/{kind}/{item}")
     def picture(kind: Literal["thumb", "face", "preview"], item: int) -> FileResponse:

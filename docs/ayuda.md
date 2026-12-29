@@ -207,7 +207,7 @@ ordenadores: descarga la última a mano, una sola vez. Los datos se conservan.
 solas la próxima vez que se miren las carpetas.
 
 **Un vídeo empieza, se para y pone «Preparando el vídeo».** Tiene alguna parte dañada. Facefinder hace una
-copia sin ella y sigue por donde iba. Solo pasa la primera vez, y el original no se toca.
+copia sin ella y sigue por donde iba, también en la tele. Solo pasa la primera vez, y el original no se toca.
 
 **No sale un viaje, o falta alguno.** Hace falta que las fotos guarden dónde se hicieron, como las del
 móvil, o que la carpeta tenga el nombre del sitio. Un viaje es lo que está a más de 30 km de donde hay
