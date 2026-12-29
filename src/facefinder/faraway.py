@@ -49,7 +49,7 @@ def say(far: list[Far]) -> tuple[str, str]:
     if not far:
         return "", ""
     far = sorted(far, key=lambda one: -one.photos)  # first those that are missed more
-    first, end = far[0], "Lo demás funciona igual."
+    first = far[0]
     if len(far) == 1:
         what = (
             f"{_count(first.photos)} en este disco. Conéctalo para verlas enteras."
@@ -57,9 +57,9 @@ def say(far: list[Far]) -> tuple[str, str]:
             else f"{_count(first.photos)} en ese ordenador. Para verlas, enciéndelo y abre"
             " Facefinder allí."
             if first.photos
-            else "Para sincronizar, enciéndelo y abre Facefinder allí."
+            else "Abre Facefinder allí para sincronizar."
         )
-        return f"{first.name} no está conectado", f"{what}\n{end}"
+        return f"{first.name} no está conectado", what
     lines = [one.name + (f": {_count(one.photos)}" if one.photos else "") for one in far[:MOST]]
     if rest := far[MOST:]:
         photos = sum(one.photos for one in rest)
@@ -69,4 +69,4 @@ def say(far: list[Far]) -> tuple[str, str]:
         how = "Conecta el disco para verlas enteras."
     elif not any(one.is_disk for one in far):
         how = "Para verlas, enciende el ordenador y abre Facefinder allí."
-    return f"{first.name} y {len(far) - 1} más, sin conectar", "\n".join([*lines, how, end])
+    return f"{first.name} y {len(far) - 1} más, sin conectar", "\n".join([*lines, how])

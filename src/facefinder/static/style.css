@@ -563,7 +563,7 @@ button.shot { padding: 0; border: 0; background: none; cursor: pointer; } button
 .info { display: inline-grid; place-items: center; width: 34px; height: 34px; margin: -8px 0 -8px 2px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--mute); vertical-align: middle; cursor: help; } .info:hover { color: var(--ink); background: var(--soft); }
 .info svg, .line [aria-expanded] .info svg { transform: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; } .info path { stroke-width: 2; }
 .line > button .info { margin: -8px auto -8px -4px; } @media (hover: none) { .line > button .info { display: none; } }
-.hint { position: fixed; z-index: 9999; left: 0; top: 0; width: max-content; max-width: min(340px, calc(100vw - 24px)); padding: 12px 16px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: 15px; font-weight: 400; line-height: 1.45; white-space: pre-line; pointer-events: none; }
+.hint { position: fixed; z-index: 9999; left: 0; top: 0; width: max-content; max-width: min(340px, calc(100vw - 24px)); padding: 12px 16px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: 15px; font-weight: 400; line-height: 1.45; white-space: pre-line; text-wrap: pretty; pointer-events: none; }
 
 /* How it works: what there is at the left, and all of it to read at the right */
 .about { display: grid; grid-template-columns: 250px minmax(0, 720px); gap: 0 64px; align-items: start; }
