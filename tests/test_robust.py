@@ -110,7 +110,7 @@ def test_what_is_not_connected_is_said_with_what_needs_it(con):
     assert far == [faraway.Far("El portátil", 2)]
     text, why = faraway.say(far)
     assert text == "El portátil no está conectado"
-    assert "2 fotos" in why and "enciéndelo" in why and "funciona igual" in why
+    assert "2 fotos" in why and "enciéndelo" in why and "\n" not in why
 
 
 def test_a_copy_that_fails_is_written_in_the_log(full, tmp_path, caplog):
@@ -125,7 +125,7 @@ def test_many_things_that_are_not_connected_are_still_said_in_few_lines():
     text, why = faraway.say([faraway.Far("El portátil", 50), *far])
     assert text == "Disco 7 y 7 más, sin conectar"
     lines = why.split("\n")
-    assert len(lines) == 6
+    assert len(lines) == 5
     assert lines[0] == "Disco 7: 7.000 fotos"
     assert lines[3] == "Y 5 más: 10.050 fotos"
 
