@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.51.3](https://github.com/Santi-49/Facefinder/compare/v1.51.2...v1.51.3) (2026-12-29)
+
+
+### Bug Fixes
+
+* go on with damaged videos in the television, and make again the squeezed copies ([5e5e423](https://github.com/Santi-49/Facefinder/commit/5e5e423aacbfd699adc612c3afad1306fe67c7c8))
+
 ## [1.51.2](https://github.com/Santi-49/Facefinder/compare/v1.51.1...v1.51.2) (2026-12-29)
 
 
