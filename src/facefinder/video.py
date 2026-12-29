@@ -21,6 +21,8 @@ MOST_FRAMES = 600  # a long video is looked at less often
 LONGEST_GAP = 3  # seconds between complete frames for them to be enough
 PIECE = 1 << 20
 MAX_SIDE = 1920
+SOUND = 48000  # samples of sound per second in the copies
+MOST_LATE = SOUND // 20  # samples that may be missing before silence fills their place
 # What the window of the program can play. The rest needs a copy
 SEEN = {"h264", "vp8", "vp9", "av1"}
 SIMPLE = {"yuv420p", "yuvj420p"}
@@ -163,6 +165,22 @@ def make_film(path: Path, target: Path, going: Callable[[float], bool]) -> bool:
     return make_clip(path, target, start, float("inf"), lambda s: going(s / max(length, 1)))
 
 
+def _decode(source: av.container.InputContainer, streams: list) -> Iterator[av.frame.Frame]:
+    """Yield what can be read, as a damaged piece is no reason to lose the rest of a video."""
+    for packet in source.demux(streams):
+        try:
+            found = packet.decode()
+        except av.FFmpegError:
+            continue
+        yield from found
+
+
+def _silence(samples: int) -> av.AudioFrame:
+    frame = av.AudioFrame.from_ndarray(np.zeros((2, samples), np.float32), "fltp", "stereo")
+    frame.sample_rate = SOUND
+    return frame
+
+
 def make_clip(
     path: Path,
     target: Path,
@@ -178,11 +196,12 @@ def make_clip(
         film = out.add_stream("libx264", rate=30, options={"preset": "veryfast", "crf": "23"})
         film.pix_fmt = "yuv420p"
         film.time_base = film.codec_context.time_base = Fraction(1, 1000)
-        track = out.add_stream("aac", rate=48000, layout="stereo") if sounds else None
-        resampler = av.AudioResampler("fltp", "stereo", 48000)
+        track = out.add_stream("aac", rate=SOUND, layout="stereo") if sounds else None
+        resampler = av.AudioResampler("fltp", "stereo", SOUND)
         source.seek(int(start * av.time_base))
         last, heard = -1.0, 0
-        for frame in source.decode([s for s in (pictures, sounds) if s]):
+        early = []  # sound that comes before the first picture, which gives the size of the film
+        for frame in _decode(source, [s for s in (pictures, sounds) if s]):
             second = (frame.time or 0.0) - start
             if isinstance(frame, av.VideoFrame):
                 if second >= length:
@@ -201,11 +220,18 @@ def make_clip(
                 copy = av.VideoFrame.from_ndarray(image, format="bgr24")
                 copy.pts, copy.time_base = round(second * 1000), Fraction(1, 1000)
                 out.mux(film.encode(copy))
+                out.mux(early)
+                early = []
             elif 0 <= second < length:
-                for piece in resampler.resample(frame):
-                    piece.pts, piece.time_base = heard, Fraction(1, 48000)
+                late = round(second * SOUND) - heard
+                gaps = [_silence(min(SOUND, late - i)) for i in range(0, late, SOUND)]
+                for piece in (gaps if late > MOST_LATE else []) + resampler.resample(frame):
+                    piece.pts, piece.time_base = heard, Fraction(1, SOUND)
                     heard += piece.samples
-                    out.mux(track.encode(piece))
+                    if last < 0:
+                        early += track.encode(piece)
+                    else:
+                        out.mux(track.encode(piece))
         if last < 0:
             raise ValueError("not a readable video")
         out.mux(film.encode())

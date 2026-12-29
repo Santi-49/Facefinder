@@ -111,25 +111,33 @@ class Media:
         finally:
             con.close()
 
-    def film(self, video: int, going: Callable[[float], bool]) -> Path | None:
+    def film(self, video: int, going: Callable[[float], bool], fails: bool = False) -> Path | None:
         """Return a file of a video that the window can play, making a copy if needed.
 
-        See make_film. It is None if it was stopped or the video cannot be read.
+        See make_film. It is None if it was stopped or the video cannot be read. If the window has
+        tried and it fails, as some part of it is damaged, it needs a copy too.
         """
+        done = 0.0  # when it has to be brought first, that is half of the wait
+
+        def bringing(share: float) -> bool:
+            nonlocal done
+            done = 0.5
+            return going(share / 2)
+
         copy = self.path("film", video).with_suffix(".mp4")
         if copy.exists():
             return copy
         source = self.original(video)
         if source is None:
-            source, is_coming = self._receive(video, going)
+            source, is_coming = self._receive(video, bringing, fails)
             if source is None or is_coming:  # it is seen while it comes
                 return source
         partial = copy.with_suffix(f".{threading.get_ident()}")
         try:
-            if plays_anywhere(source):
+            if not fails and plays_anywhere(source):
                 return source
             copy.parent.mkdir(parents=True, exist_ok=True)
-            if not make_film(source, partial, going):
+            if not make_film(source, partial, lambda s: going(done + s * (1 - done))):
                 return None
             partial.replace(copy)
         except (OSError, ValueError, LookupError, FFmpegError) as error:  # or has no picture
@@ -143,7 +151,9 @@ class Media:
             old.unlink(missing_ok=True)
         return copy
 
-    def _receive(self, video: int, going: Callable[[float], bool]) -> tuple[Path | None, bool]:
+    def _receive(
+        self, video: int, going: Callable[[float], bool], whole: bool
+    ) -> tuple[Path | None, bool]:
         """Bring a video that only another computer has.
 
         Return also whether it is still coming, if it can already be seen.
@@ -161,10 +171,10 @@ class Media:
             coming = Arriving(name, first, lambda at: self.piece(video, at))
             self.arriving[video] = coming
         coming.look()
-        if coming.plays:
+        if coming.plays and not whole:
             coming.follow()
             return name, not coming.is_whole
-        return (name if coming.fill(lambda share: going(share / 2)) else None), False
+        return (name if coming.fill(going) else None), False
 
     def name_arrived(self, video: int) -> Path | None:
         """Return where the video of another computer is kept, once it is here."""
