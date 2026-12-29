@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.51.2](https://github.com/Santi-49/Facefinder/compare/v1.51.1...v1.51.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* play the videos with damaged parts, without squeezing them nor counting twice ([5f24309](https://github.com/Santi-49/Facefinder/commit/5f2430961d0c155ba9bc93ea1eaa8e163eceeabc))
+* say in one line what to do when a computer is not connected ([7941269](https://github.com/Santi-49/Facefinder/commit/7941269213ea72e219d71da1b148c5732141f2b0))
+
 ## [1.51.1](https://github.com/Santi-49/Facefinder/compare/v1.51.0...v1.51.1) (2026-12-28)
 
 
