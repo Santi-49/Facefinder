@@ -433,7 +433,12 @@ function show(position) {
     text.textContent = `${photo.text}. Preparando el vídeo…`;
     const video = box.firstChild;
     video.onloadeddata = () => { if (video.isConnected) text.textContent = photo.text; };
-    video.onerror = () => { if (video.isConnected) text.textContent = 'Este vídeo no se puede ver aquí.'; };
+    video.onerror = () => {
+      if (!video.isConnected) return;
+      const again = !video.src.includes('copy=1');  // some part is damaged: a copy leaves it out
+      text.textContent = again ? `${photo.text}. Preparando el vídeo…` : 'Este vídeo no se puede ver aquí.';
+      if (again) video.src = `media/video/${photo.id}?copy=1#t=${video.currentTime || photo.start}`;
+    };
   } else {
     box.innerHTML = `<img src="media/preview/${photo.id}" alt="${safe(photo.text)}">`;
     text.textContent = photo.text;

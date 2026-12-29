@@ -334,8 +334,11 @@ class Viewer:
         spot = ui.element("div").classes("film")
         background_tasks.create(self._prepare(video, spot))
 
-    async def _prepare(self, video: int, spot: ui.element) -> None:
-        """Make a copy of the videos that the window cannot play, while the user waits."""
+    async def _prepare(self, video: int, spot: ui.element, failed: float | None = None) -> None:
+        """Make a copy of the videos that the window cannot play, while the user waits.
+
+        Some can only be told once they fail, at a second: they go on from there with the copy.
+        """
         done = 0.0
 
         def going(share: float) -> bool:
@@ -343,6 +346,8 @@ class Viewer:
             done = share
             return not spot.is_deleted
 
+        fails = failed is not None
+        spot.clear()
         with spot:
             waiting = html("").classes("preparing").style(
                 f"background-image: url(/media/thumb/{video})"
@@ -358,19 +363,26 @@ class Viewer:
                 ),
                 immediate=False,
             )
-        ready = await run.io_bound(self._lib.media.film, video, going)
+        ready = await run.io_bound(self._lib.media.film, video, going, fails)
         if spot.is_deleted:
             return
         clock.cancel()
         spot.clear()
-        start = self._moments.get(video, 0)
+        start = failed if fails else self._moments.get(video, 0)
         with spot:
             if ready:
-                html(
-                    f'<video controls playsinline src="/media/video/{video}#t={start:.1f}"'
-                    f' poster="/media/thumb/{video}"'
-                    " onerror=\"this.closest('.film').classList.add('unplayable')\"></video>"
-                ).style("display:contents")
+                film = ui.element("video").props(
+                    f'controls playsinline poster="/media/thumb/{video}"'
+                    f' src="/media/video/{video}{"?copy=1" if fails else ""}#t={start:.1f}"'
+                )
+                if fails:
+                    film.props("autoplay").on("error", lambda: spot.classes("unplayable"))
+                else:
+                    film.on(
+                        "error",
+                        lambda e: self._prepare(video, spot, float(e.args or start)),
+                        js_handler="(e) => emit(e.target.currentTime)",
+                    )
                 if coming := self._lib.media.arriving.get(video):
                     self._follow(coming)
             else:

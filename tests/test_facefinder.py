@@ -56,6 +56,7 @@ from facefinder import (
     video,
 )
 from facefinder.absorb import absorb, candidates
+from facefinder.arriving import PART, Piece
 from facefinder.duplicates import fingerprint, set_main, stack_photos
 from facefinder.fetch import Fetcher
 from facefinder.folders import (
@@ -2120,6 +2121,59 @@ def test_copies_the_videos_that_the_window_cannot_play(con, tmp_path) -> None:
     assert video.plays_anywhere(copy) and round(video.read_info(copy).duration) == 6
     assert shares == sorted(shares) and 0.9 < shares[-1] <= 1
     assert not video.make_film(path, copy, lambda share: share < 0.5)
+
+
+def damaged_film(path) -> None:
+    """Record a video with sound, and spoil some pieces of its sound as an old disk does."""
+    with av.open(str(path), "w") as container:
+        sound = container.add_stream("aac", rate=48000, layout="stereo")
+        picture = container.add_stream("libx264", rate=10)
+        codec = picture.codec_context
+        codec.width, codec.height, codec.pix_fmt = 64, 48, "yuv420p"
+        for _ in range(60):
+            image = np.zeros((48, 64, 3), np.uint8)
+            container.mux(picture.encode(av.VideoFrame.from_ndarray(image, "bgr24")))
+            noise = np.random.default_rng(1).normal(0, 0.1, (2, 4800)).astype(np.float32)
+            frame = av.AudioFrame.from_ndarray(noise, "fltp", "stereo")
+            frame.sample_rate = 48000
+            container.mux(sound.encode(frame))
+        container.mux(picture.encode())
+        container.mux(sound.encode())
+    with av.open(str(path)) as container:
+        packets = [(one.pos, one.size) for one in container.demux(audio=0) if one.size]
+    with path.open("rb+") as file:
+        for at, size in packets[100:140]:
+            file.seek(at)
+            file.write(b"\xff" * size)
+
+
+def test_a_video_with_damaged_sound_is_copied_without_it(tmp_path) -> None:
+    path, copy = tmp_path / "vieja.mp4", tmp_path / "copia.mp4"
+    damaged_film(path)
+    with av.open(str(path)) as container, pytest.raises(av.FFmpegError):
+        list(container.decode(audio=0))
+    assert video.make_film(path, copy, lambda share: True)
+    with av.open(str(copy)) as container:
+        heard = [frame.time + frame.samples / 48000 for frame in container.decode(audio=0)]
+        size = container.streams.video[0].codec_context
+        assert (size.width, size.height) == (64, 48)  # although its sound comes first
+    assert heard[-1] == pytest.approx(6, abs=0.1)  # what is after the damage is not heard early
+
+
+def test_what_fails_in_the_window_is_brought_whole_and_copied(con, tmp_path) -> None:
+    source = tmp_path / "vieja.mp4"
+    damaged_film(source)
+    data = source.read_bytes()
+    with con:
+        con.execute("INSERT INTO folders(id, path) VALUES (1, 'Z:/fotos')")
+        con.execute("INSERT INTO photos(id, hash) VALUES (5, x'05')")
+        con.execute("INSERT INTO files VALUES (1, 1, 'vieja.mp4', 9, 0, 5, ?, 0)", (db.DONE,))
+    media = Media(Path(con.execute("PRAGMA database_list").fetchone()[2]), tmp_path / "cache")
+    media.piece = lambda _, at: Piece(data[at : at + PART], len(data), True)
+    shares: list[float] = []
+    copy = media.film(5, lambda share: not shares.append(share), fails=True)
+    assert copy and copy.name == "5.mp4" and media.film(5, lambda share: False) == copy
+    assert shares == sorted(shares) and shares[0] < 0.5 < shares[-1] <= 1
 
 
 def test_the_guests_come_about_as_often_as_each_other() -> None:

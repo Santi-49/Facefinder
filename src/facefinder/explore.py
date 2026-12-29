@@ -282,10 +282,10 @@ def explore(
         return FileResponse(path)
 
     @router.get("/media/video/{item}")
-    def video(item: int, everything: Everything) -> FileResponse:
+    def video(item: int, everything: Everything, copy: bool = False) -> FileResponse:
         check(item, everything)
         with one_film:  # asked for twice, it is only copied once
-            path = media.film(item, lambda _: True)
+            path = media.film(item, lambda _: True, copy)
         if not path:
             raise HTTPException(404)
         return FileResponse(path)  # it sends only the part that is asked for
