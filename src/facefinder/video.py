@@ -5,11 +5,13 @@ import os
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import lru_cache
 from pathlib import Path
 
 import av
 import cv2
 import numpy as np
+from PIL import Image
 
 from .metadata import Position, read_video
 
@@ -163,6 +165,27 @@ def make_film(path: Path, target: Path, going: Callable[[float], bool]) -> bool:
     with av.open(str(path)) as container:
         start, length = (container.start_time or 0) / av.time_base, _duration(container)
     return make_clip(path, target, start, float("inf"), lambda s: going(s / max(length, 1)))
+
+
+@lru_cache(maxsize=4096)
+def _size(path: Path, moment: int) -> tuple[int, int]:
+    with av.open(str(path)) as container:
+        picture = container.streams.video[0].codec_context
+        return picture.width, picture.height
+
+
+def lost_shape(copy: Path, thumb: Path) -> bool:
+    """Tell whether a copy is one of those that the versions before 1.51.2 squeezed.
+
+    They came out with this size when the sound began first, whatever the shape of the video was.
+    """
+    try:
+        if _size(copy, copy.stat().st_mtime_ns) != (640, 480):
+            return False
+        with Image.open(thumb) as image:
+            return abs(image.width / image.height - 4 / 3) > 0.05
+    except (OSError, ValueError, LookupError):  # nothing to compare it with
+        return False
 
 
 def _decode(source: av.container.InputContainer, streams: list) -> Iterator[av.frame.Frame]:

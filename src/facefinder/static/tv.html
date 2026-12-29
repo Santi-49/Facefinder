@@ -137,12 +137,35 @@ function film(id, whole) {
     loading.push(video);
     video.preload = 'auto';
     video.poster = 'media/preview/' + id;
-    video.oncanplay = () => { video.oncanplay = video.onerror = null; done(video); };
+    video.oncanplay = () => { video.oncanplay = null; video.onerror = whole ? () => mend(video, id) : null; done(video); };
     video.onerror = failed;
     video.whole = whole;
     video.src = 'media/' + (whole ? 'film/' : 'clip/') + id;
     setTimeout(() => { if (video.oncanplay) failed(); }, whole ? 20000 : 8000);  // some never say anything
   });
+}
+
+// Some part of a film is damaged: the computer makes a copy without it, and it goes on from there
+function mend(video, id) {
+  const second = video.currentTime;
+  const say = () => {
+    if (mirror || video.error || video.readyState || playing() !== video) return;
+    note('Preparando el vídeo…', 3);
+    setTimeout(say, 2000);
+  };
+  video.onerror = () => {
+    video.onerror = null;
+    if (mirror || playing() !== video) return;
+    note('La tele no puede con este vídeo.', 5);
+    if (leads) go('next');
+  };
+  video.onloadedmetadata = () => {
+    video.onloadedmetadata = null;
+    video.currentTime = second;
+    if (!paused) play(video);
+  };
+  video.src = 'media/film/' + id + '?copy=1';
+  say();
 }
 
 // If it cannot be played, it may be for the one on the screen. And if not, a picture of it

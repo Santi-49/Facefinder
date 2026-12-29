@@ -216,6 +216,11 @@ def look(disk: Path, saver: Saver) -> Plan:
     may = saver.reads_originals or bool(copied) and not saver.refuses_originals
     own = _find_own(disk, wanted, saver, copied) if may else {}
     missing = [name for name in wanted if name not in there and name not in own]
+    missing += [
+        name
+        for name, photo in wanted.items()
+        if photo.duration and name in there and saver.can_reshape(photo.id, there[name])
+    ]
     listed = _read_list(folder)
     kept = {
         Path(one["file"]).name for one in merge(listed, describe(wanted, saver), saver)["photos"]

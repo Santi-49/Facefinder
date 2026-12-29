@@ -2176,6 +2176,80 @@ def test_what_fails_in_the_window_is_brought_whole_and_copied(con, tmp_path) -> 
     assert shares == sorted(shares) and shares[0] < 0.5 < shares[-1] <= 1
 
 
+def squeezed_copy(path) -> None:
+    """Leave a copy as those of the versions that did not know the size in time."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with av.open(str(path), "w", format="mp4") as container:
+        picture = container.add_stream("libx264", rate=10)
+        codec = picture.codec_context
+        codec.width, codec.height, codec.pix_fmt = 640, 480, "yuv420p"
+        image = np.zeros((480, 640, 3), np.uint8)
+        container.mux(picture.encode(av.VideoFrame.from_ndarray(image, "bgr24")))
+        container.mux(picture.encode())
+
+
+def wide_video(con, tmp_path) -> Media:
+    """Know a wide video, number 5, that the window cannot play."""
+    source = tmp_path / "vieja.avi"
+    with av.open(str(source), "w") as container:
+        picture = container.add_stream("mpeg4", rate=10)
+        codec = picture.codec_context
+        codec.width, codec.height, codec.pix_fmt = 320, 180, "yuv420p"
+        image = np.zeros((180, 320, 3), np.uint8)
+        for _ in range(20):
+            container.mux(picture.encode(av.VideoFrame.from_ndarray(image, "bgr24")))
+        container.mux(picture.encode())
+    with con:
+        con.execute("INSERT INTO folders(id, path) VALUES (1, ?)", (str(tmp_path),))
+        con.execute("INSERT INTO photos(id, hash, duration) VALUES (5, x'05', 2)")
+        con.execute("INSERT INTO files VALUES (1, 1, 'vieja.avi', 9, 0, 5, ?, 0)", (db.DONE,))
+    media = Media(tmp_path / "faces.db", tmp_path / "cache")
+    media.save("thumb", 5, thumbnail(image))
+    return media
+
+
+def height_of(path) -> int:
+    with av.open(str(path)) as container:
+        return container.streams.video[0].codec_context.height
+
+
+def test_the_copies_that_were_squeezed_are_made_again(con, tmp_path) -> None:
+    media = wide_video(con, tmp_path)
+    saver = Saver(tmp_path / "faces.db", media)
+    film, clip = media.path("film", 5).with_suffix(".mp4"), saver.clip_path(5)
+    squeezed_copy(film)
+    squeezed_copy(clip)
+    (tmp_path / "vieja.avi").rename(tmp_path / "out.avi")  # without it, better that than nothing
+    assert media.film(5, lambda _: True) == film and height_of(film) == 480
+    assert saver._load(saver._photo(5)) and height_of(clip) == 480
+    (tmp_path / "out.avi").rename(tmp_path / "vieja.avi")
+    assert media.film(5, lambda _: True) == film and height_of(film) == 180
+    assert saver._load(saver._photo(5)) and height_of(clip) == 180
+    moment = film.stat().st_mtime_ns
+    assert media.film(5, pytest.fail) == film and film.stat().st_mtime_ns == moment
+    media.save("thumb", 5, thumbnail(np.zeros((480, 640, 3), np.uint8)))
+    squeezed_copy(film)  # this one has always had that shape
+    assert media.film(5, pytest.fail) == film
+
+
+def test_a_television_that_cannot_go_on_with_a_video_gets_a_copy(con, tmp_path) -> None:
+    media = wide_video(con, tmp_path)
+    damaged_film(tmp_path / "vieja.mp4")
+    with con:
+        con.execute("UPDATE files SET path = 'vieja.mp4'")
+    saver = Saver(tmp_path / "faces.db", media)
+    saver.settings.key = saver.settings.phone_key = "key"
+    client = TestClient(network_app(saver, media, None))
+    address = f"/{saver.settings.key}/media/film/5"
+    assert client.get(f"{address}?copy=1").status_code == 404  # nobody is watching it
+    saver.settings.on = True
+    assert saver._load(saver._photo(5, whole=True))
+    original = (tmp_path / "vieja.mp4").read_bytes()
+    assert client.get(address).content == original
+    copy = client.get(f"{address}?copy=1").content
+    assert copy != original and client.get(address).content == copy  # also from now on
+
+
 def test_the_guests_come_about_as_often_as_each_other() -> None:
     random.seed(2)
     guests = [7] * 900 + [8] * 700 + [9] * 90 + [10] * 80 + [11] * 4

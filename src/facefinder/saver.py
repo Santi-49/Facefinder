@@ -31,7 +31,7 @@ from .media import Media
 from .names import event_name, is_screenshot
 from .places import fold, matches, words_of
 from .trips import Trips, choose_covers, find_again, who_went
-from .video import make_clip
+from .video import lost_shape, make_clip
 
 log = logging.getLogger(__name__)
 
@@ -953,6 +953,7 @@ class Saver:
         self._disk: dict = {}  # what the television says about its disk
         self._disk_at = 0.0
         self._whole: dict[int, Path] = {}  # the files of the videos that are played whole
+        self._mending = threading.Lock()  # several screens may ask for the same copy
         self._planned = 0  # slides chosen since the screensaver was turned on
         self._threads: list[threading.Thread] = []
         self.elsewhere: Callable[[], tuple[str, str] | None] = lambda: None  # see share.py
@@ -1860,6 +1861,21 @@ class Saver:
         """Return the file of a video that is played whole, or is going to be."""
         return self._whole.get(video)
 
+    def mend(self, video: int) -> Path | None:
+        """Copy a video that a television could not play to the end, without what is damaged."""
+        if video not in self._whole:
+            return None
+        with self._mending:
+            film = self._media.film(video, lambda done: self.settings.on, fails=True)
+        if film:
+            self._whole[video] = film
+        return film
+
+    def can_reshape(self, video: int, copy: Path) -> bool:
+        """Tell whether a copy of a video was squeezed, and there is what is needed for another."""
+        squeezed = lost_shape(copy, self._media.path("thumb", video))
+        return squeezed and self._media.original(video) is not None
+
     def clip_path(self, video: int) -> Path:
         """Return where the piece of a video is, for the television."""
         return self._media.path("clip", video).with_suffix(".mp4")
@@ -1887,12 +1903,14 @@ class Saver:
                 self._whole[photo.id] = film
             return film is not None
         path = self.clip_path(photo.id)
-        if path.exists():
-            path.touch()  # so that it is not deleted as an old one
-            return True
-        source = self._media.original(photo.id)
+        kept = path.exists()
+        source = None
+        if not kept or self.can_reshape(photo.id, path):
+            source = self._media.original(photo.id)
         if not source:
-            return False
+            if kept:
+                path.touch()  # so that it is not deleted as an old one
+            return kept
         path.parent.mkdir(parents=True, exist_ok=True)
         partial = path.with_suffix(".part")
         try:
@@ -1900,8 +1918,12 @@ class Saver:
         except Exception as error:
             log.warning("Skipped %s: %s", source, error)
             partial.unlink(missing_ok=True)
-            return False
-        partial.replace(path)
+            return kept
+        try:
+            partial.replace(path)
+        except PermissionError:  # Windows, while a television is reading the one that there was
+            partial.unlink(missing_ok=True)
+            return kept
         clips = sorted(path.parents[1].rglob("*.mp4"), key=lambda p: p.stat().st_mtime)
         for old in clips[:-MOST_CLIPS]:
             old.unlink(missing_ok=True)

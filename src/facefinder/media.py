@@ -16,7 +16,7 @@ from . import db
 from .arriving import Arriving, Piece
 from .drives import is_left, is_there
 from .engine import decode
-from .video import frame_at, is_video, make_film, plays_anywhere, read_info
+from .video import frame_at, is_video, lost_shape, make_film, plays_anywhere, read_info
 
 log = logging.getLogger(__name__)
 
@@ -125,24 +125,25 @@ class Media:
             return going(share / 2)
 
         copy = self.path("film", video).with_suffix(".mp4")
-        if copy.exists():
-            return copy
+        kept = copy if copy.exists() else None
+        if kept and not lost_shape(kept, self.path("thumb", video)):
+            return kept
         source = self.original(video)
         if source is None:
             source, is_coming = self._receive(video, bringing, fails)
             if source is None or is_coming:  # it is seen while it comes
-                return source
+                return source or kept
         partial = copy.with_suffix(f".{threading.get_ident()}")
         try:
             if not fails and plays_anywhere(source):
                 return source
             copy.parent.mkdir(parents=True, exist_ok=True)
             if not make_film(source, partial, lambda s: going(done + s * (1 - done))):
-                return None
+                return kept
             partial.replace(copy)
         except (OSError, ValueError, LookupError, FFmpegError) as error:  # or has no picture
             log.warning("Cannot copy %s: %s", source, error)
-            return None
+            return kept
         finally:
             partial.unlink(missing_ok=True)
         films = [*copy.parents[1].rglob("*.mp4"), *copy.parents[1].rglob("*-casa.*")]

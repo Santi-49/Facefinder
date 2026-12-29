@@ -4,6 +4,7 @@ import hashlib
 import json
 import shutil
 import time
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -397,6 +398,17 @@ def test_a_photo_that_is_already_in_the_disk_is_not_copied(ready, con):
     own.unlink()
     plan = disk.look(drive, saver)
     assert len(plan.missing) == 1 and not plan.own
+
+
+def test_what_was_squeezed_in_the_disk_is_copied_again(ready, monkeypatch):
+    drive, saver, media = ready
+    disk.fill(disk.look(drive, saver), saver, media)
+    wanted = {name: replace(photo, duration=2.0) for name, photo in disk.list_wanted(saver).items()}
+    monkeypatch.setattr(disk, "list_wanted", lambda _: wanted)
+    first = next(iter(wanted.values())).id
+    monkeypatch.setattr(saver, "can_reshape", lambda video, copy: video == first)
+    plan = disk.look(drive, saver)
+    assert [wanted[name].id for name in plan.missing] == [first] and not plan.old
 
 
 def test_the_program_knows_which_app_it_brings():
