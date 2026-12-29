@@ -64,9 +64,15 @@ def say(far: list[Far]) -> tuple[str, str]:
     if rest := far[MOST:]:
         photos = sum(one.photos for one in rest)
         lines.append(f"Y {len(rest)} más" + (f": {_count(photos)}" if photos else ""))
-    how = "Para verlas, conecta el disco o enciende el ordenador con Facefinder abierto."
-    if all(one.is_disk for one in far):
-        how = "Conecta el disco para verlas enteras."
-    elif not any(one.is_disk for one in far):
-        how = "Para verlas, enciende el ordenador y abre Facefinder allí."
-    return f"{first.name} y {len(far) - 1} más, sin conectar", "\n".join([*lines, how])
+    disks = sum(one.is_disk for one in far)
+    computers = len(far) - disks
+    if not disks:
+        why = "verlas" if any(one.photos for one in far) else "sincronizar"
+        how = f"Abre Facefinder allí para {why}."
+    elif not computers:
+        how = "Conéctalos para verlas enteras."
+    else:
+        how = "Conecta el disco o abre Facefinder allí."
+    kinds = [(computers, "ordenador", "ordenadores"), (disks, "disco", "discos")]
+    told = " y ".join(f"{many} {one if many == 1 else more}" for many, one, more in kinds if many)
+    return f"{told} sin conectar", "\n".join([*lines, how])

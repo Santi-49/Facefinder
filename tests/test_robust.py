@@ -123,11 +123,19 @@ def test_a_copy_that_fails_is_written_in_the_log(full, tmp_path, caplog):
 def test_many_things_that_are_not_connected_are_still_said_in_few_lines():
     far = [faraway.Far(f"Disco {i}", i * 1000, True) for i in range(1, 8)]
     text, why = faraway.say([faraway.Far("El portátil", 50), *far])
-    assert text == "Disco 7 y 7 más, sin conectar"
+    assert text == "1 ordenador y 7 discos sin conectar"
     lines = why.split("\n")
     assert len(lines) == 5
     assert lines[0] == "Disco 7: 7.000 fotos"
     assert lines[3] == "Y 5 más: 10.050 fotos"
+
+
+def test_several_computers_are_named_only_once():
+    far = [faraway.Far("El portátil", 34_907), faraway.Far("El de casa", 0)]
+    assert faraway.say(far) == (
+        "2 ordenadores sin conectar",
+        "El portátil: 34.907 fotos\nEl de casa\nAbre Facefinder allí para verlas.",
+    )
 
 
 def test_a_path_of_windows_can_be_the_name_of_a_button():
