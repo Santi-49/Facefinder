@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.56.0](https://github.com/Santi-49/Facefinder/compare/v1.55.0...v1.56.0) (2026-12-30)
+
+
+### Features
+
+* the disks are of the whole house, and work in any of its computers ([451f29d](https://github.com/Santi-49/Facefinder/commit/451f29dcd0cce2303733f54604169919ac7e78ef))
+
+
+### Documentation
+
+* how the disks of the house work, in fewer words ([aa81b42](https://github.com/Santi-49/Facefinder/commit/aa81b423358b3f26e0e46679dd420a6e14b52372))
+
 ## [1.55.0](https://github.com/Santi-49/Facefinder/compare/v1.54.0...v1.55.0) (2026-12-30)
 
 
