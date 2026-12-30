@@ -26,16 +26,15 @@ NAME, SCHEME = "Facefinder", "facefinder"
 CLASSES = r"Software\Classes"  # tools/installer.iss takes both away with the program
 SHOW = """
 $ErrorActionPreference = 'Stop'
-[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications,
- ContentType = WindowsRuntime] > $null
-[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime] > $null
+[Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime] > $null
+[Windows.Data.Xml.Dom.XmlDocument,Windows.Data.Xml.Dom,ContentType=WindowsRuntime] > $null
 $what = New-Object Windows.Data.Xml.Dom.XmlDocument
 $what.LoadXml($env:FACEFINDER_NOTICE)
 $notice = New-Object Windows.UI.Notifications.ToastNotification $what
 $notice.Tag = $env:FACEFINDER_KIND
 $notice.ExpirationTime = [DateTimeOffset]::Now.AddMinutes([int]$env:FACEFINDER_MINUTES)
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('Facefinder').Show($notice)
-"""
+"""  # noqa: E501
 
 
 def is_ours(text: str) -> bool:
