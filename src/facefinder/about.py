@@ -5,7 +5,7 @@ from html import escape
 
 from nicegui import ui
 
-from .shell import Library, html, page
+from .shell import STATIC, Library, html, page
 
 # What it is called on the screen goes in « ». Without anything technical
 ON = "Encendido"
@@ -121,6 +121,22 @@ PARTS = (
 )  # fmt: skip
 
 
+SHARED = (
+    ("Personas y caras", "Quién es cada uno, los grupos y los cumpleaños", "Sí", "Sí"),
+    ("Viajes", "Nombres, etiquetas, portadas y los que creas", "Sí", "Sí"),
+    ("La tele", "Sus ajustes, los invitados, el PIN y las fotos que quitas", "Sí", "Sí"),
+    ("Lo ya mirado", "Quién sale y qué se ve en cada foto, para no repetirlo", "Sí", "Sí"),
+    ("Dónde está cada foto", "En qué ordenadores y discos", "Sí", "Sí"),
+    ("Las fotos", "No se copian solas: se traen al abrirlas", "Al abrirlas", "Las que ya tenga"),
+)
+MIXED = (
+    "Cada cosa que dices es una ficha: de qué trata, qué dices, quién lo dijo y cuándo. Los"
+    " ordenadores solo se pasan las fichas nuevas. Si dos no coinciden, gana lo que dice una"
+    " persona, y entre dos personas, lo último.",
+    "Lo de las carpetas que no compartes no sale de tu ordenador. Las que compartes solo con"
+    " algunos van por el wifi, nunca en un disco.",
+)
+
 MARKS = {ON: "on", OFF: "off"}
 
 
@@ -152,6 +168,10 @@ def about_page(lib: Library) -> None:
         (title, "".join(f"<p>{_written(line)}</p>" for line in lines)) for title, lines in PARTS
     ]
     needs = _table(("Para", "Ordenador", "Tele", "Otro ordenador"), NEEDS)
+    shared = _table(("Qué", "Qué incluye", "Por el wifi", "En un disco"), SHARED)
+    mixed = "".join(f"<p>{_written(line)}</p>" for line in MIXED)
+    parts.insert(0, ("Tu casa de un vistazo", (STATIC / "house.svg").read_text("utf-8")))
+    parts.insert(2, ("Qué se comparte", shared + mixed))
     parts.append(("Qué tiene que estar encendido", f"{needs}<p>{network}</p>"))
     parts.append(("Cuándo pasa cada cosa", _table(("Qué", "Cuándo"), TIMES)))
     with page(lib, "Ajustes"), ui.element("div").classes("about"):

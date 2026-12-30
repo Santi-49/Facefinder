@@ -292,12 +292,13 @@ def backup_section(lib: Library) -> None:
             text = "Se está copiando"
         with ui.element("div").classes("place"):
             html(f"<b>Copia de seguridad</b><small>{escape(text)}</small>")
-            button("Abrir", lambda: ui.navigate.to("/copia"))
+            button("Abrir", lambda: ui.navigate.to("/copia" if copier.running else "/disco"))
 
 
 def backup_page(
-    lib: Library, chosen: tuple[str, list[int]] | None = None, there: Path | None = None
-) -> None:
+    lib: Library, chosen: tuple[str, list[int]] | None = None, there: Path | None = None,
+    brings_back: bool = False,
+) -> None:  # fmt: skip
     """Copy everything, some folders, or the photos of a search. The disk may be chosen already."""
     copier = copier_of(lib)
     places = folders.list_folders(lib.con)
@@ -601,19 +602,13 @@ def backup_page(
             ended()
         elif copier.found:
             checked(copier.found)
-        elif places:
+        elif places and not brings_back:
             halfway(lib, section.refresh)
             what()
             where()
             if place:
                 result()
-            recover_box()
         else:
-            recover()
-
-    def recover_box() -> None:
-        with ui.element("details").classes("tip gap").props("open" if opened else ""):
-            html("Recuperar una copia de seguridad", "summary")
             recover()
 
     def recover() -> None:
@@ -689,8 +684,9 @@ def backup_page(
     seen: tuple | None = None
     refresh: Callable[[], None] | None = None  # brings up to date what is being copied
     with page(lib, "Dispositivos"), ui.element("div").classes("work"):
-        html("Copia de seguridad" if places else "Recuperar una copia de seguridad", "h1")
-        if places:
+        brings_back = brings_back or not places
+        html("Recuperar una copia de seguridad" if brings_back else "Copia de seguridad", "h1")
+        if not brings_back:
             html("Tus fotos y sus nombres, en otro disco. No borra nada.", "p").classes("mute lead")
         section()
         ui.timer(1, tick)

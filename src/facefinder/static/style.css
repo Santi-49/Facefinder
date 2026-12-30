@@ -516,7 +516,7 @@ button.shot { padding: 0; border: 0; background: none; cursor: pointer; } button
 .g-bar { margin: 0 -3.4cqw; padding: 1.4cqw 3.4cqw; background: #e4e9e6; color: #56625c; font-size: .85em; }
 .g-notice { position: absolute; top: 9cqw; left: 1.4cqw; right: 1.4cqw; padding: 2cqw; border-radius: 2cqw; background: #26302b; font-size: .8em; } .g-notice b { display: block; font-weight: 600; } .g-notice p { margin: 1.4cqw 0 0; font-size: 1.2em; text-align: center; }
 .g-cast { margin-top: 18px; } a.btn { color: inherit; text-decoration: none; } .g-copy span { min-width: 130px; color: var(--mute); } .g-copy b { font-weight: 600; user-select: all; overflow-wrap: anywhere; } .g-body .g-note { padding-left: 14px; border-left: 3px solid var(--accent); font-size: 16px; }
-#saver .saver-advanced { margin: 18px 0 0 -14px; padding-inline: 14px; } .saver-advanced svg { flex: none; }
+#saver .saver-advanced { margin: 4px 0 8px -14px; padding-inline: 14px; } .saver-advanced svg { flex: none; }
 @media (max-width: 640px) { .guide header, .guide footer { padding-inline: 18px; } .g-body { padding-inline: 18px; } .g-scene { flex-direction: column; gap: 14px; } .g-remote { flex-direction: row; justify-content: center; width: auto; padding: 8px 18px; } .g-remote div { grid-template: repeat(3, 22px) / repeat(3, 24px); } }
 @media (prefers-reduced-motion: reduce) { .g-toast, .guide .g-remote .press { animation: none; } }
 
@@ -531,7 +531,7 @@ button.shot { padding: 0; border: 0; background: none; cursor: pointer; } button
 
 .tip { margin-top: 32px; max-width: 62ch; } .tip summary { min-height: 40px; cursor: pointer; font-weight: 600; } .tip p { color: var(--mute); }
 .saver-stop { margin-left: auto; } .row:has(> .saver-stop) { flex-wrap: wrap; } .row:has(> .saver-stop) > div:first-child { min-width: 150px; }
-.saver-plan > p { margin-bottom: 18px; color: var(--mute); max-width: 60ch; } .saver-advanced + .mute { margin: 2px 0 14px; }
+.saver-plan > p { margin-bottom: 18px; color: var(--mute); max-width: 60ch; }
 .switch small { font-size: .78em; font-weight: 500; opacity: .75; }
 .update { position: fixed; right: 20px; bottom: 20px; z-index: 6000; box-sizing: border-box; width: 300px; max-width: calc(100vw - 40px); padding: 16px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); box-shadow: 0 8px 28px rgb(0 0 0 / .18); font-size: 15px; }
 .update p { margin: 4px 0 14px; color: var(--mute); } .update .row { gap: 8px; } .update b { font-weight: 600; } .update b + span { margin-left: auto; color: var(--mute); font-variant-numeric: tabular-nums; } .update .meter { margin: 12px 0 8px; } .update > .btn { min-height: 36px; padding-inline: 0; }
@@ -673,3 +673,15 @@ h3.group { margin: 22px 0 8px; font-size: 17px; font-weight: 600; }
 .devices { margin-top: 44px; scroll-margin-top: 90px; } .top-row { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; } .top-row h2 { flex: 1; display: flex; align-items: center; gap: 4px; margin: 0; }
 .card { border: 1px solid var(--line); border-radius: 18px; padding: 4px 20px; } .card + .card, .devices .nicegui-refreshable + .nicegui-refreshable .card { margin-top: 14px; } .card > .place:first-child { border-top: 0; } .card .place { padding: 14px 0; } .card .empty { margin: 14px 0; }
 .card .gap { margin-top: 0; }
+
+/* The settings, in cards: each one with what is about the same */
+.card.set { padding: 18px 20px 8px; } .card.set h2 { margin: 0 0 8px; } .card.set .line:last-child { border-bottom: 0; }
+.card.set > h2 + .nicegui-html, .card.set > h2 { font-size: 20px; }
+.setup .card { margin-top: 14px; } .setup .card > h2 { margin: 14px 0 6px; font-size: 20px; } .setup .place .switch { flex: none; } .setup .place .field { max-width: 260px; }
+.setup .tip { margin: 16px 0 12px; } .setup .tip summary { color: var(--ink); }
+@media (max-width: 760px) { .setup .place .switch { flex-wrap: wrap; } }
+.steps.one { padding: 4px 22px; } .steps.one .row { flex-wrap: nowrap; } .steps.one .row > div { flex: 1; } .steps.one a { display: block; padding: 10px 0; color: var(--ink); font-weight: 600; text-decoration: none; } .steps.one a::before { content: "Solo falta: "; color: var(--mute); font-weight: 400; }
+.activity-now { margin: 4px 0 0; color: var(--mute); }
+.naming { scroll-margin-top: 90px; }
+.home-map { display: block; width: 100%; max-width: 720px; margin: 18px 0 8px; } .home-map rect { fill: var(--bg); stroke: var(--line); stroke-width: 1.5; } .home-map .main rect { stroke: var(--accent); }
+.home-map text { fill: var(--ink); font: 600 16px inherit; font-family: inherit; text-anchor: middle; } .home-map .say { fill: var(--mute); font-size: 13.5px; font-weight: 400; } .home-map path { fill: none; stroke: var(--mute); stroke-width: 1.6; } .home-map use { color: var(--accent); fill: none; stroke: var(--accent); stroke-width: 2; }

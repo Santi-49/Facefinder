@@ -243,9 +243,17 @@ def build(lib: Library) -> None:
         library_page(lib)
 
     @ui.page("/copia", title="Copia de seguridad")
-    def copies(solo: bool = False, ahora: bool = False, en: str = "") -> None:
+    def copies(
+        solo: bool = False, ahora: bool = False, en: str = "", recuperar: bool = False
+    ) -> None:
+        going = lib.copier and (lib.copier.running or lib.copier.text or lib.copier.found)
+        halfway = db.read_setting(lib.con, remind.LEFT, {})
+        if not (solo or ahora or en or recuperar or going or halfway) and list_folders(lib.con):
+            ui.navigate.to("/disco")  # to prepare one there is only that page
+            return
         place = db.read_setting(lib.con, LAST, {}).get("place") if ahora else en
-        backup_page(lib, lib.to_copy if solo else None, Path(place) if place else None)
+        backup_page(lib, lib.to_copy if solo else None, Path(place) if place else None,
+                    recuperar)  # fmt: skip
 
     @ui.page("/disco", title="Preparar un disco")
     def drive(para: str = "", en: str = "", ahora: bool = False) -> None:

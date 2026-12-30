@@ -46,6 +46,12 @@ def first_steps(lib: Library) -> None:
         if all(done for done, *_ in steps):
             hide()  # they do not come back when there are more photos
             return
+        left = [(text, place) for done, text, _, place in steps if not done]
+        if len(left) == 1:  # it does not need so much room
+            with ui.element("section").classes("steps one"), ui.element("div").classes("row"):
+                html(f'<a href="{left[0][1]}">{left[0][0].lower()}</a>')
+                button("Ocultar", lambda: (hide(), card.refresh()), "plain")
+            return
         with ui.element("section").classes("steps"):
             with ui.element("div").classes("row"):
                 html("Primeros pasos", "h2")
