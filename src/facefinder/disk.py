@@ -330,6 +330,17 @@ def write_list(plan: Plan, saver: Saver) -> None:
     _write(plan.folder / LIST, json.dumps(told, ensure_ascii=False).encode())
 
 
+def follow_moves(disk: Path, moves: dict[str, str]) -> None:
+    """Tell the television how the photos of the backup of the same disk are called now."""
+    folder = disk / OURS
+    told = _read_list(folder)
+    some = [one for one in told.get("photos", []) if one.get("original") in moves]
+    for one in some:
+        one["original"] = moves[one["original"]]
+    if some:
+        _write(folder / LIST, json.dumps(told, ensure_ascii=False).encode())
+
+
 def _find_copied(disk: Path, saver: Saver) -> dict[int, Path]:
     """Return where each photo is in the backup that the same disk has, if any."""
     con = db.join(saver.database)

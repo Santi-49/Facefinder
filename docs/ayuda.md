@@ -90,7 +90,7 @@ ordenador: sigue donde lo dejó.
 | Ver para qué sirve cada botón | La rueda, «Ver el tutorial». Enseña cada pantalla dibujada con sus botones numerados. Se puede volver a empezar cuando quieras |
 | Hacer una copia de seguridad de las fotos | «Biblioteca», «Preparar un disco», y marca «Copia de seguridad» |
 | Saber cuándo toca ponerla al día | Avisa en una esquina al conectar el disco de la copia, o si pasa un mes y hay muchas fotos nuevas. Lo mismo con el disco de la tele |
-| Cambiar qué lleva un disco: más personas, otras carpetas, la tele | «Biblioteca», los tres puntos del disco, «Cambiar qué lleva». Solo copia lo que falta. Lo que quites de la copia de seguridad se queda en el disco. Lo que quites de la tele se borra de ahí, nunca los originales |
+| Cambiar qué lleva un disco: más personas, otras carpetas, la tele | «Biblioteca», los tres puntos del disco, «Modificar la copia o la tele». Solo copia lo que falta. Lo que quites de la copia de seguridad se queda en el disco. Lo que quites de la tele se borra de ahí, nunca los originales |
 | Poner al día la copia de un disco | «Biblioteca», y junto al disco, «Ponerla al día». Cada disco lleva una sola copia |
 | Seguir con una copia que se quedó a medias | Sigue sola con el disco conectado. Si la paraste, «Biblioteca», y junto al disco, «Seguir» |
 | Ver si la copia sigue bien, y arreglarla | «Biblioteca», los tres puntos del disco, «Revisar la copia» |
@@ -159,6 +159,7 @@ Guarda en otro disco las fotos y los vídeos originales, con los nombres y las c
 
 - Vale un disco que ya tenga cosas: no se tocan. Todo va en una carpeta, «Copia de Facefinder», con las mismas carpetas que en el ordenador. Las fotos se pueden abrir sin Facefinder.
 - Solo copia lo que falta. Si una foto ya está en otra carpeta de ese disco, no la repite: si la borras de ahí, se pierde. Con «Copia completa» se copia todo.
+- Lleva las mismas carpetas que el ordenador: si allí mueves o renombras una foto, al ponerla al día se renombra también en el disco, sin copiarla otra vez.
 - Nunca borra nada. Si borras una foto del ordenador, sigue en la copia. Si la cambias, se guardan las dos.
 - No empieza sola: conecta el disco de vez en cuando y vuelve a copiar. Si se corta porque se desconecta el disco o se apaga el ordenador, sigue sola en cuanto está el disco y el ordenador enchufado. Si la paras tú, espera a que pulses «Seguir», en «Biblioteca».
 - Mientras copia, el ordenador no se suspende si está enchufado. La pantalla sí se apaga. Al acabar, se suspende como siempre.
