@@ -23,19 +23,19 @@ class Far:
 
 def look(con: sqlite3.Connection, sharing: Sharing | None, disks: Iterable[External]) -> list[Far]:
     """Return what is not connected. Of the disks, only if some photos need them."""
-    far = []
+    far, photos = [], Counter()
     if sharing:
-        photos = Counter()
+        place_of = sharing.place_of(con)
         for folder in cloud.list_house_folders(con):
-            photos[folder.computer] += folder.photos
+            photos[place_of(folder.path)] += folder.photos
         far += [
             Far(pair["name"], photos[computer])
             for computer, pair in sharing.pairs().items()
             if sharing.is_off(computer)
         ]
     for disk in disks:
-        if not disk.here and disk.folders:
-            many = len(find_only_in(con, set(disk.folders)))
+        if not disk.here and not (disk.uid and sharing and sharing.computer_with(disk.uid)):
+            many = photos[disk.place] + len(find_only_in(con, set(disk.folders)))
             far += [Far(disk.name, many, True)] if many else []
     return far
 

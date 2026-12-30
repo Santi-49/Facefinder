@@ -268,8 +268,8 @@ class Viewer:
     def _list_places(self, photo: int) -> list[tuple[str, bool]]:
         """Return where a photo that is not here is, and whether each place is connected."""
         lib = self._lib
-        places = {one for one in lib.reach.places_of(photo) if one.startswith(DISK)}
-        if lib.sharing:
+        places = set(lib.reach.places_of(photo))
+        if lib.sharing and not places:  # it has just come
             places |= {computer for computer, _ in lib.sharing.find_holders(photo)}
         return sorted(
             ((lib.name_of(one), lib.is_on(one)) for one in places), key=lambda one: not one[1]

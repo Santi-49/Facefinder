@@ -5,6 +5,7 @@ is ever written, changed or deleted outside a folder of its own: the only one th
 television can use there.
 """
 
+import contextlib
 import ctypes
 import hashlib
 import json
@@ -541,6 +542,14 @@ def _is_ours(folder: Path) -> bool:
         return False
 
 
+def sign(root: Path, disk: str) -> None:
+    """Write which disk of the house it is, as the television can only read its own folder."""
+    path, told = root / OURS / MARK, {"facefinder": 1, "disk": disk}
+    with contextlib.suppress(OSError, ValueError):
+        if json.loads(path.read_text("utf-8")) != told:
+            _write(path, json.dumps(told).encode())
+
+
 def _begin(folder: Path) -> None:
     """Make the folder. It is hidden, as the user has nothing to do there."""
     top = folder.parents[len(OURS.parts) - 2]
@@ -548,7 +557,8 @@ def _begin(folder: Path) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     if is_new:  # else it may be of another program
         hide(top)
-    _write(folder / MARK, json.dumps({"facefinder": 1}).encode())
+    if not _is_ours(folder):
+        _write(folder / MARK, json.dumps({"facefinder": 1}).encode())
     (folder / ".nomedia").touch()  # otherwise the gallery of the television shows them too
     for partial in folder.glob("photos/*/*.part"):  # of when it was cut short
         partial.unlink(missing_ok=True)

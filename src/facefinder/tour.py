@@ -412,7 +412,7 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
         + _line("El portátil nuevo", _btn("Emparejar", 4, "main"), 0, "Abierto")
         + _line("Ver aquí sus fotos", _switch("Sí|No", 5), 0, "4.300 fotos que no están aquí")
         + "<h2>Discos</h2>"
-        + _line("Copia de casa", _btn("Ponerla al día", 6) + _btn("", 7, "only", "more"), 0, "Conectado. Copia de seguridad de ayer")
+        + _line("Copia de casa", _btn("Ponerla al día", 6) + _btn("", 7, "only", "more"), 0, "Conectado aquí. Copia de seguridad de ayer")
         + _btn("Añadir disco", 8)
         + "<h2>Teles</h2>"
         + _line("Salón", _btn("", 9, "only", "more"), 0, "Mostrando las fotos"),
@@ -423,7 +423,7 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
             ("Emparejar", "Une otro ordenador a la casa. Hay que aceptarlo también en el otro."),
             ("Ver aquí sus fotos", "Salen con una nube, sin que ocupen sitio. Tachada: ahora no se puede abrir."),
             ("Ponerla al día", "Copia solo las fotos nuevas. Si se corta, sigue sola."),
-            ("Los tres puntos del disco", "Cambiar lo que lleva, revisar la copia o ponerle nombre."),
+            ("Los tres puntos del disco", "Cambiar lo que lleva, revisar la copia, ponerle nombre o quitarlo si ya no lo tienes."),
             ("Añadir disco", "Para guardar tus fotos, para la tele o para las dos cosas."),
             ("Los tres puntos de la tele", "Su nombre, y cuándo se enciende y se apaga."),
         ),

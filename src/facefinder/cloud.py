@@ -33,6 +33,7 @@ class HouseFolder:
     name: str
     is_only_ours: bool  # that computer tells about it to this one, and to nobody else
     photos: int
+    path: str
 
 
 def list_house_folders(con: sqlite3.Connection) -> list[HouseFolder]:
@@ -45,7 +46,7 @@ def list_house_folders(con: sqlite3.Connection) -> list[HouseFolder]:
     return [
         HouseFolder(
             folder, computer_of(path), names.get(path, {}).get("name", ""),
-            bool(names.get(path, {}).get("only")), photos,
+            bool(names.get(path, {}).get("only")), photos, path,
         )
         for folder, path, photos in rows
     ]  # fmt: skip

@@ -43,7 +43,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from PIL import Image
 
-from . import cloud, db, guard, safe, seen, stock, sync
+from . import cloud, db, guard, register, safe, seen, stock, sync, vault
 from .arriving import PART, Piece
 from .content import hash_file
 from .drives import is_left
@@ -60,6 +60,8 @@ FAR = "No está conectado"  # it may be off, closed or in another network: nobod
 PAIRS = "pairs"  # in the settings
 FRESH = 1.0  # seconds that what was read of them is used again
 MET = "introduced"  # the same: the keys given to each two that met through this one
+HOUSE_DISKS = "house_disks"  # which folders of each computer are in a disk of the house
+LEFT = "disks_left"  # the folders of each disk that the user does not use in this computer
 PARTED = "parted"  # who was taken out of the house, and when
 AT_ONCE = 1000  # files in each request
 WHOLE = 100  # the same, with their pictures
@@ -360,7 +362,12 @@ class Sharing:
         self.said: dict[str, str] = {}  # how it goes with each one
         self._told_at: dict[str, float] = {}  # when something of the photos was given to each one
         self.going: Progress | None = None  # while it brings what is processed
-        self._stock = stock.Stock(database)
+        self.stock = stock.Stock(database)
+        self.register = register.Register(database)  # what each disk of the house has
+        self.plugged: dict[str, Path] = {}  # the disks of the house that are here: see disks.py
+        self.in_disks: dict[int, str] = {}  # in which one each of our folders is
+        self._disks_at: dict[str, tuple[float, str]] = {}  # which other computer has each one
+        self._disks_shown: object = None
         self._stocked: dict[str, tuple[int, float]] = {}  # how many each one had, and when
         self._waited = 0  # how many were pending the last time that nobody answered
         self.is_alone = False  # whether nobody answered the last time that it asked for that
@@ -419,6 +426,8 @@ class Sharing:
         con = self._open()
         try:
             self._note_parted(con, {computer: time.time()})
+            if vault.read(con):  # what is written from now on in the disks is not for it
+                vault.renew(con)
         finally:
             con.close()
         self._change(lambda pairs: pairs.pop(computer, None))
@@ -495,6 +504,8 @@ class Sharing:
             return {
                 "members": members, "parted": parted, "page": self.page(),
                 "folders": self._list_folders(con),
+                "keys": vault.read(con) if pairs.get(computer, {}).get("safe") else {},
+                "disks": self.register.marks(), "here": list(self.plugged),
             }  # fmt: skip
         finally:
             con.close()
@@ -661,12 +672,12 @@ class Sharing:
             return None
         try:
             size = path.stat().st_size
-            if (known := self._stock.find_read(path)) and known[0] == size:
+            if (known := self.stock.find_read(path)) and known[0] == size:
                 return known
             digest, picture = hash_file(path)
         except OSError:
             return None
-        self._stock.note_read(path, size, digest.hex(), picture)
+        self.stock.note_read(path, size, digest.hex(), picture)
         return size, digest.hex(), picture
 
     def _pack_alike(self, con: sqlite3.Connection, photo: int | None) -> dict | None:
@@ -755,7 +766,7 @@ class Sharing:
         con = self._open()
         try:
             hidden = self._private(con, computer)[0]
-            found = None if digest in hidden else stock.list_files(con, digest)
+            found = None if digest in hidden else self._find_ours(con, digest)
             face = kind == "face" and found and _find_face(con, found[0], box)
         except ValueError:
             raise HTTPException(400) from None
@@ -770,6 +781,17 @@ class Sharing:
         if not path:
             raise HTTPException(404)
         return path
+
+    def _find_ours(self, con: sqlite3.Connection, digest: str) -> tuple[int, list] | None:
+        """Return a photo of this computer, or one of a disk that is here."""
+        if found := stock.list_files(con, digest):
+            return found
+        some = self.register.find(bytes.fromhex(digest)) if self.plugged else ()
+        if any(disk in self.plugged for disk, _ in some):
+            row = con.execute("SELECT id FROM photos WHERE hash = ?", (bytes.fromhex(digest),))
+            if found := row.fetchone():
+                return found[0], []
+        return None
 
     def key_of(self, computer: str) -> str | None:
         """Return the key of a paired computer."""
@@ -860,13 +882,33 @@ class Sharing:
             parted: Annotated[dict[str, float], Body()],
             page: Annotated[str, Body(max_length=200)] = "",
             folders: Annotated[list | None, Body()] = None,
+            keys: Annotated[dict | None, Body()] = None,
+            disks: Annotated[dict | None, Body()] = None,
+            here: Annotated[list | None, Body(max_length=100)] = None,
             computer: str = Depends(check),
         ) -> dict:
             self._hear_page(computer, page, request.client.host)
             self._hear_folders(computer, folders or [])
             told = self._tell_house(computer)
+            is_safe = request.url.scheme == "https"
+            self._hear_disks(computer, keys if is_safe else {}, disks or {}, here or [])
             self._hear_house(members, parted)
+            return told if is_safe else told | {"keys": {}}
+
+        @router.get("/disk/{disk}")
+        def tell_disk(disk: str, _: str = Depends(gives)) -> dict:
+            told = self.register.tell(disk)
+            if not told:
+                raise HTTPException(404)
             return told
+
+        @router.post("/disk")
+        def hear_disk(told: Annotated[dict, Body(embed=True)], _: str = Depends(gives)) -> dict:
+            try:
+                self._hear_disk(told)
+            except (KeyError, TypeError, ValueError) as error:
+                raise HTTPException(400) from error
+            return {}
 
         @router.post("/hand")
         def hand(
@@ -1119,17 +1161,135 @@ class Sharing:
             for one, path in con.execute("SELECT id, path FROM folders WHERE active ORDER BY id")
             if one not in private or computer in some.get(str(one), [])
         ]
+        ids = [one for one, *_ in used]
+        fixed = stock.find_folders(con, shared, [one for one in ids if one not in self.in_disks])
+        every = stock.find_folders(con, shared, ids)
         return {
             "photos": shared,
-            "in": stock.find_folders(con, shared, [one for one, *_ in used]),
+            "in": [one or other for one, other in zip(fixed, every, strict=True)],
             "folders": used,
+            "disks": {one: self.in_disks[one] for one in ids if one in self.in_disks},
         }
+
+    # The disks of the house: see disks.py
+
+    def _hear_disks(self, computer: str, keys: dict, disks: dict, here: list) -> None:
+        """Take the keys of the house, and where the disks are, from another computer."""
+        con = self._open()
+        try:
+            vault.add(con, keys or {})
+        finally:
+            con.close()
+        for disk, (_, seen_at, place) in disks.items():
+            self.register.saw(disk, str(place)[:60], float(seen_at))
+        now = time.time()
+        for disk in [one for one, (_, at) in self._disks_at.items() if at == computer]:
+            if disk not in here:
+                self._disks_at.pop(disk, None)
+        for disk in map(str, here):
+            self._disks_at[disk] = now, computer
+            self.register.saw(disk, computer)
+
+    def _hear_disk(self, told: dict) -> None:
+        """Take what another computer knows of a disk."""
+        is_new = str(told["id"]) not in self.register.marks()
+        self.register.hear(told)
+        if is_new:  # what they have in it is asked again, to know that it is there
+            self._stocked.clear()
+
+    def _exchange_disks(self, pair: dict, theirs: dict) -> None:
+        """Know the same of the disks as another computer."""
+        ours = self.register.marks()
+        for disk, (told, *_) in theirs.items():
+            if told > ours.get(disk, [0])[0]:
+                self._hear_disk(self._ask(pair, f"disk/{disk}"))
+        for disk, (known, *_) in ours.items():
+            if known > theirs.get(disk, [0])[0]:
+                self._ask(pair, "disk", {"told": self.register.tell(disk)})
+
+    def computer_with(self, disk: str) -> str:
+        """Return the other computer that has a disk now, if it is on."""
+        at, computer = self._disks_at.get(disk, (0.0, ""))
+        is_there = time.time() - at < register.CONNECTED and self.is_on(computer)
+        return computer if is_there else ""
+
+    def _moved(self, con: sqlite3.Connection) -> dict[tuple[str, int], str]:
+        """Return the folders of the others that are in a disk: they are there and not in them."""
+        return {
+            (computer, int(folder)): disk
+            for computer, some in db.read_setting(con, HOUSE_DISKS, {}).items()
+            for folder, disk in some.items()
+        }
+
+    def _is_place_on(self, place: str) -> bool:
+        if place.startswith(register.PREFIX):
+            return place in self.plugged or bool(self.computer_with(place))
+        return self.is_on(place)
+
+    def tell_stock(self, con: sqlite3.Connection) -> dict:
+        """Return what is told of our photos when it may be read by the whole house."""
+        shared = stock.list_shared(con, sync.find_private(con)[0])
+        return self._tell_folders(con, "", shared)
+
+    def keep_stock(self, con: sqlite3.Connection, computer: str, name: str, listed: dict) -> None:
+        """Remember what a computer has, and see here what this one has not."""
+        theirs = listed["photos"]
+        where = listed.get("in") or [0] * len(theirs)
+        self.stock.note_held(
+            computer, {bytes.fromhex(one): int(i) for one, i in zip(theirs, where, strict=True)}
+        )
+        names = {
+            int(folder): {"name": str(called)[:100], "only": bool(only)}
+            for folder, called, only in listed.get("folders", [])
+        }
+        disks = db.read_setting(con, HOUSE_DISKS, {})
+        now = {str(int(one)): str(disk) for one, disk in listed.get("disks", {}).items()}
+        if disks.get(computer, {}) != now:
+            with con:
+                con.execute(
+                    "INSERT OR REPLACE INTO settings VALUES (?, ?)",
+                    (HOUSE_DISKS, json.dumps(disks | {computer: now})),
+                )
+        cloud.note_names(con, computer, names or {0: {"name": name, "only": False}})
+        self._show_house(con, computer)
+
+    def mark_disks(self, con: sqlite3.Connection) -> tuple:
+        """Return something that changes when there is anything new to write in the disks."""
+        done = con.execute("SELECT COUNT(*) FROM files WHERE state = ?", (db.DONE,)).fetchone()[0]
+        names = sync.mark(con) if sync.is_on(con) else ""
+        changes = self.register.changes, self.stock.held_at
+        return names, self._mark_shares(con, done), changes
+
+    def show_disks(self, con: sqlite3.Connection) -> None:
+        """See here the photos of the disks that no computer has, although it was never plugged."""
+        pairs = self.pairs()
+        mark = self.register.changes, self.shows_house(con), sorted(pairs), register.names(con)
+        if mark == self._disks_shown:
+            return
+        known, whole = register.names(con), True
+        left = db.read_setting(con, LEFT, {})
+        held = self.list_held()
+        for disk in self.register.every():
+            is_gone = known.get(disk.id, {}).get("gone", 0) > disk.seen
+            there = () if is_gone else self.register.files_of(disk.id)
+            some = [one for one in disk.folders if one not in left.get(disk.id, [])]
+            theirs = {
+                digest: 0 for digest, path, _ in there
+                if digest not in held and any(register.is_under(path, one) for one in some)
+            }  # fmt: skip
+            self.stock.note_held(disk.id, theirs)
+            name = known.get(disk.id, {}).get("name") or disk.label or "Disco"
+            cloud.note_names(con, disk.id, {0: {"name": name, "only": False}})
+            self._show_house(con, disk.id)
+            whole = whole and not self.busy()
+        self._disks_shown = mark if whole else None
 
     def _mark_shares(self, con: sqlite3.Connection, done: int) -> str:
         some = [str(db.read_setting(con, name, usual)) for name, usual in
                 ((sync.PRIVATE, []), (sync.SOME, {}))]  # fmt: skip
         out = con.execute("SELECT COUNT(*), TOTAL(LENGTH(path)) FROM ignored").fetchone()
         used = con.execute("SELECT TOTAL(id) FROM folders WHERE active").fetchone()
+        used = (*used, sorted(self.in_disks.items())) if self.in_disks else used
         return sha256(repr((done, some, out, used)).encode()).hexdigest()[:16]
 
     # The photos that only the others have: see cloud.py
@@ -1158,33 +1318,45 @@ class Sharing:
         finally:
             con.close()
         pairs = self.pairs()
-        some = self._stock.find_holders(row[0]) if row and row[0] and pairs else []
+        some = self._find_places(row[0]) if row and row[0] and pairs else []
+        # What is in a disk is asked to whoever has it now
+        some = {self.computer_with(one) if one.startswith(register.PREFIX) else one for one in some}
         found = [(one, pairs[one]) for one in some if one in pairs]
         return sorted(found, key=lambda one: not self.is_on(one[0]))
 
+    def _find_places(self, digest: bytes) -> set[str]:
+        """Return the computers and the disks where a photo is."""
+        con = self._open()
+        try:
+            moved = self._moved(con)
+        finally:
+            con.close()
+        places = {moved.get(one, one[0]) for one in self.stock.find_held(digest)}
+        return places | {disk for disk, _ in self.register.find(digest)}
+
     def count_known(self, computer: str) -> int:
         """Return how many of the photos of a computer are known here."""
-        return len(self._stock.held_by(computer)) if self._stock.exists else 0
+        return len(self.stock.held_by(computer)) if self.stock.exists else 0
 
     def is_asking(self) -> bool:
         """Tell whether it is not known yet what some computer that is on has."""
         return any(
-            self.is_on(one) and not (self._stock.exists and self._stock.held_by(one))
+            self.is_on(one) and not (self.stock.exists and self.stock.held_by(one))
             and one not in self._stocked for one in self.pairs()
         )  # fmt: skip
 
     def list_held(self) -> set[bytes]:
         """Return all the photos that the other computers have, by their contents."""
-        if not self._stock.exists:
+        if not self.stock.exists:
             return set()
-        return {digest for one in self.pairs() for digest in self._stock.held_by(one)}
+        return {digest for one in self.pairs() for digest in self.stock.held_by(one)}
 
     def count_missing(self) -> dict[str, tuple[int, int]]:
         """Return how many photos each computer has that are not here, and how many only it has.
 
         Those of a disk of this one that is not plugged in are here.
         """
-        if not self._stock.exists:
+        if not self.stock.exists:
             return {}
         con = self._open()
         try:
@@ -1192,7 +1364,7 @@ class Sharing:
             here = {digest for (digest,) in rows}
         finally:
             con.close()
-        theirs = {one: self._stock.held_by(one).keys() - here for one in self.pairs()}
+        theirs = {one: self.stock.held_by(one).keys() - here for one in self.pairs()}
         times = Counter(digest for some in theirs.values() for digest in some)
         return {
             one: (len(some), sum(times[digest] == 1 for digest in some))
@@ -1200,22 +1372,46 @@ class Sharing:
         }
 
     def list_places(self) -> tuple[Callable[[], list[tuple[bytes, str]]], object]:
-        """Return how to ask which computers have each photo, and what changes with it."""
-        if not self._stock.exists:
+        """Return how to ask in which places each photo is, and what changes with it."""
+        if not self.stock.exists:
             return list, None
         pairs = set(self.pairs())
-        return lambda: self._stock.list_held(pairs), (sorted(pairs), self._stock.held_at)
+        mark = sorted(pairs), self.stock.held_at, self.register.changes
+        return lambda: self._list_every_place(pairs), mark
+
+    def _list_every_place(self, pairs: set[str]) -> list[tuple[bytes, str]]:
+        con = self._open()
+        try:
+            moved = self._moved(con)
+        finally:
+            con.close()
+        held = [
+            (digest, moved.get((one, folder), one))
+            for digest, one, folder in self.stock.list_held(pairs)
+        ]
+        return held + self.register.list_held()
+
+    def place_of(self, con: sqlite3.Connection) -> Callable[[str], str]:
+        """Return how to know the place of a folder of the house: a computer, or a disk."""
+        moved = self._moved(con)
+
+        def find(path: str) -> str:
+            computer, _, number = path.removeprefix(db.HOUSE_FOLDER).partition("/")
+            return moved.get((computer, int(number) if number.isdecimal() else 0), computer)
+
+        return find
 
     def is_near(self, photo: int) -> bool:
-        """Tell whether some computer that has a photo answers now."""
+        """Tell whether a photo can be brought now, from a computer or from a disk."""
         return any(self.is_on(one) for one, _ in self.find_holders(photo))
 
     def list_near(self) -> set[str]:
         """Return all the photos that can be brought now, by their contents."""
-        if not self._stock.exists:
+        if not self.stock.exists:
             return set()
-        some = [self._stock.held_by(one) for one in self.pairs() if self.is_on(one)]
-        return {digest.hex() for theirs in some for digest in theirs}
+        places = self._list_every_place(set(self.pairs()))
+        on = {one: self._is_place_on(one) for one in {place for _, place in places}}
+        return {digest.hex() for digest, place in places if on[place]}
 
     def _near(self, photo: int) -> list[tuple[str, dict]]:
         near = []
@@ -1258,7 +1454,7 @@ class Sharing:
             unpack(con, file, told)
 
         if self.shows_house(con):
-            new = cloud.update(con, self._stock, computer, keep, lambda: not self.busy())
+            new = cloud.update(con, self.stock, computer, keep, lambda: not self.busy())
             if new:
                 log.info("%d photos of another computer can be seen here", new)
                 if sync.is_on(con):
@@ -1617,9 +1813,9 @@ class Sharing:
 
     def _bring_stock(self, con: sqlite3.Connection, stop: threading.Event, step: Callable) -> int:
         """Use what was told before of the photos that have come. Return of how many."""
-        if not self._stock.exists or not self.pairs():
+        if not self.stock.exists:
             return 0
-        known = Known(con, self._stock.list_files())
+        known = Known(con, self.stock.list_files())
         pending = list_pending(con)
         self.going = Progress("los otros", True)
         brought = 0
@@ -1628,7 +1824,7 @@ class Sharing:
                 return brought
             some = pending[first : first + WHOLE]
             found = [(file, photo) for file, *what in some if (photo := known.find(*what))]
-            told = self._stock.read([photo for _, photo in found])
+            told = self.stock.read([photo for _, photo in found])
             brought += self._take(
                 con, [(f, one) for (f, _), one in zip(found, told, strict=True)], ""
             )
@@ -1643,7 +1839,7 @@ class Sharing:
                 break
             some = left[first : first + READ]
             read = [self._read_content(Path(roots[file], path)) for file, path, _ in some]
-            told = self._stock.read([bytes.fromhex(one[1]) if one else None for one in read])
+            told = self.stock.read([bytes.fromhex(one[1]) if one else None for one in read])
             brought += self._take(con, [(f[0], one) for f, one in zip(some, told, strict=True)], "")
             self.going.step(first + len(some), len(left), reading=True)
             step(con)
@@ -1673,19 +1869,11 @@ class Sharing:
             self.coming[computer] = done, total
 
         try:
-            self._stock.fill(here, theirs, ask, lambda: not self.busy(), going)
+            self.stock.fill(here, theirs, ask, lambda: not self.busy(), going)
         finally:
             self.coming.pop(computer, None)
-        where = listed.get("in") or [0] * len(theirs)
-        self._stock.note_held(
-            computer, {bytes.fromhex(one): int(i) for one, i in zip(theirs, where, strict=True)}
-        )
-        names = {
-            int(folder): {"name": str(name)[:100], "only": bool(only)}
-            for folder, name, only in listed.get("folders", [])
-        }
-        cloud.note_names(con, computer, names or {0: {"name": pair["name"], "only": False}})
-        self._show_house(con, computer)
+        self.keep_stock(con, computer, pair["name"], listed)
+        self.register.note_heard(computer, time.time())
         if not self.busy():  # else it goes on the next time
             self._stocked[computer] = now, time.monotonic()
         self.said[computer] = "Al día"
@@ -1922,7 +2110,8 @@ class Sharing:
         """Bring everybody up to date once."""
         con = self._open()
         try:
-            cloud.leave(con, self.pairs() if self.shows_house(con) else [])
+            others = [*self.pairs(), *self.register.marks()]
+            cloud.leave(con, others if self.shows_house(con) else [])
         finally:
             con.close()
         for computer, pair in self.pairs().items():
@@ -1959,6 +2148,9 @@ class Sharing:
                     self._hear_house(told["members"], told["parted"])
                     self._hear_page(computer, str(told.get("page", "")), pair["ip"])
                     self._hear_folders(computer, told.get("folders", []))
+                    if "disks" in told:
+                        self._hear_disks(computer, told["keys"], told["disks"], told["here"])
+                        self._exchange_disks(pair, told["disks"])
                 if self._has_news(con, computer, pair):
                     self.share()  # it is long, so it goes with the rest of the work
                     continue

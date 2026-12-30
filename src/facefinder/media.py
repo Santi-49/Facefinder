@@ -66,6 +66,8 @@ class Media:
         self._disk = threading.Semaphore(2)  # more readers only make a hard disk slower
         self._unreadable: set[int] = set()
         # Brings a copy of what only another computer of the house has: see share.py
+        # The file of a photo in a disk that is here, whichever computer put it there: see disks.py
+        self.beside: Callable[[int], Path | None] = lambda photo: None
         self.away: Callable[..., bytes | None] = lambda kind, item, to=None: None
         self.piece: Callable[[int, int], Piece | None] = lambda item, at: None
         self.converting: set[int] = set()  # the videos that are being copied
@@ -108,9 +110,10 @@ class Media:
         """Return the file of a photo or video, if its drive is connected."""
         con = sqlite3.connect(self._database)
         try:
-            return next((file for file in db.files_of(con, photo) if is_there(file)), None)
+            found = next((file for file in db.files_of(con, photo) if is_there(file)), None)
         finally:
             con.close()
+        return found or self.beside(photo)
 
     def film(self, video: int, going: Callable[[float], bool], fails: bool = False) -> Path | None:
         """Return a file of a video that the window can play, making a copy if needed.
@@ -223,6 +226,8 @@ class Media:
             ).fetchall()
         finally:
             con.close()
+        near = self.beside(photo) if photo and photo not in self._unreadable else None
+        files += [near] if near else []
         if not files:
             if photo and photo not in self._unreadable and (data := self.away(kind, item)):
                 self.save(kind, item, data)

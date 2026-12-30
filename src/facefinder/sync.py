@@ -56,6 +56,7 @@ MORE = (
     "trip_cover",
     "trip_made",
     "trip_photo",
+    "disk_name",
 )  # what is not about one person or face
 # What was chosen for the television, the same from any computer. Not the folders, nor the keys
 CHOICES = (
@@ -649,6 +650,8 @@ def _read_more(con: sqlite3.Connection) -> dict[tuple[str, str], object]:
         if not one["id"]:  # it was never seen since they are remembered: only its address is known
             continue
         found["television", one["id"]] = {k: one.get(k, "") for k in ("ip", "name", "network")}
+    for key, one in read_setting(con, "disk_names", {}).items():
+        found["disk_name", key] = {"name": one["name"], "gone": one["gone"]}
     labels = read_setting(con, "trip_labels", {})
     found |= {("trip_label", key): {"is": some} for key, some in labels.items()}
     covers = read_setting(con, "trip_covers", {})
@@ -806,6 +809,11 @@ def _show_more(con: sqlite3.Connection, here: dict[str, int]) -> None:
             if value:
                 known.append({"id": record.key} | {k: str(v)[:40] for k, v in value.items()})
             _set(con, "televisions", json.dumps(known))
+        elif record.kind == "disk_name":
+            if value:
+                called = read_setting(con, "disk_names", {})
+                called[record.key] = {"name": str(value["name"])[:40], "gone": value["gone"]}
+                _set(con, "disk_names", json.dumps(called))
         elif record.kind == "trip_cover":
             covers = read_setting(con, "trip_covers", {})
             covers.pop(record.key, None)

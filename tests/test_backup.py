@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from facefinder import backup, db, move
+from facefinder import backup, db, move, vault
 from facefinder.backup import FOLDER, PHOTOS
 from facefinder.folders import add_folder
 from facefinder.index import list_files, scan_folders
@@ -204,6 +204,41 @@ def test_everything_comes_back_to_a_new_computer(con, index, photos, drive, tmp_
     assert not fresh.execute("SELECT 1 FROM files WHERE state = ?", (db.PENDING,)).fetchone()
     assert fresh.execute("SELECT COUNT(*) FROM faces WHERE person_id = 77").fetchone()[0] == 2
     fresh.close()
+
+
+def test_with_the_names_closed_only_who_has_the_code_brings_them_back(
+    con, index, photos, drive, tmp_path, installed
+):
+    index()
+    con.execute("INSERT INTO people(id, name) VALUES (77, 'Ana')")
+    con.execute("UPDATE faces SET person_id = 77, source = 'manual'")
+    con.commit()
+    vault.close_copies(con, True)
+    code = vault.write_code(con)
+    vault.renew(con)  # somebody left the house, and the code is still good
+    assert vault.write_code(con) == code
+    backup.fill(backup.look(con, drive), con)
+    closed = next((drive / FOLDER / backup.NAMES).glob("*.db"))
+    assert vault.is_sealed(closed) and b"SQLite" not in closed.read_bytes()
+    assert "código de recuperación" in (drive / FOLDER / backup.README).read_text("utf-8")
+    assert not backup.check(con, drive / FOLDER, lambda size: None).names
+    fresh = db.connect(installed / "data" / "faces.db")
+    home = tmp_path / "back"
+    home.mkdir()
+    with pytest.raises(backup.LockedError):
+        backup.look_back(fresh, drive / FOLDER, home)
+    assert vault.read_code(fresh, code)
+    assert backup.bring_back(backup.look_back(fresh, drive / FOLDER, home), fresh)
+    brought = db.connect(installed / "data" / move.BROUGHT)
+    assert brought.execute("SELECT 1 FROM faces WHERE person_id = 77").fetchone()
+    assert vault.write_code(brought) == code and vault.closes_copies(brought)
+    brought.close()
+    fresh.close()
+    closed.write_bytes(closed.read_bytes()[:-1])
+    assert backup.check(con, drive / FOLDER, lambda size: None).names == [closed.name]
+    vault.close_copies(con, False)
+    backup.repair(backup.check(con, drive / FOLDER, lambda size: None), con)
+    assert not vault.is_sealed(closed)
 
 
 def test_coming_back_replaces_nothing(con, index, photos, drive, tmp_path):

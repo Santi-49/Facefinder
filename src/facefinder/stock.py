@@ -136,23 +136,23 @@ class Stock:
         finally:
             con.close()
 
-    def list_held(self, computers: set[str]) -> list[tuple[bytes, str]]:
-        """Return each photo with each one of some computers that has it."""
+    def list_held(self, computers: set[str]) -> list[tuple[bytes, str, int]]:
+        """Return each photo with each one of some computers that has it, and in which folder."""
         con = self.open()
         try:
-            rows = con.execute("SELECT hash, computer FROM held").fetchall()
+            rows = con.execute("SELECT hash, computer, folder FROM held").fetchall()
             return [row for row in rows if row[1] in computers]
         finally:
             con.close()
 
-    def find_holders(self, digest: bytes) -> list[str]:
-        """Return the computers that have a photo."""
+    def find_held(self, digest: bytes) -> list[tuple[str, int]]:
+        """Return the computers that have a photo, and in which of their folders."""
         if not self.exists:
             return []
         con = self.open()
         try:
-            rows = con.execute("SELECT computer FROM held WHERE hash = ?", (digest,))
-            return [computer for (computer,) in rows]
+            rows = con.execute("SELECT computer, folder FROM held WHERE hash = ?", (digest,))
+            return rows.fetchall()
         finally:
             con.close()
 
@@ -212,6 +212,34 @@ class Stock:
                 "SELECT f.rowid, f.path, f.size, p.id, p.hash FROM files f"
                 " JOIN photos p ON p.id = f.photo_id"
             ).fetchall()
+        finally:
+            con.close()
+
+    def list_known(self) -> set[str]:
+        """Return the photos of which something is known, by their contents."""
+        con = self.open()
+        try:
+            return {digest.hex() for (digest,) in con.execute("SELECT hash FROM photos")}
+        finally:
+            con.close()
+
+    def read_whole(self, hashes: list[bytes]) -> list[dict]:
+        """Return what is known of some photos, with how their files are called."""
+        con = self.open()
+        try:
+            found = []
+            for digest in hashes:
+                row = con.execute(
+                    "SELECT id, told FROM photos WHERE hash = ?", (digest,)
+                ).fetchone()
+                if row:
+                    files = con.execute(
+                        "SELECT path, size FROM files WHERE photo_id = ?", (row[0],)
+                    ).fetchall()
+                    told = json.loads(zlib.decompress(row[1]))
+                    if not told.get("only"):  # else it is only for this computer
+                        found.append(told | {"files": files})
+            return found
         finally:
             con.close()
 

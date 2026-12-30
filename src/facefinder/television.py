@@ -25,6 +25,7 @@ VERSION = 24  # of the app that comes with this program: see tv/build.sh
 APK = Path(__file__).parent / "static" / "fotos.apk"
 TOOLS = "https://dl.google.com/android/repository/platform-tools-latest-windows.zip"
 APP = "es.facefinder.tv"
+MARK = f"Android/data/{APP}/files/Facefinder/facefinder.json"  # in its disk: see disk.py
 DREAM = f"{APP}/{APP}.PhotosDream"
 BACKDROP = "com.google.android.backdrop/.Backdrop"
 FINE = {"connected", "authenticate"}  # the second one is waiting for the remote
@@ -297,6 +298,12 @@ class Television:
         """Return the version of the app that it has, or zero if there is none."""
         found = re.search(r"versionCode=(\d+)", self._shell(f"dumpsys package {APP}"))
         return int(found[1]) if found else 0
+
+    def read_disk(self) -> str:
+        """Return which disk of the house it has, as the computer wrote it there: see disk.sign."""
+        told = self._run("-s", self._name, "shell", f"cat /storage/*/{MARK}", check=False)
+        found = re.search(r'"disk": "(disk-[0-9a-f]{12})"', told)
+        return found[1] if found else ""
 
     def is_showing(self) -> bool:
         """Tell whether what is seen now is the app, opened or as the screensaver."""

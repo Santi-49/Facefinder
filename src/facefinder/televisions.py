@@ -242,9 +242,10 @@ class Updates:
 
     def __init__(
         self, connect: Callable[[str], Television], showing: Callable[[], Container[str]] = tuple,
-        address: Callable[[], str] = str,
+        address: Callable[[], str] = str, saw: Callable[[str, str], None] = lambda ip, disk: None,
     ) -> None:  # fmt: skip
         self._connect, self._showing = connect, showing  # those that show the photos from here
+        self._saw = saw  # which disk each one has: see disks.py
         self._address, self._searched = address, -AGAIN  # of this computer, to look around
         self._asked: dict[str, float] = {}  # those that are on, and when
 
@@ -281,6 +282,8 @@ class Updates:
     def _update(self, ip: str) -> None:
         television = self._connect(ip)
         version = television.installed()
+        if version and (disk := television.read_disk()):
+            self._saw(ip, disk)
         if not 0 < version < VERSION:  # nor is it put back where somebody took it out
             return
         showing = (

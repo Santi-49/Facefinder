@@ -12,7 +12,7 @@ from . import db
 from .cloud import computer_of
 from .externals import External, find_only_in
 
-DISK = "disk:"  # and then the id of the disk, to tell it from a computer
+DISK = "disk-"  # how the ids of the disks begin, to tell them from those of the computers
 
 Held = Callable[[], Iterable[tuple[bytes, str]]]
 
@@ -35,20 +35,21 @@ class Reach:
         return self._numbers[key]
 
     def look(
-        self, con: sqlite3.Connection, disks: Iterable[External], held: Held, mark: object = None
-    ) -> None:
+        self, con: sqlite3.Connection, disks: Iterable[External], held: Held, mark: object = None,
+        place_of: Callable[[str], str] = computer_of,
+    ) -> None:  # fmt: skip
         """Find out where they are. It is not done again if nothing has changed, as told by mark."""
         disks = [disk for disk in disks if not disk.here and disk.folders]
         files = con.execute(
             f"SELECT COUNT(*), MAX(id), TOTAL(id) FROM files WHERE state = {db.HOUSE}"
         ).fetchone()
-        mark = mark, files, [(disk.id, disk.folders) for disk in disks]
+        mark = mark, files, [(disk.place, disk.folders) for disk in disks]
         if mark == self._mark:
             return
         places: dict[int, set[str]] = defaultdict(set)
         for disk in disks:
             for photo in find_only_in(con, set(disk.folders)):
-                places[photo].add(DISK + disk.id)
+                places[photo].add(disk.place)
         rows = con.execute(
             "SELECT f.photo_id, d.path FROM files f JOIN folders d ON d.id = f.folder_id"
             f" WHERE f.state = {db.HOUSE} AND NOT EXISTS (SELECT 1 FROM files g JOIN folders e"
@@ -56,7 +57,7 @@ class Reach:
             f" AND g.state NOT IN ({db.MISSING}, {db.HOUSE}))"
         )
         for photo, path in rows:
-            places[photo].add(computer_of(path))
+            places[photo].add(place_of(path))
         if places:
             ids = {digest: photo for photo, digest in con.execute(
                 "SELECT id, hash FROM photos WHERE hash NOTNULL") if photo in places}  # fmt: skip
