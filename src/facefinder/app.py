@@ -251,6 +251,7 @@ def build(lib: Library) -> None:
             ui.navigate.to("/")
             return
         last = db.read_setting(lib.con, LAST, {}).get("place") if ahora else ""
+        last = last or (en if en != "tele" else "")
         drive_page(lib, para == "tele", en == "tele", Path(last) if last else None)
 
     @ui.page("/como-funciona", title="Cómo funciona")
@@ -667,7 +668,7 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
             with contextlib.suppress(ValueError):
                 saver.take()
 
-    updates = televisions.Updates(connect, saver.list_showing)
+    updates = televisions.Updates(connect, saver.list_showing, local_address)
 
     def look_for_old() -> None:
         con = db.connect(config.DB_PATH)

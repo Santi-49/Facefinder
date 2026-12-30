@@ -185,6 +185,8 @@ def library_page(lib: Library) -> None:
                             place = quote(disk.root)
                             see = lambda p=place: ui.navigate.to(f"/copia?en={p}")  # noqa: E731
                             button("Revisar la copia", see, "plain")
+                            change = lambda p=place: ui.navigate.to(f"/disco?en={p}")  # noqa: E731
+                            button("Cambiar qué lleva", change, "plain")
                         if copies.find_left(lib, disk):
                             button("Dejar la copia a medias", leave_copy, "plain")
                         button("Cambiar el nombre", lambda disk=disk: rename_disk(disk), "plain")

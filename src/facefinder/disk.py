@@ -244,6 +244,7 @@ def fill(
     saver: Saver,
     media: Media,
     going: Callable[[int], None] = lambda done: None,
+    tell: Callable[[str, float], None] = lambda step, share: None,
 ) -> int:
     """Copy what is missing. Return how many could not be read.
 
@@ -252,8 +253,7 @@ def fill(
     """
     if not plan.fits and plan.old:  # what is not wanted any more leaves room
         write_list(plan, saver)
-        for path in plan.old:
-            path.unlink(missing_ok=True)
+        _take_out(plan.old, tell)
         plan.old, plan.free = [], shutil.disk_usage(plan.folder).free
     if not plan.fits:
         _fit(plan)
@@ -288,8 +288,7 @@ def fill(
                 " WHERE CAST(value AS INTEGER) != 1",
                 (USED,),
             )
-        for path in plan.old:  # after the list, which already does not name them
-            path.unlink(missing_ok=True)
+        _take_out(plan.old, tell)  # after the list, which already does not name them
     except KeyboardInterrupt:
         write_list(plan, saver)  # the television can already use what there is
         raise
@@ -298,6 +297,15 @@ def fill(
     finally:
         con.close()
     return failed
+
+
+def _take_out(old: list[Path], tell: Callable[[str, float], None]) -> None:
+    """Delete the copies that are not wanted any more. They are never originals."""
+    for number, path in enumerate(old):
+        if number % 20 == 0:
+            tell("Quitando las que ya no salen en la tele", number / len(old))
+        path.unlink(missing_ok=True)
+    tell("", 0)
 
 
 def write_list(plan: Plan, saver: Saver) -> None:

@@ -90,6 +90,7 @@ ordenador: sigue donde lo dejó.
 | Ver para qué sirve cada botón | La rueda, «Ver el tutorial». Enseña cada pantalla dibujada con sus botones numerados. Se puede volver a empezar cuando quieras |
 | Hacer una copia de seguridad de las fotos | «Biblioteca», «Preparar un disco», y marca «Copia de seguridad» |
 | Saber cuándo toca ponerla al día | Avisa en una esquina al conectar el disco de la copia, o si pasa un mes y hay muchas fotos nuevas. Lo mismo con el disco de la tele |
+| Cambiar qué lleva un disco: más personas, otras carpetas, la tele | «Biblioteca», los tres puntos del disco, «Cambiar qué lleva». Solo copia lo que falta. Lo que quites de la copia de seguridad se queda en el disco. Lo que quites de la tele se borra de ahí, nunca los originales |
 | Poner al día la copia de un disco | «Biblioteca», y junto al disco, «Ponerla al día». Cada disco lleva una sola copia |
 | Seguir con una copia que se quedó a medias | Sigue sola con el disco conectado. Si la paraste, «Biblioteca», y junto al disco, «Seguir» |
 | Ver si la copia sigue bien, y arreglarla | «Biblioteca», los tres puntos del disco, «Revisar la copia» |
@@ -124,6 +125,10 @@ vez. Está en la tele, en Ajustes, Sistema, Opciones para desarrolladores, Depur
 Todas las teles están en «Salvapantallas», «Teles», con su nombre, si muestran las fotos y en qué wifi
 están. Ahí se añaden, se les cambia el nombre y se ponen fotos en una o en todas. En todas salen las
 mismas a la vez. La lista es la misma en los ordenadores de la casa.
+
+Las que ya has usado se encuentran solas, aunque el router les cambie la dirección. Su aplicación se
+actualiza sola al encenderlas, desde un ordenador que ya tenga permiso en esa tele: el que la preparó, o
+uno que aceptaste con el mando.
 
 Si llevas el ordenador a otra casa, añade allí la otra tele. La de tu casa no cambia, y al volver el
 ordenador la usa otra vez solo.
