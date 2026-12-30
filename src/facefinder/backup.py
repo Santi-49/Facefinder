@@ -38,6 +38,7 @@ PHOTOS = "Fotos"
 NAMES = "Nombres y caras"
 LIST = "lista.json"
 README = "LEEME.txt"
+RELEASE = "https://github.com/Santi-49/Facefinder/releases/latest"
 BACK = "Fotos recuperadas"
 ASIDE = "Apartadas"  # what was damaged or changed in the copy, once the good one is put back
 STEP = "Guardando los nombres y las caras"
@@ -516,12 +517,27 @@ def _bring(
 def _explain(folder: Path) -> None:
     """Leave written what this is, for whoever finds it without the program."""
     (folder / README).write_text(
-        "Copia de seguridad hecha con Facefinder.\n\n"
-        f"- «{PHOTOS}»: las fotos y los vídeos originales, en sus mismas carpetas.\n"
-        f"- «{NAMES}», que está oculta: quién sale en cada una. No tiene contraseña.\n"
-        f"- «{ASIDE}»: las que estaban dañadas o cambiadas, si has arreglado alguna.\n\n"
-        "Para recuperarlo todo, instala Facefinder y elige «Recuperar una copia».\n"
-        "Las fotos también se pueden abrir y copiar sin él.\n",
+        "COPIA DE SEGURIDAD DE FACEFINDER\n\n"
+        "Aquí están tus fotos y vídeos, y quién sale en cada uno.\n\n"
+        "PARA USARLA\n\n"
+        "Abre Facefinder en el ordenador con este disco conectado, y entra en «Biblioteca».\n"
+        "Desde ahí se pone al día, se revisa y se recupera.\n\n"
+        f"Si no tienes Facefinder, descarga la última versión aquí:\n{RELEASE}\n\n"
+        "En un ordenador nuevo, elige «Recuperar una copia de seguridad» al abrirlo.\n"
+        "Las fotos también se pueden abrir y copiar sin Facefinder.\n\n"
+        "QUÉ CONVIENE EVITAR\n\n"
+        f"- Borrar fotos de «{PHOTOS}». Si la original sigue en tu ordenador, Facefinder la vuelve"
+        " a copiar.\n  Si ya no está allí, se pierde para siempre.\n"
+        "- Cambiar el nombre de las carpetas o de las fotos, moverlas o editarlas aquí. Hazlo en"
+        " el\n  ordenador.\n"
+        f"- Borrar «{LIST}» o «{NAMES}», que están ocultos. Sin ellos se pierde quién sale en cada"
+        " foto.\n"
+        "- Desconectar el disco mientras copia. Si pasa, conéctalo y la copia sigue sola.\n"
+        "- Tener las fotos solo aquí. Una copia es útil si también están en otro sitio.\n\n"
+        "QUÉ HAY DENTRO\n\n"
+        f"- «{PHOTOS}»: los originales, en sus mismas carpetas.\n"
+        f"- «{NAMES}»: quién sale en cada una. No tiene contraseña.\n"
+        f"- «{ASIDE}»: las que estaban dañadas o cambiadas, si se ha arreglado alguna.\n",
         "utf-8",
     )
 

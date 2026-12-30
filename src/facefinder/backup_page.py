@@ -10,7 +10,7 @@ from pathlib import Path
 
 from nicegui import run, ui
 
-from . import backup, choice, db, externals, folders, remind
+from . import backup, choice, db, externals, folders, idle, remind
 from .backup import BackupError
 from .choose_page import Chooser
 from .disk_page import list_disks
@@ -545,7 +545,7 @@ def backup_page(
     def going() -> None:
         nonlocal refresh
         refresh = meter(copier.doing, copier)
-        html("Puedes seguir usando Facefinder. No desconectes el disco.", "p").classes("mute")
+        html(f"No desconectes el disco. {idle.explain_awake()}", "p").classes("mute")
 
     def ended() -> None:
         html(escape(copier.text), "p").props("role=status").classes("gap")

@@ -1815,21 +1815,19 @@ def ago_text(moment: float) -> str:
     return f"hace {hours} h" if hours < 48 else f"hace {hours // 24} días"
 
 
-def processing_page(lib: Library) -> None:
-    """Show how much is processed, how long is left, and start or pause it."""
+def activity_page(lib: Library, copies: Callable[[Library], None]) -> None:
+    """Show what goes on by itself: to process, to synchronise and to copy, each in its part."""
     work = lib.work
-    with page(lib, "Procesar"), ui.element("div").classes("work"):
+    with page(lib, "Actividad"), ui.element("div").classes("work"):
 
         @ui.refreshable
         def status() -> None:
             done, pending = work.counts[db.DONE], work.counts[db.PENDING]
             broken, total = work.counts[db.UNREADABLE], sum(work.counts.values())
             share = done / total * 100 if total else 0
-            indexing = work.running and work.state in ("sharing", "starting", "indexing")
+            indexing = work.running and work.state in ("starting", "indexing")
             naming = work.running and work.state == "recognising" and not pending
-            if work.running and work.state in ("sharing", "recalling"):
-                synchronising()
-                return
+            before = is_synchronising()
             if not total:
                 title = "Buscando tus fotos…" if work.running else "Añade una carpeta con fotos"
             elif pending:
@@ -1839,8 +1837,10 @@ def processing_page(lib: Library) -> None:
                 title = f"Reconociendo caras, {share:.0f} %"
             else:
                 title = "Todo está procesado"
-            html(title + (info(" ".join(explain_work(indexing))) if pending else ""), "h1")
-            html(f'<i style="width:{share:.2f}%"></i>').classes("meter")
+            html("Procesar" + info(" ".join(explain_work(indexing))), "h2")
+            html(f"<b>{title}</b>", "p").classes("said").props("role=status")
+            if pending or work.running and not before:
+                html(f'<i style="width:{share:.2f}%"></i>').classes("meter")
             photos, videos, _ = work.work
             left = [count(photos, "foto", "fotos")] if photos else []
             left += [count(videos, "vídeo", "vídeos")] if videos else []
@@ -1849,7 +1849,11 @@ def processing_page(lib: Library) -> None:
             if naming:
                 text += " Ya están todas, y se está viendo quién sale en cada una."
             html(f"{text} {remaining(pending)}", "p")
-            if pending and (indexing or not work.running):
+            if pending and before:
+                html(
+                    "Empieza al acabar de sincronizar, con lo que nadie haya mirado.", "p"
+                ).classes("mute")
+            elif pending and (indexing or not work.running):
                 html("Puedes seguir usando Facefinder o apagar el ordenador: sigue donde lo dejó."
                      if indexing else "Así se sabe quién sale en cada una y qué se ve.",
                      "p").classes("mute")  # fmt: skip
@@ -1859,7 +1863,7 @@ def processing_page(lib: Library) -> None:
                 if indexing:
                     stop = button("Parando…" if work.stopping else "Pausar", work.stop)
                     stop.props(remove="disabled") if not work.stopping else stop.props("disabled")
-                elif pending:
+                elif pending and not before:
                     text = "Empieza enseguida" if work.queued else "Procesar lo que falta"
                     start = button(text, work.start, "main")
                     if work.queued:
@@ -1879,12 +1883,17 @@ def processing_page(lib: Library) -> None:
             """Say how it goes with each of the other computers of the house."""
             sharing = lib.sharing
             pairs = sharing.pairs() if sharing else {}
+            html("Sincronizar" + info(
+                "Los ordenadores de casa se ponen al día solos cuando están abiertos en el mismo"
+                " wifi. Cada uno manda lo que sabe. Las fotos no se copian."
+            ), "h2")  # fmt: skip
+            if is_synchronising():
+                synchronising()
             if not pairs:
-                return
-            html("Con los otros ordenadores" + info(
-                "Se ponen al día solos cuando están abiertos en el mismo wifi. Cada uno manda lo"
-                " que sabe. Las fotos no se copian."
-            ), "h2").classes("gap").style("margin-bottom:14px")  # fmt: skip
+                with ui.element("div").classes("place"):
+                    html("<b>Este ordenador está solo</b>"
+                         "<small>Con otro en casa, se reparten el trabajo</small>")  # fmt: skip
+                    button("Buscar otro", lambda: ui.navigate.to("/biblioteca"))
             for computer, pair in pairs.items():
                 bar, lines = None, []
                 state = sharing.said.get(computer, "Buscándolo…").rstrip(".")
@@ -1942,6 +1951,9 @@ def processing_page(lib: Library) -> None:
                 said.append("El tiempo que falta no cuenta los vídeos.")
             return said
 
+        def is_synchronising() -> bool:
+            return work.running and work.state in ("sharing", "recalling")
+
         def synchronising() -> None:
             """Show how it goes with another computer, which is not to process anything."""
             recalls = work.state == "recalling"
@@ -1951,16 +1963,14 @@ def processing_page(lib: Library) -> None:
             if recalls:
                 ready, files = work.counts[db.DONE], files
             done = ready / files if files else 1
-            with ui.element("div").classes("row wheel"):
-                html(f'<span class="ring" style="--done:{done * 100:.1f}"></span>'
-                     f"<b>{percent(ready, files) if files else '100 %'}</b>")  # fmt: skip
-                with ui.element("div"):
-                    title = f"Sincronizando con {going.name}" if going else "Sincronizando"
-                    if recalls:
-                        title = "Identificando tus fotos"
-                    html(escape(title), "h1")
-                    text = f"Listas {number(ready)} de {number(files)}."
-                    html(text, "p").props("role=status")
+            title = f"Sincronizando con {going.name}" if going else "Sincronizando"
+            if recalls:
+                title = "Identificando tus fotos"
+            html(
+                f"<b>{escape(title)}, {percent(ready, files) if files else '100 %'}</b>", "p"
+            ).classes("said").props("role=status")
+            html(f'<i style="width:{100 * done:.2f}%"></i>').classes("meter")
+            html(f"Listas {number(ready)} de {number(files)}.", "p")
             text = (
                 "Los otros ordenadores no están conectados, pero ya habían dicho quién sale en"
                 " muchas. Lo que falte vendrá cuando se conecten."
@@ -1972,7 +1982,7 @@ def processing_page(lib: Library) -> None:
                 "Trae lo que ya sabe el otro ordenador."
             )  # fmt: skip
             html(short + info(text), "p").classes("mute")
-            with ui.element("div").classes("row").style("margin-top:22px"):
+            with ui.element("div").classes("row").style("margin:14px 0"):
                 button("Parando…" if work.stopping else "Pausar", work.stop)
 
         def remaining(pending: int) -> str:
@@ -2032,9 +2042,13 @@ def processing_page(lib: Library) -> None:
 
         broken_seen = False
         known_of: dict[str, int] = {}
-        status()
-        with_others()
-        coverage()
+        html("Actividad", "h1")
+        with ui.element("section").classes("activity process").props("id=process"):
+            status()
+            coverage()
+        with ui.element("section").classes("activity sync").props("id=sync"):
+            with_others()
+        copies(lib)
         ui.timer(0.1, count_known, once=True)
         ui.timer(20, count_known)
         if lib.con.execute("SELECT 1 FROM faces WHERE embedding IS NULL LIMIT 1").fetchone():
@@ -2064,6 +2078,7 @@ def processing_page(lib: Library) -> None:
                 dict(sharing.said), dict(sharing.coming), tuple(sharing.sending()),
                 sharing.going and round(sharing.going.share, 2),
             )  # fmt: skip
+            other = other, is_synchronising() and (work.synchronised, work.stopping)
             if other != seen_others:
                 seen_others = other
                 with_others.refresh()

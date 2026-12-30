@@ -55,6 +55,13 @@ def has_battery() -> bool:
     return bool(known) and power.flag & 0xFF not in (128, 255)
 
 
+def explain_awake() -> str:
+    """Say why the computer stays on while it copies, so that nobody wonders."""
+    if not is_plugged():
+        return "Enchufa el ordenador, o puede suspenderse a medias."
+    return "El ordenador no se suspende hasta que acabe. La pantalla sí se puede apagar."
+
+
 def is_wanted(con: sqlite3.Connection) -> bool:
     """Tell whether the user lets it."""
     return bool(db.read_setting(con, KEY, True))

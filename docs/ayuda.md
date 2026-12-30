@@ -73,11 +73,11 @@ ordenador: sigue donde lo dejó.
 | Que salgan en la tele unas fotos concretas | Elígelas, o abre una, y pulsa «Poner en la cola de la tele». Salen cuando les toca. «Vaciar la cola», en «Salvapantallas», lo quita |
 | Enseñar fotos en la tele mientras las miras | «En directo», arriba a la derecha. La foto que abres sale en la tele al momento, y no pasa sola. «Salir del directo» lo deja como estaba. Solo puede estar una persona a la vez |
 | Poner en la tele las fotos de este ordenador | «Salvapantallas», «Tomar el control» |
-| Saber qué está haciendo | Arriba a la derecha: «Procesando», «Sincronizando» si recibe de otro ordenador, «Enviando a» si le da lo suyo a otro, y «Enviando fotos a la tele» si van a su disco |
+| Saber qué está haciendo | Arriba a la derecha hay una rueda por cada cosa: verde si procesa, azul si sincroniza y naranja si copia. Al señalarla dice qué hace, cuánto lleva y cuánto falta. Al pulsarla se abre «Actividad» |
 | Saber qué hay en cada disco externo | «Biblioteca», «Discos». Pone si está conectado, cuántas fotos están solo ahí y si lleva una copia de seguridad. En los tres puntos, «Cambiar el nombre»: lo llamas como quieras |
 | Ver las fotos de un disco que no está conectado | Se siguen viendo en pequeño, con la marca de un disco. Al abrir una, pone cuál tienes que conectar para verla entera |
 | Desconectar un disco con tus fotos | «Biblioteca», botón de los tres puntos de la carpeta, «Expulsar el disco». Facefinder deja de usarlo al momento. Al volver a conectarlo, sigue solo |
-| Saber cómo va la sincronización con los otros ordenadores | Arriba a la derecha, el círculo de estado. Debajo de lo procesado, «Con los otros ordenadores» |
+| Saber cómo va la sincronización con los otros ordenadores | «Actividad», la rueda de arriba a la derecha, «Sincronizar» |
 | Ver un vídeo que está en otro ordenador | Ábrelo: se puede ver mientras llega, y arriba dice cuánto ha llegado |
 | Usar la tele de otra casa | Al abrir Facefinder allí con esa tele encendida, sale un aviso en una esquina: «Poner las fotos». La primera vez hay que aceptar el ordenador en la tele con el mando. Las que ya conoce las usa solas |
 | Que la tele siga sola con su disco, con ordenadores encendidos | «Salvapantallas», «Teles», «Dejar la tele sola». Vuelve al pulsar «Tomar el control» en cualquier ordenador de la casa. Hace falta un disco preparado en la tele |
@@ -156,6 +156,7 @@ Guarda en otro disco las fotos y los vídeos originales, con los nombres y las c
 - Solo copia lo que falta. Si una foto ya está en otra carpeta de ese disco, no la repite: si la borras de ahí, se pierde. Con «Copia completa» se copia todo.
 - Nunca borra nada. Si borras una foto del ordenador, sigue en la copia. Si la cambias, se guardan las dos.
 - No empieza sola: conecta el disco de vez en cuando y vuelve a copiar. Si se corta porque se desconecta el disco o se apaga el ordenador, sigue sola en cuanto está el disco y el ordenador enchufado. Si la paras tú, espera a que pulses «Seguir», en «Biblioteca».
+- Mientras copia, el ordenador no se suspende si está enchufado. La pantalla sí se apaga. Al acabar, se suspende como siempre.
 - Al conectar el disco mira si falta alguna foto de la copia o está a medias, y la vuelve a copiar.
 - Para saber si sigue bien, elige el disco y pulsa «Revisar la copia». Lee todas las fotos y dice cuáles faltan, están dañadas o han cambiado. Con muchas tarda, y se puede parar.
 - Las que el disco ha dañado se vuelven a copiar solas al revisarla. «Arreglar» hace lo mismo con el resto que está mal, si la original está en este ordenador. Las que estaban mal no se borran: pasan a la carpeta «Apartadas» de la copia. «Ignorar» las deja como están y no avisa más, salvo que cambien otra vez.

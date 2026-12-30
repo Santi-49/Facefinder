@@ -244,69 +244,115 @@ def face_url(face: int | None) -> str:
     return f"/media/face/{face or 0}"
 
 
+KINDS = {"process": "Procesar", "sync": "Sincronizar", "copy": "Copiar"}  # each has its colour
+
+
 @dataclass(frozen=True)
 class Task:
     """Something that goes on by itself, for the corner where it is always seen."""
 
+    kind: str  # one of those above
     text: str
-    share: float  # from 0 to 1
-    address: str  # where there is more about it
-    detail: str = ""  # the same, with how long is left
+    share: float | None = None  # from 0 to 1, or nothing if it is not known
+    detail: str = ""  # the same in some lines: what, how far, and how long is left
+
+
+def _explain(what: str, share: float, progress: str = "", left: float | None = None) -> str:
+    """Say what it does, how far it is, and more or less how long is left: a line for each."""
+    lines = [what, f"{min(99, int(100 * share))} %" + (f": {progress}" if progress else "")]
+    if left:
+        lines.append(f"Falta{'n' if left > 90 else ''} {duration(left)}, más o menos")
+    return "\n".join(lines)
 
 
 def list_tasks(lib: Library) -> list[Task]:
-    """Return all that goes on now, first what must not be cut."""
+    """Return all that goes on now."""
     tasks = []
-    copies = {"Revisando": "Revisando la copia", "Arreglando": "Arreglando la copia"}
-    for one, address in ((lib.copier, "/copia"), (lib.filler, "/biblioteca#disco-tele")):
-        if not one or not one.running:
-            continue
-        name = "Disco de la tele" if one is lib.filler else copies.get(one.doing, "Copia")
-        if not one.done or not one.total:
-            tasks.append(Task(f"{name}, preparando", 0, address))
-            continue
-        if getattr(one, "step", "") and one.done >= one.total:
-            tasks.append(Task(f"{name}, acabando", 1, address, one.step))
-            continue
-        text, left = f"{name}, {percent(one.done, one.total)}", one.pace.left(one.done, one.total)
-        detail = f"{text}. Falta{'n' if left > 90 else ''} {duration(left)}" if left else ""
-        tasks.append(Task(text, min(1, one.done / one.total), address, detail))
-    if lib.exporting:
-        tasks.append(Task("Copiando fotos", 0, "/"))
-    if task := _describe_work(lib.work):
+    if task := _describe_work(lib.work, lib.sharing):
         tasks.append(task)
     if sent := lib.sending():
-        tasks.append(Task(sent, 1, "/biblioteca"))
+        tasks.append(Task("sync", sent))
+    tasks += [_describe_copy(one) for one in (lib.copier, lib.filler) if one and one.running]
+    if lib.exporting:
+        tasks.append(Task("copy", "Copiando fotos", None, "Copiando fotos a una carpeta"))
     return tasks
 
 
-def _describe_work(work: Processor) -> Task | None:
+def _describe_copy(one) -> Task:
+    """Say how a disk goes, that of the backup or that of the television."""
+    from .pace import write_size  # it needs this module
+
+    is_backup = hasattr(one, "doing")
+    names = {"Revisando": "Revisando la copia", "Arreglando": "Arreglando la copia"}
+    name = names.get(one.doing, "Copia") if is_backup else "Disco de la tele"
+    what = names.get(one.doing, "Guardando la copia de seguridad") if is_backup else (
+        "Preparando el disco de la tele"
+    )  # fmt: skip
+    if step := getattr(one, "step", ""):
+        ends = one.done and one.done >= one.total
+        text = f"{name}, {'acabando' if ends else 'preparando'}"
+        share = one.step_share or None
+        return Task("copy", text, share, _explain(step, share) if share else step)
+    if not one.done or not one.total:
+        return Task("copy", f"{name}, preparando", None, f"{what}\nPreparándolo")
+    share = min(1, one.done / one.total)
+    progress = f"{number(one.done)} de {number(one.total)} fotos"
+    if is_backup:
+        progress = f"{write_size(one.done)} de {write_size(one.total)}"
+    left = one.pace.left(one.done, one.total)
+    text = f"{name}, {percent(one.done, one.total)}"
+    return Task("copy", text, share, _explain(what, share, progress, left))
+
+
+def _describe_work(work: Processor, sharing: object = None) -> Task | None:
     """Say what the program does with the photos, if it does anything."""
     if not work.running:
         return None
-    done, pending = work.counts[db.DONE], work.counts[db.PENDING]
-    text, share = "", done / (done + pending) if done + pending else 0
+    done, total = work.counts[db.DONE], work.counts[db.DONE] + work.counts[db.PENDING]
     if work.state == "sharing":
         ready, files = work.synchronised  # not what goes of this round, as there are several
-        text, share = (
-            f"Sincronizando, faltan {number(files - ready)}",
-            ready / files if files else 1,
-        )
-    elif work.state == "recalling":
+        going = sharing and sharing.going
+        what = f"Sincronizando con {going.name}" if going else "Sincronizando"
+        share = ready / files if files else None
+        progress = f"{number(ready)} de {number(files)} fotos"
+        text = f"Sincronizando, faltan {number(files - ready)}"
+        return Task("sync", text, share, _explain(what, share, progress) if files else what)
+    if work.state == "recalling":
         share = work.recalled.share
-        text = f"Identificando, {100 * share:.0f} %"
-    elif work.state in ("starting", "indexing"):
-        text = f"Procesando, {percent(done, done + pending)}"
-    elif work.state == "recognising":
+        what = "Identificando con lo que ya sabían los otros ordenadores"
+        return Task("sync", f"Identificando, {100 * share:.0f} %", share, _explain(what, share))
+    if work.state in ("starting", "indexing"):
+        share = done / total if total else 0
+        left = work.seconds_left if work.state == "indexing" else None
+        progress = f"{number(done)} de {number(total)} fotos y vídeos"
+        detail = _explain("Procesando tus fotos", share, progress, left)
+        return Task("process", f"Procesando, {percent(done, total)}", share, detail)
+    if work.state == "recognising":
         share = work.recognised
-        text = f"Reconociendo caras, {100 * share:.0f} %"
-    elif not done + pending:
-        text = "Buscando fotos"
-    if not text:  # it only looks for new ones, which takes a moment
-        return None
-    left = work.seconds_left if work.state == "indexing" else None
-    detail = f"{text}. Falta{'n' if left > 90 else ''} {duration(left)}" if left else ""
-    return Task(text, share, "/procesar", detail)
+        detail = _explain("Viendo quién sale en cada foto", share)
+        return Task("process", f"Reconociendo caras, {100 * share:.0f} %", share, detail)
+    if not total:
+        return Task("process", "Buscando fotos")
+    return None  # it only looks for new ones, which takes a moment
+
+
+def write_status(tasks: list[Task], idle: Task) -> str:
+    """Return the markup of the corner: a ring for each kind, with words if there is only one."""
+    kinds = {kind: [task for task in tasks if task.kind == kind] for kind in KINDS}
+    kinds = {kind: some for kind, some in kinds.items() if some} or {idle.kind: [idle]}
+    rings = []
+    for kind, some in kinds.items():
+        tip = escape("\n\n".join(task.detail or task.text for task in some), quote=True)
+        share, text = some[0].share, some[0].text
+        ring = '<span class="ring busy"></span>'
+        if share is not None:
+            ring = f'<span class="ring" style="--done:{100 * share:.1f}"></span>'
+        rings.append(
+            f'<a href="/procesar#{kind}" class="status {kind}" data-tip="{tip}"'
+            f' aria-label="{tip}">{ring}'
+            + (f"<span>{escape(text)}</span>" if len(kinds) == 1 else "") + "</a>"
+        )  # fmt: skip
+    return "".join(rings)
 
 
 def label(name: str | None) -> str:
@@ -615,11 +661,12 @@ def page(lib: Library, here: str) -> ui.element:
     recognised = lib.work.recognitions
     update_seen: tuple = ()
     asking, offered, reminded = "", lib.asks_to_process(), lib.reminder
-    television = lib.new_television
+    television, shown = lib.new_television, ""
     far_seen: tuple[list[faraway.Far], list[str]] = [], []
 
     def refresh() -> None:
         nonlocal runs, recognised, update_seen, asking, offered, reminded, far_seen, television
+        nonlocal shown
         if far_seen != (lib.far, lib.near):
             far_seen = lib.far, lib.near
             said, why = faraway.say(*far_seen)
@@ -638,40 +685,27 @@ def page(lib: Library, here: str) -> ui.element:
                 tell(text)
         done, pending = work.counts[db.DONE], work.counts[db.PENDING]
         total = done + pending
-        address, share = "/procesar", done / total * 100 if total else 100
-        tip = ""
-        if tasks := list_tasks(lib):
-            first = tasks[0]
-            text, share, address = first.text, 100 * first.share, first.address
-            if len(tasks) > 1:
-                text += f" y {len(tasks) - 1} más"
-        elif lib.paused:
-            text, address, tip = "Copia a medias", "/copia", f"Copia a medias. {lib.paused}"
+        idle = Task("process", "Todo al día", 1)
+        if lib.paused:
+            idle = Task("copy", "Copia a medias", 0, f"Copia a medias. {lib.paused}")
         elif pending:
-            text = f"{number(pending)} sin procesar"
-        elif total:
-            text = "Todo procesado"
-        elif new:
+            idle = Task("process", f"{number(pending)} sin procesar", done / total)
+        elif not total and new:
             return
-        else:
-            text = "Sin fotos"
-        mark = " here" if here == "Procesar" and address == "/procesar" else ""
+        elif not total:
+            idle = Task("process", "Sin fotos", 0)
+        now = write_status(list_tasks(lib), idle)
         if lib.is_lost():
-            status.set_content('<a href="/biblioteca" class="status problem"'
-                               ' title="No se encuentran tus fotos"><span class="ring"></span>'
-                               "<span>No se encuentran tus fotos</span></a>")  # fmt: skip
-        else:
-            tip = escape(
-                tip or "\n".join(task.detail or task.text for task in tasks) or text, quote=True
+            now = (
+                '<a href="/biblioteca" class="status problem" title="No se encuentran tus fotos">'
+                '<span class="ring"></span><span>No se encuentran tus fotos</span></a>'
             )
-            status.set_content(
-                f'<a href="{address}" class="status{mark}" title="{tip}">'
-                f'<span class="ring" style="--done:{share:.1f}"></span>'
-                f"<span>{escape(text)}</span></a>"
-            )
+        if now != shown:  # the ring that turns would begin again
+            shown = now
+            status.set_content(now)
         if work.finished_runs != runs:
             runs = work.finished_runs
-            if here != "Procesar":
+            if here != "Actividad":
                 tell("Hay caras nuevas reconocidas.", "Actualizar", ui.navigate.reload)
         if offered != lib.asks_to_process():
             offered = lib.asks_to_process()
@@ -819,7 +853,7 @@ def page(lib: Library, here: str) -> ui.element:
     @ui.refreshable
     def pending_card() -> None:
         """Offer to process what is new, as nobody goes and looks for that button."""
-        if not lib.asks_to_process() or here == "Procesar":
+        if not lib.asks_to_process() or here == "Actividad":
             return
         photos, videos, _ = lib.work.work
 

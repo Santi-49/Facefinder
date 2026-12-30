@@ -449,10 +449,10 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
         ),
     ),
     (
-        "Procesar",
-        "Mirar cada foto una vez, para saber quién sale y qué se ve.",
+        "Actividad",
+        "Lo que hace solo: procesar tus fotos, sincronizar con otros ordenadores y copiar.",
         _bar()
-        + "<h1>Procesado el 92 %</h1>"
+        + "<h1>Actividad</h1><p><b>Procesado el 92 %</b></p>"
         + '<div class="t-progress"><i></i></div><p>Faltan 240 fotos. Tardaría 7 minutos.</p>'
         + _row(_btn("Procesar lo que falta", 1, "main"), _btn("Buscar fotos nuevas", 2), _btn("Ver las carpetas", 3, "plain"), style="margin-top:18px")
         + f'<h2 data-t="4" style="width:max-content">Lo que está mirado de cada año</h2><div class="t-years full">{YEARS}</div>',

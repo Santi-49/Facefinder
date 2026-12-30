@@ -18,6 +18,7 @@ from . import (
     awake,
     cloud,
     config,
+    copies,
     db,
     drives,
     externals,
@@ -31,13 +32,12 @@ from . import (
     startup,
     sync,
 )
-from .backup_page import SOON, backup_section, is_soon, say_when
+from .backup_page import backup_section, is_soon
 from .disk_page import disk_section
 from .eject import eject_button
 from .nearby import Computer, computer_name, set_computer_name
 from .pages import choose_folder
 from .pairing import pair_with
-from .resume import bring_up_to_date
 from .saver_web import local_address
 from .share import FAR, HOUSE_PHOTOS, HOUSE_THUMBS
 from .shell import (
@@ -51,7 +51,6 @@ from .shell import (
     html,
     icon,
     info,
-    list_tasks,
     menu,
     number,
     page,
@@ -175,76 +174,24 @@ def library_page(lib: Library) -> None:
             backup_section(lib)
             by_id = {folder.id: folder for folder in folders.list_folders(lib.con)}
             for disk in lib.externals:
-                left = {}
                 with ui.element("div").classes("place disk" + (" here" if disk.here else "")):
                     html(icon("disk")).style("display:contents")
                     told[disk.id] = disk, html(tell_disk(disk))
-                    if is_copying_in(disk):
-                        button("Ver", lambda: ui.navigate.to("/copia"))
-                    elif disk.copy and disk.here:
-                        text, looks = "Ponerla al día", ""
-                        if left := find_left(disk):
-                            text = "" if is_soon(lib) else "Seguir"
-                            looks = "main"
-                        elif new_in(disk):
-                            looks = "main"
-                        if text:
-                            button(text, lambda disk=disk: bring(disk), looks)
+                    if copies.is_copying_in(lib, disk):
+                        button("Ver", lambda: ui.navigate.to("/procesar#copy"))
+                    copies.bring_button(lib, disk, disks.refresh)
                     with menu(f"Más de {disk.name}"):
                         if disk.copy and disk.here:
                             place = quote(disk.root)
                             see = lambda p=place: ui.navigate.to(f"/copia?en={p}")  # noqa: E731
                             button("Revisar la copia", see, "plain")
-                        if left:
+                        if copies.find_left(lib, disk):
                             button("Dejar la copia a medias", leave_copy, "plain")
                         button("Cambiar el nombre", lambda disk=disk: rename_disk(disk), "plain")
                 with ui.element("div").classes("in-disk"):
                     for folder in disk.folders:
                         if folder in by_id:
                             show_folder(by_id[folder], not disk.here)
-
-        def is_copying_in(disk: externals.External) -> bool:
-            copier = lib.copier
-            return bool(copier and copier.running and externals.is_in(copier.place, disk))
-
-        def find_left(disk: externals.External) -> dict:
-            """Return the copy that was left halfway, if it was in this disk."""
-            left = db.read_setting(lib.con, remind.LEFT, {})
-            same = left and (left.get("disk") or disk.id) == disk.id
-            return left if same and externals.is_in(left["place"], disk) else {}
-
-        def find_last(disk: externals.External) -> dict:
-            last = db.read_setting(lib.con, remind.BACKUP, {})
-            same = last and (last.get("disk") or disk.id) == disk.id
-            return last if same and externals.is_in(last["place"], disk) else {}
-
-        def new_in(disk: externals.External) -> int:
-            """Return how many photos have come since the last copy in this disk."""
-            last = find_last(disk).get("file")
-            return remind.count_new(lib.con, last) if last else 0
-
-        def describe_copy(disk: externals.External) -> str:
-            if is_copying_in(disk):
-                return next(iter(list_tasks(lib))).text
-            if find_left(disk):
-                return f"La copia está a medias. {lib.paused}"
-            if last := find_last(disk):
-                text = f"Copia de seguridad de {say_when(last['at'])}"
-                new = new_in(disk)
-                return (
-                    f"{text}. {count(new, 'foto nueva', 'fotos nuevas')} sin guardar"
-                    if new
-                    else text
-                )
-            return "Lleva una copia de seguridad"
-
-        def bring(disk: externals.External) -> None:
-            if find_left(disk):
-                remind.go_on(lib.con)
-                lib.paused = SOON
-            else:
-                bring_up_to_date(lib, Path(disk.root), disk.id)
-            disks.refresh()
 
         def leave_copy() -> None:
             remind.leave_left(lib.con)
@@ -270,7 +217,7 @@ def library_page(lib: Library) -> None:
             if disk.folders and not disk.here:
                 text += ". Tus fotos se siguen viendo en pequeño"
             if disk.copy:
-                text += f". {describe_copy(disk)}"
+                text += f". {copies.describe(lib, disk)}"
             many, alone = in_each.get(disk.id, (0, 0))
             if alone:
                 text += (

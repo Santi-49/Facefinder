@@ -370,11 +370,17 @@ document.addEventListener('click', (event) => {
     const above = under + size.height > innerHeight - room;
     tip.style.top = (above ? at.top - size.height - 8 : under) + 'px';
   };
-  const mark = (event) => event.target.closest?.('.info');
+  const mark = (event) => event.target.closest?.('.info, a[data-tip]');
+  // What goes on in the corner is drawn again as it advances
+  setInterval(() => {
+    if (!shown || shown.isConnected) return;
+    const same = document.querySelector(`a[data-tip][href="${shown.getAttribute('href')}"]`);
+    if (same) show(same); else hide();
+  }, 300);
   document.addEventListener('pointerover', (e) => { if (mark(e)) show(mark(e)); else if (e.pointerType === 'mouse') hide(); });
   document.addEventListener('focusin', (e) => { if (mark(e)) show(mark(e)); else hide(); });
   // Inside a line that unfolds, touching it unfolds it, and it is explained there
-  document.addEventListener('click', (e) => { if (mark(e) && !e.target.closest('.line > button')) { e.preventDefault(); show(mark(e)); } else hide(); });
+  document.addEventListener('click', (e) => { if (mark(e)?.matches('.info') && !e.target.closest('.line > button')) { e.preventDefault(); show(mark(e)); } else hide(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
   addEventListener('scroll', hide, true);
 }
