@@ -489,3 +489,33 @@ def test_what_is_undone_before_an_exchange_never_happened(house):
     meet(one, two)
     meet(one, two)
     assert shown(one) == shown(two) == {0: "Ana", 1: "Ben", 3: "Ana"}
+
+
+def test_many_changes_are_shown_once_and_also_if_it_was_cut(house, monkeypatch):
+    one, two = house(2)
+    for photo in range(6):
+        one.name(photo, "Ana")
+    meet(one, two)
+    looked, find = [], sync._find_wrong
+    monkeypatch.setattr(sync, "_find_wrong", lambda *some: looked.append(1) or find(*some))
+    monkeypatch.setattr(sync, "AT_ONCE", 2)
+
+    def forget() -> None:
+        """The program thinks another thing, and what a person said wins."""
+        with two.con as con:
+            con.execute("INSERT INTO sync_quiet VALUES (1)")
+            con.execute("UPDATE faces SET source = 'auto'")
+            con.execute("DELETE FROM sync_quiet")
+            con.execute("UPDATE faces SET person_id = NULL, source = NULL")
+
+    forget()
+    assert two.con.execute("SELECT COUNT(*) FROM sync_dirty").fetchone()[0] > 4
+    sync._catch_up(two.con)
+    assert len(looked) == 1 and two.view() == one.view()
+    forget()
+    with monkeypatch.context() as patch:
+        patch.setattr(sync, "_show_the_rest", lambda con: 1 / 0)
+        with pytest.raises(ZeroDivisionError):
+            sync._catch_up(two.con)
+    sync._catch_up(two.con)
+    assert two.view() == one.view()

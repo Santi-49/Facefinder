@@ -48,22 +48,23 @@ SAME = 0.5  # likeness between two faces of one person in a video
 def list_files(root: Path, ignored: Container[str] = ()) -> tuple[dict[str, tuple[int, int]], bool]:
     """Return the size and date of every photo, and whether all the folders could be read."""
     found: dict[str, tuple[int, int]] = {}
-    folders, complete = [root], True
+    folders, complete = [(root, "")], True  # each one, and how its files begin
     while folders:
+        place, before = folders.pop()
         try:
-            entries = list(os.scandir(folders.pop()))
+            entries = list(os.scandir(place))
         except OSError as error:
             log.warning("Skipped a folder: %s", error)
             complete = False
             continue
         for entry in entries:
-            path = Path(entry.path).relative_to(root).as_posix()
+            path = before + entry.name  # not with Path, which takes longer than the disk
             try:
                 if entry.is_dir(follow_symlinks=False):
                     skipped = entry.name in SKIPPED or entry.name.startswith(".")
                     if not skipped and Path(entry.path) not in OURS and path not in ignored:
-                        folders.append(Path(entry.path))
-                elif Path(entry.name).suffix.lower() in EXTENSIONS:
+                        folders.append((entry.path, f"{path}/"))
+                elif os.path.splitext(entry.name)[1].lower() in EXTENSIONS:
                     stat = entry.stat()
                     found[path] = stat.st_size, int(stat.st_mtime)
             except OSError as error:  # the disk is damaged there

@@ -22,6 +22,7 @@ import time
 import uuid
 from base64 import b64decode, b64encode
 from collections.abc import Callable, Iterable
+from functools import lru_cache
 from itertools import batched
 from pathlib import Path
 from typing import NamedTuple
@@ -563,13 +564,26 @@ def _set(con: sqlite3.Connection, key: str, value) -> None:
 # From the tables of the program to the records
 
 
+BEHIND = "sync_behind"  # in the settings: whether some older record was not shown yet
+
+
 def _catch_up(con: sqlite3.Connection) -> None:
-    """Write as records most of what was changed here, letting the others write now and then."""
+    """Write as records most of what was changed here, letting the others write now and then.
+
+    To show the older ones that win reads all the faces, so it is done once, at the end. If it is
+    cut before, that is remembered.
+    """
     while con.execute("SELECT COUNT(*) FROM sync_dirty").fetchone()[0] > AT_ONCE:
         give_turn()
         with con:
             if _note_changes(con, AT_ONCE):
-                _show(con)
+                _set(con, BEHIND, 1)
+    if _get(con, BEHIND, 0):
+        with con:
+            root, here = _show_the_rest(con)
+        _show_faces_in_parts(con, root, here)
+        with con:
+            _set(con, BEHIND, 0)
 
 
 def _collect(con: sqlite3.Connection) -> None:
@@ -892,8 +906,7 @@ def _read_face(con: sqlite3.Connection, face: int) -> tuple[str, dict | None]:
     if not row:
         return "", None
     digest, *box, uid = row
-    key = f"{digest.hex()}:{','.join(map(str, _place(box)))}"
-    return key, {"person": uid} if uid else None
+    return _key(digest, box), {"person": uid} if uid else None
 
 
 def _record(con: sqlite3.Connection, kind: str, key: str) -> Record | None:
@@ -938,6 +951,11 @@ def _place(box: Iterable) -> list[int]:
     return [round(part) for part in box if part is not None]
 
 
+def _key(digest: bytes, box: Iterable) -> str:
+    """Return how a face is called in all the computers."""
+    return f"{digest.hex()}:{','.join(map(str, _place(box)))}"
+
+
 def _box(key: str) -> list[int]:
     return [int(part) for part in key.partition(":")[2].split(",")]
 
@@ -946,7 +964,10 @@ def _records(con: sqlite3.Connection, kind: str) -> list[Record]:
     rows = con.execute(
         "SELECT kind, key, value, manual, stamp, origin FROM sync_records WHERE kind = ?", (kind,)
     )
-    return [Record(k, key, json.loads(v), bool(m), *more) for k, key, v, m, *more in rows]
+    if kind != "face":
+        return [Record(k, key, json.loads(v), bool(m), *more) for k, key, v, m, *more in rows]
+    read = lru_cache(None)(json.loads)  # they are many, and only say one of a few people
+    return [Record(k, key, read(v), bool(m), *more) for k, key, v, m, *more in rows]
 
 
 def _store(con: sqlite3.Connection, record: Record, batch: int = 0) -> bool:
@@ -1119,26 +1140,35 @@ def _find_wrong(con: sqlite3.Connection, root: dict[str, str], here: dict[str, i
 
     Those of photos that are not here wait.
     """
-    there: dict[str, dict[tuple[int, ...], tuple]] = {}
-    for digest, *face in con.execute(
+    # Almost always a face is in the very same place, so its record has the same key. There may be
+    # 100,000: those of each photo are only put together if some is not
+    rows = con.execute(
         "SELECT p.hash, f.id, f.person_id, f.source, f.x, f.y, f.w, f.h, f.second,"
         " COALESCE(f.quality, ?) < ?"
         " FROM faces f"
         " JOIN photos p ON p.id = f.photo_id WHERE p.hash NOTNULL AND f.w > 0",
         (CLEAR, CLEAR),
-    ):
-        there.setdefault(digest.hex(), {}).setdefault(tuple(_place(face[3:-1])), tuple(face))
+    ).fetchall()
+    same: dict[str, tuple] = {}
+    for digest, *face in rows:
+        same.setdefault(_key(digest, face[3:-1]), tuple(face))
+    there: dict[str, list[tuple[list[int], tuple]]] = {}
+
+    def find_near(key: str) -> tuple | None:
+        """Return the face that is almost in that place, as another version may have found it."""
+        if not there:
+            for face_key, face in same.items():
+                there.setdefault(face_key.partition(":")[0], []).append((_box(face_key), face))
+        box, near = _box(key), there.get(key.partition(":")[0], ())
+        place, face = max(near, key=lambda one: _overlap(one[0], box), default=((), None))
+        return face if face and _overlap(place, box) >= OVERLAP else None
+
     best: dict[tuple, Record] = {}
     for record in _records(con, "face"):
         uid = record.value["person"] if record.value else None
         if not record.manual and root.get(uid, uid) not in here:
             continue  # a guess of somebody who is not there any more
-        box = tuple(_box(record.key))
-        faces = there.get(record.key.partition(":")[0], {})
-        # Almost always it is in the very same place, and there may be 100,000
-        place = box if box in faces else max(faces, key=lambda at: _overlap(at, box), default=None)
-        if place and _overlap(place, box) >= OVERLAP:
-            found = faces[place]
+        if found := same.get(record.key) or find_near(record.key):
             if found[-1] and not record.manual:
                 continue  # too blurred to say whose it is, although an older version did
             best[found] = max(best.get(found, record), record, key=lambda record: record.rank)
