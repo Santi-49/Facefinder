@@ -135,6 +135,10 @@ ordenador la usa otra vez solo.
 | OK dos veces seguidas | Muestra diez segundos el código para verlas y descargarlas en el móvil |
 | Atrás | Vuelve a la tele |
 
+Una versión nueva nunca corta una copia, el disco de la tele, el procesado, un vídeo que se prepara ni las
+fotos que se envían a otro ordenador: espera a que acaben, aunque pulses «Actualizar». Si nadie la pide, tampoco se instala con
+la tele sacando fotos ni con invitados.
+
 Mientras se descarga una versión nueva puedes pulsar «Actualizar al terminar». Si se corta la descarga,
 sigue por donde iba.
 

@@ -144,6 +144,7 @@ class Updater:
         self.soon = ""  # a version whose installer is not ready yet
         self.at_end = False  # whether the user has asked to install it as soon as it is here
         self.hidden = False  # whether the user has closed the notice
+        self.waits_for: Callable[[], str] = lambda: ""  # what must not be cut: see shell.py
         self.used_at = time.monotonic()  # when the user did something for the last time
 
     def start(self) -> None:
@@ -159,6 +160,8 @@ class Updater:
     def text(self) -> str:
         """Say what is happening, whatever it is."""
         if self.ready:
+            if self.at_end and (doing := self.waits_for()):
+                return f"La {self.ready[0]} se instalará sola cuando acabe {doing}."
             return f"La {self.ready[0]} está lista para instalar."
         if self.coming:
             end = " Se instalará al terminar." if self.at_end else ""
@@ -197,6 +200,12 @@ class Updater:
     def _going(self, name: str, done: float) -> None:
         self.coming = name, done
 
+    def ask(self, leave: Callable[[], None]) -> None:
+        """Install it now or, if something must not be cut, as soon as it ends."""
+        self.at_end, self.hidden = True, False
+        if not self.waits_for():
+            self.install(leave)
+
     def may_install(self, busy: bool) -> bool:
         """Tell whether it can be installed without asking, as nobody is using the program."""
         if busy:  # it counts from when it ends
@@ -204,7 +213,10 @@ class Updater:
         return bool(self.ready) and not busy and time.monotonic() - self.used_at > QUIET
 
     def install(self, leave: Callable[[], None], hidden: bool = False) -> None:
-        """Close the program and install the new version, which opens at the end as it was."""
+        """Close the program and install the new version, which opens at the end as it was.
+
+        Whoever calls it has to see before what the program is doing.
+        """
         if not self.ready[1].exists():  # something has cleaned it: it has to come again
             self.ready = None
             self.start()

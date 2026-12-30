@@ -347,7 +347,11 @@ async def copy_out(lib: Library, title: str, photos: list[db.Photo]) -> None:
         tell(str(error))
         return
     tell(f"Copiando {count(len(photos), 'foto', 'fotos')}…")
-    failed = await run.io_bound(copy_photos, photos, folder, lib.media.away)
+    lib.exporting += 1  # nothing may close the program meanwhile
+    try:
+        failed = await run.io_bound(copy_photos, photos, folder, lib.media.away)
+    finally:
+        lib.exporting -= 1
     done = count(len(photos) - failed, "foto copiada", "fotos copiadas")
     text = f"{done} en {folder.name}."
     if failed:

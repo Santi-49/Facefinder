@@ -689,7 +689,23 @@ def settings_page(lib: Library) -> None:
                     button("No instalar todavía" if updater.at_end else "Actualizar al terminar",
                            turn, "" if updater.at_end else "main")  # fmt: skip
                 elif updater.ready:
-                    button("Actualizar ahora", lambda: updater.install(lib.leave), "main")
+                    waits = updater.at_end and bool(lib.doing())
+
+                    def ask() -> None:
+                        updater.ask(lib.leave)
+                        updates.refresh()
+
+                    def cancel() -> None:
+                        updater.at_end = False
+                        updates.refresh()
+
+                    if not waits:
+                        button("Actualizar", ask, "main")
+                    else:
+                        with ui.element("div").classes("row"):
+                            if lib.may_be_cut():
+                                button("Instalar ya", lambda: updater.install(lib.leave))
+                            button("Cancelar", cancel, "plain")
                 elif not updater.looking:
                     button("Buscar actualizaciones", updater.look)
 

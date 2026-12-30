@@ -165,6 +165,42 @@ def test_it_updates_alone_only_when_nobody_uses_it(tmp_path, monkeypatch):
     assert not updater.may_install(False)
 
 
+def test_nothing_that_matters_is_cut_by_an_update(tmp_path):
+    from facefinder import update
+    from facefinder.shell import Library
+
+    running = SimpleNamespace(running=True, doing="Copiando")
+    idle = SimpleNamespace(running=False)
+    media = SimpleNamespace(converting=set())
+    lib = Library(None, media, idle, tmp_path, tmp_path)
+    lib.sending = lambda: ""
+    assert lib.doing() == ""
+    lib.work = running
+    assert lib.doing() == "de procesar tus fotos" and lib.may_be_cut()
+    media.converting.add(1)
+    assert lib.doing() == "de preparar un vídeo" and not lib.may_be_cut()
+    lib.exporting = 1
+    assert lib.doing() == "de copiar tus fotos"
+    lib.filler = running
+    assert lib.doing() == "el disco de la tele"
+    lib.copier = running
+    assert lib.doing() == "la copia"
+    lib.copier, lib.filler, lib.exporting, lib.work = None, None, 0, idle
+    media.converting.clear()
+    lib.sending = lambda: "Enviando a Ana"
+    assert lib.doing() == "de enviar fotos"
+
+    updater, installed = update.Updater(tmp_path), []
+    updater.ready, updater.install = ("9.9.9", tmp_path), installed.append
+    updater.waits_for = lib.doing
+    updater.ask(lib.leave)  # the button, in the middle of it
+    assert not installed and updater.at_end
+    assert updater.text == "La 9.9.9 se instalará sola cuando acabe de enviar fotos."
+    lib.sending = lambda: ""
+    updater.ask(lib.leave)
+    assert installed
+
+
 def test_the_page_that_explains_everything_names_things_that_exist():
     """What goes in quotes has to be called that way on the screen."""
     import re

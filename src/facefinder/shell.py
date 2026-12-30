@@ -77,6 +77,7 @@ class Library:
     own_bar: bool = False  # whether the page has to do what the bar of the window did
     filler: object = None  # copies the photos to a disk for the television: see disk_page
     copier: object = None  # makes the backup: see backup_page
+    exporting: int = 0  # how many times photos are being copied to a folder
     to_copy: tuple[str, list[int]] | None = None  # the only photos that the user wants in it
     live: Live | None = None  # sends photos there
     has_television: Callable[[], bool] = lambda: True  # noqa: RUF009
@@ -143,6 +144,27 @@ class Library:
     def is_copying(self) -> bool:
         """Tell whether a disk is being filled now."""
         return any(one and one.running for one in (self.filler, self.copier))
+
+    def doing(self) -> str:
+        """Say what must not be cut now, to put after 'cuando acabe', or nothing."""
+        if self.copier and self.copier.running:
+            what = {"Revisando": "de revisar la copia", "Arreglando": "de arreglar la copia"}
+            return what.get(self.copier.doing, "la copia")
+        if self.filler and self.filler.running:
+            return "el disco de la tele"
+        if self.exporting:
+            return "de copiar tus fotos"
+        if self.media.converting:
+            return "de preparar un vídeo"
+        if self.work.running:
+            return "de procesar tus fotos"
+        if self.sending():
+            return "de enviar fotos"
+        return ""
+
+    def may_be_cut(self) -> bool:
+        """Tell whether what it is doing goes on by itself where it was, with the new version."""
+        return self.doing() == "de procesar tus fotos"
 
     def is_starting(self) -> bool:
         """Tell whether there are still photos to look at, so that what is missing may come."""
@@ -599,7 +621,8 @@ def page(lib: Library, here: str) -> ui.element:
             asking = waiting[0] if waiting else ""
             door_card.refresh()
         if lib.updater:
-            now = lib.updater.coming, lib.updater.ready, lib.updater.hidden
+            waits = lib.updater.ready and lib.updater.at_end and lib.doing()
+            now = lib.updater.coming, lib.updater.ready, lib.updater.hidden, waits
             if now != update_seen:
                 update_seen = now
                 update_card.refresh()
@@ -646,16 +669,28 @@ def page(lib: Library, here: str) -> ui.element:
             updater.hidden = True
             update_card.refresh()
 
+        def ask() -> None:
+            updater.ask(lib.leave)
+            update_card.refresh()
+
         def at_end(wanted: bool) -> None:
             updater.at_end = wanted
             update_card.refresh()
 
         with ui.element("aside").classes("update").props("role=status"):
+            if updater.ready and updater.at_end and (doing := lib.doing()):
+                html(f"<b>Facefinder {updater.ready[0]} se instalará sola</b>")
+                html(f"Cuando acabe {doing}. No tienes que hacer nada.", "p")
+                with ui.element("div").classes("row"):
+                    if lib.may_be_cut():
+                        button("Instalar ya", lambda: updater.install(lib.leave))
+                    button("Cancelar", lambda: at_end(False), "plain")
+                return
             if updater.ready:
                 html(f"<b>Facefinder {updater.ready[0]} está lista</b>")
                 html("Se cierra y se vuelve a abrir sola.", "p")
                 with ui.element("div").classes("row"):
-                    button("Actualizar", lambda: updater.install(lib.leave), "main")
+                    button("Actualizar", ask, "main")
                     button("Ahora no", hide, "plain")
                 return
             name, done = updater.coming
