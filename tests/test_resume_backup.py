@@ -107,9 +107,10 @@ def test_one_that_fails_is_tried_again_later_and_not_at_once(house, monkeypatch)
 def test_a_disk_is_followed_by_its_number_and_not_by_its_letter(monkeypatch, house):
     backup.fill(house.plan(), house.con)
     left = {"place": str(house.drive), "disk": "AB12"}
-    monkeypatch.setattr(externals, "list_connected", lambda: {"FFFF": ("/", "Another")})
+    root = house.drive.anchor
+    monkeypatch.setattr(externals, "list_connected", lambda: {"FFFF": (root, "Another")})
     assert resume.find_place(left) is None
-    monkeypatch.setattr(externals, "list_connected", lambda: {"AB12": ("/", "Mine")})
+    monkeypatch.setattr(externals, "list_connected", lambda: {"AB12": (root, "Mine")})
     assert resume.find_place(left) == house.drive
 
 
@@ -150,6 +151,7 @@ def test_what_was_copied_just_before_the_cut_is_noted(house):
     listed = json.loads(file.read_text("utf-8"))
     whole = dict(listed["files"])
     listed["files"].popitem()
+    file.unlink()  # Windows does not write over a hidden one
     file.write_text(json.dumps(listed), "utf-8")
     backup.fill(house.plan(), house.con)
     assert json.loads(file.read_text("utf-8"))["files"].keys() == whole.keys()
@@ -185,6 +187,7 @@ def test_a_disk_only_has_one_copy(house, monkeypatch):
     remind.note(house.con, remind.BACKUP, str(house.drive))
     other = house.drive / "more"
     other.mkdir()
+    monkeypatch.setattr(backup, "_drive", lambda path: "")
     assert backup.look(house.con, other).folder == other / FOLDER
     monkeypatch.setattr(backup, "_drive", lambda path: "D:")
     assert backup.look(house.con, other).folder == house.drive / FOLDER

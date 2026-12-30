@@ -66,7 +66,37 @@ def test_a_photo_that_was_moved_is_not_copied_again(con, index, photos, drive):
     backup.fill(backup.look(con, drive), con)
     (photos / "2012" / "a.png").rename(photos / "new name.png")
     index()
-    assert not backup.look(con, drive).missing
+    plan, there = backup.look(con, drive), drive / FOLDER / PHOTOS / photos.name
+    assert not plan.missing and list(plan.moves.values()) == [f"{photos.name}/new name.png"]
+    moved = []
+    backup.fill(plan, con, moved=moved.append)
+    assert (there / "new name.png").exists() and not (there / "2012" / "a.png").exists()
+    start = f"{FOLDER}/{PHOTOS}/{photos.name}"
+    assert moved == [{f"{start}/2012/a.png": f"{start}/new name.png"}]
+    again = backup.look(con, drive)
+    assert not again.missing and not again.moves
+    assert not backup.check(con, drive / FOLDER, lambda size: None).problems
+
+
+def test_a_folder_that_is_renamed_is_renamed_in_the_copy(con, index, photos, drive):
+    (photos / "2012" / "broken.jpg").unlink()  # it is not known what it has, so it would stay
+    index()
+    backup.fill(backup.look(con, drive), con)
+    before = sorted(files(drive / FOLDER / PHOTOS).values())
+    (photos / "2012").rename(photos / "Verano de 2012")
+    index()
+    backup.fill(backup.look(con, drive), con)
+    there = drive / FOLDER / PHOTOS / photos.name
+    assert [one.name for one in there.iterdir()] == ["Verano de 2012"], "none is left empty"
+    assert sorted(files(there).values()) == before
+
+
+def test_a_photo_that_is_also_where_it_was_keeps_its_name(con, index, photos, drive):
+    index()
+    backup.fill(backup.look(con, drive), con)
+    shutil.copy2(photos / "2012" / "a.png", photos / "twin.png")
+    index()
+    assert not backup.look(con, drive).moves
 
 
 def test_what_the_disk_already_has_is_only_copied_if_a_whole_copy_is_wanted(

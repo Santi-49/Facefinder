@@ -5,6 +5,7 @@ be used without this program. Nothing in it is ever deleted: what is repaired is
 nothing out of it is touched.
 """
 
+import contextlib
 import hashlib
 import json
 import logging
@@ -45,6 +46,7 @@ STEP = "Guardando los nombres y las caras"
 FREE = 200_000_000  # bytes left without using
 PIECE = 1 << 20
 SAMPLE = 1 << 16  # bytes compared at the beginning, the middle and the end
+NOTE_MOVES = 500  # photos renamed each time that the list is written
 NOTED = 15  # seconds between two times that the list is written, which is all of it
 LOOK_EVERY = 1  # seconds that it waits at most for a photo before seeing how it goes
 # What is only of this computer: how the others know it, and its own numbers
@@ -95,6 +97,7 @@ class Plan:
     roots: dict[str, str] = field(default_factory=dict)  # what each folder is called in the copy
     had: int = 0  # bytes that are already there
     copied: int = 0  # photos of the missing ones that are there now, while it copies
+    moves: dict[str, str] = field(default_factory=dict)  # those that have another name now
     now: list[str] = field(default_factory=list)  # and those that it is copying
     noted: dict[str, list] = field(default_factory=dict)  # copied, but it was cut before the list
 
@@ -316,12 +319,31 @@ def look(
         some = named.get((file.size, name), [])  # exFAT only knows the even seconds
         return next((path for path, mtime in some if abs(mtime - file.mtime) <= 2), None)
 
+    local = {root: name for root, name in plan.roots.items() if is_folder(Path(root))}
+
+    def has_moved(group: list[_File], path: str) -> str:
+        """Return what a photo of the copy is called now in this computer, if it is not that.
+
+        Only if it was in one of the folders of this computer, and is not there any more.
+        """
+        active = [file for file in group if local.get(file.root) and not file.is_away]
+        called = [PurePosixPath(local[file.root], file.path).as_posix() for file in active]
+        if path in called or path.split("/")[0] not in {local[file.root] for file in active}:
+            return ""
+        new = next((name for name in called if name.casefold() == path.casefold()), None)
+        return new or next((name for name in called if name.casefold() not in there), "")
+
     for number, group in enumerate(groups):
         if number % LOOKED == 0:
             going(number, len(groups))
         if not whole and group[0].hash in known:
             plan.there += 1
             plan.had += group[0].size
+            path = known[group[0].hash]
+            if path in copied and (new := has_moved(group, path)):
+                plan.moves[path] = new
+                del there[path.casefold()]
+                there[new.casefold()] = new, group[0].size
             continue
         for file in group:
             if file.root not in connected:
@@ -370,6 +392,7 @@ def fill(
     plan: Plan, con: sqlite3.Connection, going: Going = lambda size: None,
     bring: Callable[[str, int, Path], object] = lambda kind, photo, to: None,
     tell: Tell = lambda step, share=0: None,
+    moved: Callable[[dict[str, str]], None] = lambda moves: None,
 ) -> int:  # fmt: skip
     """Copy what is missing. It can be cut at any moment. Return how many could not be read."""
     folder = plan.folder
@@ -384,6 +407,10 @@ def fill(
         _write_list(folder, listed)
         if first := not _names_file(con, folder).exists():  # if it is cut, better with some names
             _copy_names(con, folder, going, tell)
+            tell("")
+        if plan.moves:
+            moved(_move_all(plan, listed, going, tell))
+            _write_list(folder, listed)
             tell("")
         failed = _copy_all(plan, listed, going, bring)
         if not first or plan.missing:
@@ -401,6 +428,37 @@ def fill(
         if is_folder(folder):
             _write_list(folder, listed)
     return failed
+
+
+def _move_all(plan: Plan, listed: dict, going: Going, tell: Tell) -> dict[str, str]:
+    """Give to the photos of the copy the name that they have now in the computer.
+
+    Return those that were moved, from the folder of the disk.
+    """
+    photos, done = plan.folder / PHOTOS, {}
+    for number, (old, new) in enumerate(plan.moves.items()):
+        if number % NOTE_MOVES == 0:
+            _write_list(plan.folder, listed)
+            tell("Renombrando las que has movido en el ordenador", number / len(plan.moves))
+        going(0)
+        source, target = _long(photos / old), _long(photos / new)
+        try:
+            if target.exists() and old.casefold() != new.casefold():
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            source.rename(target)
+        except OSError as error:
+            if not is_folder(plan.folder):
+                raise
+            log.warning("Not renamed in the backup: %s, %s", old, error)
+            continue
+        if entry := listed["files"].pop(old, None):
+            listed["files"][new] = entry
+        done[f"{FOLDER}/{PHOTOS}/{old}"] = f"{FOLDER}/{PHOTOS}/{new}"
+        with contextlib.suppress(OSError):  # the folders that are left empty
+            for parent in list(PurePosixPath(old).parents)[:-1]:
+                (photos / parent).rmdir()
+    return done
 
 
 def _copy_all(

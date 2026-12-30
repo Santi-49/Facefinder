@@ -199,7 +199,11 @@ class Copier:
         disk = next((one for one, (where, _) in disks if where.upper() == root), "")
         remind.note_left(con, left | {"disk": disk})
         last = remind.last_file(con)
-        failed = backup.fill(plan, con, self._going, self.bring, self._tell)
+        place = plan.folder.parent
+        failed = backup.fill(
+            plan, con, self._going, self.bring, self._tell,
+            lambda moves: disk.follow_moves(place, moves),
+        )  # fmt: skip
         self.whole_disk = plan.folder.parent.is_mount()
         self._tell("Comprobando la copia")
         found = backup.check(con, plan.folder)
@@ -414,6 +418,10 @@ def backup_page(
                     f" {write_size(plan.needed)}, y hay {write_size(plan.free)} libres"
                     if plan.missing
                     else "Ya está todo. Se pondrán al día los nombres y las caras"
+                )
+                text += (
+                    f". {count(len(plan.moves), 'cambia', 'cambian')} de nombre o de carpeta"
+                    * bool(plan.moves)
                 )
             html(f"<b>{escape(str(place))}</b><small role=status>{escape(text)}</small>")
             button("Cambiar", forget)
