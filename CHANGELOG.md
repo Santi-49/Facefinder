@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.57.0](https://github.com/Santi-49/Facefinder/compare/v1.56.0...v1.57.0) (2026-12-30)
+
+
+### Features
+
+* the names of the backups are always closed, without setting anything ([309a5dc](https://github.com/Santi-49/Facefinder/commit/309a5dcba8f1b36d6f8c50bdb2516a82d7bb1d58))
+
 ## [1.56.0](https://github.com/Santi-49/Facefinder/compare/v1.55.0...v1.56.0) (2026-12-30)
 
 
