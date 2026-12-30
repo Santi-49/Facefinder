@@ -51,6 +51,7 @@ from .engine import Face
 from .index import Loaded, Seen, link_file, progress, store_photo
 from .media import Media
 from .nearby import house_name
+from .news import News
 from .video import is_video, plays_anywhere
 
 log = logging.getLogger(__name__)
@@ -321,6 +322,7 @@ class Sharing:
         self._writers = ThreadPoolExecutor(8)  # thousands of small files
         self._names = threading.Lock()  # only one exchange at a time
         self._last: dict[str, tuple[str, str]] = {}
+        self._news = News()  # what each one already has
         self._decided: dict[str, tuple[float, tuple[str, str]]] = {}  # the same, only of people
         self._tried: dict[str, tuple] = {}
         self._meets: set[str] = set()  # those whose version knows what a house is
@@ -418,6 +420,7 @@ class Sharing:
         pair["since"] = time.time()
         self._change(lambda pairs: pairs.update({computer: pair}))
         self._last.pop(computer, None)
+        self._news.forget(computer)
         self._tried.pop(computer, None)
         self.said[computer] = "Empezando…"
 
@@ -861,6 +864,7 @@ class Sharing:
                     "shares": self._mark_shares(con, done),
                     "meets": True,
                     "keeps": True,
+                    "session": self._news.session + sync.identity(con),
                     "deaf": computer in self._deaf,
                     "version": version("facefinder"),
                     "watching": self.showing(),
@@ -1140,7 +1144,9 @@ class Sharing:
             try:
                 with self._names:
                     changes = sync.read_message(con, message, computer=computer)
+                    self._news.heard(computer, message)
                     answer = sync.write_message(con, self._who(computer))
+                    answer = self._news.reply(computer, message, answer)
             except sync.SyncError as error:
                 raise HTTPException(400, str(error)) from None
             finally:
@@ -2094,10 +2100,11 @@ class Sharing:
             at, before = self._decided.get(computer, (-CALM, None))
             if before == decided and time.monotonic() - at < CALM:
                 return False
-            answer = self._ask(
-                pair, "names", {"message": sync.write_message(con, self._who(computer))}
-            )
-            changes = sync.read_message(con, answer["message"], computer=computer)
+            message = sync.write_message(con, self._who(computer))
+            message, asked = self._news.ask(computer, str(pair.get("session", "")), message)
+            answer = self._ask(pair, "names", {"message": message})["message"]
+            changes = sync.read_message(con, answer, computer=computer)
+            self._news.answered(asked, answer)
             now = self._ask(pair, "mark")
             pair["mark"] = now["mark"]
             self._last[computer] = sync.mark(con), pair["mark"]
