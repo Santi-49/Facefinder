@@ -61,6 +61,7 @@ class Filler:
         self.disk: Path | None = None
         self.done = self.total = 0
         self.pace = Pace()
+        self.step, self.step_share = "", 0.0  # what it does, if it is not to copy photos
         self.text = ""  # how it ended
         self.failed = self.stopped = False  # and whether it was because of a problem, or the user
         self.ended = 0  # how many times
@@ -77,12 +78,16 @@ class Filler:
         self.disk, self.done, self.total, self.text = path, 0, 0, ""
         self.pace = Pace()
         self._stop = self.failed = self.stopped = False
+        self.step = ""
         self._thread = threading.Thread(target=self._fill, daemon=True)
         self._thread.start()
 
     def stop(self) -> None:
         """Stop. What is copied can already be used."""
         self._stop = True
+
+    def _tell(self, step: str, share: float) -> None:
+        self.step, self.step_share = step, share
 
     def _going(self, one: int) -> None:
         self.done += one
@@ -100,7 +105,7 @@ class Filler:
             plan = disk.look(self.disk, self._saver)
             self.total = len(plan.wanted)
             self.done = self.total - len(plan.missing)
-            failed = disk.fill(plan, self._saver, self._media, self._going)
+            failed = disk.fill(plan, self._saver, self._media, self._going, self._tell)
             there = self.total - failed - plan.left_out
             self._note(str(plan.folder))
             self.text = f"Listo: {count(there, 'foto', 'fotos')}. Ya puedes"
