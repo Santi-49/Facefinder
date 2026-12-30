@@ -96,6 +96,17 @@ class Media:
                 raise
         return path
 
+    def forget(self, photo: int) -> None:
+        """Delete the large copies of a photo that was edited, which are made when needed."""
+        self._unreadable.discard(photo)
+        for kind in ("preview", "disk", "clip", "film"):
+            place = self.path(kind, photo).parent
+            for old in (*place.glob(f"{photo}.*"), *place.glob(f"{photo}-*")):
+                try:
+                    old.unlink(missing_ok=True)
+                except OSError as error:  # Windows, while somebody is looking at it
+                    log.info("Still in use: %s", error)
+
     def get(self, kind: str, item: int, hurry: bool = False) -> Path | None:
         """Return a copy, or None if the photo cannot be read.
 

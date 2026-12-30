@@ -1,5 +1,6 @@
 """The folders with photos. Their location is the only thing that changes between computers."""
 
+import contextlib
 import os
 import re
 import sqlite3
@@ -7,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .config import CACHE_DIR, EXPORT_DIR, ROOT
-from .db import BACK, MISSING
+from .db import BACK, GONE, MISSING
 from .drives import is_folder, settle
 
 
@@ -93,6 +94,12 @@ def check_new(path: Path, others: list[Path]) -> Path:
     if not is_folder(path):
         raise ValueError("No se encuentra esa carpeta. Si está en un disco, conéctalo.")
     _check_sense(path)
+    _check_apart(path, others)
+    return path
+
+
+def _check_apart(path: Path, others: list[Path]) -> None:
+    """Refuse a folder inside another one, or around it: its photos would be twice."""
     for other in others:
         if path.is_relative_to(other):
             raise ValueError(f"Esas fotos ya están: la carpeta forma parte de {other}.")
@@ -100,7 +107,6 @@ def check_new(path: Path, others: list[Path]) -> Path:
             raise ValueError(
                 f"Dentro está {other}, que ya está añadida. Para usar la grande, quita esa."
             )
-    return path
 
 
 def add_folder(con: sqlite3.Connection, path: Path) -> None:
@@ -137,7 +143,9 @@ def list_ignored(con: sqlite3.Connection, folder: int) -> list[str]:
 
 
 def restore_folder(con: sqlite3.Connection, folder: int) -> None:
-    """Use again a folder that was removed."""
+    """Use again a folder that was removed, unless another one has it now."""
+    path = con.execute("SELECT path FROM folders WHERE id = ?", (folder,)).fetchone()[0]
+    _check_apart(Path(path), [one.path for one in list_folders(con) if one.id != folder])
     with con:
         con.execute("UPDATE folders SET active = 1 WHERE id = ?", (folder,))
 
@@ -160,7 +168,7 @@ def set_ignored(con: sqlite3.Connection, folder: int, path: str, ignored: bool) 
             return
         con.execute(f"DELETE FROM ignored WHERE {inside}", values)
         con.execute("INSERT OR IGNORE INTO ignored VALUES (?, ?)", (folder, path))
-        con.execute(f"UPDATE files SET state = {MISSING} WHERE {inside}", values)
+        con.execute(f"UPDATE files SET {GONE} WHERE state != {MISSING} AND {inside}", values)
 
 
 def list_subfolders(con: sqlite3.Connection, folder: int, path: str = "") -> list[Subfolder]:
@@ -186,15 +194,17 @@ def list_subfolders(con: sqlite3.Connection, folder: int, path: str = "") -> lis
 
 def move_folder(con: sqlite3.Connection, folder: int, path: Path) -> None:
     """Say where a folder is now."""
-    path = settle(path)
-    if not is_folder(path):
-        raise ValueError("No se encuentra esa carpeta. Si está en un disco, conéctalo.")
-    if con.execute(
-        "SELECT 1 FROM folders WHERE path = ? AND id != ?", (str(path), folder)
-    ).fetchone():
-        raise ValueError("Esa carpeta ya está añadida.")
+    path = check_new(path, [one.path for one in list_folders(con) if one.id != folder])
+    old = con.execute(
+        "SELECT id FROM folders WHERE path = ? AND id != ?", (str(path), folder)
+    ).fetchone()
     with con:
-        con.execute("UPDATE folders SET path = ? WHERE id = ?", (str(path), folder))
+        if old:  # it was used before and then removed, so it comes back with what is known of it
+            con.execute(
+                "UPDATE folders SET active = id = ? WHERE id IN (?, ?)", (*old, *old, folder)
+            )
+        else:
+            con.execute("UPDATE folders SET path = ? WHERE id = ?", (str(path), folder))
 
 
 def find_moved(con: sqlite3.Connection) -> None:
@@ -206,4 +216,5 @@ def find_moved(con: sqlite3.Connection) -> None:
         # Windows paths must be understood in any system, hence the split by hand
         beside = ROOT.parent / str(folder.path).replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
         if not folder.found and is_folder(beside):
-            move_folder(con, folder.id, beside)
+            with contextlib.suppress(ValueError):  # it is already another one of them
+                move_folder(con, folder.id, beside)

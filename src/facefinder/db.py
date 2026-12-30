@@ -28,6 +28,10 @@ HOUSE_FOLDER = "casa:"  # and then the id of that computer and the one of its fo
 BACK = f"""CASE WHEN (SELECT hash FROM photos WHERE id = photo_id) IS NULL THEN {PENDING}
     WHEN EXISTS (SELECT 1 FROM faces WHERE faces.photo_id = files.photo_id AND w > 0
                  AND embedding IS NULL) THEN {KNOWN} ELSE {DONE} END"""
+# How a file is left when it is gone. One that had changed and was not read again is not the photo
+# that is known, so without its date it will not be taken for it when it comes back
+GONE = f"""state = {MISSING}, mtime = CASE WHEN state IN ({PENDING}, {UNREADABLE}) AND
+    (SELECT hash FROM photos WHERE id = photo_id) NOTNULL THEN NULL ELSE mtime END"""
 # A face this much smaller than the people searched is just someone passing by
 BACKGROUND = 0.4
 PART = 4096  # vectors that are compared at once
