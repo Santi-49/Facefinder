@@ -21,7 +21,6 @@ BROUGHT = "faces-brought.db"  # waits next to the database until the program ope
 APART = 1_000_000  # more photos than anybody adds
 USUAL = ("Desktop", "Documents", "Downloads")
 LEAVING = 8  # seconds that a program that is being closed may take
-DOOR = "open.port"  # where the program that is open says how to call it
 
 
 class AlreadyOpenError(Exception):
@@ -49,7 +48,7 @@ def only_one(port: int) -> sqlite3.Connection:
 
 def tell_where(port: int) -> None:
     """Write down where this program answers, for whoever opens it again."""
-    (config.CACHE_DIR / DOOR).write_text(str(port))
+    (config.CACHE_DIR / config.DOOR).write_text(str(port))
 
 
 def call_open_one() -> str | None:
@@ -59,7 +58,7 @@ def call_open_one() -> str | None:
     complains if there is none.
     """
     try:
-        port = int((config.CACHE_DIR / DOOR).read_text())
+        port = int((config.CACHE_DIR / config.DOOR).read_text())
         address = f"http://127.0.0.1:{port}"
         # Without the proxy that the computer may have
         browser = urllib.request.build_opener(urllib.request.ProxyHandler({}))

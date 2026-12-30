@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches-ignore: [main]
-    paths: [src/facefinder/window.py, src/facefinder/splash.py, tools/try_window.py, .github/workflows/window.yml]
+    paths: [src/facefinder/window.py, src/facefinder/splash.py, tools/try_window.py, src/facefinder/toast.py, src/facefinder/awake.py, tools/try_notice.py, .github/workflows/window.yml]
 
 permissions:
   contents: read
@@ -18,6 +18,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6
       - run: uv sync --locked
+      - run: uv run python tools/try_notice.py pictures
       - run: uv run python tools/try_window.py pictures
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: always()

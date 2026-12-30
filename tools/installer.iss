@@ -43,6 +43,9 @@ Name: "{autodesktop}\Facefinder"; Filename: "{app}\Facefinder.exe"; AppUserModel
 [Registry]
 ; Whether it opens with the computer is chosen in the program: see startup.py
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "Facefinder"; ValueType: none; Flags: uninsdeletevalue dontcreatekey
+; What the notices need is written by the program: see toast.py
+Root: HKCU; Subkey: "Software\Classes\facefinder"; ValueType: none; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\Facefinder"; ValueType: none; Flags: uninsdeletekey dontcreatekey
 
 [Run]
 Filename: "{app}\Facefinder.exe"; Parameters: "{param:OPENS|app}"; Description: "Abrir Facefinder"; Flags: nowait postinstall
