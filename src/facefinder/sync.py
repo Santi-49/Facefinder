@@ -646,6 +646,8 @@ def _read_more(con: sqlite3.Connection) -> dict[tuple[str, str], object]:
     names = read_setting(con, "trip_names", {})
     found |= {("trip_name", key): {"name": name} for key, name in names.items()}
     for one in read_setting(con, "televisions", []):
+        if not one["id"]:  # it was never seen since they are remembered: only its address is known
+            continue
         found["television", one["id"]] = {k: one.get(k, "") for k in ("ip", "name", "network")}
     labels = read_setting(con, "trip_labels", {})
     found |= {("trip_label", key): {"is": some} for key, some in labels.items()}

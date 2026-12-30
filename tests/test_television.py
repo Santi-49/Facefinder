@@ -143,6 +143,47 @@ def test_the_list_says_where_each_television_is_and_how_it_is_called(con, monkey
     assert not televisions.current(con)
 
 
+def test_one_set_up_before_the_list_does_not_vanish_when_another_is_used(con, monkeypatch):
+    here = {IP: ("bedroom", "Dormitorio")}
+    monkeypatch.setattr(televisions, "ask_name", lambda ip: here.get(ip, ("", "")))
+    monkeypatch.setattr(televisions, "answers", lambda ip, port, wait=1: ip in here)
+    monkeypatch.setattr(televisions, "find_televisions", lambda address, port=0: list(here))
+    monkeypatch.setattr(televisions, "find_network", lambda: "Casa")
+    with con:
+        con.execute("INSERT INTO settings VALUES ('tv_ip', '192.168.1.48')")
+        con.execute("INSERT INTO settings VALUES ('pairs', ?)", (json.dumps({"other": {}}),))
+    televisions.remember(con, IP)
+    assert {one["ip"] for one in televisions.list_known(con)} == {IP, "192.168.1.48"}
+    televisions.rename(con, "", "Salón")
+    old = next(one for one in televisions.look(con) if one["ip"] == "192.168.1.48")
+    assert (old["name"], old["here"]) == ("Salón", False)
+    here.clear()
+    here["192.168.1.48"] = ("living", "TV")  # back at home, it is known which one it is
+    televisions.follow(con, "192.168.1.2")
+    televisions.follow(con, "192.168.1.2")
+    known = {one["id"]: one["name"] for one in televisions.list_known(con)}
+    assert known == {"bedroom": "Dormitorio", "living": "Salón"}
+
+
+def test_one_that_the_router_moves_is_found_with_its_permission(con, monkeypatch):
+    here = {IP: ("bedroom", "Dormitorio")}
+    monkeypatch.setattr(televisions, "ask_name", lambda ip: here.get(ip, ("", "")))
+    monkeypatch.setattr(televisions, "answers", lambda ip, port, wait=1: ip in here)
+    monkeypatch.setattr(televisions, "find_televisions", lambda address, port=0: list(here))
+    monkeypatch.setattr(televisions, "find_network", lambda: "Casa")
+    televisions.remember(con, IP)
+    televisions.note_let(con, IP)
+    here["192.168.1.77"] = here.pop(IP)
+    asked = []
+
+    def connect(ip: str):
+        asked.append(ip)
+        raise OSError
+
+    televisions.Updates(connect, address=lambda: "192.168.1.2").look(con)
+    assert asked == ["192.168.1.77"] and televisions.list_known(con)[0]["ip"] == "192.168.1.77"
+
+
 def test_the_computers_of_the_house_know_the_same_televisions(tmp_path):
     from facefinder import db, sync
 
