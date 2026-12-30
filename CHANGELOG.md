@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.53.1](https://github.com/Santi-49/Facefinder/compare/v1.53.0...v1.53.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* a new version waits for the copies, the processing and what is being sent, also if it is asked for ([4821536](https://github.com/Santi-49/Facefinder/commit/4821536f71ca78563c8e7e9772b7002b1efd1f5a))
+
+
+### Performance Improvements
+
+* copy several photos at once, as many as suit each disk, and do not sleep meanwhile ([9f07231](https://github.com/Santi-49/Facefinder/commit/9f072317da393426ab14a524d83a2d3320591a48))
+
 ## [1.53.0](https://github.com/Santi-49/Facefinder/compare/v1.52.0...v1.53.0) (2026-12-30)
 
 
