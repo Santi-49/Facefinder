@@ -179,7 +179,7 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
         + '<span class="t-input">¿Quién es?</span>'
         + _row("<small>19 fotos</small>", '<b class="push">No me interesa</b>') + "</div></div>",
         (
-            ("Los tres puntos", "Crear un grupo, como «Primos», y ordenarlos."),
+            ("Los tres puntos", "Crear un grupo, como «Primos», y ordenarlos. Al lado, «Poner nombres» baja a los que faltan."),
             ("Buscar", "Encuentra a alguien por su nombre."),
             ("Los grupos", "Ábrelos para ver a su gente. Toca una cara para ir a su página, o usa el botón derecho para cambiarla de grupo."),
             ("¿Quién es?", "Escribe el nombre. Si ya existe, se unen. Empieza por la familia: cada nombre ayuda con los demás."),
@@ -311,31 +311,37 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
         "Los ajustes de la tele",
         "Debajo, en Salvapantallas. Cada línea se abre al pulsarla y se guarda sola.",
         _bar("Salvapantallas")
-        + "<h1>Ajustes</h1><h2>Las fotos</h2>"
+        + "<h1>Ajustes</h1><h2>Quién y qué sale</h2>"
         + _line("Qué sale", VALUE.format("Con personas"), 1)
         + _line("Los de casa", VALUE.format("Ana, Luis"), 2)
-        + _line("Cada foto", VALUE.format("1 min"), 3)
-        + _line("Vídeos", VALUE.format("Sin sonido"), 4)
-        + _line("Años", VALUE.format("Todos"), 5)
-        + _line("Viajes", VALUE.format("Todas las fotos"), 6)
-        + _line("Texto en la foto", VALUE.format("Lugar, fecha"), 7)
+        + _line("Quién no sale nunca", VALUE.format("Nadie"), 3)
+        + _line("Años", VALUE.format("Todos"), 4)
+        + _line("Viajes", VALUE.format("Todas las fotos"), 5)
+        + _btn("Más opciones", 6, "plain", "down")
+        + "<h2>Cómo se ve</h2>"
+        + _line("Cada foto", VALUE.format("1 min"), 7)
+        + _line("Vídeos", VALUE.format("Sin sonido"), 8)
+        + _line("Texto en la foto", VALUE.format("Lugar, fecha"), 9)
+        + "<h2>Cuando hay invitados</h2>"
+        + _line("Qué pueden buscar en el móvil", VALUE.format("Solo las guardadas"), 10)
         + "<h2>La tele y los móviles</h2>"
-        + _line("Teles", VALUE.format("Salón"), 8)
-        + _line("Móviles y otras pantallas", VALUE.format("Solo ver"), 9)
-        + _line("PIN para el móvil", VALUE.format("No"), 10)
-        + _btn("Ajustes avanzados", 11, "plain", "down"),
+        + _line("En qué tele", VALUE.format("Salón"), 11)
+        + _line("Móviles y otras pantallas", VALUE.format("Solo ver"), 12)
+        + _line("PIN para el móvil", VALUE.format("No"), 13),
         (
             ("Qué sale", "Solo fotos con personas, también alguna del sitio, o todas."),
             ("Los de casa", "Quienes salen cuando no hay invitados. Es el mismo grupo que en Personas."),
+            ("Quién no sale nunca", "Ninguna foto donde aparezca, tampoco con invitados."),
+            ("Años", "Todos, o los que elijas."),
+            ("Viajes", "Todas las fotos, o solo las de los viajes que elijas."),
+            ("Más opciones", "Lo que casi nunca hace falta, como las carpetas o las fotos que quitaste."),
             ("Cada foto", "Cuánto dura. En «Auto» se reparten hasta que se van los invitados."),
             ("Vídeos", "Si salen, y con cuánto volumen."),
-            ("Años", "Desde qué año y hasta cuál."),
-            ("Viajes", "Todas las fotos, o solo las de los viajes que elijas."),
             ("Texto en la foto", "Lo que se lee en una esquina: el lugar, la fecha, quién sale."),
-            ("Teles", "Añadir otra, cambiarle el nombre, y cuándo empiezan las fotos y se apaga."),
+            ("Qué pueden buscar en el móvil", "Solo las fotos que guardes con OK, o todas en las que salgan."),
+            ("En qué tele", "Añadir otra, cambiarle el nombre, y cuándo empiezan las fotos y se apaga."),
             ("Móviles y otras pantallas", "Si las otras pantallas solo miran, o también cambian la foto."),
             ("PIN para el móvil", "Cada móvil lo escribe una vez. Así no cambia los ajustes cualquiera."),
-            ("Ajustes avanzados", "Lo que casi nunca hace falta, como quién no sale nunca."),
         ),
     ),
     (
@@ -413,9 +419,9 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
         + _line("Ver aquí sus fotos", _switch("Sí|No", 5), 0, "4.300 fotos que no están aquí")
         + "<h2>Discos</h2>"
         + _line("Copia de casa", _btn("Ponerla al día", 6) + _btn("", 7, "only", "more"), 0, "Conectado aquí. Copia de seguridad de ayer")
-        + _btn("Añadir disco", 8)
+        + _row(_btn("Añadir disco", 8), _btn("", 9, "only", "more"))
         + "<h2>Teles</h2>"
-        + _line("Salón", _btn("", 9, "only", "more"), 0, "Mostrando las fotos"),
+        + _line("Salón", _btn("", 10, "only", "more"), 0, "Mostrando las fotos"),
         (
             ("Elegir carpetas", "Quita las que no quieras ver, como las de papeles. No se borra nada."),
             ("Los tres puntos", "Lo que se usa menos: compartir la carpeta, expulsar su disco o quitarla."),
@@ -425,6 +431,7 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
             ("Ponerla al día", "Copia solo las fotos nuevas. Si se corta, sigue sola."),
             ("Los tres puntos del disco", "Cambiar lo que lleva, revisar la copia, ponerle nombre o quitarlo si ya no lo tienes."),
             ("Añadir disco", "Para guardar tus fotos, para la tele o para las dos cosas."),
+            ("Los tres puntos de los discos", "Recuperar una copia de seguridad, y el código para sus nombres."),
             ("Los tres puntos de la tele", "Su nombre, y cuándo se enciende y se apaga."),
         ),
     ),
@@ -434,16 +441,15 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
         _bar("Dispositivos")
         + "<h1>Preparar un disco</h1><h2>Qué disco</h2>"
         + _line("Mi disco (E:)", _btn("Elegir", 1, "main"), 0, "800 GB libres")
-        + _row(_btn("Elegir una carpeta", 0, "plain"), _btn("Recuperar una copia de seguridad", 2, "plain"))
+        + _row(_btn("Elegir una carpeta", 0, "plain"))
         + "<h2>Para qué</h2>"
-        + _line("Copia de seguridad", f'<span class="t-tick" data-t="3">{TICK}</span>', 0, "Todo, 48.000 fotos y vídeos")
-        + _row(_btn("Elegir qué fotos", 4), style="margin:4px 0 14px")
-        + _line("Verlas en la tele", f'<span class="t-tick" data-t="5">{TICK}</span>', 0, "31.000 fotos y vídeos, sin fotos sin nadie")
-        + _row(_btn("Elegir qué fotos", 6), style="margin:4px 0 14px")
-        + _row(_btn("Preparar el disco", 7, "main"), style="margin-top:20px"),
+        + _line("Copia de seguridad", f'<span class="t-tick" data-t="2">{TICK}</span>', 0, "Todo, 48.000 fotos y vídeos")
+        + _row(_btn("Elegir qué fotos", 3), style="margin:4px 0 14px")
+        + _line("Verlas en la tele", f'<span class="t-tick" data-t="4">{TICK}</span>', 0, "31.000 fotos y vídeos, sin fotos sin nadie")
+        + _row(_btn("Elegir qué fotos", 5), style="margin:4px 0 14px")
+        + _row(_btn("Preparar el disco", 6, "main"), style="margin-top:20px"),
         (
             ("Elegir", "El disco o el USB, conectado al ordenador o a la tele."),
-            ("Recuperar una copia de seguridad", "En un ordenador nuevo, trae las fotos de un disco con sus nombres."),
             ("Copia de seguridad", "Guarda tus originales, por si se estropea el ordenador."),
             ("Elegir qué fotos se guardan", "Está todo marcado. Quita carpetas, personas o años."),
             ("Verlas en la tele", "Conecta después el disco a la tele, y salen sin el ordenador."),
@@ -470,9 +476,9 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
         "Ajustes",
         "Con la rueda de arriba a la derecha.",
         _bar()
-        + "<h1>Ajustes</h1><h2>Nombre de este ordenador</h2>"
+        + "<h1>Ajustes</h1><h2>Este ordenador</h2>"
         + '<span class="t-input" data-t="1">El del salón</span>'
-        + "<h2>Al cerrar la ventana</h2>" + _switch("Seguir en segundo plano|Cerrarse", 2)
+        + _switch("Seguir en segundo plano|Cerrarse", 2)
         + "<h2>Versión</h2>" + _btn("Buscar actualizaciones", 3)
         + "<h2>Ayuda</h2>"
         + _row(_btn("Ver el tutorial", 4, "main"), _btn("Cómo funciona", 5), _btn("Copiar para un asistente", 6))

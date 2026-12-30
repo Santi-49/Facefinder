@@ -250,7 +250,7 @@ export function openGuide(name, { api = '', ip = '', cast = '', pair = false, fr
 
   async function check() {
     const answer = await ask('cast', cast, 'Preguntando a la tele…');
-    if (!answer.problem) said = answer.ready ? 'La tele ya la reconoce. En Ajustes avanzados tienes Probar en la tele.' : 'La tele todavía no la reconoce. Espera un poco más y reiníciala. Si sigue igual, repasa el número de serie.';
+    if (!answer.problem) said = answer.ready ? 'La tele ya la reconoce. En los ajustes, La tele y los móviles, Más opciones, tienes Probar en la tele.' : 'La tele todavía no la reconoce. Espera un poco más y reiníciala. Si sigue igual, repasa el número de serie.';
     if (box.isConnected) draw();
   }
 

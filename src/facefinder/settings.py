@@ -186,6 +186,10 @@ def library_page(lib: Library) -> None:
                     " cualquier ordenador de casa: no hay que configurar nada."
                 ), "h2")  # fmt: skip
                 button("Añadir disco", lambda: ui.navigate.to("/disco"))
+                with menu("Más de los discos"):
+                    recover = lambda: ui.navigate.to("/copia?recuperar=1")  # noqa: E731
+                    button("Recuperar una copia", recover, "plain")
+                    button("Código de recuperación", lambda: ask_recovery(lib), "plain")
             with ui.element("div").classes("card"):
                 backup_section(lib)
                 show_disks()
@@ -684,29 +688,26 @@ def say_start(told: list[dict]) -> str:
     return ""
 
 
-def recovery(lib: Library) -> None:
+async def ask_recovery(lib: Library) -> None:
     """Offer the code that opens the names of the copies without any computer of the house."""
-
-    def save() -> None:
-        path = config.EXPORT_DIR / "Código de recuperación de Facefinder.txt"
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(CODE.format(vault.write_code(lib.con)), "utf-8")
-        except OSError as error:
-            log.warning("The code could not be written: %s", error)
-            tell("No se ha podido guardar. Prueba otra vez.")
-            return
-        vault.keep_code(lib.con)
-        tell("Código guardado en Imágenes, Facefinder.", "Ver dónde", lambda: show_file(path))
-
-    html("Código de recuperación" + info(
+    if not await ask_sure(
+        "Código de recuperación",
         "Los nombres de tus copias van cifrados, y solo los abren los ordenadores de casa. Si los"
-        " pierdes todos, con este código los recuperas en uno nuevo. Sin él recuperas las fotos,"
-        " pero hay que procesarlas y poner los nombres otra vez."
-    ), "h3").classes("group")  # fmt: skip
-    html("Opcional. Solo hace falta si pierdes todos tus ordenadores.", "p").classes("mute")
-    with ui.element("div").classes("row").style("margin-top:10px"):
-        button("Descargar el código", save)
+        " pierdes todos, con este código los recuperas en uno nuevo. Es opcional: sin él vuelven"
+        " las fotos, pero hay que poner los nombres otra vez. Guárdalo fuera de este ordenador.",
+        "Descargar el código",
+    ):
+        return
+    path = config.EXPORT_DIR / "Código de recuperación de Facefinder.txt"
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(CODE.format(vault.write_code(lib.con)), "utf-8")
+    except OSError as error:
+        log.warning("The code could not be written: %s", error)
+        tell("No se ha podido guardar. Prueba otra vez.")
+        return
+    vault.keep_code(lib.con)
+    tell("Código guardado en Imágenes, Facefinder.", "Ver dónde", lambda: show_file(path))
 
 
 def advanced(lib: Library) -> None:
@@ -743,51 +744,48 @@ def advanced(lib: Library) -> None:
             licences = Path(getattr(sys, "_MEIPASS", "")) / "LICENCIAS.txt"
             if config.FROZEN and licences.is_file():
                 button("Licencias", lambda: open_file(licences), "plain")
-        recovery(lib)
 
 
 def settings_page(lib: Library) -> None:
     """Show the settings that are not about the photos or the television."""
-    with page(lib, "Ajustes"), ui.element("div").classes("work"):
+    with page(lib, "Ajustes"), ui.element("div").classes("work setup"):
+
+        def choose(name: str, about: str, options: dict, current: object, on: Callable) -> None:
+            """Show something that can be chosen, in a line."""
+            with ui.element("div").classes("place"):
+                html(f"<b>{name}{info(about)}</b>")
+                switch(options, current, on)
 
         @ui.refreshable
         def boot() -> None:
-            html("Al encender el ordenador" + info(
-                "Si se abre solo, la tele tiene fotos sin que nadie se acuerde. Con el ordenador"
-                " apagado, la tele solo pone fotos si tiene un disco preparado."
-            ), "h2").classes("gap").style("margin-bottom:14px")  # fmt: skip
-            options = {"No abrirse": "", "En segundo plano": "hidden", "Con la ventana": "window"}
-            switch(options, startup.how(), set_boot)
-            html("Al cerrar la ventana" + info(
-                "En segundo plano sigue con la tele y con los otros ordenadores, y gasta muy poco."
-                " Hay un icono junto al reloj para volver a abrirlo o cerrarlo del todo."
-            ), "h2").classes("gap").style("margin-bottom:14px")  # fmt: skip
-            switch({"Seguir en segundo plano": True, "Cerrar del todo": False},
+            choose("Al encender el ordenador",
+                   "Si se abre solo, la tele tiene fotos sin que nadie se acuerde. Con el ordenador"
+                   " apagado, la tele solo pone fotos si tiene un disco preparado.",
+                   {"No abrirse": "", "En segundo plano": "hidden", "Con la ventana": "window"},
+                   startup.how(), set_boot)  # fmt: skip
+            choose("Al cerrar la ventana",
+                   "En segundo plano sigue con la tele y con los otros ordenadores, y gasta muy"
+                   " poco. Hay un icono junto al reloj para volver a abrirlo o cerrarlo del todo.",
+                   {"Seguir en segundo plano": True, "Cerrar del todo": False},
                    startup.stays(lib.con), set_closing)  # fmt: skip
-
-            html("Fotos nuevas" + info(
-                "Se procesan cuando llevas cinco minutos sin tocar el ordenador, si está enchufado."
-                " En cuanto lo tocas, para. También puedes hacerlo cuando quieras."
-            ), "h2").classes("gap").style("margin-bottom:14px")  # fmt: skip
-            switch({"Procesarlas cuando no uso el ordenador": True, "Solo cuando lo diga": False},
-                   idle.is_wanted(lib.con), set_alone)  # fmt: skip
-
-            html("Mientras la tele saca fotos" + info(
-                "Con invitados no se suspende solo, elijas lo que elijas. Si cierras la tapa, lo"
-                " suspendes tú o se queda sin batería, la tele deja de tener fotos."
-            ), "h2").classes("gap").style("margin-bottom:14px")  # fmt: skip
-            switch({"Suspenderse como siempre": False, "Seguir encendido": True},
+            choose("Mientras la tele saca fotos",
+                   "Con invitados no se suspende solo, elijas lo que elijas. Si cierras la tapa, lo"
+                   " suspendes tú o se queda sin batería, la tele deja de tener fotos.",
+                   {"Suspenderse": False, "Seguir encendido": True},
                    awake.is_wanted(lib.con), set_awake)  # fmt: skip
 
-            html("Avisos" + info(
-                "Salen en una esquina de la pantalla cuando no tienes Facefinder delante. De noche"
-                " esperan a la mañana, menos los de invitados y los de otros ordenadores."
-            ), "h2").classes("gap")  # fmt: skip
+        @ui.refreshable
+        def notes() -> None:
+            choose("Procesar las fotos nuevas",
+                   "Cuando no usas el ordenador: a los cinco minutos sin tocarlo, si está"
+                   " enchufado. En cuanto lo tocas, para.",
+                   {"Cuando no lo uso": True, "Solo cuando lo diga": False},
+                   idle.is_wanted(lib.con), set_alone)  # fmt: skip
             off = notices.read_off(lib.con)
             for group, name, text in (
-                (notices.TASKS, "Tareas y fallos", "Cuando algo acaba, se para o te necesita."),
-                (notices.IDEAS, "Sugerencias", "Como poner nombres. Dos al día como mucho."),
-                (notices.MEMORIES, "Recuerdos", "Tal día como hoy, y los cumpleaños."),
+                (notices.TASKS, "Avisos de tareas y fallos", "Algo acaba, se para o te necesita."),
+                (notices.IDEAS, "Avisos con sugerencias", "Como poner nombres. Pocos al día."),
+                (notices.MEMORIES, "Avisos con recuerdos", "Tal día como hoy, y los cumpleaños."),
             ):
                 with ui.element("div").classes("place"):
                     html(f"<b>{name}</b><small>{text}</small>")
@@ -797,14 +795,13 @@ def settings_page(lib: Library) -> None:
                 quiet = [told for kind, told in kinds.items() if kind in off]
                 if not quiet or group in off:
                     continue
-                html(f"No te avisa de {escape(' ni de '.join(quiet))}.", "p").classes("mute")
-                button("Volver a avisar", lambda group=group: set_notices(group, True)).style(
-                    "margin-top:10px"
-                )
+                with ui.element("div").classes("place"):
+                    html(f"<small>No te avisa de {escape(' ni de '.join(quiet))}.</small>")
+                    button("Volver a avisar", lambda group=group: set_notices(group, True))
 
         def set_notices(group: str, wanted: bool) -> None:
             notices.set_wanted(lib.con, group, wanted)
-            boot.refresh()
+            notes.refresh()
 
         def set_awake(wanted: bool) -> None:
             awake.set_wanted(lib.con, wanted)
@@ -812,7 +809,7 @@ def settings_page(lib: Library) -> None:
 
         def set_alone(wanted: bool) -> None:
             idle.set_wanted(lib.con, wanted)
-            boot.refresh()
+            notes.refresh()
 
         def set_boot(how: str) -> None:
             startup.set_on(how)
@@ -824,7 +821,6 @@ def settings_page(lib: Library) -> None:
 
         @ui.refreshable
         def updates() -> None:
-            html("Versión", "h2").classes("gap")
             here = f"Facefinder {version('facefinder')}"
             updater = lib.updater
             if not updater:
@@ -868,19 +864,28 @@ def settings_page(lib: Library) -> None:
             tell("Nombre guardado.")
 
         html("Ajustes", "h1")
-        html("Nombre de este ordenador", "h2").classes("gap")
-        html("Así lo ven los otros ordenadores de casa.", "p").classes("mute")
-        name = text_field(
-            call_computer,
-            'maxlength=40 aria-label="Nombre de este ordenador"',
-            computer_name(lib.con),
-        )
-        name.style("margin-top:12px; max-width:340px")
+        with ui.element("section").classes("card"):
+            html("Este ordenador", "h2")
+            with ui.element("div").classes("place"):
+                html("<b>Nombre</b><small>Así lo ven los otros ordenadores de casa</small>")
+                text_field(call_computer, 'maxlength=40 aria-label="Nombre de este ordenador"',
+                           computer_name(lib.con))  # fmt: skip
+            if sys.platform == "win32":
+                boot()
         if sys.platform == "win32":
-            boot()
+            with ui.element("section").classes("card"):
+                html("Fotos nuevas y avisos" + info(
+                    "Los avisos salen en una esquina de la pantalla cuando no tienes Facefinder"
+                    " delante. De noche esperan a la mañana, menos los de invitados y los de otros"
+                    " ordenadores."
+                ), "h2")  # fmt: skip
+                notes()
         if config.FROZEN and move.is_new(lib.con):
             bring_before(lib)
-        updates()
+        with ui.element("section").classes("card"):
+            html("Versión", "h2")
+            updates()
+            ui.element("div").style("height:16px")
         if lib.updater:
             seen = lib.updater.text
 
@@ -893,16 +898,17 @@ def settings_page(lib: Library) -> None:
                     updates.refresh()
 
             ui.timer(1, tick)
-        html("Ayuda", "h2").classes("gap")
-        html("¿Una duda? Copia el texto y pégalo en un asistente de IA." + info(
-            "Le explica qué es Facefinder para que te pueda ayudar. No lleva fotos ni nombres."
-        ), "p").classes("mute")  # fmt: skip
-        with ui.element("div").classes("row").style("margin-top:14px"):
-            button("Ver el tutorial", lambda: ui.navigate.to("/tutorial"), "main")
-            button("Cómo funciona", lambda: ui.navigate.to("/como-funciona"))
-            button("Copiar para un asistente", copy_question)
-            button("Guía en internet", lambda: ui.navigate.to(GUIDE, new_tab=True), "plain")
-        advanced(lib)
-        html("Lo de la tele, los móviles y el PIN está en"
-             ' <a href="/salvapantallas">Salvapantallas</a>.', "p").classes(
-            "mute gap")  # fmt: skip
+        with ui.element("section").classes("card"):
+            html("Ayuda", "h2")
+            html("¿Una duda? Copia el texto y pégalo en un asistente de IA." + info(
+                "Le explica qué es Facefinder para que te pueda ayudar. No lleva fotos ni nombres."
+            ), "p").classes("mute")  # fmt: skip
+            with ui.element("div").classes("row").style("margin-top:14px"):
+                button("Ver el tutorial", lambda: ui.navigate.to("/tutorial"), "main")
+                button("Cómo funciona", lambda: ui.navigate.to("/como-funciona"))
+                button("Copiar para un asistente", copy_question)
+                button("Guía en internet", lambda: ui.navigate.to(GUIDE, new_tab=True), "plain")
+            advanced(lib)
+        html("La tele, los móviles y el PIN se cambian en"
+             ' <a href="/salvapantallas">Salvapantallas</a>, y los discos y otros ordenadores en'
+             ' <a href="/dispositivos">Dispositivos</a>.', "p").classes("mute gap")  # fmt: skip

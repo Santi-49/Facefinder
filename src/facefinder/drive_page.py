@@ -243,7 +243,6 @@ def drive_page(
             html("Conecta un disco o un USB a este ordenador y saldrá aquí.", "p").classes("mute")
         with ui.element("div").classes("row").style("margin-top:14px"):
             button("Elegir una carpeta", pick, "plain")
-            button("Recuperar una copia de seguridad", lambda: ui.navigate.to("/copia"), "plain")
 
     def purpose(what: str, on: bool, image: str, name: str, text: str, chooser: Chooser) -> None:
         """Show one of the two things that the disk can be for, with its own photos."""

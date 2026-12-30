@@ -107,7 +107,7 @@ def _write(kind: str, there: bool, new: int, days: int, place: str) -> Reminder:
         text = f"Hay {photos} por guardar." if there else (
             f"La última copia es de hace {days} días. Conecta el disco y ponla al día."
         )  # fmt: skip
-        return Reminder(kind, there, title, text, "/disco?ahora=1" if there else "/copia")
+        return Reminder(kind, there, title, text, "/disco?ahora=1" if there else "/disco")
     title = "El disco de la tele está conectado" if there else f"A la tele le faltan {photos}"
     text = f"Hay {photos} que no tiene." if there else (
         "Pon las fotos en la tele con el ordenador encendido, y se copian solas a su disco."

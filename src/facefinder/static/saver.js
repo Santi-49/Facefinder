@@ -23,7 +23,7 @@
   const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="${home ? '/static' : 'static'}/icons.svg#${name}"></use></svg>`;
   const round = (action, name, text, more = '', kind = '') => `<button class="btn only ${kind}" data-do="${action}" title="${text}" aria-label="${text}" ${more}>${icon(name)}</button>`;
   const CROSS = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
-  let state = null, emptied = [],  drawn = {}, undo, said = '', tv = null, pinned = '', unfolded = '', open = '', wanted = '', usual = '', unwelcome = '', sought = '', tag = '', plan = null, screens = '', copied = false, coded = false, advanced = false, casting = '', journeys = null;
+  let state = null, emptied = [],  drawn = {}, undo, said = '', tv = null, pinned = '', unfolded = '', open = '', wanted = '', usual = '', unwelcome = '', sought = '', tag = '', plan = null, screens = '', copied = false, coded = false, unrolled = [], casting = '', journeys = null;
   const START = [[5, '5 min'], [10, '10 min'], [15, '15 min'], [30, '30 min']];
   const OFF = [[60, '1 h'], [120, '2 h'], [240, '4 h'], [480, '8 h'], [0, 'Nunca']];
 
@@ -413,73 +413,82 @@
         <button class="btn main" data-do="pin">Guardar</button>${state.pin ? '<button class="btn" data-do="pin" data-value="none">Quitar</button>' : ''}</div>
         <p role="status">${pinned}</p>`, 'Cada móvil lo escribe una vez, y ya lo recuerda. Sin él no se pueden cambiar los ajustes.') : '';
     const television = home ? line('tv', 'En qué tele', brief(), screensList) : '';
-    const main = [
-      '<h2>Las fotos</h2>',
-      line('what', 'Qué sale', named(...(state.visitors ? [WHAT_GUESTS, visit(state)] : [WHAT, what()])), () => `<div class="choice">Sin invitados${choices('what', WHAT, what())}</div>
-        <p>${{ people: 'En todas sale alguien.', places: 'Con personas y, en los viajes, alguna del sitio.', all: 'Todas, también los paisajes. Se saltan las borrosas y los papeles.' }[what()]}</p>
-        <div class="choice">Con invitados${choices('what-guests', WHAT_GUESTS, visit(state))}</div>
-        <p>${VISIT[visit(state)]}</p>`),
-      state.everything ? '' : line('family', 'Los de casa', state.family.length ? names(state.family) : 'Sale todo el mundo', () => `${finder('usual', usual)}<div class="strip saver-people" data-usual>${usualFaces()}</div>
+    const sets = [
+      ['who', 'Quién y qué sale', [
+        line('what', 'Qué sale', named(WHAT, what()), () => `${choices('what', WHAT, what())}
+        <p>${{ people: 'En todas sale alguien.', places: 'Con personas y, en los viajes, alguna del sitio.', all: 'Todas, también los paisajes. Se saltan las borrosas y los papeles.' }[what()]}</p>`,
+        'Cuando no hay invitados.'),
+        state.everything ? '' : line('family', 'Los de casa', state.family.length ? names(state.family) : 'Sale todo el mundo', () => `${finder('usual', usual)}<div class="strip saver-people" data-usual>${usualFaces()}</div>
         ${state.family.length ? '<button class="btn" data-do="usual-none">Que salga todo el mundo</button>' : ''}`,
         'Quienes salen cuando no hay invitados. Es el mismo grupo que en Personas.'),
-      line('seconds', 'Cada foto', state.seconds ? named(DURATIONS, state.seconds) || `${state.seconds} s` : `Auto, ${state.pace} s`, () => `${choices('seconds', automatic(!state.seconds && state.pace), state.seconds)}
+        line('avoid', 'Quién no sale nunca', state.avoid.length ? names(state.avoid) : 'Nadie', () => `${finder('avoid', unwelcome)}<div class="strip saver-people" data-avoid>${avoidFaces()}</div>`,
+        'No sale ninguna foto donde aparezca, tampoco con invitados.'),
+        line('years', 'Años', years.length > 4 ? `${years.length} elegidos` : years.join(', ') || 'Todos', () => `<div class="row">${
+        year(0, 'Todos', !years.length)}${state.all_years.map((y) => year(y, y, years.includes(y))).join('')}</div>`),
+        line('trips', 'Viajes', state.trips.length ? (state.trips.length > 1 ? `${state.trips.length} elegidos` : safe(state.trips[0].split('|')[2])) : 'Todas las fotos', journeyList),
+      ], [
+        home ? line('folders', 'Carpetas', folders.length === state.folders.length ? 'Todas' : folders.map((f) => safe(f.name)).join(', ') || 'Ninguna', () => `<div class="row">${
+        state.folders.map((f) => `<button class="btn ${folders.includes(f) ? 'main' : ''}" data-do="folder" data-value="${f.id}" aria-pressed="${folders.includes(f)}">${safe(f.name)}</button>`).join('')}</div>`, 'Solo cambia lo que sale en la tele.') : '',
+        state.unwanted.length ? line('unwanted', 'Fotos que quitaste', String(state.unwanted.length), () => `<p>No salen en la tele. Toca una para que pueda volver a salir.</p>
+        <div class="saver-next">${state.unwanted.slice(0, 60).map((id) => `<button class="shot" data-do="accept" data-value="${id}" title="Que vuelva a salir" aria-label="Que vuelva a salir"><img src="${media}/thumb/${id}" alt="" loading="lazy"></button>`).join('')}</div>`) : '',
+      ]],
+      ['how', 'Cómo se ve', [
+        line('seconds', 'Cada foto', state.seconds ? named(DURATIONS, state.seconds) || `${state.seconds} s` : `Auto, ${state.pace} s`, () => `${choices('seconds', automatic(!state.seconds && state.pace), state.seconds)}
         <label class="row">Otro tiempo <input class="field" type="number" data-seconds inputmode="numeric" min="3" max="3600" value="${named(DURATIONS, state.seconds) ? '' : state.seconds}" placeholder="8" style="width: 96px"> segundos</label>
         ${state.count && state.visitors ? `<p>${enough(state.count, state.pace, !state.seconds, Date.now() / 1000, state.until)}</p>` : ''}`,
         'En Auto, con invitados, sus fotos se reparten hasta que se vayan, sin repetir.'),
-      line('videos', 'Vídeos', state.videos ? (loud ? `Volumen ${named(VOLUMES, loud).toLowerCase()}` : 'Sin sonido') : 'No', () => `${choices('videos', VOLUMES, loud)}
+        line('calm', 'Orden', named(ORDER, state.calm), () => `${choices('calm', ORDER, state.calm)}`,
+        'Poco a poco sigue un momento y luego otro cercano. Mezclado salta de un año a otro.'),
+        line('videos', 'Vídeos', state.videos ? (loud ? `Volumen ${named(VOLUMES, loud).toLowerCase()}` : 'Sin sonido') : 'No', () => `${choices('videos', VOLUMES, loud)}
         ${state.films ? '' : '<p>Todavía no hay ninguno procesado.</p>'}`,
         'De vez en cuando salen 25 segundos de un vídeo vuestro. Sin sonido, se oye si subes el volumen con el mando.'),
-      line('years', 'Años', years.length > 4 ? `${years.length} elegidos` : years.join(', ') || 'Todos', () => `<div class="row">${
-        year(0, 'Todos', !years.length)}${state.all_years.map((y) => year(y, y, years.includes(y))).join('')}</div>`),
-      line('trips', 'Viajes', state.trips.length ? (state.trips.length > 1 ? `${state.trips.length} elegidos` : safe(state.trips[0].split('|')[2])) : 'Todas las fotos', journeyList),
-      line('words', 'Texto en la foto', words.join(', ').toLowerCase().replace(/^./, (c) => c.toUpperCase()) || 'Nada', () => `<div class="row">${WORDS.map(([key, name]) =>
+        line('words', 'Texto en la foto', words.join(', ').toLowerCase().replace(/^./, (c) => c.toUpperCase()) || 'Nada', () => `<div class="row">${WORDS.map(([key, name]) =>
         `<button class="btn ${state[key] ? 'main' : ''}" data-do="option" data-value="${key}" aria-pressed="${state[key]}">${name}</button>`).join('')}</div>`, 'El lugar solo sale si la foto guarda dónde se hizo.'),
-      '<h2>La tele y los móviles</h2>',
-      television,
-      line('screens', 'Móviles y otras pantallas', named(SCREENS, state.screens_control), () => `<div class="row"><button class="btn" data-do="code">${coded ? 'Ya está en la tele' : 'Mostrar el código en la tele'}</button>${
-  home && screens ? `<a class="btn" href="${safe(screens)}" target="_blank" rel="noopener">Abrir la segunda pantalla</a>` : ''}${
-  tip('Sale diez segundos. Se escanea con el wifi de casa y sirve hasta las 6:00. También sale pulsando OK dos veces en el mando.')}</div>
-        <div class="choice">Qué pueden buscar${choices('all_photos', TAKE, state.all_photos)}</div>
-        <p>${state.all_photos ? 'Todas en las que salga algún invitado.' : 'Solo las que guardes con OK en el mando.'}</p>
-        <div class="choice">Qué hacen en la tele${choices('screens_control', SCREENS, state.screens_control)}</div>
-        ${home ? `<details class="tip"><summary>Usar una tableta u otro ordenador</summary><p>Este enlace no caduca:</p>
-        <div class="saver-screens"><img src="${api}/screens.svg" alt="Código para abrirlo en otra pantalla"><div>
-        <p><a href="${safe(screens)}" target="_blank" rel="noopener">${safe(screens)}</a></p>
-        <div class="row">${navigator.clipboard ? `<button class="btn" data-do="copy">${copied ? 'Copiado' : 'Copiar el enlace'}</button>` : ''}</div></div></div></details>` : ''}`,
-        'Ven lo que sale en la tele y se descargan fotos. Quien tenga el PIN puede buscar y cambiarlo todo.'),
-      state.kept.length ? line('kept', 'Fotos guardadas', String(state.kept.length), () => `<p>Las que guardas con OK en el mando, para los invitados.</p>
-        <div class="saver-next">${state.kept.map((id) => `<div class="shot"><img src="${media}/thumb/${id}" alt="">
-          <button class="away" data-do="unkeep" data-value="${id}" title="Quitar" aria-label="Quitar">${CROSS}</button></div>`).join('')}</div>
-        <button class="btn" data-do="unkeep-all">Vaciar las guardadas</button>`) : '',
-      pin,
-    ];
-    const rest = [
-      '<h2>Qué fotos salen</h2>',
-      home ? line('folders', 'Carpetas', folders.length === state.folders.length ? 'Todas' : folders.map((f) => safe(f.name)).join(', ') || 'Ninguna', () => `<div class="row">${
-        state.folders.map((f) => `<button class="btn ${folders.includes(f) ? 'main' : ''}" data-do="folder" data-value="${f.id}" aria-pressed="${folders.includes(f)}">${safe(f.name)}</button>`).join('')}</div>`, 'Solo cambia lo que sale en la tele.') : '',
-      state.unwanted.length ? line('unwanted', 'Fotos que quitaste', String(state.unwanted.length), () => `<p>No salen en la tele. Toca una para que pueda volver a salir.</p>
-        <div class="saver-next">${state.unwanted.slice(0, 60).map((id) => `<button class="shot" data-do="accept" data-value="${id}" title="Que vuelva a salir" aria-label="Que vuelva a salir"><img src="${media}/thumb/${id}" alt="" loading="lazy"></button>`).join('')}</div>`) : '',
-      line('avoid', 'Quién no sale nunca', state.avoid.length ? names(state.avoid) : 'Nadie', () => `${finder('avoid', unwelcome)}<div class="strip saver-people" data-avoid>${avoidFaces()}</div>`,
-        'No sale ninguna foto donde aparezca, tampoco con invitados.'),
-      '<h2>En qué orden</h2>',
-      line('calm', 'Orden', named(ORDER, state.calm), () => `${choices('calm', ORDER, state.calm)}`,
-        'Poco a poco sigue un momento y luego otro cercano. Mezclado salta de un año a otro.'),
-      line('memory', 'Recordar las vistas', named(MEMORY, state.memory), () => `<div class="saver-count">${counters()}</div>${choices('memory', MEMORY, state.memory)}
+      ], [
+        line('memory', 'Recordar las vistas', named(MEMORY, state.memory), () => `<div class="saver-count">${counters()}</div>${choices('memory', MEMORY, state.memory)}
         <div class="choice">Olvidar solo lo último<div class="row"><button class="btn" data-do="forget" data-value="1">Última hora</button><button class="btn" data-do="forget" data-value="24">Último día</button></div></div>
         <label class="row">Desde <input class="field" type="datetime-local" data-forget value="${local(opened)}"> hasta ahora <button class="btn" data-do="forget">Olvidar</button></label>
         <p role="status">${forgotten}</p>
         ${sure ? '<p>Se olvidan todas las que han salido, y pueden volver desde el principio. No se puede deshacer.</p><div class="row"><button class="btn main" data-do="again">Olvidarlas todas</button><button class="btn" data-do="again-ask">No</button></div>'
     : '<button class="btn" data-do="again-ask">Empezar de cero…</button>'}`,
         'Cuánto tiene que pasar para que una foto que ya ha salido pueda volver.'),
-      line('pairs', 'Antes y ahora', every('pairs'), () => `${choices('pairs', EVERY, often('pairs'))}`,
+        line('pairs', 'Antes y ahora', every('pairs'), () => `${choices('pairs', EVERY, often('pairs'))}`,
         'Las mismas personas en dos fotos, con años de diferencia.'),
-      line('birthdays', 'Cumpleaños', every('birthdays'), () => `${choices('birthdays', EVERY, often('birthdays'))}`,
+        line('birthdays', 'Cumpleaños', every('birthdays'), () => `${choices('birthdays', EVERY, often('birthdays'))}`,
         'El día de su cumpleaños, una foto suya de cada año.'),
-      home && state.tv_ip ? '<h2>En pruebas</h2>' : '',
-      home && state.tv_ip ? line('cast', 'Google Cast', state.cast_id ? 'En pruebas' : 'No', cast, 'Para manejar la tele desde los móviles de casa sin abrir nada.') : '',
+      ]],
+      ['guests', 'Cuando hay invitados', [
+        line('with', 'Qué sale', named(WHAT_GUESTS, visit(state)), () => `${choices('what-guests', WHAT_GUESTS, visit(state))}<p>${VISIT[visit(state)]}</p>`),
+        line('search', 'Qué pueden buscar en el móvil', named(TAKE, state.all_photos), () => `${choices('all_photos', TAKE, state.all_photos)}
+        <p>${state.all_photos ? 'Todas en las que salga algún invitado.' : 'Solo las que guardes con OK en el mando.'}</p>`),
+        state.kept.length ? line('kept', 'Fotos guardadas', String(state.kept.length), () => `<p>Las que guardas con OK en el mando, para los invitados.</p>
+        <div class="saver-next">${state.kept.map((id) => `<div class="shot"><img src="${media}/thumb/${id}" alt="">
+          <button class="away" data-do="unkeep" data-value="${id}" title="Quitar" aria-label="Quitar">${CROSS}</button></div>`).join('')}</div>
+        <button class="btn" data-do="unkeep-all">Vaciar las guardadas</button>`) : '',
+      ], []],
+      ['screens', home ? 'La tele y los móviles' : 'Los móviles', [
+        television,
+        line('screens', 'Móviles y otras pantallas', named(SCREENS, state.screens_control), () => `<div class="row"><button class="btn" data-do="code">${coded ? 'Ya está en la tele' : 'Mostrar el código en la tele'}</button>${
+  home && screens ? `<a class="btn" href="${safe(screens)}" target="_blank" rel="noopener">Abrir la segunda pantalla</a>` : ''}${
+  tip('Sale diez segundos. Se escanea con el wifi de casa y sirve hasta las 6:00. También sale pulsando OK dos veces en el mando.')}</div>
+        <div class="choice">Qué hacen en la tele${choices('screens_control', SCREENS, state.screens_control)}</div>
+        ${home ? `<details class="tip"><summary>Usar una tableta u otro ordenador</summary><p>Este enlace no caduca:</p>
+        <div class="saver-screens"><img src="${api}/screens.svg" alt="Código para abrirlo en otra pantalla"><div>
+        <p><a href="${safe(screens)}" target="_blank" rel="noopener">${safe(screens)}</a></p>
+        <div class="row">${navigator.clipboard ? `<button class="btn" data-do="copy">${copied ? 'Copiado' : 'Copiar el enlace'}</button>` : ''}</div></div></div></details>` : ''}`,
+        'Ven lo que sale en la tele y se descargan fotos. Quien tenga el PIN puede buscar y cambiarlo todo.'),
+        pin,
+      ], [
+        home && state.tv_ip ? line('cast', 'Google Cast', state.cast_id ? 'En pruebas' : 'No', cast, 'Para manejar la tele desde los móviles de casa sin abrir nada.') : '',
+      ]],
     ];
-    return `${main.join('')}<button class="btn plain saver-advanced" data-do="advanced" aria-expanded="${advanced}">Ajustes avanzados ${ARROW}</button>
-      ${advanced ? `<p class="mute">Ya funciona bien así.</p>${rest.join('')}` : ''}`;
+    // What is seldom changed waits behind a button, in the card of what it is about
+    return sets.map(([key, name, lines, more]) => {
+      const rest = more.filter(Boolean);
+      const here = unrolled.includes(key) || rest.some((one) => one.includes('aria-expanded="true"'));
+      return `<section class="card set"><h2>${name}</h2>${lines.join('')}${here ? rest.join('') : ''}${
+        rest.length ? `<button class="btn plain saver-advanced" data-do="advanced" data-value="${key}" aria-expanded="${here}">${here ? 'Menos opciones' : 'Más opciones'} ${ARROW}</button>` : ''}</section>`;
+    }).join('');
   }
 
   // They are many, and only asked for when they are going to be seen
@@ -752,7 +761,7 @@
     } else if (action === 'open') { open = open === value ? '' : value; draw(); if (open === 'trips') askJourneys(); if (open === 'tv') askTeles(); }
     else if (action === 'tag') { tag = tag === value ? '' : value; draw(); }
     else if (action === 'trip') chooseTrip(value);
-    else if (action === 'advanced') { advanced = !advanced; draw(); }
+    else if (action === 'advanced') { unrolled = unrolled.includes(value) ? unrolled.filter((one) => one !== value) : [...unrolled, value]; open = ''; draw(); }
     else if (action === 'cast-check') askCast('', state.cast_id, 'Preguntando a la tele…');
     else if (action === 'cast-try') askCast('/try', '', 'Abriéndola en la tele…');
     else if (action === 'cast-off') askCast('', '', '');

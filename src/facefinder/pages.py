@@ -42,6 +42,7 @@ from .shell import (
     icon,
     info,
     label,
+    list_tasks,
     menu,
     number,
     page,
@@ -904,6 +905,13 @@ def people_page(lib: Library, limit: int) -> None:
 
     with page(lib, "Personas"):
 
+        def find_unnamed() -> tuple[list[db.Person], list[db.Person]]:
+            """Return those that are worth a name, and those who are in few photos."""
+            unnamed = [p for p in lib.people() if not people.is_named(p.name) and not p.hidden]
+            enough = max(2, min(WORTH_NAMING, lib.work.counts[db.DONE] // 500))
+            few = [p for p in unnamed if p.photos < enough]
+            return [p for p in unnamed if p.photos >= enough], few
+
         @ui.refreshable
         def known() -> None:
             named = {p.id: p for p in lib.people() if people.is_named(p.name) and not p.hidden}
@@ -919,6 +927,10 @@ def people_page(lib: Library, limit: int) -> None:
             with ui.element("div").classes("row"):
                 html("Personas", "h1")
                 ui.element("span").classes("push")
+                if waiting := len(find_unnamed()[0]):
+                    text = f"Poner nombres ({number(waiting)})"
+                    go = "document.querySelector('.naming').scrollIntoView({behavior: 'smooth'})"
+                    button(text, lambda: ui.run_javascript(go), "main")
                 with menu("Grupos"):
                     if not any(family and family.home for family, _ in parts):
                         home = families.Family(families.HOME, [], home=True)
@@ -1137,13 +1149,10 @@ def people_page(lib: Library, limit: int) -> None:
         def groups() -> None:
             if editing is not None:
                 return
-            unnamed = [p for p in lib.people() if not people.is_named(p.name) and not p.hidden]
+            unnamed, few = find_unnamed()
+            unnamed += few if show_few else []
             company = db.in_company(lib.con)
             unnamed.sort(key=lambda p: -p.photos - company.get(p.id, 0))
-            enough = max(2, min(WORTH_NAMING, lib.work.counts[db.DONE] // 500))
-            few = [p for p in unnamed if p.photos < enough]
-            if not show_few:
-                unnamed = [p for p in unnamed if p.photos >= enough]
             names = [p.name for p in lib.people() if people.is_named(p.name)]
             html("".join(f'<option value="{escape(n)}">' for n in names), "datalist").props(
                 "id=names"
@@ -1311,9 +1320,10 @@ def people_page(lib: Library, limit: int) -> None:
                         )
 
         known()
-        question()
-        classmates()
-        groups()
+        with ui.element("div").classes("naming"):
+            question()
+            classmates()
+            groups()
         ui.timer(3, follow)
         hidden()
 
@@ -2040,9 +2050,24 @@ def activity_page(lib: Library, copies: Callable[[Library], None]) -> None:
                     )
                 ).classes("coverage")
 
+        def summary() -> str:
+            """Say everything in a line."""
+            going = []
+            for task in list_tasks(lib):
+                last = task.detail.split("\n")[-1]
+                left = f" ({last[0].lower()}{last[1:]})" if last.startswith("Falta") else ""
+                going.append(task.text + left)
+            if going:
+                return ". ".join(going)
+            pending = work.counts[db.PENDING]
+            if pending:
+                return f"Nada en marcha. {count(pending, 'foto', 'fotos')} sin procesar"
+            return "Todo al día" if sum(work.counts.values()) else "Aún no hay fotos"
+
         broken_seen = False
         known_of: dict[str, int] = {}
         html("Actividad", "h1")
+        line = html(escape(summary()), "p").classes("activity-now").props("role=status")
         with ui.element("section").classes("activity process").props("id=process"):
             status()
             coverage()
@@ -2058,6 +2083,8 @@ def activity_page(lib: Library, copies: Callable[[Library], None]) -> None:
 
         def tick() -> None:
             nonlocal seen, seen_others
+            if line.content != (text := escape(summary())):
+                line.set_content(text)
             now = (
                 work.state,
                 work.running,
