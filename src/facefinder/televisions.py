@@ -27,7 +27,7 @@ from .television import (
 log = logging.getLogger(__name__)
 
 KNOWN = "televisions"  # in the settings: {"id", "ip", "name", "network"} of each one
-AGAIN = 6 * 3600  # seconds until one that is on is asked again
+AGAIN = 1800  # seconds until one that is on is asked again, or those that are not are looked for
 UNWANTED = "tv_unwanted"  # the same: those that were offered and are not wanted
 LET = "tv_let"  # the same: those that have let this computer in
 
@@ -40,9 +40,10 @@ def current(con: sqlite3.Connection) -> str:
 def list_known(con: sqlite3.Connection) -> list[dict]:
     """Return all of them, by name."""
     known = [{"network": "", **one} for one in read_setting(con, KNOWN, [])]
-    ips = {one["ip"] for one in known}
-    if (now := current(con)) and now not in ips:  # set up before they were remembered
-        known.append({"id": "", "ip": now, "name": "", "network": ""})
+    # Set up before they were remembered. That of the house may be in another home now
+    for ip in dict.fromkeys((current(con), _usual(con))):
+        if ip and ip not in {one["ip"] for one in known}:
+            known.append({"id": "", "ip": ip, "name": "", "network": ""})
     return sorted(known, key=lambda one: one["name"].casefold())
 
 
@@ -65,7 +66,7 @@ def look(con: sqlite3.Connection) -> list[dict]:
 
 def rename(con: sqlite3.Connection, identity: str, name: str) -> None:
     """Call a television as the user wants."""
-    known = read_setting(con, KNOWN, [])
+    known = read_setting(con, KNOWN, []) if identity else list_known(con)
     for one in known:
         if one["id"] == identity and name.strip():
             one["name"] = name.strip()[:40]
@@ -77,7 +78,7 @@ def forget(con: sqlite3.Connection, identity: str) -> None:
     known = read_setting(con, KNOWN, [])
     gone = {one["ip"] for one in known if one["id"] == identity}
     if not identity:
-        gone = {current(con)} - {one["ip"] for one in known}
+        gone |= {current(con), _usual(con)} - {one["ip"] for one in known}
     _write(con, KNOWN, [one for one in known if one["id"] != identity])
     if read_setting(con, "tv_here", "") in gone:
         _write(con, "tv_here", "")
@@ -155,6 +156,8 @@ def _note(con: sqlite3.Connection, ip: str, identity: str, name: str, network: s
     """Keep where it is. The name that the user gave it stays."""
     known = read_setting(con, KNOWN, [])
     old = next((one for one in known if one["id"] == identity), {})
+    unknown = next((one for one in known if not one["id"] and one["ip"] == ip), {})
+    old = old or unknown  # now it is known which one it was
     new = {
         "id": identity,
         "ip": ip,
@@ -162,7 +165,18 @@ def _note(con: sqlite3.Connection, ip: str, identity: str, name: str, network: s
         "network": network or old.get("network", ""),
     }
     if new != old:
-        _write(con, KNOWN, [*(one for one in known if one["id"] != identity), new])
+        known = [one for one in known if one["id"] != identity and one is not unknown]
+        _write(con, KNOWN, [*known, new])
+    before = old.get("ip", ip)
+    if before == ip or any(one["ip"] == before for one in read_setting(con, KNOWN, [])):
+        return
+    if has_let(con, before):  # it is the same one, with another address
+        note_let(con, ip)
+    if read_setting(con, "tv_here", "") == before:
+        _write(con, "tv_here", ip)
+    if _usual(con) == before:
+        with con:
+            con.execute("INSERT OR REPLACE INTO settings VALUES ('tv_ip', ?)", (ip,))
 
 
 def follow(con: sqlite3.Connection, address: str) -> str:
@@ -174,7 +188,7 @@ def follow(con: sqlite3.Connection, address: str) -> str:
     if not now:
         return ""
     identity, name = ask_name(now)
-    expected = {one["ip"]: one["id"] for one in known}
+    expected = {one["ip"]: one["id"] for one in known if one["id"]}
     if identity and expected.get(now, identity) == identity:
         if not any(one["id"] == identity and one["network"] for one in list_known(con)):
             _note(con, now, identity, name, find_network())
@@ -227,13 +241,16 @@ class Updates:
     """
 
     def __init__(
-        self, connect: Callable[[str], Television], showing: Callable[[], Container[str]] = tuple
-    ) -> None:
+        self, connect: Callable[[str], Television], showing: Callable[[], Container[str]] = tuple,
+        address: Callable[[], str] = str,
+    ) -> None:  # fmt: skip
         self._connect, self._showing = connect, showing  # those that show the photos from here
+        self._address, self._searched = address, -AGAIN  # of this computer, to look around
         self._asked: dict[str, float] = {}  # those that are on, and when
 
     def look(self, con: sqlite3.Connection) -> None:
         """Ask those that have been turned on, or that have not been asked for long."""
+        self._find(con)
         for ip in [one["ip"] for one in list_known(con) if has_let(con, one["ip"])]:
             if not is_there(ip):
                 self._asked.pop(ip, None)  # as soon as it is on again
@@ -246,6 +263,20 @@ class Updates:
                 self._update(ip)
             except Exception as error:  # it goes on with the one that it has
                 log.info("The app of the television was not updated: %s", error)
+
+    def _find(self, con: sqlite3.Connection) -> None:
+        """Look for those that are not where they were, as the router may have moved them."""
+        here, now = self._address(), time.monotonic()
+        known = [one for one in read_setting(con, KNOWN, []) if one["id"]]
+        if not here or now - self._searched < AGAIN or all(is_there(one["ip"]) for one in known):
+            return
+        self._searched = now
+        ids = {one["id"]: one["ip"] for one in known}
+        for ip in find_televisions(here, REMOTE):
+            identity, name = ask_name(ip)
+            if ids.get(identity, ip) != ip:
+                log.info("A television is now in another address")
+                _note(con, ip, identity, name)
 
     def _update(self, ip: str) -> None:
         television = self._connect(ip)

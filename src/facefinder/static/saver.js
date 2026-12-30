@@ -569,8 +569,8 @@
 
   function times(one) {
     const known = tv && !tv.problem;
-    return `<div class="tele"><div class="row"><input class="field" data-tele-name value="${safe(one.name)}" maxlength="40" aria-label="Nombre de la tele" ${one.id ? '' : 'disabled'}>
-      ${one.id ? '<button class="btn" data-do="tele-name">Guardar el nombre</button>' : ''}</div>
+    return `<div class="tele"><div class="row"><input class="field" data-tele-name value="${safe(one.name)}" maxlength="40" aria-label="Nombre de la tele">
+      <button class="btn" data-do="tele-name">Guardar el nombre</button></div>
       ${known ? `<div class="choice">Empieza sin tocarla${choices('start', START, tv.start)}</div>
       <div class="choice">Se apaga desde que se tocó${choices('off', OFF, tv.off)}</div>` : one.here ? `<p role="status">${tv ? safe(tv.problem) : 'Preguntando a la tele…'}</p>` : ''}
       <button class="btn plain" data-do="tele-forget">Quitar de la lista</button></div>`;
