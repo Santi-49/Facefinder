@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.54.0](https://github.com/Santi-49/Facefinder/compare/v1.53.1...v1.54.0) (2026-12-30)
+
+
+### Features
+
+* a page with all that goes on, with a colour for each kind ([d7fea25](https://github.com/Santi-49/Facefinder/commit/d7fea25bb34ba0380d6e535e2f3e4e5ddc4d1a37))
+* change what a disk has from its menu, and tell when copies are taken out ([98ad770](https://github.com/Santi-49/Facefinder/commit/98ad770b977c5dab63e9eea73d85cb8a01b90ac8))
+* go on with a backup by itself, repair it, and bring it up to date from its disk ([2c0e03a](https://github.com/Santi-49/Facefinder/commit/2c0e03a165d8bee5c00bca992e6d99aee18b26a0))
+* show what goes on in the background in the corner ([ead1ad2](https://github.com/Santi-49/Facefinder/commit/ead1ad2e5f4a1e03fabacfd5f36ba47ff5ed631f))
+* the backup keeps the folders of the computer, renaming what has been moved ([c60921f](https://github.com/Santi-49/Facefinder/commit/c60921f4a0a57ef35446c5a07fa16f578a692f20))
+
+
+### Bug Fixes
+
+* a television set up before the list stays in it, and those that the router moves are found ([04eaff6](https://github.com/Santi-49/Facefinder/commit/04eaff6aaba2fdec4ec5979aa05114e171f0c2ab))
+
 ## [1.53.1](https://github.com/Santi-49/Facefinder/compare/v1.53.0...v1.53.1) (2026-12-30)
 
 
