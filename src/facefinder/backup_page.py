@@ -19,6 +19,7 @@ from .pace import Pace, meter, write_size
 from .shell import (
     Library,
     ask_folder,
+    ask_sure,
     ask_text,
     button,
     count,
@@ -643,10 +644,10 @@ def backup_page(
             return
         tell("Mirando la copia…")
 
-        def look() -> backup.Return:
+        def look(only_photos: bool = False) -> backup.Return:
             con = db.connect(lib.database)
             try:
-                return backup.look_back(con, copy, target)
+                return backup.look_back(con, copy, target, only_photos)
             finally:
                 con.close()
 
@@ -654,13 +655,18 @@ def backup_page(
             try:
                 plan = await run.io_bound(look)
             except backup.LockedError:
-                text = await ask_text("¿Cuál es el código de recuperación de esta copia?")
-                if not text:
-                    tell("Sin el código solo puedes copiar las fotos a mano, sin los nombres.")
-                    return
-                if not vault.read_code(lib.con, text):
+                text = await ask_text("Código de recuperación. Si no lo tienes, cierra esto.")
+                if text and not vault.read_code(lib.con, text):
                     raise BackupError("Ese código no es correcto. Revísalo.") from None
-                plan = await run.io_bound(look)
+                if not text and not await ask_sure(
+                    "¿Recuperar solo las fotos?",
+                    "Los nombres van cifrados y sin el código no vuelven. Si otro ordenador de"
+                    " casa los tiene, empareja este después y te los pasa. Si no, Facefinder"
+                    " vuelve a procesar las fotos y pones los nombres otra vez.",
+                    "Recuperar las fotos",
+                ):
+                    return
+                plan = await run.io_bound(look, not text)
             copier.bring_back(plan)
         except (BackupError, OSError) as error:
             tell(str(error))

@@ -194,6 +194,7 @@ def test_everything_comes_back_to_a_new_computer(con, index, photos, drive, tmp_
     home.mkdir()
     fresh = db.connect(installed / "data" / "faces.db")
     folder = backup.find_copy(drive)
+    vault.read_code(fresh, vault.write_code(con))
     plan = backup.look_back(fresh, folder, home)
     assert len(plan.files) == 3 and not plan.lost
     assert backup.bring_back(plan, fresh)
@@ -206,21 +207,21 @@ def test_everything_comes_back_to_a_new_computer(con, index, photos, drive, tmp_
     fresh.close()
 
 
-def test_with_the_names_closed_only_who_has_the_code_brings_them_back(
+def test_the_names_are_closed_and_who_has_the_code_brings_them_back(
     con, index, photos, drive, tmp_path, installed
 ):
     index()
     con.execute("INSERT INTO people(id, name) VALUES (77, 'Ana')")
     con.execute("UPDATE faces SET person_id = 77, source = 'manual'")
     con.commit()
-    vault.close_copies(con, True)
     code = vault.write_code(con)
+    vault.keep_code(con)
     vault.renew(con)  # somebody left the house, and the code is still good
     assert vault.write_code(con) == code
     backup.fill(backup.look(con, drive), con)
     closed = next((drive / FOLDER / backup.NAMES).glob("*.db"))
     assert vault.is_sealed(closed) and b"SQLite" not in closed.read_bytes()
-    assert "código de recuperación" in (drive / FOLDER / backup.README).read_text("utf-8")
+    assert "Va cifrado" in (drive / FOLDER / backup.README).read_text("utf-8")
     assert not backup.check(con, drive / FOLDER, lambda size: None).names
     fresh = db.connect(installed / "data" / "faces.db")
     home = tmp_path / "back"
@@ -231,14 +232,37 @@ def test_with_the_names_closed_only_who_has_the_code_brings_them_back(
     assert backup.bring_back(backup.look_back(fresh, drive / FOLDER, home), fresh)
     brought = db.connect(installed / "data" / move.BROUGHT)
     assert brought.execute("SELECT 1 FROM faces WHERE person_id = 77").fetchone()
-    assert vault.write_code(brought) == code and vault.closes_copies(brought)
+    assert vault.write_code(brought) == code
     brought.close()
     fresh.close()
     closed.write_bytes(closed.read_bytes()[:-1])
     assert backup.check(con, drive / FOLDER, lambda size: None).names == [closed.name]
-    vault.close_copies(con, False)
     backup.repair(backup.check(con, drive / FOLDER, lambda size: None), con)
-    assert not vault.is_sealed(closed)
+    assert vault.is_sealed(closed)
+
+
+def test_without_the_code_only_the_photos_come_back(con, index, photos, drive, tmp_path, installed):
+    index()
+    backup.fill(backup.look(con, drive), con)
+    fresh, home = db.connect(installed / "data" / "faces.db"), tmp_path / "back"
+    home.mkdir()
+    plan = backup.look_back(fresh, drive / FOLDER, home, only_photos=True)
+    assert not backup.bring_back(plan, fresh)
+    assert files(home / backup.BACK / photos.name) == files(photos)
+    fresh.close()
+
+
+def test_the_names_of_an_older_copy_are_closed_without_copying_again(con, index, drive):
+    index()
+    backup.fill(backup.look(con, drive), con)
+    path = next((drive / FOLDER / backup.NAMES).glob("*.db"))
+    vault.unseal_file(con, path, drive / "open.db")
+    (drive / "open.db").replace(path)
+    at = path.stat().st_mtime_ns
+    assert backup.close_names(con, drive) and vault.is_sealed(path)
+    assert path.stat().st_mtime_ns == at and [p.name for p in path.parent.iterdir()] == [path.name]
+    assert not backup.check(con, drive / FOLDER, lambda size: None).names
+    assert not backup.close_names(con, drive)
 
 
 def test_coming_back_replaces_nothing(con, index, photos, drive, tmp_path):

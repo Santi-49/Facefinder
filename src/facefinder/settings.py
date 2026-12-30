@@ -685,56 +685,28 @@ def say_start(told: list[dict]) -> str:
 
 
 def recovery(lib: Library) -> None:
-    """Let the user close the names of the copies, with a code that only they have."""
+    """Offer the code that opens the names of the copies without any computer of the house."""
 
     def save() -> None:
-        vault.close_copies(lib.con, True)
         path = config.EXPORT_DIR / "Código de recuperación de Facefinder.txt"
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(CODE.format(vault.write_code(lib.con)), "utf-8")
         except OSError as error:
             log.warning("The code could not be written: %s", error)
-            vault.close_copies(lib.con, is_on)
             tell("No se ha podido guardar. Prueba otra vez.")
             return
-        section.refresh()
+        vault.keep_code(lib.con)
         tell("Código guardado en Imágenes, Facefinder.", "Ver dónde", lambda: show_file(path))
 
-    async def stop() -> None:
-        if await ask_sure(
-            "¿Quitar la protección?",
-            "Los nombres volverán a guardarse sin cifrar la próxima vez que pongas al día cada"
-            " copia.",
-            "Quitarla",
-        ):
-            vault.close_copies(lib.con, False)
-            section.refresh()
-
-    @ui.refreshable
-    def section() -> None:
-        nonlocal is_on
-        is_on = bool(vault.closes_copies(lib.con))
-        html("Proteger los nombres de tus copias" + info(
-            "Quien encuentre el disco podrá ver las fotos, pero no quién sale en ellas. Para"
-            " recuperar la copia en un ordenador nuevo te pedirá el código. Si lo pierdes, tus"
-            " fotos siguen ahí, pero no los nombres."
-        ), "h3").classes("group")  # fmt: skip
-        text = (
-            "Activado. Cada copia queda protegida cuando la pones al día. Guarda el código fuera"
-            " de este ordenador."
-            if is_on
-            else "Descarga un código y guárdalo fuera de este ordenador. Solo si quieres más"
-            " seguridad."
-        )
-        html(text, "p").classes("mute")
-        with ui.element("div").classes("row").style("margin-top:10px"):
-            button("Descargar el código otra vez" if is_on else "Descargar el código", save)
-            if is_on:
-                button("Quitar la protección", stop, "plain")
-
-    is_on = False
-    section()
+    html("Código de recuperación" + info(
+        "Los nombres de tus copias van cifrados, y solo los abren los ordenadores de casa. Si los"
+        " pierdes todos, con este código los recuperas en uno nuevo. Sin él recuperas las fotos,"
+        " pero hay que procesarlas y poner los nombres otra vez."
+    ), "h3").classes("group")  # fmt: skip
+    html("Opcional. Solo hace falta si pierdes todos tus ordenadores.", "p").classes("mute")
+    with ui.element("div").classes("row").style("margin-top:10px"):
+        button("Descargar el código", save)
 
 
 def advanced(lib: Library) -> None:

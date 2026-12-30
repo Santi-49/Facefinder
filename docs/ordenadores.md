@@ -80,8 +80,8 @@ las búsquedas. Hace falta la 1.37 en los dos.
   de invitados del router.
 - **El enlace de los móviles de casa** abre los controles y las fotos. Cada móvil escribe una vez un
   PIN, que en las instalaciones nuevas viene puesto. Si no tienes, ponlo en Salvapantallas. El de los invitados solo enseña lo suyo, y caduca.
-- **Las fotos de los discos** no van cifradas: quien tenga el disco puede verlas. Los nombres se pueden
-  [proteger](disco.md).
+- **Las fotos de los discos** no van cifradas: quien tenga el disco puede verlas. Los nombres sí, siempre:
+  está en [los discos de casa](disco.md).
 
 ## La tele
 

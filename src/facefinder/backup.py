@@ -407,7 +407,7 @@ def fill(
     failed = 0
     try:
         (folder / PHOTOS).mkdir(parents=True, exist_ok=True)
-        _explain(folder, bool(vault.closes_copies(con)))
+        _explain(folder)
         _write_list(folder, listed)
         if first := not _names_file(con, folder).exists():  # if it is cut, better with some names
             _copy_names(con, folder, going, tell)
@@ -576,7 +576,7 @@ def _bring(
     return target.stat(), digest
 
 
-def _explain(folder: Path, closed: bool = False) -> None:
+def _explain(folder: Path) -> None:
     """Leave written what this is, for whoever finds it without the program."""
     (folder / README).write_text(
         "COPIA DE SEGURIDAD DE FACEFINDER\n\n"
@@ -601,8 +601,7 @@ def _explain(folder: Path, closed: bool = False) -> None:
         "QUÉ HAY DENTRO\n\n"
         f"- «{PHOTOS}»: los originales, en sus mismas carpetas.\n"
         f"- «{NAMES}»: quién sale en cada una."
-        f" {'Está cifrado: hace falta tu código de recuperación' if closed else 'No está cifrado'}"
-        ".\n"
+        " Va cifrado: solo lo abren tus ordenadores.\n"
         f"- «{ASIDE}»: las que estaban dañadas o cambiadas, si se ha arreglado alguna.\n",
         "utf-8",
     )
@@ -655,12 +654,9 @@ def _copy_names(
                 copy.executemany("DELETE FROM settings WHERE key = ?", [(key,) for key in OURS])
             # So that nothing is left of what was removed
             copy.set_progress_handler(look, 200_000)
-            if vault.closes_copies(con):
-                whole = Path(room, "whole.db")
-                copy.execute("VACUUM INTO ?", (str(whole),))
-                vault.seal_file(con, whole, partial)
-            else:
-                copy.execute("VACUUM INTO ?", (str(partial),))
+            whole = Path(room, "whole.db")
+            copy.execute("VACUUM INTO ?", (str(whole),))
+            vault.seal_file(con, whole, partial)
         except sqlite3.OperationalError as error:
             going(0)  # it was the user who stopped it
             raise OSError(str(error)) from error
@@ -670,6 +666,27 @@ def _copy_names(
         os.fsync(new.fileno())
     partial.replace(target)
     hide(target.parent)
+
+
+def close_names(con: sqlite3.Connection, place: Path) -> bool:
+    """Close the names that this computer left in a copy before they were always closed."""
+    folder = find_copy(place)
+    path = _names_file(con, folder) if folder else None
+    if not path or not path.exists() or vault.is_sealed(path):
+        return False
+    before, new = path.stat(), path.with_suffix(".closing")
+    try:
+        vault.seal_file(con, path, new)
+        with new.open("rb+") as file:
+            os.fsync(file.fileno())
+        os.utime(new, ns=(before.st_atime_ns, before.st_mtime_ns))
+        if path.stat().st_mtime_ns != before.st_mtime_ns:
+            return False  # a copy has just written it again
+        new.replace(path)
+    finally:
+        new.unlink(missing_ok=True)
+    _explain(folder)
+    return True
 
 
 # To see whether the copy is still well, and to repair it
@@ -955,6 +972,7 @@ class Return:
     folder: Path
     target: Path
     files: list[tuple[Path, str]]  # each file, and where it goes
+    only_photos: bool = False  # without the names, as there is no key for them
     needed: int = 0
     lost: int = 0  # they were out of the copy, and are no longer there
 
@@ -971,7 +989,9 @@ def _find_names(folder: Path) -> list[Path]:
     return sorted((folder / NAMES).glob("*.db"), key=lambda path: path.stat().st_mtime)
 
 
-def look_back(con: sqlite3.Connection, folder: Path, place: Path) -> Return:
+def look_back(
+    con: sqlite3.Connection, folder: Path, place: Path, only_photos: bool = False
+) -> Return:
     """See what would be brought back to a place, without writing anything."""
     if not is_folder(place):
         raise BackupError("Esa carpeta no existe.")
@@ -979,10 +999,10 @@ def look_back(con: sqlite3.Connection, folder: Path, place: Path) -> Return:
     if is_theirs(con, target) or settle(target).is_relative_to(settle(folder)):
         raise BackupError("Ahí ya hay fotos tuyas. Elige otra carpeta, por ejemplo Imágenes.")
     names = _find_names(folder)
-    if names and move.is_new(con) and vault.is_sealed(names[-1]):
+    if names and move.is_new(con) and vault.is_sealed(names[-1]) and not only_photos:
         if not vault.can_open(con, names[-1]):
-            raise LockedError("Los nombres de esta copia están protegidos con un código.")
-    plan = Return(folder, target, [])
+            raise LockedError("Los nombres de esta copia van cifrados.")
+    plan = Return(folder, target, [], only_photos)
     for source, name in _all_of(folder):
         if not is_file(source):
             plan.lost += 1
@@ -1006,7 +1026,7 @@ def bring_back(plan: Return, con: sqlite3.Connection, going: Going = lambda size
         if not place.exists():
             _copy(source, place, going)
     names = _find_names(plan.folder)
-    if not names or not move.is_new(con):
+    if not names or plan.only_photos or not move.is_new(con):
         return False
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     partial = config.DATA_DIR / "faces-recovered.db"
@@ -1030,11 +1050,9 @@ def bring_back(plan: Return, con: sqlite3.Connection, going: Going = lambda size
                 "INSERT OR REPLACE INTO settings VALUES ('library', ?)", (uuid4().hex[:8],)
             )
             for key, value in con.execute(  # they are not in a copy, and here they may be known
-                "SELECT key, value FROM settings WHERE key IN (?, ?)", (vault.KEYS, vault.CLOSED)
+                "SELECT key, value FROM settings WHERE key IN (?, ?)", (vault.KEYS, vault.CODE)
             ):
                 brought.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (key, value))
-            if vault.is_sealed(names[-1]):  # and the next ones are closed too
-                vault.close_copies(brought, True)
         brought.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         brought.execute("PRAGMA journal_mode = DELETE")
     finally:
