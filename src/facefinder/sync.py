@@ -393,6 +393,11 @@ class Changes(int):
     decided: bool = False  # whether some were of a person, and not only of the program
 
 
+def is_behind(con: sqlite3.Connection) -> bool:
+    """Tell whether something has changed here since the last time that it was collected."""
+    return bool(con.execute("SELECT 1 FROM sync_dirty LIMIT 1").fetchone())
+
+
 def mark(con: sqlite3.Connection, decided: bool = False) -> str:
     """Return something that changes whenever there is something new to tell.
 
