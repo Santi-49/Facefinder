@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.52.0](https://github.com/Santi-49/Facefinder/compare/v1.51.3...v1.52.0) (2026-12-30)
+
+
+### Features
+
+* show notices of Windows whose buttons do something ([636501c](https://github.com/Santi-49/Facefinder/commit/636501cc40f0304183082016a6ba3fd08be7ac7e))
+* tell what has ended, failed or needs somebody, and keep the computer awake with guests ([3bc904a](https://github.com/Santi-49/Facefinder/commit/3bc904a1b81e862963135b06bcf4fd8a0f2fc098))
+
+
+### Bug Fixes
+
+* say in few lines which computers and disks are not connected ([414e233](https://github.com/Santi-49/Facefinder/commit/414e233e61fe3a07c6add61f51991f4d26be4992))
+* show the notices in the PowerShell of Windows ([1ff6c69](https://github.com/Santi-49/Facefinder/commit/1ff6c69a11cecef849e8d0309b0e0bcf5ea0d251))
+
 ## [1.51.3](https://github.com/Santi-49/Facefinder/compare/v1.51.2...v1.51.3) (2026-12-29)
 
 
