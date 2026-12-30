@@ -258,7 +258,7 @@ fotos casi todos los meses.
 mucho, y se pueden equivocar. Hacen falta varias fotos de lo mismo, y que no salga igual en casi todos
 los viajes. Si las cambias, valen las tuyas.
 
-**Algunas fotos salen con una nube roja y tachada, o arriba hay un ordenador tachado.** No es
+**Algunas fotos salen con una nube tachada, o arriba hay un ordenador tachado.** No es
 un fallo. Esas fotos están en ese ordenador, que ahora está apagado, con Facefinder cerrado o en otro
 wifi. Enciéndelo y abre Facefinder allí: vuelven solas. Con un disco pasa lo mismo: conéctalo. Lo
 demás funciona igual.

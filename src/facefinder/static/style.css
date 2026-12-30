@@ -660,9 +660,6 @@ h3.group { margin: 22px 0 8px; font-size: 17px; font-weight: 600; }
 .top.t3 .name { display: none; }
 .top.t4 { gap: 10px; padding-left: 18px; } .top.t4 nav { gap: 16px; } .top.t4 .back { width: 44px; padding: 0; justify-content: center; font-size: 0; }
 
-/* A photo that cannot be seen whole, as its computer is off */
-.tile.far .cloud { color: #ff8f80; }
-
 .slow-ones { position: fixed; z-index: 30; left: 50%; bottom: 24px; transform: translateX(-50%); box-sizing: border-box; max-width: calc(100vw - 32px); display: flex; gap: 10px; align-items: center; padding: 11px 18px; border-radius: 14px; background: var(--ink); color: var(--bg); font-size: 15px; font-weight: 500; pointer-events: none; }
 .slow-ones .icon { flex: none; width: 20px; height: 20px; }
 .sync { --tone: var(--sync); } .copy { --tone: var(--copy); }
