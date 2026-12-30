@@ -1870,7 +1870,7 @@ def activity_page(lib: Library, copies: Callable[[Library], None]) -> None:
                         start.props("disabled")
                 if not work.running:
                     button("Buscar fotos nuevas", work.check_folder)
-                button("Ver las carpetas", lambda: ui.navigate.to("/biblioteca"), "plain")
+                button("Ver las carpetas", lambda: ui.navigate.to("/dispositivos"), "plain")
             if work.error:
                 html(escape(work.error), "p").props("role=alert").style(
                     "color:var(--bad); margin-top:16px"
@@ -1893,7 +1893,7 @@ def activity_page(lib: Library, copies: Callable[[Library], None]) -> None:
                 with ui.element("div").classes("place"):
                     html("<b>Este ordenador está solo</b>"
                          "<small>Con otro en casa, se reparten el trabajo</small>")  # fmt: skip
-                    button("Buscar otro", lambda: ui.navigate.to("/biblioteca"))
+                    button("Buscar otro", lambda: ui.navigate.to("/dispositivos"))
             for computer, pair in pairs.items():
                 bar, lines = None, []
                 state = sharing.said.get(computer, "Buscándolo…").rstrip(".")

@@ -32,10 +32,10 @@ PARTS = (
         " nadie la usa.",
         "Tus fotos se quedan donde están. No las mueve, no las cambia, no las borra y no las sube"
         " a internet.",
-        "Dile en «Biblioteca» en qué carpetas están. Pueden ser del ordenador, de un disco, de un"
-        " USB o de la red. En «Elegir qué se usa» quitas las que no quieras, como las de papeles.",
+        "Dile en «Dispositivos» en qué carpetas están. Pueden ser del ordenador, de un disco, de un"
+        " USB o de la red. En «Elegir carpetas» quitas las que no quieras, como las de papeles.",
         "Los discos externos salen aparte, con su nombre. Aunque no estén conectados, sus fotos se"
-        " siguen viendo en pequeño, y te dice cuántas están solo ahí.",
+        " siguen viendo en pequeño.",
         "Con muchas fotos tarda horas. Puedes seguir usando el programa, pausar o apagar: continúa"
         " por donde iba.",
     )),
@@ -85,7 +85,7 @@ PARTS = (
         "Cada móvil pide una vez el PIN que sale junto al código. Si no lo tienes, puedes ponerlo.",
     )),
     ("La tele sin el ordenador", (
-        "Prepara un disco o un USB en «Biblioteca», «Preparar un disco». Puede estar conectado al"
+        "Prepara un disco o un USB en «Dispositivos», «Añadir disco». Puede estar conectado al"
         " ordenador o a la propia tele. Lo que ya tenga no se toca.",
         "Elige cuántas fotos lleva y quién podrá ser invitado. Guarda copias pequeñas para verlas"
         " en la tele: no sirve como copia de seguridad.",
@@ -96,12 +96,12 @@ PARTS = (
         "Quien se lleve el disco puede ver esas fotos.",
     )),
     ("Varios ordenadores en casa", (
-        "En «Biblioteca», «Otros ordenadores de casa», pulsa «Emparejar» y acéptalo en el otro."
+        "En «Dispositivos», «Otros ordenadores», pulsa «Emparejar» y acéptalo en el otro."
         " Desde entonces son una casa, con el nombre que quieras. Al siguiente lo acepta"
         " cualquiera.",
         "Comparten las personas, los grupos y todo lo que ya se ha mirado, para no repetirlo. Las"
         " fotos de los demás se ven con una nube, sin copiarlas.",
-        "En «Biblioteca» eliges con quién se comparte cada carpeta.",
+        "En «Dispositivos» eliges con quién se comparte cada carpeta.",
         "La tele la lleva uno cada vez, con los mismos ajustes e invitados en todos. Para cambiar,"
         " pulsa «Tomar el control» en «Salvapantallas».",
         "Se ponen al día cuando los dos tienen Facefinder abierto en la misma red. Si uno está"

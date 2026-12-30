@@ -6,7 +6,7 @@ procesa otra vez en el otro, y lo que corriges en uno llega al otro.
 
 1. En los dos tiene que estar abierto Facefinder, en la misma red. Si Windows pregunta si lo dejas
    usar la red, di que sí.
-2. En uno, abre Biblioteca y pulsa «Emparejar» junto a su nombre. Elige qué carpetas compartes.
+2. En uno, abre Dispositivos y pulsa «Emparejar» junto a su nombre. Elige qué carpetas compartes.
 3. En el otro sale un aviso en una esquina. Comprueba que el número es el mismo y elige las suyas.
 
 A partir de ahí va solo mientras los dos estén abiertos. Si uno está apagado, se pone al día al
@@ -21,7 +21,7 @@ volver.
 | La tele, los ajustes del salvapantallas, los invitados y el PIN | Los enlaces de los móviles |
 | Unas pocas caras de cada persona y año, para que los demás la reconozcan | |
 
-- **Con quién se comparte cada carpeta:** en Biblioteca, en los tres puntos de la carpeta, «Compartir»: con toda la casa, con algunos
+- **Con quién se comparte cada carpeta:** en Dispositivos, en los tres puntos de la carpeta, «Compartir»: con toda la casa, con algunos
   ordenadores o con nadie. De una carpeta que no compartes con un ordenador no le llega nada: ni las
   personas que solo aparecen ahí, ni sus caras como ejemplo. Lo que ya supiera se queda allí.
 - **Si la compartes solo con algunos:** ellos no se lo dicen a los demás, y no sale en el disco de la
@@ -40,14 +40,14 @@ volver.
   personas, gana la última.
 - **Si uno tiene pocas fotos:** reconoce igual a quien ya conocen los demás, también en las fotos que
   ya tenía procesadas.
-- **Dos personas con el mismo nombre:** si no se parecen, lo pregunta en Biblioteca.
-- **Nombre:** se pone al emparejar los dos primeros. De serie, «Casa». Se cambia en Biblioteca.
+- **Dos personas con el mismo nombre:** si no se parecen, lo pregunta en Dispositivos.
+- **Nombre:** se pone al emparejar los dos primeros. De serie, «Casa». Se cambia en Dispositivos.
 - **Quitar de la casa** o **Salir de esta casa:** cada uno se queda con lo que sabe. Cambian los enlaces
   que conocía, también el de la segunda pantalla: escanéalo otra vez. La tele no nota nada.
 
 ## Las fotos de los otros ordenadores
 
-En Biblioteca, cada ordenador dice cuántas fotos tiene que no están en el tuyo, y cuántas de esas no están en
+En Dispositivos, cada ordenador dice cuántas fotos tiene que no están en el tuyo, y cuántas de esas no están en
 ningún otro de la casa: son las que dejarías de ver sin él.
 
 Las que otro ordenador comparte contigo salen también aquí, en Fotos, Personas, Viajes y el mapa, y en
@@ -55,7 +55,7 @@ las búsquedas. Hace falta la 1.37 en los dos.
 
 - **Con una nube:** no están en este ordenador. Al abrirlas se traen, y después ya se ven solas.
 - **Con la nube tachada:** ese ordenador no está conectado. Se ven las que ya habías abierto. Para verlas
-  todas, en Biblioteca, «Miniaturas con el otro apagado». Ocupan unos 1,3 GB cada 42.000 fotos.
+  todas, en Dispositivos, «Verlas en pequeño sin conexión». Ocupan unos 1,3 GB cada 42.000 fotos.
 - **Guardar una copia aquí:** al abrir la foto, trae el archivo original.
 - **Solo las de aquí, o solo las otras:** en Fotos, en los filtros.
 - **En la copia de seguridad:** al preparar el disco, «Elegir qué fotos» enseña también sus
@@ -63,7 +63,7 @@ las búsquedas. Hace falta la 1.37 en los dos.
 - **Si se rompe tu disco:** las fotos que también tenga otro ordenador se siguen viendo, y la copia de
   seguridad las trae de él.
 - **En la tele no salen** desde este ordenador: las pone el que las tiene, o el disco.
-- **Para no verlas:** en Biblioteca, «Sus fotos, también aquí», «No».
+- **Para no verlas:** en Dispositivos, «Ver aquí sus fotos», «No».
 
 ## Seguridad
 

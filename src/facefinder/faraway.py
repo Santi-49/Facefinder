@@ -9,7 +9,7 @@ from . import cloud
 from .externals import External, find_only_in
 from .share import Sharing
 
-MOST = 3  # that are told one by one. All of them are in Biblioteca
+MOST = 3  # that are told one by one. All of them are in Dispositivos
 
 
 @dataclass(frozen=True)
@@ -60,7 +60,7 @@ def say(far: list[Far], near: Iterable[str] = ()) -> tuple[str, str]:
     if not far:
         return "", ""
     far = sorted(far, key=lambda one: -one.photos)  # first those that are missed more
-    if near := list(near):  # only two lines: how to connect them is known, or is in Biblioteca
+    if near := list(near):  # only two lines: how to connect them is known, or is in Dispositivos
         names = [one.name + (f" ({_count(one.photos)})" if one.photos else "") for one in far]
         on = "Conectado" if len(near) == 1 else "Conectados"
         return f"{on}: {_name(near)}", f"Sin conectar: {_name(names)}"

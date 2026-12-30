@@ -58,6 +58,7 @@ from .shell import (
     tell,
     text_field,
 )
+from .televisions_page import televisions_section
 from .update import restart
 from .viewer import open_file, show_file
 
@@ -101,19 +102,23 @@ def library_page(lib: Library) -> None:
     turns, saving = 0, asyncio.Lock()
     told: dict[str, tuple] = {}  # what is said of each disk, and where
     seen: tuple = lib.is_copying(), is_soon(lib) or lib.paused
-    with page(lib, "Biblioteca"), ui.element("div").classes("work"):
+    with page(lib, "Dispositivos"), ui.element("div").classes("work"):
 
         @ui.refreshable
         def places() -> None:
-            html("Dónde están tus fotos" + info(
-                "Se miran estas carpetas y las que tengan dentro. Solo se miran: las fotos no se"
-                " mueven, no se cambian y no se suben a internet."
-            ), "h1").style("margin-bottom:14px")  # fmt: skip
+            with ui.element("div").classes("top-row"):
+                html("Este ordenador" + info(
+                    "Se miran estas carpetas y las que tengan dentro. Solo se miran: las fotos no"
+                    " se mueven, no se cambian y no se suben a internet."
+                ), "h2")  # fmt: skip
+                button("Añadir carpeta", add)
             in_disks = {folder for disk in lib.externals for folder in disk.folders}
-            for folder in folders.list_folders(lib.con):
-                if folder.id not in in_disks:
+            mine = [one for one in folders.list_folders(lib.con) if one.id not in in_disks]
+            with ui.element("div").classes("card"):
+                for folder in mine:
                     show_folder(folder)
-            button("Añadir otra carpeta", add).style("margin-top:10px")
+                if not mine:
+                    html("No hay ninguna carpeta en este ordenador.", "p").classes("mute empty")
 
         def redraw() -> None:
             places.refresh()
@@ -142,9 +147,10 @@ def library_page(lib: Library) -> None:
                         names += f" y {number(rest)} más" if rest > 0 else ""
                     many = count(len(left_out), "carpeta sin usar", "carpetas sin usar")
                     detail += f"<br>{many}{info(names)}"
-                html(f"<b>{escape(str(folder.path))}</b><small>{detail}</small>")
+                name = folder.path.name or str(folder.path)
+                html(f"<b>{escape(name)}{info(str(folder.path))}</b><small>{detail}</small>")
                 here = (folder.id, "")
-                text = "Cerrar" if here in opened else "Elegir qué se usa"
+                text = "Cerrar" if here in opened else "Elegir carpetas"
                 if folder.photos or left_out:
                     button(text, lambda here=here: unfold(here)).props(
                         f"aria-expanded={str(here in opened).lower()}"
@@ -171,7 +177,21 @@ def library_page(lib: Library) -> None:
         def disks() -> None:
             """Show each disk that comes and goes, with what there is in it."""
             told.clear()
-            backup_section(lib)
+            with ui.element("div").classes("top-row"):
+                html("Discos" + info(
+                    "Discos externos y memorias USB. Pueden tener fotos tuyas, una copia de"
+                    " seguridad o las fotos de la tele. Que no estén conectados es normal."
+                ), "h2")  # fmt: skip
+                button("Añadir disco", lambda: ui.navigate.to("/disco"))
+            with ui.element("div").classes("card"):
+                backup_section(lib)
+                show_disks()
+                if not lib.externals:
+                    html("Conecta uno para guardar una copia de tus fotos.", "p").classes(
+                        "mute empty"
+                    )
+
+        def show_disks() -> None:
             by_id = {folder.id: folder for folder in folders.list_folders(lib.con)}
             for disk in lib.externals:
                 with ui.element("div").classes("place disk" + (" here" if disk.here else "")):
@@ -220,14 +240,6 @@ def library_page(lib: Library) -> None:
                 text += ". Tus fotos se siguen viendo en pequeño"
             if disk.copy:
                 text += f". {copies.describe(lib, disk)}"
-            many, alone = in_each.get(disk.id, (0, 0))
-            if alone:
-                text += (
-                    f"<br>{count(alone, 'foto o vídeo solo está', 'fotos y vídeos solo están')}"
-                    " en este disco. Haz una copia"
-                )
-            elif many:
-                text += "<br>Todo lo que tiene está también en otro sitio"
             return text
 
         async def rename_disk(disk: externals.External) -> None:
@@ -344,16 +356,26 @@ def library_page(lib: Library) -> None:
         @ui.refreshable
         def others() -> None:
             pairs = lib.sharing.pairs() if lib.sharing else {}
-            with ui.element("div").classes("row gap"):
-                html("Otros ordenadores de casa" + info(
+            with ui.element("div").classes("top-row"):
+                html("Otros ordenadores" + info(
                     "Los ordenadores de una casa comparten los nombres, los grupos, los viajes, la"
-                    " tele y lo que ya se ha mirado, para no repetirlo. Te acepta cualquiera y ya"
-                    " estás con todos. Se ponen al día solos cuando están abiertos en la misma red."
-                    " Las fotos de los demás se ven con una nube, sin copiarlas."
+                    " tele y lo que ya se ha mirado, para no repetirlo. Se ponen al día solos"
+                    " cuando están abiertos en el mismo wifi."
                 ), "h2")  # fmt: skip
+                if not looking:
+                    button("Añadir ordenador", search)
+                if pairs:
+                    with menu("Más de la casa"):
+                        button("Salir de esta casa", leave, "plain")
+            with ui.element("div").classes("card"):
+                show_others(pairs)
+
+        def show_others(pairs: dict) -> None:
             computers = lib.nearby.computers.values() if lib.nearby else ()
             for computer, pair in pairs.items():
-                with ui.element("div").classes("place"):
+                is_on = not lib.sharing.is_off(computer)
+                with ui.element("div").classes("place disk" + (" here" if is_on else "")):
+                    html(icon("computer")).style("display:contents")
                     now = lib.sharing.said.get(computer, "Buscándolo…")
                     going = lib.sharing.going
                     if going and going.name == pair["name"]:
@@ -371,7 +393,8 @@ def library_page(lib: Library) -> None:
                         details = [depends, *details]
                     html(f"<b>{escape(pair['name'])}</b><small role=status>{escape(now)}"
                          f"{info(chr(10).join(details)) if details else ''}</small>")  # fmt: skip
-                    button("Quitar de la casa", lambda c=computer: part(c), "plain")
+                    with menu(f"Más de {pair['name']}"):
+                        button("Quitar de la casa", lambda c=computer: part(c), "plain")
             for ask in sync.questions(lib.con) if pairs and sync.is_on(lib.con) else []:
                 with ui.element("div").classes("place"):
                     html(f"<b>¿{escape(ask.name)} es la misma persona en los dos?</b>"
@@ -379,13 +402,13 @@ def library_page(lib: Library) -> None:
                     button("Sí", lambda ask=ask: same(ask), "main")
                     button("No, cambiar el nombre", lambda ask=ask: rename(ask))
             if looking:
-                html("Buscando otros en el wifi…", "p").classes("mute").style("margin-top:14px")
+                html("Buscando otros en el wifi…", "p").classes("mute empty")
                 return
             computers = [one for one in computers if one.id not in pairs]
             if not computers and not pairs:
                 html(
                     "Abre Facefinder en el otro ordenador, con el mismo wifi, y saldrá aquí.", "p"
-                ).classes("mute")
+                ).classes("mute empty")
             for other in computers:
                 with ui.element("div").classes("place"):
                     detail = "Está poniendo fotos en la tele" if other.watching else "Abierto"
@@ -397,10 +420,6 @@ def library_page(lib: Library) -> None:
                     html(f"<b>{escape(other.name)}</b><small>{detail}</small>")
                     if asked != other.id:
                         button("Emparejar", lambda other=other: join(other), "main")
-            with ui.element("div").classes("row").style("margin-top:14px"):
-                button("Buscar otros ordenadores" if pairs else "Buscar otra vez", search)
-                if pairs:
-                    button("Salir de esta casa", leave, "plain")
 
         @ui.refreshable
         def others_photos() -> None:
@@ -409,28 +428,28 @@ def library_page(lib: Library) -> None:
                 return
             seen = lib.sharing.shows_house(lib.con)
             many = sum(one.photos for one in cloud.list_house_folders(lib.con))
-            html("Sus fotos, también aquí" + info(
-                "Salen en todas partes con una nube, y se traen al abrirlas. Con el otro ordenador"
-                " apagado, la nube está tachada. No salen en la tele desde aquí. Lo que no comparta"
-                " contigo no aparece."
-            ), "h3").classes("group")  # fmt: skip
-            switch({"Verlas": True, "No": False}, seen, lambda on: choose(HOUSE_PHOTOS, on))
-            if not seen:
-                return
-            text = (
-                f"{count(many, 'foto o vídeo', 'fotos y vídeos')} que no están en este ordenador."
-            )
+            small = db.read_setting(lib.con, HOUSE_THUMBS, False)
+            text = count(many, "foto que no está aquí", "fotos que no están aquí")
             if lib.sharing.is_asking():
                 text = "Mirando qué fotos tienen…"
             elif not many:
-                text = "Todas las suyas están también en este ordenador."
-            html(text, "p").classes("mute").style("margin:8px 0 12px")
-            small = db.read_setting(lib.con, HOUSE_THUMBS, False)
-            html("Miniaturas con el otro apagado" + info(
-                "Guarda aquí una copia pequeña de cada una, para verlas aunque ese ordenador esté"
-                f" apagado. Ocupan unos {max(many * 31_000, 1e6) / 1e6:.0f} MB."
-            ), "h3").classes("group")  # fmt: skip
-            switch({"Guardarlas": True, "No": False}, small, lambda on: choose(HOUSE_THUMBS, on))
+                text = "Todas las suyas están también aquí"
+            with ui.element("div").classes("card"):
+                with ui.element("div").classes("place"):
+                    html("<b>Ver aquí sus fotos" + info(
+                        "Salen con una nube y se traen al abrirlas, sin copiarlas. Lo que no"
+                        " comparten contigo no aparece."
+                    ) + f"</b><small>{text if seen else 'Solo ves las tuyas'}</small>")  # fmt: skip
+                    switch({"Sí": True, "No": False}, seen, lambda on: choose(HOUSE_PHOTOS, on))
+                if seen:
+                    room = max(many * 31_000, 1e6) / 1e6
+                    with ui.element("div").classes("place"):
+                        html("<b>Verlas en pequeño sin conexión" + info(
+                            "Guarda una copia pequeña de cada una, para verlas aunque el otro esté"
+                            " apagado."
+                        ) + f"</b><small>Ocupa unos {room:.0f} MB</small>")  # fmt: skip
+                        switch({"Sí": True, "No": False}, small,
+                               lambda on: choose(HOUSE_THUMBS, on))  # fmt: skip
 
         def choose(key: str, on: bool) -> None:
             with lib.con:
@@ -457,12 +476,6 @@ def library_page(lib: Library) -> None:
             if lib.sharing and lib.sharing.pairs():
                 missing = await run.io_bound(lib.sharing.count_missing)
                 others.refresh()
-
-        async def count_disks() -> None:
-            nonlocal in_each
-            if lib.externals:
-                in_each = await run.io_bound(_count_disks, lib)
-                disks.refresh()
 
         async def join(other: Computer) -> None:
             def wait(number: str) -> None:
@@ -510,15 +523,20 @@ def library_page(lib: Library) -> None:
         said: tuple = ()
         plugged = [(disk.id, disk.here) for disk in lib.externals]
         opened: set[tuple[int, str]] = set()  # the folders whose inside is seen
-        in_each: dict[str, tuple[int, int]] = {}  # how many photos of each disk, and only there
-        places()
-        disks()
-        disk_section(lib)
-        others()
-        others_photos()
+        html("Dispositivos", "h1")
+        html("Los ordenadores, discos y teles de casa. Tus fotos pueden estar en varios.",
+             "p").classes("mute lead")  # fmt: skip
+        with ui.element("section").classes("devices").props("id=ordenador"):
+            places()
+        with ui.element("section").classes("devices").props("id=ordenadores"):
+            others()
+            others_photos()
+        with ui.element("section").classes("devices").props("id=discos"):
+            disks()
+            disk_section(lib)
+        televisions_section(lib)
         ui.timer(0.1, search, once=True)
         ui.timer(0.1, count_theirs, once=True)
-        ui.timer(0.1, count_disks, once=True)
 
         def tick() -> None:
             nonlocal ran, said, plugged
@@ -539,16 +557,6 @@ def library_page(lib: Library) -> None:
 
         ran = work.running
         ui.timer(1, tick)
-
-
-def _count_disks(lib: Library) -> dict[str, tuple[int, int]]:
-    """Return how many photos each disk has, and how many of them are nowhere else."""
-    con = db.connect(lib.database)
-    try:
-        others = lib.sharing.list_held() if lib.sharing else set()
-        return {disk.id: externals.count_alone(con, disk, others) for disk in lib.externals}
-    finally:
-        con.close()
 
 
 def say_missing(photos: int, only: int, computers: int) -> str:

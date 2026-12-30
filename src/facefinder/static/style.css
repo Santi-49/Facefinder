@@ -600,8 +600,8 @@ html:has(.top.own) { &::-webkit-scrollbar { width: 14px; } &::-webkit-scrollbar-
 
 /* What only another computer of the house has */
 .tile .cloud { position: absolute; z-index: 2; right: 8px; bottom: 8px; box-sizing: border-box; width: 26px; height: 26px; padding: 4px; border-radius: 13px; background: rgb(0 0 0 / .6); color: #fff; }
-.tile.far:has(.lost)::after { content: "En otro ordenador"; } .tile.unplugged:has(.lost)::after { content: "En un disco"; }
-.place.disk { border-top: 1px solid var(--line); } .place.disk > .icon { flex: none; width: 26px; height: 26px; color: var(--mute); } .place.disk.here > .icon { color: var(--accent); } .in-disk { margin-left: 40px; } .place.disk > div:nth-child(2) { flex: 1; min-width: 0; }
+.tile.far:has(.lost)::after { content: "No está aquí"; }
+.place.disk { border-top: 1px solid var(--line); } .place.disk > div > .icon { flex: none; width: 26px; height: 26px; color: var(--mute); } .place.disk.here .icon.icon { color: var(--accent); } .in-disk { margin-left: 40px; } .place.disk > div:nth-child(2) { flex: 1; min-width: 0; }
 .where { display: flex; align-items: center; gap: 8px; }
 h3.group { margin: 22px 0 8px; font-size: 17px; font-weight: 600; }
 
@@ -661,7 +661,7 @@ h3.group { margin: 22px 0 8px; font-size: 17px; font-weight: 600; }
 .top.t4 { gap: 10px; padding-left: 18px; } .top.t4 nav { gap: 16px; } .top.t4 .back { width: 44px; padding: 0; justify-content: center; font-size: 0; }
 
 /* A photo that cannot be seen whole, as its computer is off */
-.tile.far:not(.unplugged) .cloud { color: #ff8f80; }
+.tile.far .cloud { color: #ff8f80; }
 
 .slow-ones { position: fixed; z-index: 30; left: 50%; bottom: 24px; transform: translateX(-50%); box-sizing: border-box; max-width: calc(100vw - 32px); display: flex; gap: 10px; align-items: center; padding: 11px 18px; border-radius: 14px; background: var(--ink); color: var(--bg); font-size: 15px; font-weight: 500; pointer-events: none; }
 .slow-ones .icon { flex: none; width: 20px; height: 20px; }
@@ -672,3 +672,7 @@ h3.group { margin: 22px 0 8px; font-size: 17px; font-weight: 600; }
 .activity h2 { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; } .activity h2::before { content: ""; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: var(--tone, var(--accent)); }
 .activity .meter { margin: 12px 0; height: 10px; } .activity .said b { font-weight: 600; }
 .activity .place { border-top: 0; } .activity .place + .place { border-top: 1px solid var(--line); } .activity .place.gap { margin-top: 0; }
+.work > .lead { margin: 4px 0 0; }
+.devices { margin-top: 44px; scroll-margin-top: 90px; } .top-row { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; } .top-row h2 { flex: 1; display: flex; align-items: center; gap: 4px; margin: 0; }
+.card { border: 1px solid var(--line); border-radius: 18px; padding: 4px 20px; } .card + .card, .devices .nicegui-refreshable + .nicegui-refreshable .card { margin-top: 14px; } .card > .place:first-child { border-top: 0; } .card .place { padding: 14px 0; } .card .empty { margin: 14px 0; }
+.card .gap { margin-top: 0; }

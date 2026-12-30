@@ -64,47 +64,47 @@ ordenador: sigue donde lo dejó.
 | Que salgan solo fotos con personas, también paisajes, o todas | «Salvapantallas», «Qué sale». Se elige aparte para cuando hay invitados, y también en «Invitados» |
 | Que vuelvan a salir las fotos vistas hace poco | «Salvapantallas», «Ajustes avanzados», «Recordar las vistas» |
 | Poner, cambiar o quitar el PIN del móvil | «Salvapantallas», «La tele y los móviles», «PIN para el móvil». En una instalación nueva ya hay uno: sale junto al código, y cada móvil lo escribe una vez |
-| Añadir, quitar o mover una carpeta | «Biblioteca» |
-| Ver las fotos de otro ordenador de casa | «Biblioteca», «Otros ordenadores de casa» |
+| Añadir, quitar o mover una carpeta | «Dispositivos» |
+| Ver las fotos de otro ordenador de casa | «Dispositivos», «Otros ordenadores» |
 | Que se abra al encender el ordenador | «Ajustes», el botón de la rueda dentada |
 | Que siga o no al cerrar la ventana | «Ajustes», «Al cerrar la ventana» |
 | Volver a abrirlo o cerrarlo del todo | El icono junto al reloj, con el botón derecho |
-| Salir de la casa | «Biblioteca», «Otros ordenadores de casa» |
+| Salir de la casa | «Dispositivos», «Otros ordenadores» |
 | Que salgan en la tele unas fotos concretas | Elígelas, o abre una, y pulsa «Poner en la cola de la tele». Salen cuando les toca. «Vaciar la cola», en «Salvapantallas», lo quita |
 | Enseñar fotos en la tele mientras las miras | «En directo», arriba a la derecha. La foto que abres sale en la tele al momento, y no pasa sola. «Salir del directo» lo deja como estaba. Solo puede estar una persona a la vez |
 | Poner en la tele las fotos de este ordenador | «Salvapantallas», «Tomar el control» |
 | Saber qué está haciendo | Arriba a la derecha hay una rueda por cada cosa: verde si procesa, azul si sincroniza y naranja si copia. Al señalarla dice qué hace, cuánto lleva y cuánto falta. Al pulsarla se abre «Actividad» |
-| Saber qué hay en cada disco externo | «Biblioteca», «Discos». Pone si está conectado, cuántas fotos están solo ahí y si lleva una copia de seguridad. En los tres puntos, «Cambiar el nombre»: lo llamas como quieras |
-| Ver las fotos de un disco que no está conectado | Se siguen viendo en pequeño, con la marca de un disco. Al abrir una, pone cuál tienes que conectar para verla entera |
-| Desconectar un disco con tus fotos | «Biblioteca», botón de los tres puntos de la carpeta, «Expulsar el disco». Facefinder deja de usarlo al momento. Al volver a conectarlo, sigue solo |
+| Saber qué hay en cada disco externo | «Dispositivos», «Discos». Pone si está conectado y si lleva una copia de seguridad. En los tres puntos, «Cambiar el nombre»: lo llamas como quieras |
+| Ver las fotos de un disco que no está conectado | Se siguen viendo en pequeño, con una nube tachada. Al abrir una, pone dónde está y qué tienes que conectar para verla entera |
+| Desconectar un disco con tus fotos | «Dispositivos», botón de los tres puntos de la carpeta, «Expulsar el disco». Facefinder deja de usarlo al momento. Al volver a conectarlo, sigue solo |
 | Saber cómo va la sincronización con los otros ordenadores | «Actividad», la rueda de arriba a la derecha, «Sincronizar» |
 | Ver un vídeo que está en otro ordenador | Ábrelo: se puede ver mientras llega, y arriba dice cuánto ha llegado |
 | Usar la tele de otra casa | Al abrir Facefinder allí con esa tele encendida, sale un aviso en una esquina: «Poner las fotos». La primera vez hay que aceptar el ordenador en la tele con el mando. Las que ya conoce las usa solas |
-| Que la tele siga sola con su disco, con ordenadores encendidos | «Salvapantallas», «Teles», «Dejar la tele sola». Vuelve al pulsar «Tomar el control» en cualquier ordenador de la casa. Hace falta un disco preparado en la tele |
-| Que la tele funcione sin el ordenador | «Biblioteca», «Preparar un disco», y marca «Verlas en la tele» |
+| Que la tele siga sola con su disco, con ordenadores encendidos | «Salvapantallas», «En qué tele», «Dejar la tele sola». Vuelve al pulsar «Tomar el control» en cualquier ordenador de la casa. Hace falta un disco preparado en la tele |
+| Que la tele funcione sin el ordenador | «Dispositivos», «Añadir disco», y marca «Verlas en la tele» |
 | Elegir la calidad y cuántas fotos van en el disco de la tele | Al prepararlo, solo con «Verlas en la tele» marcado, «Elegir qué fotos», abajo del todo. Si el disco lleva también la copia, la tele usa los originales |
 | Elegir qué fotos van en un disco | Al prepararlo, cada cosa tiene su botón «Elegir qué fotos»: uno para la copia de seguridad y otro para la tele. Está todo marcado, y se quitan carpetas, personas, años o las fotos sin nadie. Se recuerda para ponerlo al día |
 | Ver a mano lo que hay en la copia de seguridad | Abre el disco en el explorador de archivos: «Copia de Facefinder», «Fotos», con tus mismas carpetas. Lo que usa el programa está oculto |
 | Manejar la tele desde el móvil con el ordenador apagado | En la tele, arriba en el mando, y escanea el código con el wifi de casa |
 | Elegir quién puede ser invitado con el ordenador apagado | En el mismo sitio, «Quién podrá ser invitado sin el ordenador»: abre un grupo y toca las caras |
 | Ver para qué sirve cada botón | La rueda, «Ver el tutorial». Enseña cada pantalla dibujada con sus botones numerados. Se puede volver a empezar cuando quieras |
-| Hacer una copia de seguridad de las fotos | «Biblioteca», «Preparar un disco», y marca «Copia de seguridad» |
+| Hacer una copia de seguridad de las fotos | «Dispositivos», «Añadir disco», y marca «Copia de seguridad» |
 | Saber cuándo toca ponerla al día | Avisa en una esquina al conectar el disco de la copia, o si pasa un mes y hay muchas fotos nuevas. Lo mismo con el disco de la tele |
-| Cambiar qué lleva un disco: más personas, otras carpetas, la tele | «Biblioteca», los tres puntos del disco, «Modificar la copia o la tele». Solo copia lo que falta. Lo que quites de la copia de seguridad se queda en el disco. Lo que quites de la tele se borra de ahí, nunca los originales |
-| Poner al día la copia de un disco | «Biblioteca», y junto al disco, «Ponerla al día». Cada disco lleva una sola copia |
-| Seguir con una copia que se quedó a medias | Sigue sola con el disco conectado. Si la paraste, «Biblioteca», y junto al disco, «Seguir» |
-| Ver si la copia sigue bien, y arreglarla | «Biblioteca», los tres puntos del disco, «Revisar la copia» |
+| Cambiar qué lleva un disco: más personas, otras carpetas, la tele | «Dispositivos», los tres puntos del disco, «Modificar la copia o la tele». Solo copia lo que falta. Lo que quites de la copia de seguridad se queda en el disco. Lo que quites de la tele se borra de ahí, nunca los originales |
+| Poner al día la copia de un disco | «Dispositivos», y junto al disco, «Ponerla al día». Cada disco lleva una sola copia |
+| Seguir con una copia que se quedó a medias | Sigue sola con el disco conectado. Si la paraste, «Dispositivos», y junto al disco, «Seguir» |
+| Ver si la copia sigue bien, y arreglarla | «Dispositivos», los tres puntos del disco, «Revisar la copia» |
 | Copiar solo a alguien, unos años o un viaje | Búscalo en «Fotos» o ábrelo en «Viajes», botón de los tres puntos, «Copia de seguridad» |
-| Recuperar las fotos de una copia | En la primera pantalla, «Recuperar una copia de seguridad». O en «Biblioteca», «Preparar un disco», abajo |
-| Elegir con quién se comparte una carpeta | «Biblioteca», botón de los tres puntos de la carpeta, «Compartir»: toda la casa, algunos ordenadores o nadie |
-| Compartirlo todo con otro ordenador | «Biblioteca», «Otros ordenadores de casa», «Emparejar» |
+| Recuperar las fotos de una copia | En la primera pantalla, «Recuperar una copia de seguridad». O en «Dispositivos», «Añadir disco», abajo |
+| Elegir con quién se comparte una carpeta | «Dispositivos», botón de los tres puntos de la carpeta, «Compartir»: toda la casa, algunos ordenadores o nadie |
+| Compartirlo todo con otro ordenador | «Dispositivos», «Otros ordenadores», «Emparejar» |
 | Leer cómo funciona todo | «Ajustes», «Cómo funciona» |
 | Preguntar una duda a un asistente de IA | «Ajustes», «Copiar para un asistente», y pégalo allí |
 | Guardar un informe de lo que falla o va lento | «Ajustes», «Avanzado», «Guardar el informe». Queda en Imágenes, en la carpeta Facefinder, para pasarlo a quien te ayude. Lleva los errores y cuánto tarda en abrirse. No lleva fotos, y se quitan los nombres, las carpetas y las claves |
 | Saber cuánto tarda en abrirse | «Ajustes», «Avanzado» |
 | Buscar una versión nueva | «Ajustes», «Versión» |
 | Que se procesen solas las fotos nuevas | «Ajustes», «Fotos nuevas». De serie, tras cinco minutos sin tocar el ordenador y si está enchufado. Al tocarlo, para |
-| Ver las fotos de otro ordenador | Emparéjalos. Salen en «Fotos» con una nube. En rojo y tachada, ese ordenador no está conectado |
+| Ver las fotos de otro ordenador | Emparéjalos. Salen en «Fotos» con una nube. Tachada, ahora no se puede abrir: al pulsarla dice dónde está |
 | Guardar aquí una foto de otro ordenador | Ábrela, «Guardar una copia aquí» |
 | Ver aquí lo que otro ordenador pone en la tele | Emparéjalos. En «Salvapantallas» sale lo mismo que en la tele, con «Tomar el control» |
 | Ver cuánto falta por mirar | Arriba a la derecha, en el estado |
@@ -122,9 +122,9 @@ Las teles con Android 14 o posterior, como los aparatos con Google TV, piden ade
 vez. Está en la tele, en Ajustes, Sistema, Opciones para desarrolladores, Depuración inalámbrica,
 «Vincular dispositivo con código». Hay que tener activadas Depuración USB y Depuración inalámbrica.
 
-Todas las teles están en «Salvapantallas», «Teles», con su nombre, si muestran las fotos y en qué wifi
-están. Ahí se añaden, se les cambia el nombre y se ponen fotos en una o en todas. En todas salen las
-mismas a la vez. La lista es la misma en los ordenadores de la casa.
+Todas las teles están en «Dispositivos», «Teles». Ahí se añaden, se les cambia el nombre y se elige
+cuándo se encienden y se apagan, en sus tres puntos. Las fotos se ponen desde «Salvapantallas», «En qué
+tele», en una o en todas. En todas salen las mismas a la vez. La lista es la misma en los ordenadores de la casa.
 
 Las que ya has usado se encuentran solas, aunque el router les cambie la dirección. Su aplicación se
 actualiza sola al encenderlas, desde un ordenador que ya tenga permiso en esa tele: el que la preparó, o
@@ -161,7 +161,7 @@ Guarda en otro disco las fotos y los vídeos originales, con los nombres y las c
 - Solo copia lo que falta. Si una foto ya está en otra carpeta de ese disco, no la repite: si la borras de ahí, se pierde. Con «Copia completa» se copia todo.
 - Lleva las mismas carpetas que el ordenador: si allí mueves o renombras una foto, al ponerla al día se renombra también en el disco, sin copiarla otra vez.
 - Nunca borra nada. Si borras una foto del ordenador, sigue en la copia. Si la cambias, se guardan las dos.
-- No empieza sola: conecta el disco de vez en cuando y vuelve a copiar. Si se corta porque se desconecta el disco o se apaga el ordenador, sigue sola en cuanto está el disco y el ordenador enchufado. Si la paras tú, espera a que pulses «Seguir», en «Biblioteca».
+- No empieza sola: conecta el disco de vez en cuando y vuelve a copiar. Si se corta porque se desconecta el disco o se apaga el ordenador, sigue sola en cuanto está el disco y el ordenador enchufado. Si la paras tú, espera a que pulses «Seguir», en «Dispositivos».
 - Mientras copia, el ordenador no se suspende si está enchufado. La pantalla sí se apaga. Al acabar, se suspende como siempre.
 - Al conectar el disco mira si falta alguna foto de la copia o está a medias, y la vuelve a copiar.
 - Para saber si sigue bien, elige el disco y pulsa «Revisar la copia». Lee todas las fotos y dice cuáles faltan, están dañadas o han cambiado. Con muchas tarda, y se puede parar.
@@ -177,7 +177,7 @@ solo las fotos, en una carpeta aparte, y los nombres de ahora no cambian.
 
 ### Un solo disco para la copia y para la tele
 
-1. En «Biblioteca», «Preparar un disco», elige el disco y deja marcadas las dos cosas.
+1. En «Dispositivos», «Añadir disco», elige el disco y deja marcadas las dos cosas.
 2. Si quieres, «Elegir qué fotos»: por carpetas, personas o años.
 3. Pulsa «Preparar el disco». Primero guarda las fotos y después prepara las de la tele.
 
@@ -226,7 +226,7 @@ falta para encenderlas desde el ordenador, cambiar los tiempos o actualizar la a
 vuelve todo solo, sin hacer nada más, aunque Windows le ponga otra letra.
 
 **No encuentra una carpeta.** Si está en un disco externo, conéctalo. Si la has movido, pulsa «Está
-en otro sitio» en «Biblioteca». No se pierde nada de lo hecho.
+en otro sitio» en «Dispositivos». No se pierde nada de lo hecho.
 
 **Alguien sale con el nombre de otro.** En esa foto, pulsa su cara y corrígelo. A los veinte segundos
 sin corregir nada, Facefinder vuelve a repasar el resto.

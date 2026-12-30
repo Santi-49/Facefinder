@@ -15,6 +15,7 @@ from .dates import write, write_age
 from .drives import is_folder, is_there
 from .duplicates import set_main
 from .gallery import copy_photos
+from .reach import DISK, join_names
 from .shell import (
     Library,
     ask_person,
@@ -208,9 +209,10 @@ class Viewer:
                     button("Usar de portada", self._use_as_cover, "", "check")
                 if away:
                     html("Dónde está", "h2")
-                    html(f"{icon('cloud' if away[1] else 'cloud-off')}<span>En {escape(away[0])}"
-                         f"{'' if away[1] else ', que no está conectado'}</span>",
-                         "p").classes("mute where")  # fmt: skip
+                    for name, on in self._list_places(photo) or [away]:
+                        state = "" if on else ". No está conectado"
+                        html(f"{icon('cloud' if on else 'cloud-off')}<span>{escape(name)}{state}"
+                             "</span>", "p").classes("mute where")  # fmt: skip
                     if away[1]:
                         button("Guardar una copia aquí", self._save_here, "", "download")
                 else:
@@ -232,10 +234,12 @@ class Viewer:
             text = "Está encendido, pero ocupado, o el disco de la foto no está conectado allí."
         elif away:
             image, title = "cloud-off", f"Esta foto está en {away[0]}"
+            places = self._lib.reach.places_of(photo)
             text = "Ahora no está conectado. Para verla, enciéndelo y abre Facefinder allí."
-        elif photo in self._lib.in_disks:
-            image, title = "disk", f"Esta foto está en el disco «{self._lib.in_disks[photo]}»"
-            text = "Ahora no está conectado. Conéctalo para verla."
+            if len(places) > 1:
+                text = "Ahora no hay ninguno conectado. Con uno basta para verla."
+            elif places and places[0].startswith(DISK):
+                text = "Ahora no está conectado. Conéctalo para verla."
         elif self._lib.absent:
             title = "No encuentro esta foto"
             text = "Si está en un disco externo, conéctalo."
@@ -254,10 +258,22 @@ class Viewer:
 
     def _find_away(self, photo: int, was_here: bool) -> tuple[str, bool] | None:
         """Return the name of the computer that has a photo, and whether it answers."""
-        some = self._lib.sharing.find_holders(photo) if self._lib.sharing else []
+        some = self._list_places(photo)
+        if on := [name for name, is_on in some if is_on]:
+            return on[0], True
         if some:
-            return some[0][1]["name"], self._lib.sharing.is_on(some[0][0])
+            return join_names(name for name, _ in some), False
         return None if was_here else ("otro ordenador", False)
+
+    def _list_places(self, photo: int) -> list[tuple[str, bool]]:
+        """Return where a photo that is not here is, and whether each place is connected."""
+        lib = self._lib
+        places = {one for one in lib.reach.places_of(photo) if one.startswith(DISK)}
+        if lib.sharing:
+            places |= {computer for computer, _ in lib.sharing.find_holders(photo)}
+        return sorted(
+            ((lib.name_of(one), lib.is_on(one)) for one in places), key=lambda one: not one[1]
+        )
 
     async def _save_here(self) -> None:
         """Bring the photo, whole, to a folder of the user."""
@@ -387,7 +403,7 @@ class Viewer:
                     self._follow(coming)
             else:
                 spot.classes("unplayable")
-                if self._away or video in self._lib.in_disks:
+                if self._away or self._lib.reach.places_of(video):
                     self._say_where(video, self._away)
                     return
             html("Este vídeo no se puede ver aquí. Prueba con el reproductor.", "p")

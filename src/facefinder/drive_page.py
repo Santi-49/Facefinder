@@ -198,7 +198,7 @@ def drive_page(
             saver.choose_disk_people([one for one in known if guests and one not in out])
         if in_television:
             saver.use_disk(True, many, original)
-            ui.navigate.to("/biblioteca")
+            ui.navigate.to("/dispositivos")
             return
         target = place
 
@@ -433,7 +433,7 @@ def drive_page(
 
     copy = Chooser(lib, choice.read_copy(lib.con), changed, is_copy=True)
     television = Chooser(lib, saver.disk_choice, changed, is_copy=False) if saver else None
-    with page(lib, "Biblioteca"), ui.element("div").classes("work"):
+    with page(lib, "Dispositivos"), ui.element("div").classes("work"):
         html("Preparar un disco", "h1")
         html("Sirve uno que ya tenga cosas: no se tocan.", "p").classes("mute lead")
         section()

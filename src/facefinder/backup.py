@@ -578,7 +578,7 @@ def _explain(folder: Path) -> None:
         "COPIA DE SEGURIDAD DE FACEFINDER\n\n"
         "Aquí están tus fotos y vídeos, y quién sale en cada uno.\n\n"
         "PARA USARLA\n\n"
-        "Abre Facefinder en el ordenador con este disco conectado, y entra en «Biblioteca».\n"
+        "Abre Facefinder en el ordenador con este disco conectado, y entra en «Dispositivos».\n"
         "Desde ahí se pone al día, se revisa y se recupera.\n\n"
         f"Si no tienes Facefinder, descarga la última versión aquí:\n{RELEASE}\n\n"
         "En un ordenador nuevo, elige «Recuperar una copia de seguridad» al abrirlo.\n"

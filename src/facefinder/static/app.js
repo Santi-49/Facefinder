@@ -122,13 +122,31 @@ document.addEventListener("error", ({ target }) => {
 }, true);
 document.addEventListener("load", ({ target }) => target.classList?.remove("waiting"), true);
 
-const CLOUDS = { c: ['cloud', 'Está en otro ordenador de casa'], C: ['cloud-off', 'Está en otro ordenador, que ahora no está conectado'], d: ['disk', 'Está en un disco que no está conectado'] };
+// The sets of places without any that is connected: see reach.py
+const closed = new Set();
+const cloudOf = (places) => (closed.has(places)
+  ? ['cloud-off', 'No está en este ordenador, y ahora no se puede abrir'] : ['cloud', 'No está en este ordenador, pero se puede abrir']);
+
+window.closePlaces = (some) => {
+  closed.clear();
+  some.forEach((one) => closed.add(String(one)));
+  document.querySelectorAll('.tile[data-places]').forEach((tile) => {
+    const [image, text] = cloudOf(tile.dataset.places);
+    tile.classList.toggle('far', image === 'cloud-off');
+    tile.querySelector('.cloud title').textContent = text;
+    tile.querySelector('.cloud').setAttribute('aria-label', text);
+    tile.querySelector('.cloud use').setAttribute('href', `/static/icons.svg#${image}`);
+    const lost = tile.querySelector('img.lost');
+    if (lost && image === 'cloud') { lost.classList.remove('lost'); lost.src = `${lost.src.split('?')[0]}?${Date.now()}`; }
+  });
+};
 
 // A photo or a video, from the little that is sent of each one: see photo_tile
 function tile(text) {
-  const [, off, cloud, id, copies, length] = text.match(/^(-?)([cCd]?)(\d+)(?:x(\d+))?(?:v(.+))?$/);
-  return `<button class="tile${copies ? ' pile' : ''}${off ? ' off' : ''}${cloud === 'C' ? ' far' : cloud === 'd' ? ' far unplugged' : ''}" data-id="${id}" aria-label="${length ? 'Vídeo' : 'Foto'}">
-    <img src="/media/thumb/${id}" loading="lazy" alt="">${cloud ? `<svg class="icon cloud" role="img" aria-label="${CLOUDS[cloud][1]}"><title>${CLOUDS[cloud][1]}</title><use href="/static/icons.svg#${CLOUDS[cloud][0]}"></use></svg>` : ''}${length ? `<span class="length">${length}</span>` : ''}
+  const [, off, places, id, copies, length] = text.match(/^(-?)(?:c(\d+)_)?(\d+)(?:x(\d+))?(?:v(.+))?$/);
+  const cloud = places && cloudOf(places);
+  return `<button class="tile${copies ? ' pile' : ''}${off ? ' off' : ''}${cloud && cloud[0] === 'cloud-off' ? ' far' : ''}" data-id="${id}"${places ? ` data-places="${places}"` : ''} aria-label="${length ? 'Vídeo' : 'Foto'}">
+    <img src="/media/thumb/${id}" loading="lazy" alt="">${cloud ? `<svg class="icon cloud" role="img" aria-label="${cloud[1]}"><title>${cloud[1]}</title><use href="/static/icons.svg#${cloud[0]}"></use></svg>` : ''}${length ? `<span class="length">${length}</span>` : ''}
     ${copies ? `<span class="copies" title="${copies} casi iguales">${copies}</span>` : ''}<span class="check" data-check></span></button>`;
 }
 
@@ -239,8 +257,9 @@ const OUTLINES = {
   '/salvapantallas': () => `<div class="bone-saver"><span>${bone('100%', 413, 0)}${bones(bone(220, 22), END, bone(150, 48))}</span>
     <span>${heading('A continuación', 2)}<div class="bone-next">${times(6, bone('100%', 120, 0))}</div></span></div>
     ${heading('Quién sale')}${bones(bone(180, 20), bone(110, 48))}${heading('Ajustes')}<div class="work">${times(4, line(bone(110, 40)))}</div>`,
-  '/biblioteca': () => `<div class="work">${heading('Dónde están tus fotos')}<p></p>${times(2, line(bone(150, 40), ROUND))}${bones(push('Añadir otra carpeta'))}
-    ${heading('Discos', 2)}${bones(push('Preparar un disco'))}${heading('Otros ordenadores de casa', 2)}<p></p>${line(bone(130, 40))}</div>`,
+  '/dispositivos': () => `<div class="work">${heading('Dispositivos')}<p class="mute lead">Los ordenadores, discos y teles de casa. Tus fotos pueden estar en varios.</p>${
+    [['Este ordenador', 'Añadir carpeta'], ['Otros ordenadores', 'Añadir ordenador'], ['Discos', 'Añadir disco'], ['Teles', 'Añadir tele']].map(([name, add]) =>
+      `<section class="devices"><div class="top-row">${heading(name, 2)}${push(add)}</div><div class="card"><div class="place">${line(ROUND)}</div></div></section>`).join('')}</div>`,
   '/ajustes': () => `<div class="work">${heading('Ajustes')}<h2 class="gap">Nombre de este ordenador</h2><p class="mute">Así lo ven los otros ordenadores de casa.</p>
     ${bones(bone(340, 41))}${times(2, bones(bone(180, 22)) + bones(bone(340, 41)))}</div>`,
 };

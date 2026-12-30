@@ -113,5 +113,5 @@ def _write(kind: str, there: bool, new: int, days: int, place: str) -> Reminder:
         "Pon las fotos en la tele con el ordenador encendido, y se copian solas a su disco."
     )  # fmt: skip
     return Reminder(
-        kind, there, title, text, "/biblioteca#disco-tele" if there else "/salvapantallas"
+        kind, there, title, text, "/dispositivos#disco-tele" if there else "/salvapantallas"
     )

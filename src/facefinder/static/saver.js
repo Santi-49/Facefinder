@@ -412,7 +412,7 @@
     const pin = home ? line('pin', 'PIN para el móvil', state.pin ? 'Puesto' : 'No', () => `<div class="row"><input class="field" data-pin inputmode="numeric" autocomplete="off" maxlength="8" placeholder="${state.pin ? 'PIN nuevo' : 'De 4 a 8 números'}" aria-label="PIN">
         <button class="btn main" data-do="pin">Guardar</button>${state.pin ? '<button class="btn" data-do="pin" data-value="none">Quitar</button>' : ''}</div>
         <p role="status">${pinned}</p>`, 'Cada móvil lo escribe una vez, y ya lo recuerda. Sin él no se pueden cambiar los ajustes.') : '';
-    const television = home ? line('tv', 'Teles', brief(), screensList) : '';
+    const television = home ? line('tv', 'En qué tele', brief(), screensList) : '';
     const main = [
       '<h2>Las fotos</h2>',
       line('what', 'Qué sale', named(...(state.visitors ? [WHAT_GUESTS, visit(state)] : [WHAT, what()])), () => `<div class="choice">Sin invitados${choices('what', WHAT, what())}</div>
@@ -567,28 +567,13 @@
 
   const whereIs = (one) => (one.showing ? 'Mostrando las fotos' : one.here ? 'En este wifi' : one.network ? `No está conectada. Es del wifi ${safe(one.network)}` : 'No está conectada');
 
-  function times(one) {
-    const known = tv && !tv.problem;
-    return `<div class="tele"><div class="row"><input class="field" data-tele-name value="${safe(one.name)}" maxlength="40" aria-label="Nombre de la tele">
-      <button class="btn" data-do="tele-name">Guardar el nombre</button></div>
-      ${known ? `<div class="choice">Empieza sin tocarla${choices('start', START, tv.start)}</div>
-      <div class="choice">Se apaga desde que se tocó${choices('off', OFF, tv.off)}</div>` : one.here ? `<p role="status">${tv ? safe(tv.problem) : 'Preguntando a la tele…'}</p>` : ''}
-      <button class="btn plain" data-do="tele-forget">Quitar de la lista</button></div>`;
-  }
-
   function screensList() {
     const ready = here();
-    const fresh = (around || []).filter((one) => !one.known && !(teles || []).some((other) => other.ip === one.ip));
-    return `${state.tv_ip ? '<h3>Tus teles</h3>' : ''}${(teles || []).map((one) => `<div class="place"><div><b>${nameOf(one)}</b><small class="${one.showing ? 'live' : ''}">${whereIs(one)}</small></div>
-      ${one.here && !one.showing ? `<button class="btn" data-do="tele-start" data-value="${safe(one.ip)}" ${starting ? 'disabled' : ''}>${starting === one.ip ? 'Encendiendo…' : 'Poner fotos'}</button>` : ''}
-      <button class="btn plain" data-do="tele" data-value="${safe(one.ip)}" aria-expanded="${tele === one.ip}">${tele === one.ip ? 'Cerrar' : 'Ajustes'}</button></div>
-      ${tele === one.ip ? times(one) : ''}`).join('')}
-      <h3>Otras teles en este wifi</h3>
-      ${fresh.map((one) => `<div class="place"><div><b>${nameOf(one)}</b><small>${safe(one.ip)}</small></div>
-        <button class="btn" data-do="tele-add" data-value="${safe(one.ip)}" ${starting ? 'disabled' : ''}>${starting === one.ip ? 'Conectando…' : 'Añadir'}</button></div>`).join('') || `<p>${around ? 'Ninguna más. Si falta alguna, enciéndela.' : 'Buscando…'}</p>`}
+    return `${(teles || []).map((one) => `<div class="place"><div><b>${nameOf(one)}</b><small class="${one.showing ? 'live' : ''}">${whereIs(one)}</small></div>
+      ${one.here && !one.showing ? `<button class="btn" data-do="tele-start" data-value="${safe(one.ip)}" ${starting ? 'disabled' : ''}>${starting === one.ip ? 'Encendiendo…' : 'Poner fotos'}</button>` : ''}</div>`).join('')}
       <div class="row" style="margin-top:14px">${ready.length > 1 && ready.some((one) => !one.showing) ? `<button class="btn" data-do="tele-all" ${starting ? 'disabled' : ''}>Poner en todas</button>` : ''}
       ${home && state.watching && !state.alone && state.disk && state.disk.used && state.disk.version >= 20 ? '<button class="btn" data-do="alone">Dejar la tele sola</button><i class="info" data-tip="Sigue con las fotos de su disco aunque haya ordenadores encendidos, hasta que alguien pulse «Tomar el control».">' + INFO + '</i>' : ''}
-      <button class="btn ${state.tv_ip ? '' : 'main'}" data-do="guide" data-value="television">Ver cómo se añade una tele</button></div>
+      ${state.tv_ip ? '<a class="btn" href="/dispositivos#teles">Gestionar las teles</a>' : '<button class="btn main" data-do="guide" data-value="television">Añadir una tele</button>'}</div>
       <p class="saver-said" role="status">${safe(said) || (ready.length > 1 ? 'En todas salen las mismas fotos a la vez.' : '')}</p>`;
   }
 
@@ -649,16 +634,6 @@
     if (pair) guide('television', { ip: pair[0], pair: true });
     draw();
     setTimeout(askTeles, 3000);
-  }
-
-  async function nameTele(name) {
-    const one = teles.find((other) => other.ip === tele);
-    document.activeElement.blur();
-    await fetch(`${api}/tv/name`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: one.id, name }),
-    }).catch(() => {});
-    if (!name) tele = '';
-    askTeles();
   }
 
   async function setPin(value) {
@@ -733,12 +708,9 @@
       else Object.assign(plan.later, { videos: true, volume: Number(value) });
       drawPlan();
     }
-    else if (action === 'tele') { tele = tele === value ? '' : value; tv = null; draw(); if (tele && here().some((one) => one.ip === tele)) television({}); }
     else if (action === 'tele-start') startTeles([value]);
     else if (action === 'tele-add') addTele(value);
     else if (action === 'tele-all') startTeles(here().filter((one) => !one.showing).map((one) => one.ip));
-    else if (action === 'tele-name') nameTele(root.querySelector('[data-tele-name]').value.trim());
-    else if (action === 'tele-forget') nameTele('');
     else if (action === 'homely') {
       const id = Number(value);
       homely = homely.includes(id) ? homely.filter((other) => other !== id) : [...homely, id];
@@ -866,6 +838,7 @@
         draw();
         const offered = new URLSearchParams(location.search).get('tele');  // from the notice that there is one
         if (home && offered) { history.replaceState(null, '', location.pathname); open = 'tv'; addTele(offered); }
+        if (home && new URLSearchParams(location.search).get('guia')) { history.replaceState(null, '', location.pathname); open = 'tv'; draw(); guide('television'); }
         if (state.pin) askNumber();
         if (home && state.tv_ip && Date.now() - asked > (open === 'tv' ? 8000 : 60000)) { asked = Date.now(); askTeles(); }
       }

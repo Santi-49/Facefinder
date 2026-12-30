@@ -16,7 +16,8 @@ from facefinder import db
 
 PAGES = [
     "/", "/mapa", "/foto", "/personas", "/persona/1", "/viajes", "/procesar", "/biblioteca",
-    "/copia", "/disco", "/tutorial", "/como-funciona", "/ajustes", "/salvapantallas",
+    "/dispositivos", "/copia", "/disco", "/tutorial", "/como-funciona", "/ajustes",
+    "/salvapantallas",
 ]  # fmt: skip
 OPEN = """
 import sys

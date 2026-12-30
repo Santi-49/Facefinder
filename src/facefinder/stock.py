@@ -69,6 +69,7 @@ class Stock:
 
     def __init__(self, database: Path) -> None:
         self._path = database.with_name(NAME)
+        self.held_at = 0  # it grows each time that what the others have changes
 
     def open(self) -> sqlite3.Connection:
         con = db.join(self._path)
@@ -111,6 +112,7 @@ class Stock:
     def note_held(self, computer: str, theirs: dict[bytes, int]) -> None:
         """Remember which photos a computer has now, and in which of its folders."""
         before = self.held_by(computer)
+        self.held_at += before != theirs
         con = self.open()
         try:
             with con:
@@ -131,6 +133,15 @@ class Stock:
         try:
             rows = con.execute("SELECT hash, folder FROM held WHERE computer = ?", (computer,))
             return dict(rows.fetchall())
+        finally:
+            con.close()
+
+    def list_held(self, computers: set[str]) -> list[tuple[bytes, str]]:
+        """Return each photo with each one of some computers that has it."""
+        con = self.open()
+        try:
+            rows = con.execute("SELECT hash, computer FROM held").fetchall()
+            return [row for row in rows if row[1] in computers]
         finally:
             con.close()
 

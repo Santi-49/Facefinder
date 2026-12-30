@@ -1199,6 +1199,13 @@ class Sharing:
             for one, some in theirs.items()
         }
 
+    def list_places(self) -> tuple[Callable[[], list[tuple[bytes, str]]], object]:
+        """Return how to ask which computers have each photo, and what changes with it."""
+        if not self._stock.exists:
+            return list, None
+        pairs = set(self.pairs())
+        return lambda: self._stock.list_held(pairs), (sorted(pairs), self._stock.held_at)
+
     def is_near(self, photo: int) -> bool:
         """Tell whether some computer that has a photo answers now."""
         return any(self.is_on(one) for one, _ in self.find_holders(photo))
