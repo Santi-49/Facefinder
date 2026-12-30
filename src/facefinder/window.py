@@ -94,6 +94,15 @@ def bring_front() -> None:
         user.SetForegroundWindow(handle)
 
 
+def is_in_front() -> bool:
+    """Tell whether the user has our window before them."""
+    if sys.platform != "win32" or not multiprocessing.active_children():
+        return False
+    user = ctypes.windll.user32
+    user.GetForegroundWindow.restype = ctypes.c_void_p
+    return user.GetForegroundWindow() in find_ours()
+
+
 class Bar:
     """Keeps the bar of the window as the page, also when Windows goes from light to dark."""
 
@@ -124,7 +133,7 @@ class _Rect(ctypes.Structure):
     _fields_ = [(name, ctypes.c_long) for name in ("left", "top", "right", "bottom")]
 
 
-def take_bar(address: str) -> None:
+def take_bar(address: str, page: str = "") -> None:
     """Leave the window without its bar, and tell the program. It runs in the process of the window.
 
     See start_args in app.py. If something fails, the bar of Windows stays.
@@ -177,7 +186,7 @@ def take_bar(address: str) -> None:
             browser = urllib.request.build_opener(urllib.request.ProxyHandler({}))
             browser.open(request, timeout=10).close()
             # Both things count from the next page. Not Reload: the first one may not be there yet
-            form.Invoke(Action(lambda: form.webview.CoreWebView2.Navigate(address)))
+            form.Invoke(Action(lambda: form.webview.CoreWebView2.Navigate(address + page)))
     except Exception:
         log.warning("The window keeps the bar of Windows", exc_info=True)
 
@@ -211,7 +220,7 @@ def _without_bar(window: int) -> bool:
     return True
 
 
-WINDOW_ARGS = 12  # their place among the arguments of the process of the window
+WINDOW_ARGS, START_ARGS = 12, 14  # their place among the arguments of the process of the window
 
 
 class Keeper:
@@ -254,8 +263,8 @@ class Keeper:
         if not self._hidden:
             self.open()
 
-    def open(self) -> bool:
-        """Open the window again. Return False if there was one."""
+    def open(self, address: str = "") -> bool:
+        """Open the window again, in one of its pages. Return False if there was one."""
         from nicegui.native import native, native_mode
 
         if self.is_open or self._leaving:
@@ -263,6 +272,9 @@ class Keeper:
         while not native.method_queue.empty():  # what was asked to the one before
             native.method_queue.get(timeout=1)
         self._arguments[WINDOW_ARGS]["maximized"] = self.is_large()
+        start = self._arguments[START_ARGS]
+        if "args" in start:
+            start["args"] = (*start["args"][:1], address)
         self._process = native.SPAWN_CONTEXT.Process(
             target=native_mode._open_window, args=self._arguments, daemon=True
         )

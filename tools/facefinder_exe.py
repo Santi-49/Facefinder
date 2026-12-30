@@ -6,7 +6,7 @@ import sys
 import traceback
 from pathlib import Path
 
-from facefinder import config, splash
+from facefinder import config, splash, toast
 
 
 def check() -> None:
@@ -57,6 +57,10 @@ if __name__ == "__main__":
             sys.exit(1)
         sys.exit()
     order = sys.argv[1:] or ["app"]
+    if toast.is_ours(order[0]):  # nothing else of what comes with it counts, as anybody can send it
+        if toast.pass_on(order[0]):
+            sys.exit()
+        order = ["app"]
     if order == ["app"]:
         splash.show(config.CACHE_DIR)
     from facefinder.cli import main

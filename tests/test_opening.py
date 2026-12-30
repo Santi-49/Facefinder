@@ -60,7 +60,7 @@ def test_says_it_is_open_without_a_traceback_if_it_does_not_answer(
     lock = move.only_one(0)
     monkeypatch.setattr(app_module.sys, "platform", "linux")
     for port in ("", "1", "no", "99999999"):
-        (move.config.CACHE_DIR / move.DOOR).write_text(port)
+        (move.config.CACHE_DIR / move.config.DOOR).write_text(port)
         app_module.launch()
         assert "ya está abierto" in capsys.readouterr().out
     lock.close()
@@ -206,15 +206,17 @@ def test_the_program_goes_on_without_its_window_only_if_it_was_asked(monkeypatch
     monkeypatch.setattr(native, "SPAWN_CONTEXT", SimpleNamespace(Process=Process))
     monkeypatch.setattr(native, "method_queue", queue.Queue())
     keeper = window.Keeper(lambda: stays)
-    keeper._arguments = (*[None] * window.WINDOW_ARGS, {})
+    keeper._arguments = (*[None] * window.WINDOW_ARGS, {}, None, {"args": ("http://here",)})
     keeper._end, keeper.closed = ended.set, alone.set
     native.method_queue.put("what was asked to the one before")
     assert keeper.open() and not keeper.open() and native.method_queue.empty()
-    assert keeper._arguments[-1] == {"maximized": True}
+    assert keeper._arguments[window.WINDOW_ARGS] == {"maximized": True}
     windows[0].shut.set()
     assert alone.wait(5) and not ended.is_set()
     keeper.is_large = lambda: False
-    assert keeper.open() and keeper._arguments[-1] == {"maximized": False}
+    assert keeper.open("/personas")
+    assert keeper._arguments[window.WINDOW_ARGS] == {"maximized": False}
+    assert keeper._arguments[window.START_ARGS]["args"] == ("http://here", "/personas")
     stays = False
     windows[1].shut.set()
     assert ended.wait(5)
