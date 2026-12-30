@@ -144,6 +144,7 @@ def house(desk, tmp_path):
         con=desk.con, work=work, sharing=None, doors=None, copier=None, filler=None,
         reminder=None, corrected=None, absent=[], put_off=0, database=tmp_path / "faces.db",
         asks_to_process=lambda: True, people=list,
+        should_stay_awake=lambda: lib.is_copying(),
         is_copying=lambda: any(one and one.running for one in (lib.copier, lib.filler)),
     )  # fmt: skip
     went = []
@@ -276,6 +277,17 @@ def test_it_can_be_kept_awake_on_any_day(house):
     watch.awake.set_wanted(house.con, True)
     assert look(house) == [] and house.watch._awake.on
     house.saver.is_watched = False
+    assert look(house) == [] and not house.watch._awake.on
+
+
+def test_it_does_not_sleep_in_the_middle_of_a_copy(house, monkeypatch):
+    house.saver.settings.on = False
+    copier = house.lib.copier = SimpleNamespace(running=True, ended=0)
+    assert look(house) == [] and house.watch._awake.on
+    monkeypatch.setattr(idle, "is_plugged", lambda: False)
+    assert look(house) == [] and not house.watch._awake.on, "the battery would run out"
+    monkeypatch.setattr(idle, "is_plugged", lambda: True)
+    copier.running = False
     assert look(house) == [] and not house.watch._awake.on
 
 

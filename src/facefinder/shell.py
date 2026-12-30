@@ -166,6 +166,10 @@ class Library:
         """Tell whether what it is doing goes on by itself where it was, with the new version."""
         return self.doing() == "de procesar tus fotos"
 
+    def should_stay_awake(self) -> bool:
+        """Tell whether the computer must not go to sleep by itself, as it is copying."""
+        return self.is_copying() or bool(self.exporting)
+
     def is_starting(self) -> bool:
         """Tell whether there are still photos to look at, so that what is missing may come."""
         return bool(self.work.counts[db.PENDING]) and not self.absent

@@ -90,7 +90,8 @@ class Watch:
         coming = bool(show.guests) and 0 < show.since - now
         soon = coming and show.since - now < awake.BEFORE
         always = self._saver.is_watched and awake.is_wanted(self._lib.con)
-        self._awake.set(gives and (here or soon or always))
+        copying = self._lib.should_stay_awake() and idle.is_plugged()
+        self._awake.set(copying or gives and (here or soon or always))
         if not gives:
             return
         if coming and show.since - now <= SOON and self._coming != show.since:

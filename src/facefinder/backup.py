@@ -12,8 +12,11 @@ import os
 import shutil
 import sqlite3
 import sys
-from collections import defaultdict
+import threading
+import time
+from collections import defaultdict, deque
 from collections.abc import Callable, Container, Iterable, Iterator
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field, replace
 from itertools import count
 from pathlib import Path, PurePosixPath
@@ -24,6 +27,7 @@ from .drives import hide, is_file, is_folder, is_there, settle
 from .folders import clean_name, is_theirs
 from .index import SKIPPED, list_files
 from .nearby import computer_name
+from .rhythm import FIRST, LEVELS, Rhythm
 
 log = logging.getLogger(__name__)
 
@@ -38,7 +42,8 @@ ASIDE = "Apartadas"  # what was damaged or changed in the copy, once the good on
 FREE = 200_000_000  # bytes left without using
 PIECE = 1 << 20
 SAMPLE = 1 << 16  # bytes compared at the beginning, the middle and the end
-NOTED = 50  # photos copied each time that the list is written
+NOTED = 15  # seconds between two times that the list is written, which is all of it
+LOOK_EVERY = 1  # seconds that it waits at most for a photo before seeing how it goes
 # What is only of this computer: how the others know it, and its own numbers
 OURS = ("pairs", "introduced", "parted", "nearby", "computer", "library", "backup", "tv_new")
 
@@ -117,7 +122,7 @@ def _same(one: Path, other: Path) -> bool:
 
 def _read_list(folder: Path) -> dict:
     """Return what is known of a copy. Without it, the files are compared again."""
-    empty = {"roots": {}, "files": {}, "outside": {}, "ignored": {}}
+    empty = {"roots": {}, "files": {}, "outside": {}, "ignored": {}, "rhythm": {}}
     try:
         found = json.loads((folder / LIST).read_text("utf-8"))
         return empty | {key: value for key, value in found.items() if isinstance(value, dict)}
@@ -319,7 +324,7 @@ def fill(
     bring: Callable[[str, int, Path], object] = lambda kind, photo, to: None,
 ) -> int:  # fmt: skip
     """Copy what is missing. It can be cut at any moment. Return how many could not be read."""
-    folder, place = plan.folder, plan.folder.parent
+    folder = plan.folder
     listed = _read_list(folder)
     listed["roots"] |= plan.roots
     listed["outside"] |= plan.outside
@@ -329,27 +334,7 @@ def fill(
         _explain(folder)
         _write_list(folder, listed)
         _copy_names(con, folder)
-        for number, item in enumerate(plan.missing, 1):
-            if shutil.disk_usage(place).free < item.size + FREE:
-                left = len(plan.missing) - number + 1
-                raise BackupError(
-                    f"El disco se ha llenado. Faltan {left} fotos o vídeos por copiar."
-                )
-            try:
-                target = folder / PHOTOS / item.target
-                if item.photo:
-                    stat, digest = _bring(item, target, going, bring)
-                else:
-                    stat, digest = _copy(item.source, target, going)
-                listed["files"][item.target] = [stat.st_size, int(stat.st_mtime), digest]
-                listed["outside"].pop(item.target, None)
-            except OSError as error:
-                if not is_folder(folder):
-                    raise
-                log.warning("Not copied to the backup: %s, %s", item.source, error)
-                failed += 1
-            if number % NOTED == 0:
-                _write_list(folder, listed)
+        failed = _copy_all(plan, listed, going, bring)
     except OSError as error:
         log.warning("The backup was cut: %s", error)
         if is_folder(folder):
@@ -360,6 +345,70 @@ def fill(
     finally:
         if is_folder(folder):
             _write_list(folder, listed)
+    return failed
+
+
+def _copy_all(
+    plan: Plan, listed: dict, going: Going, bring: Callable[[str, int, Path], object]
+) -> int:
+    """Copy what is missing, several at once if the disk goes better so. Return how many failed."""
+    folder, place = plan.folder, plan.folder.parent
+    rhythm = Rhythm(listed["rhythm"].get("at_once", FIRST))
+    counting, bringing, stop = threading.Lock(), threading.Lock(), threading.Event()
+    left = deque(plan.missing)
+    copying: dict[Future, Item] = {}
+    failed, noted = 0, time.monotonic()
+
+    def went(size: int) -> None:
+        if stop.is_set():
+            raise KeyboardInterrupt
+        with counting:
+            rhythm.note(size)
+            going(size)
+
+    def copy(item: Item) -> tuple[os.stat_result, str]:
+        target = folder / PHOTOS / item.target
+        if not item.photo:
+            return _copy(item.source, target, went)
+        with bringing:  # the network has enough with one
+            return _bring(item, target, went, bring)
+
+    with ThreadPoolExecutor(LEVELS[-1]) as pool:
+        try:
+            while left or copying:
+                while left and len(copying) < rhythm.level:
+                    waiting = sum(item.size for item in copying.values())
+                    if shutil.disk_usage(place).free < waiting + left[0].size + FREE:
+                        if copying:  # what goes now may fail, and leave its room
+                            break
+                        raise BackupError(
+                            f"El disco se ha llenado. Faltan {len(left)} fotos o vídeos por copiar."
+                        )
+                    item = left.popleft()
+                    copying[pool.submit(copy, item)] = item
+                for one in wait(copying, LOOK_EVERY, FIRST_COMPLETED).done:
+                    item = copying.pop(one)
+                    try:
+                        stat, digest = one.result()
+                    except OSError as error:
+                        if not is_folder(folder):
+                            raise
+                        log.warning("Not copied to the backup: %s, %s", item.source, error)
+                        failed += 1
+                        continue
+                    listed["files"][item.target] = [stat.st_size, int(stat.st_mtime), digest]
+                    listed["outside"].pop(item.target, None)
+                    with counting:
+                        rhythm.note(files=1)
+                with counting:
+                    rhythm.look()
+                listed["rhythm"]["at_once"] = rhythm.best
+                if time.monotonic() - noted > NOTED:
+                    _write_list(folder, listed)
+                    noted = time.monotonic()
+        except BaseException:
+            stop.set()  # the others leave what they are doing
+            raise
     return failed
 
 
