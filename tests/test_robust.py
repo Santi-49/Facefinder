@@ -138,6 +138,18 @@ def test_several_computers_are_named_only_once():
     )
 
 
+def test_those_that_are_connected_are_told_too_in_two_lines():
+    far = [faraway.Far("El portátil", 0)]
+    assert faraway.list_near(Others()) == ["El de casa"] and faraway.list_near(None) == []
+    assert faraway.say(far, ["El de casa"]) == (
+        "Conectado: El de casa",
+        "Sin conectar: El portátil",
+    )
+    many = [faraway.Far(f"Disco {i}", i, True) for i in range(5)]
+    said = faraway.say(many, ["A", "B"])
+    assert said[0] == "Conectados: A, B" and said[1].endswith(" y 2 más")
+
+
 def test_a_path_of_windows_can_be_the_name_of_a_button():
     from nicegui.props import Props
 

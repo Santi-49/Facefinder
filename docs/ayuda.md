@@ -74,7 +74,7 @@ ordenador: sigue donde lo dejó.
 | Enseñar fotos en la tele mientras las miras | «En directo», arriba a la derecha. La foto que abres sale en la tele al momento, y no pasa sola. «Salir del directo» lo deja como estaba. Solo puede estar una persona a la vez |
 | Poner en la tele las fotos de este ordenador | «Salvapantallas», «Tomar el control» |
 | Saber qué está haciendo | Arriba a la derecha: «Procesando», «Sincronizando» si recibe de otro ordenador, «Enviando a» si le da lo suyo a otro, y «Enviando fotos a la tele» si van a su disco |
-| Saber qué hay en cada disco externo | «Biblioteca», «Discos». Pone si está conectado, cuántas fotos están solo ahí y si lleva una copia de seguridad. Con «Cambiar el nombre» lo llamas como quieras |
+| Saber qué hay en cada disco externo | «Biblioteca», «Discos». Pone si está conectado, cuántas fotos están solo ahí y si lleva una copia de seguridad. En los tres puntos, «Cambiar el nombre»: lo llamas como quieras |
 | Ver las fotos de un disco que no está conectado | Se siguen viendo en pequeño, con la marca de un disco. Al abrir una, pone cuál tienes que conectar para verla entera |
 | Desconectar un disco con tus fotos | «Biblioteca», botón de los tres puntos de la carpeta, «Expulsar el disco». Facefinder deja de usarlo al momento. Al volver a conectarlo, sigue solo |
 | Saber cómo va la sincronización con los otros ordenadores | Arriba a la derecha, el círculo de estado. Debajo de lo procesado, «Con los otros ordenadores» |
@@ -90,7 +90,9 @@ ordenador: sigue donde lo dejó.
 | Ver para qué sirve cada botón | La rueda, «Ver el tutorial». Enseña cada pantalla dibujada con sus botones numerados. Se puede volver a empezar cuando quieras |
 | Hacer una copia de seguridad de las fotos | «Biblioteca», «Preparar un disco», y marca «Copia de seguridad» |
 | Saber cuándo toca ponerla al día | Avisa en una esquina al conectar el disco de la copia, o si pasa un mes y hay muchas fotos nuevas. Lo mismo con el disco de la tele |
-| Ver si la copia sigue bien, y arreglarla | «Biblioteca», «Copia de seguridad», elige el disco, «Revisar la copia» |
+| Poner al día la copia de un disco | «Biblioteca», y junto al disco, «Ponerla al día». Cada disco lleva una sola copia |
+| Seguir con una copia que se quedó a medias | Sigue sola con el disco conectado. Si la paraste, «Biblioteca», y junto al disco, «Seguir» |
+| Ver si la copia sigue bien, y arreglarla | «Biblioteca», los tres puntos del disco, «Revisar la copia» |
 | Copiar solo a alguien, unos años o un viaje | Búscalo en «Fotos» o ábrelo en «Viajes», botón de los tres puntos, «Copia de seguridad» |
 | Recuperar las fotos de una copia | En la primera pantalla, «Recuperar una copia de seguridad». O en «Biblioteca», «Preparar un disco», abajo |
 | Elegir con quién se comparte una carpeta | «Biblioteca», botón de los tres puntos de la carpeta, «Compartir»: toda la casa, algunos ordenadores o nadie |
@@ -153,9 +155,10 @@ Guarda en otro disco las fotos y los vídeos originales, con los nombres y las c
 - Vale un disco que ya tenga cosas: no se tocan. Todo va en una carpeta, «Copia de Facefinder», con las mismas carpetas que en el ordenador. Las fotos se pueden abrir sin Facefinder.
 - Solo copia lo que falta. Si una foto ya está en otra carpeta de ese disco, no la repite: si la borras de ahí, se pierde. Con «Copia completa» se copia todo.
 - Nunca borra nada. Si borras una foto del ordenador, sigue en la copia. Si la cambias, se guardan las dos.
-- No se hace sola: conecta el disco de vez en cuando y vuelve a copiar.
+- No empieza sola: conecta el disco de vez en cuando y vuelve a copiar. Si se corta porque se desconecta el disco o se apaga el ordenador, sigue sola en cuanto está el disco y el ordenador enchufado. Si la paras tú, espera a que pulses «Seguir», en «Biblioteca».
+- Al conectar el disco mira si falta alguna foto de la copia o está a medias, y la vuelve a copiar.
 - Para saber si sigue bien, elige el disco y pulsa «Revisar la copia». Lee todas las fotos y dice cuáles faltan, están dañadas o han cambiado. Con muchas tarda, y se puede parar.
-- «Arreglar» vuelve a copiar las que están mal, si la original está en este ordenador. Las que estaban mal no se borran: pasan a la carpeta «Apartadas» de la copia. «Ignorar» las deja como están y no avisa más, salvo que cambien otra vez.
+- Las que el disco ha dañado se vuelven a copiar solas al revisarla. «Arreglar» hace lo mismo con el resto que está mal, si la original está en este ordenador. Las que estaban mal no se borran: pasan a la carpeta «Apartadas» de la copia. «Ignorar» las deja como están y no avisa más, salvo que cambien otra vez.
 - Los nombres y las caras van sin contraseña. Quien tenga el disco puede verlos.
 - Puedes pulsar «Parar» y seguir otro día: lo copiado se queda, y al volver a empezar solo copia lo que falta. Lo mismo si se corta o se desconecta el disco.
 - Mientras copia, prueba cuántas fotos a la vez van mejor en ese disco y se queda con lo más rápido. Al principio la velocidad sube y baja.

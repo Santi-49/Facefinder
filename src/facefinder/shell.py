@@ -71,12 +71,14 @@ class Library:
     reminder: Reminder | None = None  # that a disk has to be brought up to date
     new_television: dict | None = None  # that is in this wifi and could show the photos
     far: list[faraway.Far] = field(default_factory=list)  # what is not connected now
+    near: list[str] = field(default_factory=list)  # and the computers that are
     damaged: bool = False  # whether the database cannot be read whole
     put_off: int = 0  # how many photos were left for later, not to ask again for them
     idle_since: float | None = None  # since when there are photos that nobody processes
     own_bar: bool = False  # whether the page has to do what the bar of the window did
     filler: object = None  # copies the photos to a disk for the television: see disk_page
     copier: object = None  # makes the backup: see backup_page
+    paused: str = ""  # why a backup that was left halfway does not go on yet: see resume.py
     exporting: int = 0  # how many times photos are being copied to a folder
     to_copy: tuple[str, list[int]] | None = None  # the only photos that the user wants in it
     live: Live | None = None  # sends photos there
@@ -262,6 +264,9 @@ def list_tasks(lib: Library) -> list[Task]:
         name = "Disco de la tele" if one is lib.filler else copies.get(one.doing, "Copia")
         if not one.done or not one.total:
             tasks.append(Task(f"{name}, preparando", 0, address))
+            continue
+        if getattr(one, "step", "") and one.done >= one.total:
+            tasks.append(Task(f"{name}, acabando", 1, address, one.step))
             continue
         text, left = f"{name}, {percent(one.done, one.total)}", one.pace.left(one.done, one.total)
         detail = f"{text}. Falta{'n' if left > 90 else ''} {duration(left)}" if left else ""
@@ -611,14 +616,14 @@ def page(lib: Library, here: str) -> ui.element:
     update_seen: tuple = ()
     asking, offered, reminded = "", lib.asks_to_process(), lib.reminder
     television = lib.new_television
-    far_seen: list[faraway.Far] = []
+    far_seen: tuple[list[faraway.Far], list[str]] = [], []
 
     def refresh() -> None:
         nonlocal runs, recognised, update_seen, asking, offered, reminded, far_seen, television
-        if far_seen != lib.far:
-            far_seen = lib.far
-            said, why = faraway.say(far_seen)
-            image = icon("disk" if all(one.is_disk for one in far_seen) else "computer-off")
+        if far_seen != (lib.far, lib.near):
+            far_seen = lib.far, lib.near
+            said, why = faraway.say(*far_seen)
+            image = icon("disk" if all(one.is_disk for one in lib.far) else "computer-off")
             tip = escape(f"{said}\n{why}", quote=True)
             far.set_content(
                 f'<button type="button" class="info" data-tip="{tip}"'
@@ -634,11 +639,14 @@ def page(lib: Library, here: str) -> ui.element:
         done, pending = work.counts[db.DONE], work.counts[db.PENDING]
         total = done + pending
         address, share = "/procesar", done / total * 100 if total else 100
+        tip = ""
         if tasks := list_tasks(lib):
             first = tasks[0]
             text, share, address = first.text, 100 * first.share, first.address
             if len(tasks) > 1:
                 text += f" y {len(tasks) - 1} más"
+        elif lib.paused:
+            text, address, tip = "Copia a medias", "/copia", f"Copia a medias. {lib.paused}"
         elif pending:
             text = f"{number(pending)} sin procesar"
         elif total:
@@ -653,7 +661,9 @@ def page(lib: Library, here: str) -> ui.element:
                                ' title="No se encuentran tus fotos"><span class="ring"></span>'
                                "<span>No se encuentran tus fotos</span></a>")  # fmt: skip
         else:
-            tip = escape("\n".join(task.detail or task.text for task in tasks) or text, quote=True)
+            tip = escape(
+                tip or "\n".join(task.detail or task.text for task in tasks) or text, quote=True
+            )
             status.set_content(
                 f'<a href="{address}" class="status{mark}" title="{tip}">'
                 f'<span class="ring" style="--done:{share:.1f}"></span>'

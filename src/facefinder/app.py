@@ -68,6 +68,7 @@ from .media import Media
 from .nearby import HOUSE_PORT, Doors, Nearby, computer_name
 from .notices import Notice, Notices
 from .processing import Processor
+from .resume import Resumer
 from .saver import Saver
 from .saver_web import (
     PORT,
@@ -285,6 +286,7 @@ def build(lib: Library) -> None:
 
     app.timer(HOURS_EVERY, look_at_hours, immediate=False)
     app.timer(5, lib.learn)
+    app.timer(3, Resumer(lib).look)
     app.timer(60, lib.text.rest_if_unused)
     # What is already waiting to be sent or copied goes first
     app.timer(3, lambda: idle.look(lib.work, lib.con, not lib.absent and not lib.is_copying()))
@@ -312,6 +314,7 @@ def build(lib: Library) -> None:
         lib.absent = await run.io_bound(find_absent, [Path(path) for (path,) in paths])
         found = await run.io_bound(look_at_disks, lib.database)
         moved, lib.externals, lib.in_disks, lib.far = found
+        lib.near = faraway.list_near(lib.sharing)
         if moved:  # a folder may be under another letter
             paths = lib.con.execute("SELECT path FROM folders WHERE active").fetchall()
             lib.absent = await run.io_bound(find_absent, [Path(path) for (path,) in paths])

@@ -11,6 +11,7 @@ from .backup import find_copy
 from .drives import is_there
 
 BACKUP, TELEVISION = "backup", "disk_last"  # in the settings: where, when, and the last file then
+LEFT = "backup_left"  # what was being copied, if it did not end: see resume.py
 LATER = "remind_after"  # and until when not to say it again
 DAY = 86400
 OLD = {BACKUP: 30 * DAY, TELEVISION: 14 * DAY}  # since the last time, to ask for the disk
@@ -45,6 +46,24 @@ def note(con: sqlite3.Connection, kind: str, place: str = "", last: int | None =
         con.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (kind, json.dumps(told)))
 
 
+def leave_left(con: sqlite3.Connection) -> None:
+    """Do not go on with the copy that was left halfway."""
+    with con:
+        con.execute("DELETE FROM settings WHERE key = ?", (LEFT,))
+
+
+def note_left(con: sqlite3.Connection, left: dict) -> None:
+    """Remember what is being copied, in case that it is cut."""
+    with con:
+        con.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (LEFT, json.dumps(left)))
+
+
+def go_on(con: sqlite3.Connection) -> None:
+    """Go on now with the copy that was left halfway, as the user wants."""
+    if left := db.read_setting(con, LEFT, {}):
+        note_left(con, left | {"stopped": False, "asked": time.time()})
+
+
 def put_off(con: sqlite3.Connection, reminder: Reminder) -> None:
     """Leave it for another day."""
     after = db.read_setting(con, LATER, {}) | {reminder.kind: time.time() + REST}
@@ -52,18 +71,25 @@ def put_off(con: sqlite3.Connection, reminder: Reminder) -> None:
         con.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (LATER, json.dumps(after)))
 
 
+def count_new(con: sqlite3.Connection, last: int) -> int:
+    """Return how many photos have come since the last file that a disk had."""
+    return con.execute(
+        "SELECT COUNT(DISTINCT f.photo_id) FROM files f JOIN folders d ON d.id = f.folder_id"
+        " WHERE d.active AND f.id > ?", (last,),
+    ).fetchone()[0]  # fmt: skip
+
+
 def look(con: sqlite3.Connection) -> Reminder | None:
     """Return what there is to say now. It looks at the disks, so it can take long."""
     after = db.read_setting(con, LATER, {})
     for kind in (BACKUP, TELEVISION):
         last = db.read_setting(con, kind, {})
+        if kind == BACKUP and db.read_setting(con, LEFT, {}):  # it goes on by itself
+            continue
         # Before version 1.36 it was not known which photos were new
         if not last.get("file") or after.get(kind, 0) > time.time():
             continue
-        new = con.execute(
-            "SELECT COUNT(DISTINCT f.photo_id) FROM files f JOIN folders d ON d.id = f.folder_id"
-            " WHERE d.active AND f.id > ?", (last["file"],),
-        ).fetchone()[0]  # fmt: skip
+        new = count_new(con, last["file"])
         place = last.get("place", "")
         # Another disk may have the same letter now
         find = find_copy if kind == BACKUP else is_there

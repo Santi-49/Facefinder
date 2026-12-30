@@ -44,11 +44,26 @@ def _count(photos: int) -> str:
     return f"{photos:,} fotos".replace(",", ".") if photos != 1 else "1 foto"
 
 
-def say(far: list[Far]) -> tuple[str, str]:
+def list_near(sharing: Sharing | None) -> list[str]:
+    """Return the names of the computers of the house that are connected."""
+    pairs = sharing.pairs() if sharing else {}
+    return [pair["name"] for computer, pair in pairs.items() if not sharing.is_off(computer)]
+
+
+def _name(names: list[str]) -> str:
+    rest = len(names) - MOST
+    return ", ".join(names[:MOST]) + (f" y {rest} más" if rest > 0 else "")
+
+
+def say(far: list[Far], near: Iterable[str] = ()) -> tuple[str, str]:
     """Return what is seen, in few words, and what is explained to whoever asks."""
     if not far:
         return "", ""
     far = sorted(far, key=lambda one: -one.photos)  # first those that are missed more
+    if near := list(near):  # only two lines: how to connect them is known, or is in Biblioteca
+        names = [one.name + (f" ({_count(one.photos)})" if one.photos else "") for one in far]
+        on = "Conectado" if len(near) == 1 else "Conectados"
+        return f"{on}: {_name(near)}", f"Sin conectar: {_name(names)}"
     first = far[0]
     if len(far) == 1:
         what = (

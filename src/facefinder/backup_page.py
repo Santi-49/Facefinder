@@ -10,7 +10,7 @@ from pathlib import Path
 
 from nicegui import run, ui
 
-from . import backup, choice, db, folders, remind
+from . import backup, choice, db, externals, folders, remind
 from .backup import BackupError
 from .choose_page import Chooser
 from .disk_page import list_disks
@@ -33,6 +33,7 @@ from .update import restart
 log = logging.getLogger(__name__)
 
 MOST = 100  # names of photos that are told, of those that are not well
+SOON, LOOKING = "Sigue en un momento.", "Mirando lo que falta."  # why it does not go on yet
 LAST = remind.BACKUP  # in the settings, where the last copy is and when it was finished
 
 
@@ -45,6 +46,9 @@ class Copier:
         self._stop = False
         self.done = self.total = 0  # bytes
         self.pace = Pace()
+        self.step, self.step_share = "", 0.0  # what it does, if it is not to copy photos
+        self.before = 0  # bytes that were already there
+        self.plan: backup.Plan | None = None
         self.text = ""  # how it ended
         self.where: Path | None = None  # what was brought back
         self.opens_again = False  # the names wait for that
@@ -55,16 +59,33 @@ class Copier:
         self.found: backup.Check | None = None  # how the copy is
         self.doing = "Copiando"
         self.failed = self.stopped = False  # and whether it was because of a problem, or the user
+        self.alone = False  # nobody has asked for it now: see resume.py
+        self.mended = 0  # those that were damaged when it was read
         self.ended = 0  # how many times, as one may begin and end before the page looks
 
     @property
     def running(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
 
-    def copy(self, plan: backup.Plan, everything: bool) -> None:
-        """Copy what is missing."""
+    def copy(
+        self, plan: backup.Plan, everything: bool, order: dict | None = None, alone: bool = False
+    ) -> None:
+        """Copy what is missing. The order is what was asked for, to go on with it if it is cut."""
+        if self.running:
+            return
         self.place = plan.folder
-        self._start(lambda con: self._copy(con, plan, everything), plan.needed)
+        left = (order or {}) | {"place": str(plan.folder.parent)}
+        self._start(
+            lambda con: self._copy(con, plan, everything, left),
+            plan.had + plan.needed,
+            before=plan.had,
+        )
+        self.alone, self.plan = alone, plan
+
+    def mend(self, found: backup.Check) -> None:
+        """Put back what is not well, without anybody asking for it."""
+        self.repair(found)
+        self.alone = True
 
     def check(self, folder: Path, again: bool = False) -> None:
         """Read the copy whole, to see whether it is well."""
@@ -73,7 +94,9 @@ class Copier:
 
         def work(con) -> None:
             self.total = backup.weigh(folder)
-            self.found = backup.check(con, folder, self._going, again)
+            found = backup.check(con, folder, self._going, again)
+            self.mended = 0 if again else backup.mend(found, con, self._going)
+            self.found = found
 
         self._start(work, 0, "Revisando")
 
@@ -101,15 +124,40 @@ class Copier:
         """Stop. What is copied stays."""
         self._stop = True
 
-    def _start(self, work: Callable, total: int, doing: str = "Copiando") -> None:
+    def _start(self, work: Callable, total: int, doing: str = "Copiando", before: int = 0) -> None:
         if self.running:
             return
         self.doing, self.found = doing, None
-        self.done, self.total, self.text, self.pace = 0, total, "", Pace()
+        self.done, self.total, self.text, self.pace = before, total, "", Pace()
+        self.before, self.plan = before, None
         self._stop, self.where, self.opens_again = False, None, False
-        self.whole_disk = self.failed = self.stopped = False
+        self.whole_disk = self.failed = self.stopped = self.alone = False
+        self.mended, self.step, self.step_share = 0, "", 0.0
         self._thread = threading.Thread(target=self._run, args=(work,), daemon=True)
         self._thread.start()
+
+    def give_up(self, why: str) -> None:
+        """Say why a copy that nobody was looking at cannot be made."""
+        self.doing, self.text, self.failed, self.alone = "Copiando", why, True, True
+        self.stopped = False
+        self.ended += 1
+
+    def _tell(self, step: str, share: float = 0) -> None:
+        self.step, self.step_share = step, share
+
+    @property
+    def detail(self) -> str:
+        """Say how many photos there are, and which ones go now."""
+        if not self.plan or self.step:
+            return ""
+        there = self.plan.there + len(self.plan.outside)
+        text = f"{number(there + self.plan.copied)} de {number(there + len(self.plan.missing))}"
+        text += " fotos y vídeos"
+        if self.plan.now:
+            text += f". Ahora, {self.plan.now[0]}"
+            if rest := len(self.plan.now) - 1:
+                text += f" y {rest} más"
+        return text
 
     def _going(self, size: int) -> None:
         self.done += size
@@ -123,15 +171,19 @@ class Copier:
             work(con)
         except KeyboardInterrupt:
             self.stopped = True
-            self.text = "Parado. Lo copiado se queda, y si vuelves a empezar sigue por donde iba."
+            self.text = "Parado. Lo copiado se queda, y cuando quieras sigue por donde iba."
             if self.doing == "Revisando":
                 self.text = "Parado. No se ha terminado de revisar."
+            elif left := db.read_setting(con, remind.LEFT, {}):
+                remind.note_left(con, left | {"stopped": True})
         except BackupError as error:
             self.failed, self.text = True, str(error)
         except Exception:
             self.failed = True
             log.exception("The backup could not be finished")
-            self.text = "No se ha podido terminar. Vuelve a empezar: sigue por donde iba."
+            self.text = "No se ha podido terminar. Vuelve a empezar."
+            if self.doing == "Copiando":
+                self.text = "Se ha parado. Se vuelve a intentar solo, y sigue por donde iba."
         else:
             if self.after:
                 self.after()
@@ -141,14 +193,25 @@ class Copier:
             self.ended += 1
             con.close()
 
-    def _copy(self, con, plan: backup.Plan, everything: bool) -> None:
+    def _copy(self, con, plan: backup.Plan, everything: bool, left: dict) -> None:
+        root = plan.folder.anchor.upper()
+        disks = externals.list_connected().items()
+        disk = next((one for one, (where, _) in disks if where.upper() == root), "")
+        remind.note_left(con, left | {"disk": disk})
         last = remind.last_file(con)
-        failed = backup.fill(plan, con, self._going, self.bring)
+        failed = backup.fill(plan, con, self._going, self.bring, self._tell)
         self.whole_disk = plan.folder.parent.is_mount()
+        self._tell("Comprobando la copia")
+        found = backup.check(con, plan.folder)
+        fixed = backup.mend(found, con)
+        remind.leave_left(con)
         there = plan.there + len(plan.outside) + len(plan.missing) - failed
         self.text = f"Listo: {count(there, 'foto o vídeo', 'fotos y vídeos')} en ese disco."
         if failed:
             self.text += f" {count(failed, 'no se ha podido leer', 'no se han podido leer')}."
+        if fixed:
+            self.text += f" {count(fixed, 'estaba dañada y se ha', 'estaban dañadas y se han')}"
+            self.text += " vuelto a copiar."
         if plan.away:
             self.text += f" Faltan {number(plan.away)}, de un disco o un ordenador sin conectar."
         elif everything and not failed:
@@ -165,7 +228,7 @@ class Copier:
             )
 
 
-def _when(at: float) -> str:
+def say_when(at: float) -> str:
     days = int((time.time() - at) // 86400)
     return "hoy" if days < 1 else "ayer" if days == 1 else f"hace {number(days)} días"
 
@@ -174,6 +237,35 @@ def copier_of(lib: Library) -> Copier:
     """Return what makes the copies, which goes on without its page."""
     lib.copier = lib.copier or Copier(lib.database)
     return lib.copier
+
+
+def is_soon(lib: Library) -> bool:
+    """Tell whether the copy that was left halfway is about to go on."""
+    return lib.paused.startswith((SOON, LOOKING))
+
+
+def halfway(lib: Library, redraw: Callable[[], object]) -> None:
+    """Say that a copy was not finished, and offer to go on with it."""
+    left = db.read_setting(lib.con, remind.LEFT, {})
+    if not left or copier_of(lib).running:
+        return
+
+    def go_on() -> None:
+        remind.go_on(lib.con)
+        lib.paused = SOON
+        ui.navigate.to("/copia")
+
+    def leave() -> None:
+        remind.leave_left(lib.con)
+        lib.paused = ""
+        redraw()
+
+    with ui.element("div").classes("place gap"):
+        text = lib.paused or f"En {left['place']}"
+        html(f"<b>La copia está a medias</b><small role=status>{escape(text)}</small>")
+        if not is_soon(lib):
+            button("Seguir", go_on, "main")
+        button("Olvidarla", leave, "plain")
 
 
 def backup_section(lib: Library) -> None:
@@ -185,9 +277,18 @@ def backup_section(lib: Library) -> None:
     ), "h2").classes("gap")  # fmt: skip
     with ui.element("div").classes("row").style("margin:14px 0"):
         button("Preparar un disco", lambda: ui.navigate.to("/disco"))
+    ours = [disk for disk in lib.externals if disk.copy]  # they say it themselves
+    left = db.read_setting(lib.con, remind.LEFT, {})
+    if left and not any(externals.is_in(left["place"], disk) for disk in ours):
+        halfway(lib, lambda: ui.navigate.to("/biblioteca"))
+    copier = copier_of(lib)
+    if copier.running and any(externals.is_in(copier.place, disk) for disk in ours):
+        return
     last = db.read_setting(lib.con, LAST, {})
+    if last and any(externals.is_in(last["place"], disk) for disk in ours):
+        return
     if last or copier_of(lib).running:
-        text = f"La última completa, {_when(last['at'])}, en {last['place']}" if last else ""
+        text = f"La última completa, {say_when(last['at'])}, en {last['place']}" if last else ""
         if copier_of(lib).running:
             text = "Se está copiando"
         with ui.element("div").classes("place"):
@@ -233,6 +334,8 @@ def backup_page(
         if asked != (place, whole, chosen):  # it was changed meanwhile
             return
         plan, quick, looking, problem = found, state, False, "" if found else said
+        if found:  # there may already be one in another folder of the disk
+            place = found.folder.parent
         section.refresh()
 
     async def again() -> None:
@@ -256,7 +359,7 @@ def backup_page(
 
     def begin() -> None:
         copier.bring = lib.media.away
-        copier.copy(plan, not chosen)
+        copier.copy(plan, not chosen, {"whole": whole, "photos": chosen and chosen[1]})
         section.refresh()
 
     def what() -> None:
@@ -374,6 +477,10 @@ def backup_page(
         html("La copia tiene algo que mirar" if bad else "La copia está bien", "h2").classes("gap")
         if not bad:
             html(f"{seen}, como los dejaste.", "p").classes("mute").props("role=status")
+        if copier.mended:
+            html(f"{count(copier.mended, 'estaba dañada y se ha', 'estaban dañadas y se han')}"
+                 " vuelto a copiar. Si pasa más veces, cambia de disco.", "p").style(
+                "margin-top:14px")  # fmt: skip
         for kind, one, more, why in (
             (backup.MISSING, "falta", "faltan", "Se han borrado de la copia."),
             (backup.DAMAGED, "está dañada", "están dañadas",
@@ -448,13 +555,20 @@ def backup_page(
             elif copier.where:
                 button("Usar estas fotos", use, "main")
             else:
-                button("Vale", forget, "main")
+                if copier.stopped and copier.doing == "Copiando":
+                    button("Seguir", resume, "main")
+                button("Vale", forget, "plain" if copier.stopped else "main")
                 if copier.whole_disk and lib.saver:
                     button("Usarlo también en la tele", for_television)
                     html(info(
                         "Eliges con una búsqueda qué puede enseñar la tele de esta copia. Las fotos"
                         " no se repiten."
                     ), "span")  # fmt: skip
+
+    def resume() -> None:
+        remind.go_on(lib.con)
+        lib.paused = SOON
+        forget()
 
     def for_television() -> None:
         forget()
@@ -485,6 +599,7 @@ def backup_page(
         elif copier.found:
             checked(copier.found)
         elif places:
+            halfway(lib, section.refresh)
             what()
             where()
             if place:
@@ -541,7 +656,7 @@ def backup_page(
 
     async def tick() -> None:
         nonlocal seen, disks
-        now = copier.running, copier.text, copier.ended
+        now = copier.running, copier.text, copier.ended, lib.paused
         if now != seen:
             seen = now
             section.refresh()

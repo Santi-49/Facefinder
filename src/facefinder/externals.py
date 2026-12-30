@@ -41,6 +41,11 @@ class External:
     copy: bool = False  # whether it also has a backup of Facefinder
 
 
+def is_in(place: Path | str | None, disk: External) -> bool:
+    """Tell whether something is in a disk, by the letter that it has now."""
+    return bool(place) and Path(place).anchor.upper() == disk.root.upper()
+
+
 def list_connected() -> dict[str, tuple[str, str]]:
     """Return the disks that can be unplugged and are here: where each one is and its name."""
     if sys.platform != "win32":
