@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.58.0](https://github.com/Santi-49/Facefinder/compare/v1.57.1...v1.58.0) (2026-12-30)
+
+
+### Features
+
+* the settings are in cards, and each page says at once what matters ([0445187](https://github.com/Santi-49/Facefinder/commit/0445187e914410d3863ce510786e8b1c39123513))
+
+
+### Bug Fixes
+
+* the crossed out cloud is not red any more ([ef6394e](https://github.com/Santi-49/Facefinder/commit/ef6394ed45407800b1d630a277db2e74ed454247))
+* the options of the settings fit in a narrow window ([384fddb](https://github.com/Santi-49/Facefinder/commit/384fddbd2e3a09298aa1fc26addd661f727ea6a6))
+
+
+### Performance Improvements
+
+* the computers of the house only tell each other what is new ([45efd6b](https://github.com/Santi-49/Facefinder/commit/45efd6b3473858d3d9f38b9ea0eef6defaeba7fa))
+
+
+### Documentation
+
+* what is kept, and how it is shared ([8472a08](https://github.com/Santi-49/Facefinder/commit/8472a08e058572e00b6c6c15a9897469f5ea38a4))
+
 ## [1.57.1](https://github.com/Santi-49/Facefinder/compare/v1.57.0...v1.57.1) (2026-12-30)
 
 
