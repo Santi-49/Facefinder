@@ -171,6 +171,7 @@ def test_a_copy_cut_while_it_renames_misses_nothing(con, two, index, drive):
     (two / "a.png").rename(two / "renamed.png")
     index()
     backup.fill(backup.look(con, drive), con)
+    (drive / FOLDER / backup.LIST).unlink()  # Windows does not write over what is hidden
     (drive / FOLDER / backup.LIST).write_bytes(before)  # it had no time to write it
     backup.fill(backup.look(con, drive), con)
     assert not backup.check(con, drive / FOLDER, lambda size: None).problems
@@ -197,7 +198,7 @@ def test_in_any_order_each_photo_is_what_its_file_has(con, two, index, seed):
             elif act == "spoil":
                 one.write_bytes(b"spoilt")
             elif act == "hide":
-                one.rename(one.with_name("." + one.name.lstrip(".")))
+                one.replace(one.with_name("." + one.name.lstrip(".")))
             elif act == "move" and not other.exists():
                 other.parent.mkdir(parents=True, exist_ok=True)
                 one.rename(other)
