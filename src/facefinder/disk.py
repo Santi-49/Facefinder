@@ -207,10 +207,10 @@ def look(disk: Path, saver: Saver) -> Plan:
     if folder.exists() and any(folder.iterdir()) and not _is_ours(folder):
         raise DiskError(f"En {folder} hay cosas que no son de Facefinder. No se toca nada.")
     wanted = list_wanted(saver)
-    there = {  # an empty one is from when the power was cut
+    there = {
         path.name: path
         for path in folder.glob("photos/*/*")
-        if COPY.fullmatch(path.name) and path.stat().st_size
+        if COPY.fullmatch(path.name) and _is_whole(path)
     }
     copied = _find_copied(disk, saver)
     # A new television has not said yet whether it can, and there everything would be twice
@@ -309,12 +309,20 @@ def _take_out(old: list[Path], tell: Callable[[str, float], None]) -> None:
     tell("", 0)
 
 
+def _is_whole(copy: Path) -> bool:
+    """Tell whether a copy is there. An empty one is from when the power was cut."""
+    try:
+        return copy.stat().st_size > 0
+    except OSError:
+        return False
+
+
 def write_list(plan: Plan, saver: Saver) -> None:
     """Write what the television needs to choose and show the copies that are there."""
     there = {
         name: photo
         for name, photo in plan.wanted.items()
-        if name in plan.own or _place(plan.folder, name).exists()
+        if name in plan.own or _is_whole(_place(plan.folder, name))
     }
     told = merge(_read_list(plan.folder), describe(there, saver), saver)
     disk = plan.folder.parents[len(OURS.parts) - 1]
@@ -325,7 +333,7 @@ def write_list(plan: Plan, saver: Saver) -> None:
         one = {key: value for key, value in one.items() if key != "original"}
         if original and (disk / original).exists():
             photos.append(one | {"original": original})
-        elif (plan.folder / one["file"]).exists():
+        elif _is_whole(plan.folder / one["file"]):
             photos.append(one)
     told["photos"] = photos
     _write(plan.folder / LIST, json.dumps(told, ensure_ascii=False).encode())

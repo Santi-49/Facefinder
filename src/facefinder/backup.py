@@ -27,7 +27,7 @@ from uuid import uuid4
 from . import cloud, config, db, move, sync, vault
 from .drives import hide, is_file, is_folder, is_there, settle
 from .folders import clean_name, is_theirs
-from .index import SKIPPED, list_files
+from .index import EXTENSIONS, SKIPPED, list_files
 from .nearby import computer_name
 from .rhythm import FIRST, LEVELS, Rhythm
 
@@ -66,6 +66,7 @@ OURS = (
     "disks_left",
 )
 
+HALVES = ".part", ".new"  # how a photo ends while it is not whole
 LOOKED = 200  # photos looked at each time that it is told how it goes
 
 Tell = Callable[..., None]  # it is told what is done, if it is not to copy photos, and how far
@@ -94,6 +95,7 @@ class Plan:
     missing: list[Item] = field(default_factory=list)
     there: int = 0
     outside: dict[str, str] = field(default_factory=dict)  # already in the disk, out of the copy
+    dates: dict[str, int] = field(default_factory=dict)  # of those, when they were compared
     only_here: int = 0  # of those, the ones that this program uses: there is no other copy
     away: int = 0  # their disk is not connected
     needed: int = 0  # bytes
@@ -147,7 +149,8 @@ def _same(one: Path, other: Path) -> bool:
 
 def _read_list(folder: Path) -> dict:
     """Return what is known of a copy. Without it, the files are compared again."""
-    empty = {"roots": {}, "files": {}, "outside": {}, "ignored": {}, "rhythm": {}}
+    names = ("roots", "files", "outside", "dates", "ignored", "rhythm")
+    empty: dict[str, dict] = {name: {} for name in names}
     try:
         found = json.loads((folder / LIST).read_text("utf-8"))
         return empty | {key: value for key, value in found.items() if isinstance(value, dict)}
@@ -271,7 +274,7 @@ def look(
     place = folder.parent
     listed = _read_list(folder)
     plan = Plan(folder, roots=dict(listed["roots"]))
-    copied = list_files(folder / PHOTOS)[0] if is_folder(folder / PHOTOS) else {}
+    copied = list_files(folder / PHOTOS, whole=True)[0] if is_folder(folder / PHOTOS) else {}
     there = {path.casefold(): (path, size) for path, (size, _) in copied.items()}
     for path, state in listed["ignored"].items():  # the user does not want them back
         if state == MISSING and path in listed["files"]:
@@ -317,8 +320,10 @@ def look(
         With thousands of photos, opening all of them to compare took minutes.
         """
         before = listed["outside"].get(target, "")
-        if before and sizes.get(before) == file.size:
-            return place / before  # it was compared the last time
+        if before and sizes.get(before) == file.size:  # it was compared the last time
+            if listed["dates"].get(target, file.mtime) == file.mtime:
+                return place / before
+            return place / before if _is_same(file, place / before) else None
         name = PurePosixPath(file.path).name.casefold()
         some = named.get((file.size, name), [])  # exFAT only knows the even seconds
         return next((path for path, mtime in some if abs(mtime - file.mtime) <= 2), None)
@@ -383,6 +388,7 @@ def look(
             )
         if found:
             plan.outside[target] = found.relative_to(place).as_posix()
+            plan.dates[target] = file.mtime
             plan.had += file.size
             continue
         there[target.casefold()] = target, -1  # nobody else can have that name
@@ -403,10 +409,18 @@ def fill(
     listed = _read_list(folder)
     listed["roots"] |= plan.roots
     listed["outside"] |= plan.outside
-    listed["files"] = plan.noted | listed["files"]
+    listed["dates"] |= plan.dates
+    # It was cut while it renamed: they are already there with the new name
+    renamed = {entry[2] for entry in plan.noted.values() if entry[2]}
+    listed["files"] = plan.noted | {
+        path: entry
+        for path, entry in listed["files"].items()
+        if entry[2] not in renamed or path in plan.noted or is_there(_long(folder / PHOTOS / path))
+    }
     failed = 0
     try:
         (folder / PHOTOS).mkdir(parents=True, exist_ok=True)
+        _clear(folder / PHOTOS)
         _explain(folder)
         _write_list(folder, listed)
         if first := not _names_file(con, folder).exists():  # if it is cut, better with some names
@@ -432,6 +446,16 @@ def fill(
         if is_folder(folder):
             _write_list(folder, listed)
     return failed
+
+
+def _clear(photos: Path) -> None:
+    """Delete the halves that are left when the computer is switched off while it copies."""
+    for place, _, names in os.walk(photos):
+        for name in names:
+            first, end = os.path.splitext(name)
+            if end in HALVES and os.path.splitext(first)[1].lower() in EXTENSIONS:
+                with contextlib.suppress(OSError):
+                    _long(Path(place, name)).unlink()
 
 
 def _move_all(plan: Plan, listed: dict, going: Going, tell: Tell) -> dict[str, str]:
@@ -741,7 +765,7 @@ def _is_other_day(one: int, other: int) -> bool:
 
 def weigh(folder: Path) -> int:
     """Return how many bytes have to be read to check a copy."""
-    return sum(size for size, _ in list_files(folder / PHOTOS)[0].values())
+    return sum(size for size, _ in list_files(folder / PHOTOS, whole=True)[0].values())
 
 
 def check(
@@ -756,7 +780,7 @@ def check(
     listed = _read_list(folder)
     found = Check(folder)
     sources = _find_sources(con, listed)
-    there = list_files(folder / PHOTOS)[0] if is_folder(folder / PHOTOS) else {}
+    there = list_files(folder / PHOTOS, whole=True)[0] if is_folder(folder / PHOTOS) else {}
     if listed["files"] and not is_folder(folder):
         raise BackupError("El disco se ha desconectado. Conéctalo y vuelve a empezar.")
     for path, (size, modified, digest) in listed["files"].items():
@@ -978,7 +1002,7 @@ class Return:
 
 
 def _all_of(folder: Path) -> Iterator[tuple[Path, str]]:
-    for path in sorted(list_files(folder / PHOTOS)[0]):
+    for path in sorted(list_files(folder / PHOTOS, whole=True)[0]):
         yield folder / PHOTOS / path, path
     for target, path in _read_list(folder)["outside"].items():
         yield folder.parent / path, target
@@ -1030,6 +1054,8 @@ def bring_back(plan: Return, con: sqlite3.Connection, going: Going = lambda size
         return False
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     partial = config.DATA_DIR / "faces-recovered.db"
+    for end in ("", "-wal", "-shm", "-journal"):  # of one that was cut
+        partial.with_name(partial.name + end).unlink(missing_ok=True)
     if vault.is_sealed(names[-1]):
         try:
             vault.unseal_file(con, names[-1], partial)

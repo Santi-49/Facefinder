@@ -78,7 +78,8 @@ def _go_on(partial: Path, asset: dict, going: Callable[[float], None]) -> None:
     size, notes = asset["size"], partial.with_suffix(".done")
     done: set[int] = set()
     if partial.exists() and partial.stat().st_size == size and notes.exists():
-        done = {int(one) for one in notes.read_text("ascii").split()}
+        # Without power it may be left with anything inside. What is wrong is seen at the end
+        done = {int(one) for one in notes.read_bytes().split() if one.isdigit()}
     else:
         with partial.open("wb") as target:
             target.truncate(size)
