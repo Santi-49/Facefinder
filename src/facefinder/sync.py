@@ -59,6 +59,13 @@ MORE = (
     "trip_photo",
     "disk_name",
 )  # what is not about one person or face
+# What is said of a trip: where it is in the settings, by trip, and how its card calls it
+ABOUT_TRIPS = {
+    "trip_name": ("trip_names", "name"),
+    "trip_label": ("trip_labels", "is"),
+    "trip_cover": ("trip_covers", "photo"),
+    "trip_made": ("trips_made", "name"),
+}
 # What was chosen for the television, the same from any computer. Not the folders, nor the keys
 CHOICES = (
     "years", "trips", "everything", "seconds", "memory", "calm", "pairs", "pairs_every",
@@ -180,6 +187,11 @@ class Ask(NamedTuple):
     uid: str
     name: str
     other: str
+
+
+def identity(con: sqlite3.Connection) -> str:
+    """Return what this computer is called in the cards. It is another one if it begins again."""
+    return _get(con, "sync_id", "")
 
 
 def turn_on(con: sqlite3.Connection) -> None:
@@ -658,20 +670,15 @@ def _read_more(con: sqlite3.Connection) -> dict[tuple[str, str], object]:
         ]
     if wrong := read_setting(con, "not_trips", []):
         found["trips", "wrong"] = sorted(wrong)
-    names = read_setting(con, "trip_names", {})
-    found |= {("trip_name", key): {"name": name} for key, name in names.items()}
+    for kind, (setting, field) in ABOUT_TRIPS.items():
+        some = read_setting(con, setting, {})
+        found |= {(kind, key): {field: said} for key, said in some.items()}
     for one in read_setting(con, "televisions", []):
         if not one["id"]:  # it was never seen since they are remembered: only its address is known
             continue
         found["television", one["id"]] = {k: one.get(k, "") for k in ("ip", "name", "network")}
     for key, one in read_setting(con, "disk_names", {}).items():
         found["disk_name", key] = {"name": one["name"], "gone": one["gone"]}
-    labels = read_setting(con, "trip_labels", {})
-    found |= {("trip_label", key): {"is": some} for key, some in labels.items()}
-    covers = read_setting(con, "trip_covers", {})
-    found |= {("trip_cover", key): {"photo": digest} for key, digest in covers.items()}
-    made = read_setting(con, "trips_made", {})
-    found |= {("trip_made", key): {"name": name} for key, name in made.items()}
     rows = con.execute(
         "SELECT p.hash, t.trip FROM trip_photos t JOIN photos p ON p.id = t.photo_id"
         " WHERE p.hash NOTNULL"
@@ -804,18 +811,13 @@ def _show_more(con: sqlite3.Connection, here: dict[str, int]) -> None:
                 for family in value or []
             ]  # fmt: skip
             _set(con, "families", json.dumps([f for f in families if f["people"]]))
-        elif record.kind == "trip_name":
-            names = read_setting(con, "trip_names", {})
-            names.pop(record.key, None)
+        elif record.kind in ABOUT_TRIPS:
+            setting, field = ABOUT_TRIPS[record.kind]
+            some = read_setting(con, setting, {})
+            some.pop(record.key, None)
             if value:
-                names[record.key] = str(value["name"])
-            _set(con, "trip_names", json.dumps(names))
-        elif record.kind == "trip_label":
-            labels = read_setting(con, "trip_labels", {})
-            labels.pop(record.key, None)
-            if value:
-                labels[record.key] = value["is"]
-            _set(con, "trip_labels", json.dumps(labels))
+                some[record.key] = value[field]
+            _set(con, setting, json.dumps(some))
         elif record.kind == "television":
             if value and not _is_place(value.get("ip")):
                 continue
@@ -828,18 +830,6 @@ def _show_more(con: sqlite3.Connection, here: dict[str, int]) -> None:
                 called = read_setting(con, "disk_names", {})
                 called[record.key] = {"name": str(value["name"])[:40], "gone": value["gone"]}
                 _set(con, "disk_names", json.dumps(called))
-        elif record.kind == "trip_cover":
-            covers = read_setting(con, "trip_covers", {})
-            covers.pop(record.key, None)
-            if value:
-                covers[record.key] = str(value["photo"])
-            _set(con, "trip_covers", json.dumps(covers))
-        elif record.kind == "trip_made":
-            made = read_setting(con, "trips_made", {})
-            made.pop(record.key, None)
-            if value:
-                made[record.key] = str(value["name"])
-            _set(con, "trips_made", json.dumps(made))
         elif record.kind == "trip_photo":
             where = "photo_id = (SELECT id FROM photos WHERE hash = ?)"
             digest = bytes.fromhex(record.key)
