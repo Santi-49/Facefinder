@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.55.0](https://github.com/Santi-49/Facefinder/compare/v1.54.0...v1.55.0) (2026-12-30)
+
+
+### Features
+
+* a page with all the devices of the house, and clouds that tell the truth at any moment ([1af677f](https://github.com/Santi-49/Facefinder/commit/1af677fa4f89c8a67ff5ec5e00c35e660a5a0828))
+
 ## [1.54.0](https://github.com/Santi-49/Facefinder/compare/v1.53.1...v1.54.0) (2026-12-30)
 
 
