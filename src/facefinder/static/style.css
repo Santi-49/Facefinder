@@ -237,7 +237,7 @@ body:has(.bar:not(.note)) .bar.note { bottom: 98px; } body:has(.bar:not(.note)) 
 /* Processing */
 .work { max-width: 860px; } .work p + p { margin-top: 8px; }
 .meter { height: 14px; border-radius: 7px; background: var(--soft); overflow: hidden; margin: 26px 0 12px; }
-.meter i { display: block; height: 100%; background: var(--accent); transition: width .6s; }
+.meter i { display: block; height: 100%; background: var(--accent); transition: width .6s; } .meter.busy i { animation: busy 1.6s ease-in-out infinite alternate; } @keyframes busy { to { margin-left: 70%; } }
 .coverage { display: grid; grid-template-columns: repeat(auto-fit, minmax(30px, 1fr)); gap: 3px; margin-top: 16px; }
 .coverage div { text-align: center; font-size: 13px; color: var(--mute); }
 .coverage i { display: block; height: 96px; border-radius: 4px; margin-bottom: 6px; background: linear-gradient(to top, var(--accent) calc(var(--done) * 1%), var(--soft) 0); }
@@ -329,7 +329,7 @@ body:has(.bar:not(.note)) .bar.note { bottom: 98px; } body:has(.bar:not(.note)) 
 .bone-line { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); }
 .bone-saver { display: grid; grid-template-columns: minmax(0, 735px) minmax(0, 1fr); gap: 32px; align-items: start; } .bone-saver > span { display: grid; gap: 14px; } .bone-next { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @media (max-width: 800px) { .bone-cards, .bone-saver { grid-template-columns: 1fr; } .bone-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); } }
-@keyframes going { to { opacity: .55; } } @media (prefers-reduced-motion: reduce) { .bones i { animation: none; } }
+@keyframes going { to { opacity: .55; } } @media (prefers-reduced-motion: reduce) { .bones i, .meter.busy i { animation: none; } }
 a.who { color: inherit; text-decoration: none; }
 .more-menu, .family-menu { padding: 8px; border-radius: 14px; background: var(--bg) !important; color: var(--ink); border: 1px solid var(--line); box-shadow: 0 8px 30px rgb(0 0 0 / .2); }
 .more-menu p { max-width: 260px; margin: 6px 14px 8px; font-size: 15px; }

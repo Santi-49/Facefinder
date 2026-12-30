@@ -2,6 +2,7 @@
 
 import asyncio
 import shutil
+from collections.abc import Callable
 from html import escape
 from pathlib import Path
 
@@ -12,8 +13,8 @@ from .backup import BackupError
 from .backup_page import copier_of
 from .choose_page import Chooser
 from .disk_page import SOME, Filler, has_exfat, list_disks
-from .disk_page import _size as write_size
 from .eject import eject_button
+from .pace import meter, write_size
 from .shell import (
     Library,
     ask_folder,
@@ -54,6 +55,7 @@ def drive_page(
     opened = "tv" if there_already else ""  # for which of them the photos are being chosen
     looked = 0, 0  # photos, while it sees what there is in the disk, and how many there are
     looking: ui.element | None = None  # where that is said
+    going: Callable[[], None] | None = None  # brings up to date what is being copied
     at_once = False  # whether to begin as soon as it is known
     asked = 0  # so that only the last thing that was asked is told
     weights: dict[str, tuple[int, int]] = {}  # how many photos of each, and their bytes
@@ -118,7 +120,7 @@ def drive_page(
             finally:
                 con.close()
 
-        def going(done: int, total: int) -> None:
+        def note(done: int, total: int) -> None:
             nonlocal looked
             if mine != asked:  # something else was chosen meanwhile
                 raise KeyboardInterrupt
@@ -129,7 +131,7 @@ def drive_page(
             try:
                 photos = choice.find_for_copy(con, ours)
                 near = lib.sharing.list_near() if lib.sharing else set()
-                return backup.look(con, where, photos=photos, near=near, going=going)
+                return backup.look(con, where, photos=photos, near=near, going=note)
             except KeyboardInterrupt:
                 return None
             finally:
@@ -366,24 +368,16 @@ def drive_page(
             ), "p").style("margin-top:10px")  # fmt: skip
         return True
 
-    def progress(name: str, done: str, share: float, stop) -> None:
-        with ui.element("div").classes("place gap"):
-            html(f"<b>{name}</b><small role=status>{done}</small>")
-            button("Parar", stop)
-        html(f'<i style="width:{100 * share:.1f}%"></i>').classes("meter")
-        html("Puedes seguir usando Facefinder. No desconectes el disco.", "p").classes("mute")
-
     @ui.refreshable
     def section() -> None:
+        nonlocal going
+        going = None
         if copier.running:
-            text = f"{write_size(copier.done)} de {write_size(copier.total)}"
-            share = copier.done / copier.total if copier.total else 0
-            progress("Guardando tus fotos", text, share, copier.stop)
-            return
-        if filler and filler.running:
-            text = f"{number(filler.done)} de {number(filler.total)} fotos"
-            share = filler.done / filler.total if filler.total else 0
-            progress("Preparando las de la tele", text, share, filler.stop)
+            going = meter("Guardando tus fotos", copier)
+        elif filler and filler.running:
+            going = meter("Preparando las de la tele", filler, in_bytes=False)
+        if going:
+            html("Puedes seguir usando Facefinder. No desconectes el disco.", "p").classes("mute")
             return
         said = [text for text in (copier.text, filler and filler.text) if text]
         if said:
@@ -418,13 +412,15 @@ def drive_page(
 
     async def tick() -> None:
         nonlocal disks, seen, in_it
+        if going:
+            going()
         if looking:
             looking.set_content(say_looked())
         # In another thread, as it may be choosing among all the photos
         in_it = await run.io_bound(look_in_television)
         now = (
-            copier.running, copier.done // 10_000_000, copier.text,
-            *((filler.running, filler.done // 5, filler.text) if filler else ()),
+            copier.running, copier.text,
+            *((filler.running, filler.text) if filler else ()),
             bool(there()),
         )  # fmt: skip
         found = await run.io_bound(list_disks) if not (place or copier.running) else disks
