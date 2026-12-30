@@ -58,6 +58,7 @@ from .about import about_page
 from .atlas import map_page
 from .backup_page import LAST, backup_page
 from .cast import CastError, clean_id, explain_notice, is_ready, open_app
+from .copies import copies_section
 from .db import read_setting
 from .drive_page import drive_page
 from .fetch import Fetcher
@@ -225,12 +226,12 @@ def build(lib: Library) -> None:
     async def journey(cual: str = "") -> None:
         await trip_page(lib, cual)
 
-    @ui.page("/procesar", title="Procesar")
+    @ui.page("/procesar", title="Actividad")
     def processing() -> None:
         if not list_folders(lib.con):
-            pages.welcome_page(lib, "Procesar")
+            pages.welcome_page(lib, "Actividad")
             return
-        pages.processing_page(lib)
+        pages.activity_page(lib, copies_section)
 
     @ui.page("/biblioteca", title="Biblioteca")
     def library() -> None:

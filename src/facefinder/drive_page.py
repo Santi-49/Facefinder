@@ -8,7 +8,7 @@ from pathlib import Path
 
 from nicegui import background_tasks, run, ui
 
-from . import backup, choice, db, disk
+from . import backup, choice, db, disk, idle
 from .backup import BackupError
 from .backup_page import copier_of
 from .choose_page import Chooser
@@ -380,7 +380,7 @@ def drive_page(
         elif filler and filler.running:
             going = meter("Preparando las de la tele", filler, in_bytes=False)
         if going:
-            html("Puedes seguir usando Facefinder. No desconectes el disco.", "p").classes("mute")
+            html(f"No desconectes el disco. {idle.explain_awake()}", "p").classes("mute")
             return
         said = [text for text in (copier.text, filler and filler.text) if text]
         if said:

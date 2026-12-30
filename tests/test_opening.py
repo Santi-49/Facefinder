@@ -217,19 +217,41 @@ def test_the_corner_tells_all_that_goes_on(tmp_path):
     assert list_tasks(lib) == [], "it takes a moment"
     work.state = "indexing"
     assert [task.text for task in list_tasks(lib)] == ["Procesando, 30 %"]
-    assert list_tasks(lib)[0].detail == "Procesando, 30 %. Falta 1 minuto"
+    assert list_tasks(lib)[0].detail == (
+        "Procesando tus fotos\n30 %: 30 de 100 fotos y vídeos\nFalta 1 minuto, más o menos"
+    )
     lib.copier = SimpleNamespace(running=True, doing="Copiando", done=0, total=200, pace=pace)
-    assert [task.text for task in list_tasks(lib)] == ["Copia, preparando", "Procesando, 30 %"]
+    assert [task.text for task in list_tasks(lib)] == ["Procesando, 30 %", "Copia, preparando"]
     lib.copier.done = 100
-    first = list_tasks(lib)[0]
-    assert (first.text, first.share, first.address) == ("Copia, 50 %", 0.5, "/copia")
-    assert first.detail == "Copia, 50 %. Faltan 40 minutos"
+    first = list_tasks(lib)[1]
+    assert (first.text, first.share, first.kind) == ("Copia, 50 %", 0.5, "copy")
+    assert first.detail == (
+        "Guardando la copia de seguridad\n50 %: 0 MB de 0 MB\nFaltan 40 minutos, más o menos"
+    )
     lib.copier.running = False
     lib.filler = SimpleNamespace(running=True, done=1, total=4, pace=pace)
     work.state = "sharing"
     lib.sending = lambda: "Enviando a Ana"
     told = [task.text for task in list_tasks(lib)]
-    assert told == ["Disco de la tele, 25 %", "Sincronizando, faltan 30", "Enviando a Ana"]
+    assert told == ["Sincronizando, faltan 30", "Enviando a Ana", "Disco de la tele, 25 %"]
+
+
+def test_the_corner_has_a_ring_for_each_kind_and_words_only_with_one():
+    from facefinder.shell import Task, write_status
+
+    idle = Task("process", "Todo al día", 1)
+    assert write_status([], idle).count("ring") == 1 and "Todo al día</span>" in write_status(
+        [], idle
+    )
+    copy, sync = (
+        Task("copy", "Copia, 50 %", 0.5, "Copia, 50 %. Faltan 2 horas"),
+        Task("sync", "A <b>"),
+    )
+    one = write_status([copy], idle)
+    assert ">Copia, 50 %</span>" in one and "Faltan 2 horas" in one and "#copy" in one
+    two = write_status([copy, sync, sync], idle)
+    assert two.count("<a ") == 2 and "</span><span>" not in two and "ring busy" in two
+    assert "<b>" not in two
 
 
 def test_the_page_that_explains_everything_names_things_that_exist():
