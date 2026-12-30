@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.57.1](https://github.com/Santi-49/Facefinder/compare/v1.57.0...v1.57.1) (2026-12-30)
+
+
+### Performance Improvements
+
+* share, look at the disks and read the folders with much less work ([721c451](https://github.com/Santi-49/Facefinder/commit/721c45101bc29d4a78fc1c793df237b629ad29b4))
+
 ## [1.57.0](https://github.com/Santi-49/Facefinder/compare/v1.56.0...v1.57.0) (2026-12-30)
 
 
