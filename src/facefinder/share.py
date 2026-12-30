@@ -320,7 +320,9 @@ class Sharing:
         self._known: dict[str | None, tuple[float, Known]] = {}  # what each one may know
         self._keeps: set[str] = set()  # those whose version does not pass on what is only for it
         self._writers = ThreadPoolExecutor(8)  # thousands of small files
-        self._names = threading.Lock()  # only one exchange at a time
+        # Only one writes or reads what is told at a time. It is not kept while another one answers,
+        # as three that asked each other in a ring would all wait
+        self._names = threading.Lock()
         self._last: dict[str, tuple[str, str]] = {}
         self._news = News()  # what each one already has
         self._decided: dict[str, tuple[float, tuple[str, str]]] = {}  # the same, only of people
@@ -1146,7 +1148,8 @@ class Sharing:
                     changes = sync.read_message(con, message, computer=computer)
                     self._news.heard(computer, message)
                     answer = sync.write_message(con, self._who(computer))
-                    answer = self._news.reply(computer, message, answer)
+                    marks = {"mark": sync.mark(con), "decided": sync.mark(con, decided=True)}
+                    answer = self._news.reply(computer, message, answer) | marks
             except sync.SyncError as error:
                 raise HTTPException(400, str(error)) from None
             finally:
@@ -2090,7 +2093,11 @@ class Sharing:
         self._pictured = done
 
     def _exchange(self, con: sqlite3.Connection, computer: str, pair: dict) -> bool:
-        """Tell each other the names and the corrections, if there is anything new."""
+        """Tell each other the names and the corrections, if there is anything new.
+
+        If something else came meanwhile, from the user or from a third computer, what is noted is
+        how it was before. So it is seen as different, and it is told in the next round.
+        """
         with self._names:
             marks = sync.mark(con), pair["mark"]
             if self._last.get(computer) == marks:
@@ -2101,15 +2108,20 @@ class Sharing:
             if before == decided and time.monotonic() - at < CALM:
                 return False
             message = sync.write_message(con, self._who(computer))
+            ours, decided_here = sync.mark(con), sync.mark(con, decided=True)
             message, asked = self._news.ask(computer, str(pair.get("session", "")), message)
-            answer = self._ask(pair, "names", {"message": message})["message"]
+        answer = self._ask(pair, "names", {"message": message})["message"]
+        now = answer if "mark" in answer else self._ask(pair, "mark")  # an older version
+        with self._names:
+            alone = sync.mark(con) == ours
             changes = sync.read_message(con, answer, computer=computer)
             self._news.answered(asked, answer)
-            now = self._ask(pair, "mark")
             pair["mark"] = now["mark"]
-            self._last[computer] = sync.mark(con), pair["mark"]
+            if alone and not sync.is_behind(con):  # all that there is of new came from there
+                ours, decided_here = sync.mark(con), sync.mark(con, decided=True)
+            self._last[computer] = ours, pair["mark"]
             self.agreed[computer] = time.time()
-            decided = sync.mark(con, decided=True), now.get("decided", now["mark"])
+            decided = decided_here, now.get("decided", now["mark"])
             self._decided[computer] = time.monotonic(), decided
         return changes.decided
 
