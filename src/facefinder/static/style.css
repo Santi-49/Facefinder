@@ -679,7 +679,7 @@ h3.group { margin: 22px 0 8px; font-size: 17px; font-weight: 600; }
 .card.set > h2 + .nicegui-html, .card.set > h2 { font-size: 20px; }
 .setup .card { margin-top: 14px; } .setup .card > h2 { margin: 14px 0 6px; font-size: 20px; } .setup .place .switch { flex: none; } .setup .place .field { max-width: 260px; }
 .setup .tip { margin: 16px 0 12px; } .setup .tip summary { color: var(--ink); }
-@media (max-width: 760px) { .setup .place .switch { flex-wrap: wrap; } }
+@media (max-width: 760px) { .setup .place .switch { flex: 0 1 auto; flex-wrap: wrap; max-width: 100%; } }
 .steps.one { padding: 4px 22px; } .steps.one .row { flex-wrap: nowrap; } .steps.one .row > div { flex: 1; } .steps.one a { display: block; padding: 10px 0; color: var(--ink); font-weight: 600; text-decoration: none; } .steps.one a::before { content: "Solo falta: "; color: var(--mute); font-weight: 400; }
 .activity-now { margin: 4px 0 0; color: var(--mute); }
 .naming { scroll-margin-top: 90px; }
