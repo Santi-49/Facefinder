@@ -10,7 +10,7 @@ import secrets
 import sqlite3
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from inspect import isawaitable
 
@@ -20,11 +20,16 @@ log = logging.getLogger(__name__)
 
 OFF = "notices_off"  # in the settings: the groups, and the kinds, that the user does not want
 SAID = "notices_said"  # and when each of the ideas was told for the last time
-TASKS, IDEAS = "tasks", "ideas"
-KINDS = {"process": "las fotos sin procesar", "name": "poner nombres", "bring": "los discos"}
+TASKS, IDEAS, MEMORIES = "tasks", "ideas", "memories"
+ON = "notices_on"  # in the settings too: the groups that are off until the user wants them
+KINDS = {
+    IDEAS: {"process": "las fotos sin procesar", "name": "poner nombres", "bring": "los discos"},
+    MEMORIES: {"today": "tal día como hoy", "birthday": "los cumpleaños"},
+}
+FEW = [kind for kinds in KINDS.values() for kind in kinds]  # of which there are only some a day
 HOUR, DAY = 3600, 86400
 NIGHT = (23, 9)  # from when, and until when, what can wait does
-MOST = 2  # ideas a day
+MOST = 2  # ideas and memories a day
 KEPT = 30  # notices whose buttons still work
 
 
@@ -45,18 +50,21 @@ class Notice:
     text: str
     buttons: tuple[Button, ...]
     minutes: int = 24 * 60  # how long it stays in the list of Windows
+    picture: str = ""  # the path of a photo to show in it
 
 
 def read_off(con: sqlite3.Connection) -> set[str]:
-    """Return the groups and the kinds of ideas that the user does not want."""
-    return set(db.read_setting(con, OFF, []))
+    """Return the groups and the kinds of notices that the user does not want."""
+    off = set(db.read_setting(con, OFF, []))
+    return off if MEMORIES in db.read_setting(con, ON, []) else off | {MEMORIES}
 
 
 def set_wanted(con: sqlite3.Connection, name: str, wanted: bool) -> None:
-    """Want a group or a kind of idea, or not. Wanting all the ideas brings back every kind."""
-    off = read_off(con) - {name} if wanted else read_off(con) | {name}
-    if wanted and name == IDEAS:
-        off -= set(KINDS)
+    """Want a group or a kind of notice, or not. Wanting a group brings back all its kinds."""
+    if name == MEMORIES:
+        _write(con, ON, [MEMORIES] if wanted else [])
+    off = set(db.read_setting(con, OFF, []))
+    off = off - {name} - set(KINDS.get(name, ())) if wanted else off | {name}
     _write(con, OFF, sorted(off))
 
 
@@ -104,8 +112,7 @@ class Notices:
 
     def suggest(self, notice: Notice, every: float) -> bool:
         """Tell an idea, if it was not told lately, nor too many today. Return whether it was."""
-        off = read_off(self._con)
-        if off & {IDEAS, notice.kind} or not self.may_suggest(notice.kind, every):
+        if not self.may_suggest(notice.kind, every):
             return False
         said = db.read_setting(self._con, SAID, {}) | {notice.kind: self._now()}
         _write(self._con, SAID, said)
@@ -114,15 +121,16 @@ class Notices:
             set_wanted(self._con, notice.kind, False)
 
         more = (*notice.buttons, Button("No avisar más de esto", never))
-        self._send(Notice(notice.kind, notice.title, notice.text, more, notice.minutes))
+        self._send(replace(notice, buttons=more))
         return True
 
     def may_suggest(self, kind: str, every: float) -> bool:
         """Tell whether it is the moment for an idea, before working it out."""
-        if self._is_night() or self._is_seen():
+        group = next(one for one, kinds in KINDS.items() if kind in kinds)
+        if self._is_night() or self._is_seen() or read_off(self._con) & {group, kind}:
             return False
         said, now = db.read_setting(self._con, SAID, {}), self._now()
-        today = sum(now - said.get(one, 0) < DAY for one in KINDS)
+        today = sum(now - said.get(one, 0) < DAY for one in FEW)
         return today < MOST and now - said.get(kind, 0) > every
 
     def wake(self) -> None:

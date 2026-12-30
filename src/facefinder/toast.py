@@ -42,7 +42,9 @@ def is_ours(text: str) -> bool:
     return text.lower().startswith(f"{SCHEME}:")
 
 
-def write(title: str, text: str, buttons: list[tuple[str, bool]], ticket: str) -> str:
+def write(
+    title: str, text: str, buttons: list[tuple[str, bool]], ticket: str, picture: str = ""
+) -> str:
     """Return a notice as Windows wants it. Each button has its text and whether it does something.
 
     Pressing the notice itself is like pressing the first one.
@@ -53,6 +55,8 @@ def write(title: str, text: str, buttons: list[tuple[str, bool]], ticket: str) -
     xml.SubElement(binding, "text").text = title
     if text:
         xml.SubElement(binding, "text").text = text
+    if picture:
+        xml.SubElement(binding, "image", placement="hero", src=picture)
     actions = xml.SubElement(root, "actions")
     for number, (label, does) in enumerate(buttons):
         how = link | {"arguments": f"{SCHEME}:{ticket}/{number}"}

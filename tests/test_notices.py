@@ -338,3 +338,55 @@ def test_names_are_asked_for_only_to_who_has_forgotten(house, monkeypatch):
 
 def test_the_plug_of_a_disk_is_not_asked_for_in_a_folder():
     assert not watch.drives.is_external(Path("/tmp"))
+
+
+def remember(house) -> list[str]:
+    house.watch._thought = -1e9
+    return look(house)
+
+
+def test_a_day_like_this_is_told_only_if_it_is_wanted(house, monkeypatch, tmp_path):
+    today = watch.date.today()
+    old = today.replace(year=today.year - 4) if (today.month, today.day) != (2, 29) else None
+    if not old:
+        pytest.skip("there is no such day in most years")
+    photos = [
+        SimpleNamespace(id=i, taken=old.isoformat(), year=old.year, who={1}, title="", quality=i)
+        for i in range(4)
+    ]
+    house.lib.media = SimpleNamespace(path=lambda kind, item: tmp_path / f"{item}.jpg")
+    (tmp_path / "3.jpg").write_bytes(b"")
+    queued = []
+    house.lib.live = SimpleNamespace(queue=lambda some: queued.append(some) or ("", 0))
+    house.lib.has_television = lambda: True
+    house.saver.usual_photos = lambda now, search: photos
+    house.lib.work.counts[db.PENDING] = 0
+    assert remember(house) == []
+    notices.set_wanted(house.con, notices.MEMORIES, True)
+    assert remember(house) == ["Hoy hace 4 años"]
+    told = house.shown[-1][0]
+    assert told.picture.endswith("3.jpg") and str(old.year) in told.text
+    press(house, 1)
+    assert queued == [[0, 1, 2, 3]]
+    assert remember(house) == []
+
+
+def test_a_birthday_is_told_the_day_before_and_can_be_forgotten(house):
+    tomorrow = watch.date.today() + watch.timedelta(1)
+    ana = SimpleNamespace(
+        id=7, name="Ana", photos=40, hidden=False, born=f"1950{tomorrow.isoformat()[4:]}"
+    )
+    house.lib.people = lambda: [ana]
+    house.saver.settings.birthdays = False
+    house.saver.show_birthdays = house.went.append
+    house.saver.usual_photos = lambda now, search: []
+    house.lib.work.counts[db.PENDING] = 0
+    notices.set_wanted(house.con, notices.MEMORIES, True)
+    assert remember(house) == ["Mañana es el cumpleaños de Ana"]
+    press(house, 1)
+    assert house.went == [tomorrow.isoformat()]
+    house.clock.at += 2 * notices.DAY
+    assert remember(house) == ["Mañana es el cumpleaños de Ana"]
+    press(house, 2)
+    house.clock.at += 2 * notices.DAY
+    assert remember(house) == []

@@ -633,15 +633,18 @@ def settings_page(lib: Library) -> None:
             for group, name, text in (
                 (notices.TASKS, "Tareas y fallos", "Cuando algo acaba, se para o te necesita."),
                 (notices.IDEAS, "Sugerencias", "Como poner nombres. Dos al día como mucho."),
+                (notices.MEMORIES, "Recuerdos", "Tal día como hoy, y los cumpleaños."),
             ):
                 with ui.element("div").classes("place"):
                     html(f"<b>{name}</b><small>{text}</small>")
                     switch({"Sí": True, "No": False}, group not in off,
                            lambda on, group=group: set_notices(group, on))  # fmt: skip
-            quiet = [told for kind, told in notices.KINDS.items() if kind in off]
-            if quiet and notices.IDEAS not in off:
+            for group, kinds in notices.KINDS.items():
+                quiet = [told for kind, told in kinds.items() if kind in off]
+                if not quiet or group in off:
+                    continue
                 html(f"No te avisa de {escape(' ni de '.join(quiet))}.", "p").classes("mute")
-                button("Volver a avisar", lambda: set_notices(notices.IDEAS, True)).style(
+                button("Volver a avisar", lambda group=group: set_notices(group, True)).style(
                     "margin-top:10px"
                 )
 

@@ -14,7 +14,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 
-from . import db, families
+from . import db, families, feasts
 from .media import Media
 from .pack import pack
 from .pages import Search, find_with
@@ -167,15 +167,22 @@ def explore(
                     for p in (saver.takers() if way == "invitados" else saver.who_is_in(some)[1])
                 ]
             library = Known(con, known)
-            search = Search.read(library, request.query_params)
+            search, year = Search.read(library, request.query_params), None
             if search.text:
                 found, search.text = split_people(search.text, {p.id: p.name for p in known})
                 search.people += [person for person in found if person not in search.people]
+                search.feast, year, search.text = feasts.split(search.text)
+                if year:
+                    search.years = search.years or (year, year)
             too_many = everything and search.is_empty and not search.kind
-            photos = [] if too_many else find_with(library, search)
+            doubts: list[db.Photo] = []
+            photos = [] if too_many else find_with(library, search, doubts)
             if not everything:
                 photos = [p for p in photos if p.id in some]
+                doubts = [p for p in doubts if p.id in some]
             groups = text.find(con, search.text, photos) if search.text else [Found("", photos)]
+            if doubts and not search.text:
+                groups.append(Found("Quizá también", doubts))
             if search.piles:
                 for group in groups:
                     group.photos = db.group_copies(group.photos)
@@ -224,7 +231,7 @@ def explore(
                 for person in known
             ],
             "chosen": search.people,
-            "text": search.text,
+            "text": " ".join(filter(None, (feasts.write(search.feast, year), search.text))),
             "years": years,
             "groups": [
                 {

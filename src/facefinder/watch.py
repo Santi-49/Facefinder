@@ -4,19 +4,21 @@ import json
 import logging
 import sqlite3
 import time
+from collections import defaultdict
 from collections.abc import Callable
+from datetime import date, timedelta
 from pathlib import Path
 
 from nicegui import run
 
-from . import awake, backup, choice, db, disk, drives, idle, remind
+from . import awake, backup, choice, dates, db, disk, drives, feasts, idle, remind
 from .backup_page import Copier, copier_of
 from .disk_page import Filler
 from .eject import take_out
 from .notices import DAY, HOUR, Button, Notice, Notices
 from .people import is_named
 from .processing import Processor
-from .saver import Saver
+from .saver import Photo, Saver
 from .shell import Library, count
 
 log = logging.getLogger(__name__)
@@ -31,6 +33,9 @@ STRANGERS, SHARE = 5, 0.25  # groups with many photos, and part of the faces, th
 OFTEN = 20  # photos of somebody who is worth a name
 IDEAS_EVERY = 600  # seconds between two looks at what could be better
 STAY = "Está bien así"
+WORTH = 3  # good photos of a day, to remember it
+SENT = 50  # photos of it that go to the television
+QUIET = "birthdays_quiet"  # in the settings: whose birthday is not told
 
 
 class Watch:
@@ -66,6 +71,7 @@ class Watch:
         if time.monotonic() - self._thought > IDEAS_EVERY:
             self._thought = time.monotonic()
             self._think()
+            await self._remember()
 
     def _open(self, text: str, address: str = "/") -> Button:
         return Button(text, lambda: self._go(address))
@@ -287,6 +293,79 @@ class Watch:
             text = "Facefinder reconocerá mejor a todos."
             buttons = self._open("Poner nombres", "/personas"), Button("Más tarde")
             self._notices.suggest(Notice("name", title, text, buttons), 30 * DAY)
+
+    # Memories
+
+    async def _remember(self) -> None:
+        """Tell what happened on a day like this, or that tomorrow is somebody's birthday."""
+        if self._notices.may_suggest("birthday", DAY):
+            self._birthday(date.today() + timedelta(1))
+        if self._notices.may_suggest("today", DAY):
+            some = await run.io_bound(self._find_memory, date.today())
+            if some:
+                self._tell_memory(some)
+
+    def _find_memory(self, today: date) -> list[Photo]:
+        """Return the photos of the year with more good ones on a day like this.
+
+        They are those that could be on the television, so none that the user keeps out of it.
+        """
+        years = defaultdict(list)
+        for photo in self._saver.usual_photos(now=True, search={}):
+            same = len(photo.taken) == 10 and photo.taken[5:] == today.isoformat()[5:]
+            if same and photo.who and photo.year and photo.year < today.year:
+                years[photo.taken[:4]].append(photo)
+        best = max(years.values(), key=len, default=[])
+        return best if len(best) >= WORTH else []
+
+    def _tell_memory(self, some: list[Photo]) -> None:
+        day = date.fromisoformat(some[0].taken)
+        key, ago = feasts.name_day(day), date.today().year - day.year
+        title = f"Hoy hace {count(ago, 'año', 'años')}"
+        what = feasts.write(key, day.year) if key in feasts.FEASTS else dates.write(some[0].taken)
+        what = what.removeprefix("el ")
+        place = f". {some[0].title}" if some[0].title else ""
+        best = max(some, key=lambda photo: (len(photo.who), photo.quality))
+        picture = self._lib.media.path("thumb", best.id)
+
+        async def watch() -> None:
+            problem, _ = await run.io_bound(self._lib.live.queue, [p.id for p in some[:SENT]])
+            if problem:
+                self._go("/salvapantallas")
+
+        buttons = [self._open("Ver las fotos", f"/?a={day.year}-{day.year}&fecha={key}")]
+        if self._lib.live and self._lib.has_television():
+            buttons.append(Button("Poner en la tele", watch))
+        seen = str(picture) if picture.exists() else ""
+        text = f"{what[0].upper()}{what[1:]}{place}."
+        notice = Notice("today", title, text, tuple(buttons), 12 * 60, seen)
+        self._notices.suggest(notice, DAY / 2)
+
+    def _birthday(self, tomorrow: date) -> None:
+        quiet = db.read_setting(self._lib.con, QUIET, [])
+        day = tomorrow.isoformat()
+        some = [
+            person
+            for person in self._lib.people()
+            if len(person.born or "") == 10 and person.born[4:] == day[4:] and person.photos
+            and is_named(person.name) and not person.hidden and person.id not in quiet
+        ]  # fmt: skip
+        if not some:
+            return
+        person = max(some, key=lambda one: one.photos)
+
+        def never() -> None:
+            with self._lib.con as con:
+                told = json.dumps([*quiet, person.id])
+                con.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (QUIET, told))
+
+        buttons = [self._open("Ver sus fotos", f"/persona/{person.id}")]
+        if self._saver.settings.on and not self._saver.settings.birthdays:
+            show = Button("Poner en la tele mañana", lambda: self._saver.show_birthdays(day))
+            buttons.append(show)
+        buttons.append(Button("No recordar este", never))
+        title = f"Mañana es el cumpleaños de {person.name}"
+        self._notices.suggest(Notice("birthday", title, "", tuple(buttons), 12 * 60), DAY / 2)
 
     def _note_named(self) -> None:
         with self._lib.con as con:

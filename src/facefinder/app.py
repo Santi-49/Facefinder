@@ -36,6 +36,7 @@ from . import (
     drives,
     externals,
     faraway,
+    feasts,
     guard,
     idle,
     journal,
@@ -102,6 +103,7 @@ READERS = 2  # copies made at once: more only make a hard disk slower
 LIVE_EVERY = 15  # seconds between two times that it says that it is still live
 FOLLOW_EVERY = 300  # seconds between two looks at which television is here
 DISKS_EVERY = 10  # seconds between two looks at whether the folders are there
+HOURS_EVERY = 300  # seconds between two looks for photos taken after midnight
 LOOK_EVERY = 3600  # seconds between two looks for new photos
 PATIENCE = 0.4  # seconds that a page waits for a picture
 # When the television fails in a way that nobody foresaw. The details are in the log
@@ -267,6 +269,20 @@ def build(lib: Library) -> None:
         finally:
             con.close()
 
+    def read_hours() -> None:
+        """Know which photos are of after midnight, for the feasts. They are read only once."""
+        con = db.connect(lib.database)
+        try:
+            if read := feasts.read_hours(con):
+                log.info("Read the hour of %d photos", read)
+        finally:
+            con.close()
+
+    async def look_at_hours() -> None:
+        if not lib.work.running:
+            await run.io_bound(read_hours)
+
+    app.timer(HOURS_EVERY, look_at_hours, immediate=False)
     app.timer(5, lib.learn)
     app.timer(60, lib.text.rest_if_unused)
     # What is already waiting to be sent or copied goes first
@@ -412,7 +428,7 @@ def tell_outside(lib: Library, tray: window.Tray) -> None:
     def show(notice: Notice, ticket: str) -> None:
         def ask_windows() -> None:
             buttons = [(button.text, bool(button.do)) for button in notice.buttons]
-            text = toast.write(notice.title, notice.text, buttons, ticket)
+            text = toast.write(notice.title, notice.text, buttons, ticket, notice.picture)
             if not toast.show(text, notice.kind, notice.minutes):
                 tray.say(f"{notice.title}. {notice.text}")
 
