@@ -35,11 +35,13 @@ toda la casa no salen en ella.
 ## Qué ve quien encuentre el disco
 
 - **Las fotos, sí.** No van cifradas, para que las puedas abrir en cualquier sitio.
-- **Los nombres de la carpeta oculta, no.**
-- **Los nombres de la copia de seguridad, sí**, salvo que los protejas en «Ajustes», «Avanzado», «Descargar
-  el código». Es opcional. Con el código puesto, para recuperar la copia en un ordenador nuevo te lo
-  pedirá. Si lo pierdes, conservas las fotos, pero no quién sale en ellas.
+- **Los nombres, no.** Van cifrados siempre, también los de la copia de seguridad. Solo los abren los
+  ordenadores de casa, y no hay que activar nada.
 - **Lo que lleva para la tele, sí:** las fotos, sus fechas y lugares, y los nombres de los posibles invitados.
+
+Si pierdes todos tus ordenadores, recuperas las fotos de la copia, pero no los nombres: habría que
+procesarlas y ponerlos otra vez. Para evitarlo puedes guardar un código fuera de casa. Está en «Ajustes»,
+«Avanzado», «Descargar el código», y es opcional.
 
 # La tele sin ordenador
 

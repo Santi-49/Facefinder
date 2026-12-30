@@ -204,4 +204,4 @@ def test_the_names_can_be_stopped_and_leave_the_old_ones(house):
     with pytest.raises(KeyboardInterrupt):
         backup._copy_names(house.con, house.drive / FOLDER, stop, lambda *some: told.append(some))
         stop(0)  # a small one ends before it is asked
-    assert names.read_bytes()[:16] == before[:16] and told
+    assert names.read_bytes()[:12] == before[:12] and told

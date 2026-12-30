@@ -142,6 +142,8 @@ class Disks:
             hidden.begin(con, root, one, serial)
             sign(root, one)
             self._write(con, root, one, me)
+            if self.goes_on() and backup.close_names(con, root):
+                log.info("The names of a copy are closed now")
         except OSError as error:  # it may not let write, and then it is only known by its number
             if one not in self._told:
                 log.info("Nothing can be written in a disk: %s", error)

@@ -19,7 +19,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from . import db
 
 KEYS = "house_keys"  # in the settings, by its id: {"key", "at"}
-CLOSED = "copies_closed"  # the id of the key that closes the names of our backups, if any
+CODE = "copies_closed"  # the id of the key whose code the user has, if any
 MAGIC = b"FFC1"
 ID, NONCE, TAG = 8, 12, 16  # bytes
 PART = 1 << 22  # bytes of a long file that are closed each time
@@ -42,20 +42,20 @@ def read(con: sqlite3.Connection) -> dict[str, dict]:
     return db.read_setting(con, KEYS, {})
 
 
-def closes_copies(con: sqlite3.Connection) -> str:
-    """Return the id of the key that closes the names of the backups, or nothing.
+def key_of_copies(con: sqlite3.Connection) -> str:
+    """Return the id of the key that closes the names of the backups.
 
-    It is always the one of the code that the user keeps, although the house has a new one since.
+    It is the one of the code that the user keeps, if any, although the house has a new one since.
     """
-    name = db.read_setting(con, CLOSED, "")
-    return name if name in read(con) else ""
+    name = db.read_setting(con, CODE, "")
+    return name if name in read(con) else current(con)[0]
 
 
-def close_copies(con: sqlite3.Connection, on: bool) -> None:
-    """Close from now on the names of the backups of this computer, or not."""
-    name = (closes_copies(con) or current(con)[0]) if on else ""
+def keep_code(con: sqlite3.Connection) -> None:
+    """Go on with the same key in the backups, as the user has its code."""
+    name = key_of_copies(con)
     with con:
-        con.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (CLOSED, json.dumps(name)))
+        con.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (CODE, json.dumps(name)))
 
 
 def _write(con: sqlite3.Connection, keys: dict[str, dict]) -> None:
@@ -115,7 +115,7 @@ def unseal(con: sqlite3.Connection, data: bytes) -> bytes:
 
 def seal_file(con: sqlite3.Connection, source: Path, target: Path) -> None:
     """Close a long file, in parts. Each one knows its place, so that none can be missing."""
-    name = closes_copies(con) or current(con)[0]
+    name = key_of_copies(con)
     key = bytes.fromhex(read(con)[name]["key"])
     cipher, head = _cipher(key), MAGIC + name.encode()
     with source.open("rb") as old, target.open("wb") as new:
@@ -172,7 +172,8 @@ def is_sealed(path: Path) -> bool:
 
 def write_code(con: sqlite3.Connection) -> str:
     """Return the key of the copies as something that can be written by hand."""
-    key = bytes.fromhex(read(con)[closes_copies(con) or current(con)[0]]["key"])
+    name = key_of_copies(con)  # it makes the first one, if there is none
+    key = bytes.fromhex(read(con)[name]["key"])
     text = b32encode(key + sha256(key).digest()[:2]).decode().rstrip("=")
     return "-".join(text[i : i + 5] for i in range(0, len(text), 5))
 
