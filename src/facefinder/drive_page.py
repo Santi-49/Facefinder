@@ -99,7 +99,7 @@ def drive_page(
 
     async def measure() -> None:
         """See how much goes to the disk and what is missing in it, once nothing changes."""
-        nonlocal plan, problem, asked, weights, looked, at_once
+        nonlocal plan, problem, asked, weights, looked, at_once, place
         asked += 1
         mine, plan, problem, looked, at_once = asked, None, "", (0, 0), False
         section.refresh()
@@ -154,6 +154,8 @@ def drive_page(
         if mine != asked:
             return
         weights, plan, problem = found, seen_plan, said
+        if plan:  # there may already be one in another folder of the disk
+            place = plan.folder.parent
         ready, at_once = at_once and not problem and (not plan or plan.fits), False
         section.refresh()
         if ready:
@@ -205,7 +207,8 @@ def drive_page(
 
         if keeps:
             copier.after, copier.bring = fill if shows and is_whole() else None, lib.media.away
-            copier.copy(plan, True)
+            tv = [many, original] if shows and is_whole() else None
+            copier.copy(plan, True, {"television": tv})
         else:
             fill()
         section.refresh()

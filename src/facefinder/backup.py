@@ -12,6 +12,7 @@ import os
 import shutil
 import sqlite3
 import sys
+import tempfile
 import threading
 import time
 from collections import defaultdict, deque
@@ -39,16 +40,28 @@ LIST = "lista.json"
 README = "LEEME.txt"
 BACK = "Fotos recuperadas"
 ASIDE = "Apartadas"  # what was damaged or changed in the copy, once the good one is put back
+STEP = "Guardando los nombres y las caras"
 FREE = 200_000_000  # bytes left without using
 PIECE = 1 << 20
 SAMPLE = 1 << 16  # bytes compared at the beginning, the middle and the end
 NOTED = 15  # seconds between two times that the list is written, which is all of it
 LOOK_EVERY = 1  # seconds that it waits at most for a photo before seeing how it goes
 # What is only of this computer: how the others know it, and its own numbers
-OURS = ("pairs", "introduced", "parted", "nearby", "computer", "library", "backup", "tv_new")
+OURS = (
+    "pairs",
+    "introduced",
+    "parted",
+    "nearby",
+    "computer",
+    "library",
+    "backup",
+    "backup_left",
+    "tv_new",
+)
 
 LOOKED = 200  # photos looked at each time that it is told how it goes
 
+Tell = Callable[..., None]  # it is told what is done, if it is not to copy photos, and how far
 Going = Callable[[int], None]  # it is told the bytes copied, and raises an error to stop
 
 
@@ -79,6 +92,10 @@ class Plan:
     needed: int = 0  # bytes
     free: int = 0
     roots: dict[str, str] = field(default_factory=dict)  # what each folder is called in the copy
+    had: int = 0  # bytes that are already there
+    copied: int = 0  # photos of the missing ones that are there now, while it copies
+    now: list[str] = field(default_factory=list)  # and those that it is copying
+    noted: dict[str, list] = field(default_factory=dict)  # copied, but it was cut before the list
 
     @property
     def fits(self) -> bool:
@@ -132,7 +149,10 @@ def _read_list(folder: Path) -> dict:
 
 def _write_list(folder: Path, listed: dict) -> None:
     partial = folder / f"{LIST}.part"
-    partial.write_text(json.dumps(listed, ensure_ascii=False), "utf-8")
+    with partial.open("w", encoding="utf-8") as new:
+        new.write(json.dumps(listed, ensure_ascii=False))
+        new.flush()
+        os.fsync(new.fileno())  # else, without power, it may be left empty
     partial.replace(folder / LIST)
     hide(folder / LIST)
 
@@ -189,6 +209,22 @@ def _is_same(file: _File, other: Path) -> bool:
         return False
 
 
+def _drive(path: Path) -> str:
+    return path.drive.upper()  # nothing out of Windows
+
+
+def _only_one(con: sqlite3.Connection, place: Path) -> Path:
+    """Return where the copy of that disk is, if it has one: two would only be a mess."""
+    drive = _drive(place)
+    if not drive or find_copy(place):
+        return place
+    known = db.read_setting(con, "backup", {}).get("place", "")
+    for other in (Path(place.anchor), Path(known) if known else None):
+        if other and _drive(other) == drive and find_copy(other):
+            return other
+    return place
+
+
 def check_place(con: sqlite3.Connection, place: Path) -> Path:
     """Return the folder of the copy in a place, or complain if it cannot be there."""
     if place.name == FOLDER:
@@ -201,7 +237,7 @@ def check_place(con: sqlite3.Connection, place: Path) -> Path:
             "Esa carpeta es de tus fotos, y ahí no se escribe nada. Elige el disco entero u otra"
             " carpeta."
         )
-    folder = place / FOLDER
+    folder = _only_one(con, place) / FOLDER
     if folder.is_symlink() or (folder.exists() and not is_folder(folder)):
         raise BackupError(f"Ahí ya hay algo llamado «{FOLDER}» que no es una copia.")
     return folder
@@ -255,11 +291,15 @@ def look(
     def is_copied(file: _File, target: str) -> bool:
         """Tell whether what has that name in the copy is this file."""
         path, size = there[target.casefold()]
-        if size != file.size:
-            return False
+        entry = listed["files"].get(path)
+        if size != file.size:  # if it is this one but damaged, it is repaired and not repeated
+            at = copied.get(path, (0, 0))[1]
+            return bool(entry and file.hash and entry[2] == file.hash) and not _is_other_day(
+                at, entry[1]
+            )
         if file.is_away:  # it is too much to bring it only to compare
             return True
-        if (entry := listed["files"].get(path)) and entry[:2] == [file.size, file.mtime]:
+        if entry and entry[:2] == [file.size, file.mtime]:
             return True
         return _same(Path(file.root, file.path), folder / PHOTOS / path)
 
@@ -280,6 +320,7 @@ def look(
             going(number, len(groups))
         if not whole and group[0].hash in known:
             plan.there += 1
+            plan.had += group[0].size
             continue
         for file in group:
             if file.root not in connected:
@@ -300,6 +341,10 @@ def look(
                 break
         if target.casefold() in there:
             plan.there += 1
+            plan.had += file.size
+            path, size = there[target.casefold()]
+            if path not in listed["files"] and size == file.size and not file.is_away:
+                plan.noted[path] = [file.size, file.mtime, file.hash]
             continue
         alike = around.get(file.size, [])
         ours = [Path(other.root, other.path) for other in group]
@@ -311,6 +356,7 @@ def look(
             )
         if found:
             plan.outside[target] = found.relative_to(place).as_posix()
+            plan.had += file.size
             continue
         there[target.casefold()] = target, -1  # nobody else can have that name
         plan.missing.append(Item(source, target, file.size, file.photo if file.is_away else 0))
@@ -322,25 +368,33 @@ def look(
 def fill(
     plan: Plan, con: sqlite3.Connection, going: Going = lambda size: None,
     bring: Callable[[str, int, Path], object] = lambda kind, photo, to: None,
+    tell: Tell = lambda step, share=0: None,
 ) -> int:  # fmt: skip
     """Copy what is missing. It can be cut at any moment. Return how many could not be read."""
     folder = plan.folder
     listed = _read_list(folder)
     listed["roots"] |= plan.roots
     listed["outside"] |= plan.outside
+    listed["files"] = plan.noted | listed["files"]
     failed = 0
     try:
         (folder / PHOTOS).mkdir(parents=True, exist_ok=True)
         _explain(folder)
         _write_list(folder, listed)
-        _copy_names(con, folder)
+        if first := not _names_file(con, folder).exists():  # if it is cut, better with some names
+            _copy_names(con, folder, going, tell)
+            tell("")
         failed = _copy_all(plan, listed, going, bring)
+        if not first or plan.missing:
+            _copy_names(con, folder, going, tell)
     except OSError as error:
         log.warning("The backup was cut: %s", error)
         if is_folder(folder):
-            raise BackupError("No se puede escribir en ese disco. Prueba con otro.") from error
+            raise BackupError(
+                "No se puede escribir en ese disco. Se vuelve a intentar solo, o prueba con otro."
+            ) from error
         raise BackupError(
-            "El disco se ha desconectado. Conéctalo y vuelve a empezar: sigue por donde iba."
+            "El disco se ha desconectado. Cuando lo conectes, la copia sigue sola."
         ) from error
     finally:
         if is_folder(folder):
@@ -386,6 +440,7 @@ def _copy_all(
                         )
                     item = left.popleft()
                     copying[pool.submit(copy, item)] = item
+                plan.now = [item.source.name for item in copying.values()]
                 for one in wait(copying, LOOK_EVERY, FIRST_COMPLETED).done:
                     item = copying.pop(one)
                     try:
@@ -398,6 +453,7 @@ def _copy_all(
                         continue
                     listed["files"][item.target] = [stat.st_size, int(stat.st_mtime), digest]
                     listed["outside"].pop(item.target, None)
+                    plan.copied += 1
                     with counting:
                         rhythm.note(files=1)
                 with counting:
@@ -474,22 +530,53 @@ def _names_file(con: sqlite3.Connection, folder: Path) -> Path:
     return folder / NAMES / f"{clean_name(computer_name(con))}.db"
 
 
-def _copy_names(con: sqlite3.Connection, folder: Path) -> None:
+def _copy_names(
+    con: sqlite3.Connection, folder: Path, going: Going = lambda size: None,
+    tell: Tell = lambda step, share=0: None,
+) -> None:  # fmt: skip
     """Copy the names, the faces and all that the user decided, without the keys of this one."""
     target = _names_file(con, folder)
     target.parent.mkdir(exist_ok=True)
     partial = target.with_suffix(".part")
     partial.unlink(missing_ok=True)
-    copy = sqlite3.connect(partial)
-    try:
-        con.backup(copy)
-        copy.execute("PRAGMA journal_mode = DELETE")
-        sync.turn_off(copy)
-        with copy:
-            copy.executemany("DELETE FROM settings WHERE key = ?", [(key,) for key in OURS])
-        copy.execute("VACUUM")  # so that nothing is left of what was removed
-    finally:
-        copy.close()
+    partial.with_name(f"{partial.name}-journal").unlink(missing_ok=True)
+    pages, size = (
+        con.execute(f"PRAGMA {name}").fetchone()[0] for name in ("page_count", "page_size")
+    )
+
+    def look() -> int:
+        """Say how much is written, and stop it if the user wants."""
+        try:
+            going(0)
+            tell(STEP, min(1, partial.stat().st_size / (pages * size)) if partial.exists() else 0)
+        except (KeyboardInterrupt, OSError):
+            return 1
+        return 0
+
+    tell(STEP)
+    # It is prepared in this computer, as an external disk takes minutes to do it
+    near = Path(tempfile.gettempdir())
+    if shutil.disk_usage(near).free < 2 * pages * size + FREE:
+        near = target.parent
+    with tempfile.TemporaryDirectory(prefix="facefinder-", dir=near) as room:
+        copy = sqlite3.connect(Path(room, "names.db"))
+        try:
+            copy.execute("PRAGMA synchronous = OFF")
+            con.backup(copy)
+            copy.execute("PRAGMA journal_mode = DELETE")
+            sync.turn_off(copy)
+            with copy:
+                copy.executemany("DELETE FROM settings WHERE key = ?", [(key,) for key in OURS])
+            # So that nothing is left of what was removed
+            copy.set_progress_handler(look, 200_000)
+            copy.execute("VACUUM INTO ?", (str(partial),))
+        except sqlite3.OperationalError as error:
+            going(0)  # it was the user who stopped it
+            raise OSError(str(error)) from error
+        finally:
+            copy.close()
+    with partial.open("rb+") as new:
+        os.fsync(new.fileno())
     partial.replace(target)
     hide(target.parent)
 
@@ -507,6 +594,7 @@ class Problem:
     kind: str
     state: str  # how it is now, to know later whether it is still the same
     sources: list[Path]  # where the same photo may be in this computer
+    fixed: bool = False
 
 
 @dataclass
@@ -641,6 +729,7 @@ def repair(found: Check, con: sqlite3.Connection, going: Going = lambda size: No
         for problem in found.problems:
             if _put_back(folder, problem, listed["files"][problem.path], going):
                 listed["ignored"].pop(problem.path, None)
+                problem.fixed = True
             else:
                 failed += 1
         mine = _names_file(con, folder)
@@ -658,6 +747,21 @@ def repair(found: Check, con: sqlite3.Connection, going: Going = lambda size: No
         if is_folder(folder):
             _write_list(folder, listed)
     return failed
+
+
+def mend(found: Check, con: sqlite3.Connection, going: Going = lambda size: None) -> int:
+    """Repair what the disk has damaged, which needs no question. Return how many are well now."""
+    some = [problem for problem in found.fixable if problem.kind == DAMAGED]
+    names = [name for name in found.names if name == _names_file(con, found.folder).name]
+    if not some and not names:
+        return 0
+    try:
+        repair(Check(found.folder, some, names=names), con, going)
+        found.names = [name for name in found.names if name not in names]
+    except BackupError as error:  # they are told as the others
+        log.warning("Not all could be repaired: %s", error)
+    found.problems = [problem for problem in found.problems if not problem.fixed]
+    return sum(problem.fixed for problem in some)
 
 
 def _aside(folder: Path, path: str) -> Path:

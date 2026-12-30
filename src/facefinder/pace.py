@@ -81,14 +81,19 @@ def meter(name: str, one, in_bytes: bool = True, stop: str = "Parar") -> Callabl
         with ui.element("div"):
             html(f"<b>{escape(name)}</b>")
             text = html("", "small").props("role=status")
+            more = html("", "small").style("display:block")
         button(stop, one.stop)
     bar = html("").classes("meter")
 
     def refresh() -> None:
-        text.set_content(say(one.done, one.total, one.pace, in_bytes))
-        share = min(1, one.done / one.total) if one.total else 0
-        bar.classes(add="" if one.done else "busy", remove="busy" if one.done else "")
-        bar.set_content(f'<i style="width:{100 * share if one.done else 30:.1f}%"></i>')
+        step, share = getattr(one, "step", ""), min(1, one.done / one.total) if one.total else 0
+        if step:  # it is not known by the photos
+            share = one.step_share
+            step += f": {int(100 * share)} %" if share else "…"
+        text.set_content(step or say(one.done, one.total, one.pace, in_bytes))
+        more.set_content(escape(getattr(one, "detail", "")))
+        bar.classes(add="" if share else "busy", remove="busy" if share else "")
+        bar.set_content(f'<i style="width:{100 * share if share else 30:.1f}%"></i>')
 
     refresh()
     return refresh

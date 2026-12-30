@@ -2,7 +2,6 @@
 
 import json
 import logging
-import sqlite3
 import time
 from collections import defaultdict
 from collections.abc import Callable
@@ -11,13 +10,14 @@ from pathlib import Path
 
 from nicegui import run
 
-from . import awake, backup, choice, dates, db, disk, drives, feasts, idle, remind
+from . import awake, backup, dates, db, drives, feasts, idle, remind
 from .backup_page import Copier, copier_of
 from .disk_page import Filler
 from .eject import take_out
 from .notices import DAY, HOUR, Button, Notice, Notices
 from .people import is_named
 from .processing import Processor
+from .resume import bring_up_to_date
 from .saver import Photo, Saver
 from .shell import Library, count
 
@@ -52,6 +52,7 @@ class Watch:
         self._reminded: remind.Reminder | None = None
         self._coming = self._ends = 0.0  # the visits that were already told
         self._looked = False
+        self._stopped = ("", 0.0)  # why a copy was cut the last time that it was told, and when
         self._unplugged = 0.0  # the visit in which it was told
         self._thought = time.monotonic()
 
@@ -203,11 +204,18 @@ class Watch:
             }.get(one.doing, ("La copia ha terminado", "La copia se ha parado"))
             if one.where:
                 title = "Tus fotos ya están en este ordenador"
+        alone = getattr(one, "alone", False)
         if one.failed:
+            why, at = self._stopped
+            if alone and why == one.text and time.monotonic() - at < DAY / 4:
+                return  # it is trying again by itself
+            self._stopped = one.text, time.monotonic()
             again = self._open("Seguir", page)
             self._notices.tell(Notice("copied", stopped, one.text, (again,)))
             return
-        if took < LONG / 3 or self._lib.is_copying():  # the disk of the television comes after
+        if took < LONG / 3 and not alone:
+            return
+        if self._lib.is_copying():  # the disk of the television comes after
             return
         buttons = (self._open("Ver", page),)
         text = one.text
@@ -247,33 +255,13 @@ class Watch:
             self._notices.suggest(Notice("bring", told.title, told.text, buttons), 7 * DAY)
 
     async def _save(self, address: str) -> None:
-        """Bring the backup up to date. If there is anything to decide, only open its page."""
+        """Bring the backup up to date. If it is not known where it is, only open its page."""
         place = db.read_setting(self._lib.con, remind.BACKUP, {}).get("place")
         copier = copier_of(self._lib)
         if not place or copier.running or self._lib.is_copying():
             self._go(address)
             return
-
-        def see() -> backup.Plan | None:
-            con = db.connect(self._lib.database)
-            try:
-                if (Path(place) / disk.OURS).is_dir():  # what goes to the television too
-                    return None
-                near = self._lib.sharing.list_near() if self._lib.sharing else set()
-                photos = choice.find_for_copy(con, choice.read_copy(con))
-                return backup.look(con, Path(place), photos=photos, near=near)
-            except (backup.BackupError, OSError, sqlite3.Error) as error:
-                log.warning("The backup has to be looked at: %s", error)
-                return None
-            finally:
-                con.close()
-
-        plan = await run.io_bound(see)
-        if not plan or not plan.fits:
-            self._go(address)
-            return
-        copier.after, copier.bring = None, self._lib.media.away
-        copier.copy(plan, True)
+        bring_up_to_date(self._lib, Path(place))
 
     # What could be better
 

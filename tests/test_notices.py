@@ -303,18 +303,16 @@ def test_the_disk_of_the_backup_is_told_when_it_is_plugged_in(house):
     assert look(house) == [], "it was told today"
 
 
-def test_saving_begins_without_opening_the_program(house, tmp_path, monkeypatch):
-    disk, begun = tmp_path / "disk", []
+def test_saving_begins_without_opening_the_program(house, tmp_path):
+    disk = tmp_path / "disk"
     disk.mkdir()
     remind.note(house.con, remind.BACKUP, str(disk), 0)
-    house.lib.media = SimpleNamespace(away=None)
-    monkeypatch.setattr(
-        Copier, "copy", lambda self, plan, whole: begun.append((plan.folder, whole))
-    )
+    house.lib.saver, house.lib.paused = None, ""
     house.lib.reminder = remind.Reminder(remind.BACKUP, True, "El disco está", "", "/copia")
     look(house)
     press(house)
-    assert begun == [(disk / "Copia de Facefinder", True)] and not house.went
+    left = db.read_setting(house.con, remind.LEFT, {})
+    assert left["place"] == str(disk) and left["asked"] and not house.went
 
 
 def think(house) -> list[str]:
