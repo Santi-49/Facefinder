@@ -302,3 +302,32 @@ def test_a_copy_that_lost_its_list_is_noted_again(con, copied, drive):
     assert full(con, drive).seen == 3
     spoil(copied / "a.png")
     assert [p.kind for p in full(con, drive).problems] == [backup.DAMAGED]
+
+
+def test_a_disk_that_already_has_the_photos_is_seen_without_opening_them(
+    con, index, photos, drive, monkeypatch
+):
+    index()
+    shutil.copytree(photos, drive / "mine")  # with their dates
+    told = []
+    with monkeypatch.context() as closed:
+        closed.setattr(backup, "_same", lambda *_: pytest.fail("it was opened"))
+        plan = backup.look(con, drive, going=lambda *done: told.append(done))
+        assert not plan.missing and len(plan.outside) == 3 and told[0] == (0, 3)
+    for path in (drive / "mine").rglob("*.*"):
+        os.utime(path, (1, 1))  # then only what is inside can tell
+    assert len(backup.look(con, drive).outside) == 3
+    for path in (drive / "mine").rglob("*.*"):
+        path.write_bytes(bytes(path.stat().st_size))
+        os.utime(path, (1, 1))
+    assert len(backup.look(con, drive).missing) == 3
+
+
+def test_looking_at_a_disk_can_be_stopped(con, index, photos, drive):
+    index()
+
+    def stop(done: int, total: int) -> None:
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        backup.look(con, drive, going=stop)

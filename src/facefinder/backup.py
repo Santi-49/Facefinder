@@ -42,6 +42,8 @@ NOTED = 50  # photos copied each time that the list is written
 # What is only of this computer: how the others know it, and its own numbers
 OURS = ("pairs", "introduced", "parted", "nearby", "computer", "library", "backup", "tv_new")
 
+LOOKED = 200  # photos looked at each time that it is told how it goes
+
 Going = Callable[[int], None]  # it is told the bytes copied, and raises an error to stop
 
 
@@ -207,12 +209,14 @@ def look(
     photos: Iterable[int] | None = None,
     whole: bool = False,
     near: Container[str] = (),
+    going: Callable[[int, int], None] = lambda done, total: None,
 ) -> Plan:
     """See what is missing in a place, without writing anything.
 
     The folders can also be of other computers of the house: see cloud.py. Near are the photos
     that can be brought from them now, by their contents.
-    What is already anywhere in it is not copied again, unless a whole copy is wanted.
+    What is already anywhere in it is not copied again, unless a whole copy is wanted. It is told
+    how many photos have been looked at, and how many there are, and it can raise an error to stop.
     """
     folder = check_place(con, place)
     place = folder.parent
@@ -229,9 +233,14 @@ def look(
         if entry[2] and there.get(path.casefold(), ("", -1))[1] == entry[0]
     }
     around: dict[int, list[Path]] = defaultdict(list)
+    named: dict[tuple[int, str], list[tuple[Path, int]]] = defaultdict(list)
+    sizes: dict[str, int] = {}
     if not whole:
-        for path, (size, _) in list_files(place)[0].items():
-            around[size].append(place / path)
+        for path, (size, mtime) in list_files(place)[0].items():
+            one = place / path
+            around[size].append(one)
+            named[size, one.name.casefold()].append((one, mtime))
+            sizes[path] = size
     connected: dict[str, bool] = {}
     names = db.read_setting(con, cloud.NAMES, {})
     groups = _find_files(con, folders, photos)
@@ -249,7 +258,21 @@ def look(
             return True
         return _same(Path(file.root, file.path), folder / PHOTOS / path)
 
-    for group in groups:
+    def seems(file: _File, target: str) -> Path | None:
+        """Return what seems to be this photo in the disk, without opening anything.
+
+        With thousands of photos, opening all of them to compare took minutes.
+        """
+        before = listed["outside"].get(target, "")
+        if before and sizes.get(before) == file.size:
+            return place / before  # it was compared the last time
+        name = PurePosixPath(file.path).name.casefold()
+        some = named.get((file.size, name), [])  # exFAT only knows the even seconds
+        return next((path for path, mtime in some if abs(mtime - file.mtime) <= 2), None)
+
+    for number, group in enumerate(groups):
+        if number % LOOKED == 0:
+            going(number, len(groups))
         if not whole and group[0].hash in known:
             plan.there += 1
             continue
@@ -265,8 +288,8 @@ def look(
         source = Path(file.root, file.path)
         called = names.get(file.root, {}).get("name", "")
         first = PurePosixPath(_name_root(file.root, plan.roots, called), file.path)
-        for number in count(1):
-            target = first if number == 1 else first.with_stem(f"{first.stem} ({number})")
+        for tries in count(1):
+            target = first if tries == 1 else first.with_stem(f"{first.stem} ({tries})")
             target = target.as_posix()
             if target.casefold() not in there or is_copied(file, target):
                 break
@@ -278,7 +301,9 @@ def look(
         if found := next((path for path in alike if path in ours), None):
             plan.only_here += all(path in alike for path in ours if is_there(path))
         else:
-            found = next((path for path in alike if _is_same(file, path)), None)
+            found = seems(file, target) or next(
+                (path for path in alike if _is_same(file, path)), None
+            )
         if found:
             plan.outside[target] = found.relative_to(place).as_posix()
             continue
