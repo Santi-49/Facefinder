@@ -30,6 +30,7 @@ log = logging.getLogger(__name__)
 FOLDER = ".facefinder"
 DISK, PHOTOS, KNOWN, INDEX, NEWS = "disk.json", "photos.bin", "known", "index.bin", "news"
 PACK = 500  # photos in each file of what is known
+INDEX_EVERY = 10  # files between two times that it is noted, for when it is cut
 ROOM = 10_000  # bytes for each one that has to be free, and as many again
 FREE = 2_000_000_000  # and besides, so that what is known never fills a disk
 
@@ -145,12 +146,12 @@ def teach(
         index = {}
     missing = [one for one in known if one not in index and one not in private]
     missing.sort(key=lambda one: one not in first)
-    added, own = 0, set(ours)
+    added, own, noted = 0, set(ours), len(index)
     for at in range(0, len(missing), PACK):
         some = missing[at : at + PACK]
         if not goes_on() or shutil.disk_usage(root).free < FREE + len(missing) * ROOM:
             break
-        told = []
+        told, heard = [], []
         for number, one in enumerate(some):
             if number % 20 == 0:
                 db.give_turn()
@@ -159,14 +160,19 @@ def teach(
             if packed:
                 told.append(packed | {"files": found[1]})
             elif one in theirs:
-                told += kept.read_whole([bytes.fromhex(one)])
+                heard.append(bytes.fromhex(one))
+        told += kept.read_whole(heard) if heard else []
         if not told:
             continue
         number = max(index.values(), default=0) + 1
         write(con, root / FOLDER / KNOWN / f"{number}.bin", told)
         index |= {one["hash"]: number for one in told}
-        write(con, root / FOLDER / KNOWN / INDEX, index)
+        if at // PACK % INDEX_EVERY == INDEX_EVERY - 1:
+            write(con, path / INDEX, index)
+            noted = len(index)
         added += len(told)
+    if len(index) != noted:
+        write(con, path / INDEX, index)
     return added
 
 

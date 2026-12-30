@@ -1336,13 +1336,13 @@ class Sharing:
 
     def count_known(self, computer: str) -> int:
         """Return how many of the photos of a computer are known here."""
-        return len(self.stock.held_by(computer)) if self.stock.exists else 0
+        return self.stock.count_held(computer)
 
     def is_asking(self) -> bool:
         """Tell whether it is not known yet what some computer that is on has."""
         return any(
-            self.is_on(one) and not (self.stock.exists and self.stock.held_by(one))
-            and one not in self._stocked for one in self.pairs()
+            self.is_on(one) and one not in self._stocked and not self.stock.count_held(one)
+            for one in self.pairs()
         )  # fmt: skip
 
     def list_held(self) -> set[bytes]:

@@ -53,6 +53,7 @@ class Register:
 
     def __init__(self, database: Path) -> None:
         self._path = database.with_name(NAME)
+        self._photos: dict[str, tuple[int, int]] = {}  # the version of each one, and how many
         self.changes = 0  # it grows each time that something of this changes
 
     def _open(self) -> sqlite3.Connection:
@@ -116,10 +117,12 @@ class Register:
             return []
         con = self._open()
         try:
-            rows = con.execute(
-                "SELECT d.id, d.version, d.told, d.seen, d.place,"
-                " (SELECT COUNT(DISTINCT hash) FROM placed WHERE disk = d.id) FROM disks d"
-            ).fetchall()
+            rows = con.execute("SELECT id, version, told, seen, place FROM disks").fetchall()
+            for one, version, *_ in rows:  # to count them is slow, and it is asked all the time
+                if self._photos.get(one, (0, 0))[0] != version:
+                    many = "SELECT COUNT(DISTINCT hash) FROM placed WHERE disk = ?"
+                    self._photos[one] = version, con.execute(many, (one,)).fetchone()[0]
+            rows = [(*row, self._photos[row[0]][1]) for row in rows]
         finally:
             con.close()
         return [

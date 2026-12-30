@@ -136,6 +136,17 @@ class Stock:
         finally:
             con.close()
 
+    def count_held(self, computer: str) -> int:
+        """Return how many photos a computer said that it has."""
+        if not self.exists:
+            return 0
+        con = self.open()
+        try:
+            many = "SELECT COUNT(*) FROM held WHERE computer = ?"
+            return con.execute(many, (computer,)).fetchone()[0]
+        finally:
+            con.close()
+
     def list_held(self, computers: set[str]) -> list[tuple[bytes, str, int]]:
         """Return each photo with each one of some computers that has it, and in which folder."""
         con = self.open()
