@@ -170,7 +170,7 @@ src/facefinder/
 ├── saver.py  saver_web.py  explore.py          The screensaver, the phones and the guests
 ├── television.py  update.py                    Set up the television, and new versions
 ├── agents.py  cli.py                           The commands, also for AI agents
-├── share.py  sync.py  recall.py                Other computers of the house
+├── share.py  sync.py  news.py  recall.py       Other computers of the house
 ├── disks.py  hidden.py  register.py  vault.py  The disks of the house, known in all of them
 ├── disk.py  drives.py  externals.py  backup.py  The disk of the television, and the copies
 └── static/                                     Pages, styles and icons
