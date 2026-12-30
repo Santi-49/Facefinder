@@ -907,6 +907,12 @@ def page(lib: Library, here: str) -> ui.element:
     return ui.element("main").classes("page")
 
 
+def drop(element: ui.element) -> None:
+    """Take something out of the page, if the user has not left it meanwhile."""
+    if not element.is_deleted:
+        element.delete()
+
+
 async def ask_person(
     lib: Library, title: str, exclude: int | None = None, remove: str = ""
 ) -> str | None:
@@ -963,7 +969,7 @@ async def ask_person(
         field.on("input", write, js_handler="(event) => emit(event.target.value)")
         field.on("keydown.enter", enter)
     name = await dialog
-    dialog.delete()
+    drop(dialog)
     return name
 
 
@@ -974,7 +980,7 @@ async def ask_sure(title: str, text: str, yes: str) -> bool:
         html(escape(text), "p").classes("mute")
         end_row(dialog, yes, lambda: dialog.submit(True))
     sure = await dialog
-    dialog.delete()
+    drop(dialog)
     return bool(sure)
 
 
@@ -986,7 +992,7 @@ async def ask_text(title: str, now: str = "") -> str:
         field.on("keydown.enter", lambda e: dialog.submit(e.args), js_handler=WRITTEN)
         end_row(dialog, "Guardar", dialog.submit, WRITTEN)
     name = await dialog
-    dialog.delete()
+    drop(dialog)
     return (name or "").strip()
 
 
@@ -1034,7 +1040,7 @@ async def ask_who(lib: Library, folder: Folder) -> bool:
             button("Guardar", lambda: dialog.submit(True), "main")
             button("Cancelar", lambda: dialog.submit(False), "plain")
     done = bool(await dialog)
-    dialog.delete()
+    drop(dialog)
     if done:
         who = None if kind == "all" else sorted(chosen) if kind == "some" else []
         await run.io_bound(lib.sharing.share_with, folder.id, who)
@@ -1083,7 +1089,7 @@ async def ask_shared(lib: Library, begins: bool = False) -> bool:
             button("Compartir", lambda: dialog.submit(True), "main")
             button("Cancelar", lambda: dialog.submit(False), "plain")
     done = bool(await dialog)
-    dialog.delete()
+    drop(dialog)
     if done:
         before = lib.sharing.private()
         for folder in list_folders(lib.con):
@@ -1104,5 +1110,5 @@ async def ask_folder() -> Path | None:
         text_field(lambda text: None, 'placeholder="D:\\\\Fotos" aria-label="Carpeta" autofocus')
         end_row(dialog, "Añadir", dialog.submit, WRITTEN)
     text = await dialog
-    dialog.delete()
+    drop(dialog)
     return Path(text.strip().strip('"')) if text and text.strip() else None

@@ -34,6 +34,7 @@ from .shell import (
     ask_person,
     button,
     count,
+    drop,
     duration,
     end_row,
     face_url,
@@ -984,7 +985,7 @@ def people_page(lib: Library, limit: int) -> None:
                 ), "h2")  # fmt: skip
                 rows()
                 button("Listo", dialog.close, "main")
-            dialog.on("hide", lambda: (dialog.delete(), known.refresh()))
+            dialog.on("hide", lambda: (drop(dialog), known.refresh()))
 
         def change_family(family: families.Family | None) -> None:
             nonlocal editing, old_name
@@ -1231,7 +1232,7 @@ def people_page(lib: Library, limit: int) -> None:
                 joined = change.person != person.id
                 known.refresh()
                 tell_change(lib, f"Unido a {text}." if joined else f"Guardado como {text}.", change)
-                box.delete()
+                drop(box)
                 done()
 
         def put_away(person: db.Person, box: ui.element, done: Callable[[], None]) -> None:
@@ -1240,7 +1241,7 @@ def people_page(lib: Library, limit: int) -> None:
             )
             hidden.refresh()
             classmates.refresh()
-            box.delete()
+            drop(box)
             done()
 
         @ui.refreshable
@@ -1413,7 +1414,7 @@ def person_page(lib: Library, person: int) -> None:
                             option.on("click", lambda _, face=face: dialog.submit(face))
                             html(f'<img src="{face_url(face)}" loading="lazy" alt="">')
             face = await dialog
-            dialog.delete()
+            drop(dialog)
             if face:
                 people.set_cover(lib.con, person, face)
                 ui.navigate.reload()
@@ -1450,7 +1451,7 @@ def person_page(lib: Library, person: int) -> None:
                 entry.on("keydown.enter", lambda e: save(e.args), js_handler=WRITTEN)
                 end_row(dialog, "Guardar", save, WRITTEN)
             text = await dialog
-            dialog.delete()
+            drop(dialog)
             if text is None:
                 return
             born = dates.parse(text)

@@ -131,7 +131,7 @@ def controls(saver: Saver) -> APIRouter:
             raise HTTPException(404)
         try:
             actions[action]()
-        except (TypeError, ValueError) as error:
+        except (KeyError, TypeError, ValueError) as error:
             raise HTTPException(400, str(error)) from None
         return saver.state()
 

@@ -9,7 +9,7 @@ from nicegui import run, ui
 
 from . import db
 from .places import fold
-from .shell import Library, button, count, end_row, html, tell, text_field
+from .shell import Library, button, count, drop, end_row, html, tell, text_field
 from .trips import Trip, free_photos, make_trip, put_back, put_photos
 
 SHOWN = 40  # trips in the list, first those of the days closest to the photos
@@ -92,7 +92,7 @@ async def ask_trip(trips: list[Trip], many: int, taken: str, inside: bool) -> tu
         button("Cancelar", dialog.close, "plain").style("margin-top:14px")
         field.on("input", write, js_handler="(e) => emit(e.target.value)")
     chosen = await dialog
-    dialog.delete()
+    drop(dialog)
     return chosen or ()
 
 
@@ -182,5 +182,5 @@ async def ask_new_trip(lib: Library, trips: list[Trip]) -> str:
              "p").classes("mute")  # fmt: skip
         end_row(dialog, "Crear", save)
     key = await dialog
-    dialog.delete()
+    drop(dialog)
     return key or ""
