@@ -157,7 +157,9 @@ Guarda en otro disco las fotos y los vídeos originales, con los nombres y las c
 - Para saber si sigue bien, elige el disco y pulsa «Revisar la copia». Lee todas las fotos y dice cuáles faltan, están dañadas o han cambiado. Con muchas tarda, y se puede parar.
 - «Arreglar» vuelve a copiar las que están mal, si la original está en este ordenador. Las que estaban mal no se borran: pasan a la carpeta «Apartadas» de la copia. «Ignorar» las deja como están y no avisa más, salvo que cambien otra vez.
 - Los nombres y las caras van sin contraseña. Quien tenga el disco puede verlos.
-- Si se corta o se desconecta el disco, vuelve a empezar: sigue por donde iba.
+- Puedes pulsar «Parar» y seguir otro día: lo copiado se queda, y al volver a empezar solo copia lo que falta. Lo mismo si se corta o se desconecta el disco.
+- Mientras copia, prueba cuántas fotos a la vez van mejor en ese disco y se queda con lo más rápido. Al principio la velocidad sube y baja.
+- Con el ordenador enchufado, no se suspende hasta que acaba. No cierres la tapa.
 
 Para recuperarla en un ordenador nuevo, instala Facefinder, conecta el disco, pulsa «Recuperar una
 copia de seguridad» y elige dónde dejar las fotos. Vuelven con sus nombres. Si Facefinder ya tenía fotos, vuelven
