@@ -47,6 +47,8 @@ volver.
 - **Quitar de la casa** o **Salir de esta casa:** cada uno se queda con lo que sabe. Cambian los enlaces
   que conocía, también el de la segunda pantalla: escanéalo otra vez. La tele no nota nada.
 
+Con más detalle, y con la tabla de todo lo que se comparte: [qué guarda Facefinder](datos.md).
+
 ## Las fotos de los otros ordenadores
 
 En Dispositivos, cada ordenador dice cuántas fotos tiene que no están en el tuyo, y cuántas de esas no están en

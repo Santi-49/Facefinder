@@ -57,12 +57,12 @@ ordenador: sigue donde lo dejó.
 | Encender el salvapantallas | «Salvapantallas», «Poner mis fotos en la tele». Sin tele, «Solo para los móviles» |
 | Elegir a los invitados | «Salvapantallas», «Invitados»: quién viene, y si ya están o vienen más tarde |
 | Elegir quién sale sin invitados | «Salvapantallas», «Los de casa». Es el mismo grupo que en «Personas» |
-| Que alguien no salga nunca | «Salvapantallas», «Ajustes avanzados», «Quién no sale nunca» |
+| Que alguien no salga nunca | «Salvapantallas», «Quién y qué sale», «Quién no sale nunca» |
 | Que una foto no salga en la tele | «Fotos» o «Viajes»: apúntala con el ratón y pulsa la tecla T. O elige varias, «No sacar en la tele». Lleva un ojo tachado. Con T otra vez, vuelve a salir |
-| Recuperar una foto que quitaste de la tele | «Salvapantallas», «Ajustes avanzados», «Fotos que quitaste» |
+| Recuperar una foto que quitaste de la tele | «Salvapantallas», «Quién y qué sale», «Más opciones», «Fotos que quitaste» |
 | Ver la tele o descargar fotos desde el móvil | «Salvapantallas», «Móviles y otras pantallas» |
 | Que salgan solo fotos con personas, también paisajes, o todas | «Salvapantallas», «Qué sale». Se elige aparte para cuando hay invitados, y también en «Invitados» |
-| Que vuelvan a salir las fotos vistas hace poco | «Salvapantallas», «Ajustes avanzados», «Recordar las vistas» |
+| Que vuelvan a salir las fotos vistas hace poco | «Salvapantallas», «Cómo se ve», «Más opciones», «Recordar las vistas» |
 | Poner, cambiar o quitar el PIN del móvil | «Salvapantallas», «La tele y los móviles», «PIN para el móvil». En una instalación nueva ya hay uno: sale junto al código, y cada móvil lo escribe una vez |
 | Añadir, quitar o mover una carpeta | «Dispositivos» |
 | Ver las fotos de otro ordenador de casa | «Dispositivos», «Otros ordenadores» |
@@ -77,7 +77,7 @@ ordenador: sigue donde lo dejó.
 | Saber qué hay en cada disco externo | «Dispositivos», «Discos». Salen los de toda la casa, y dónde está o se vio cada uno. En los tres puntos, «Cambiar el nombre»: cambia en todos los ordenadores |
 | Usar en este ordenador un disco de otro de casa | Conéctalo. No hay que configurar nada: salen sus fotos con los nombres puestos. Los dos ordenadores tienen que estar emparejados |
 | Quitar un disco que ya no tengo | «Dispositivos», los tres puntos del disco, «Ya no tengo este disco». Si lo conectas otra vez, vuelve |
-| Recuperar también los nombres si pierdo todos mis ordenadores | Descarga antes el código en «Ajustes», «Avanzado», y guárdalo fuera del ordenador. Es opcional |
+| Recuperar también los nombres si pierdo todos mis ordenadores | Descarga antes el código en «Dispositivos», los tres puntos de «Discos», y guárdalo fuera del ordenador. Es opcional |
 | Ver las fotos de un disco que no está conectado | Se siguen viendo en pequeño, con una nube tachada. Al abrir una, pone dónde está y qué tienes que conectar para verla entera |
 | Desconectar un disco con tus fotos | «Dispositivos», botón de los tres puntos de la carpeta, «Expulsar el disco». Facefinder deja de usarlo al momento. Al volver a conectarlo, sigue solo |
 | Saber cómo va la sincronización con los otros ordenadores | «Actividad», la rueda de arriba a la derecha, «Sincronizar» |
@@ -98,7 +98,7 @@ ordenador: sigue donde lo dejó.
 | Seguir con una copia que se quedó a medias | Sigue sola con el disco conectado. Si la paraste, «Dispositivos», y junto al disco, «Seguir» |
 | Ver si la copia sigue bien, y arreglarla | «Dispositivos», los tres puntos del disco, «Revisar la copia» |
 | Copiar solo a alguien, unos años o un viaje | Búscalo en «Fotos» o ábrelo en «Viajes», botón de los tres puntos, «Copia de seguridad» |
-| Recuperar las fotos de una copia | En la primera pantalla, «Recuperar una copia de seguridad». O en «Dispositivos», «Añadir disco», abajo |
+| Recuperar las fotos de una copia | En la primera pantalla, «Recuperar una copia de seguridad». O en «Dispositivos», los tres puntos de «Discos» |
 | Elegir con quién se comparte una carpeta | «Dispositivos», botón de los tres puntos de la carpeta, «Compartir»: toda la casa, algunos ordenadores o nadie |
 | Compartirlo todo con otro ordenador | «Dispositivos», «Otros ordenadores», «Emparejar» |
 | Leer cómo funciona todo | «Ajustes», «Cómo funciona» |
@@ -169,7 +169,7 @@ Guarda en otro disco las fotos y los vídeos originales, con los nombres y las c
 - Al conectar el disco mira si falta alguna foto de la copia o está a medias, y la vuelve a copiar.
 - Para saber si sigue bien, elige el disco y pulsa «Revisar la copia». Lee todas las fotos y dice cuáles faltan, están dañadas o han cambiado. Con muchas tarda, y se puede parar.
 - Las que el disco ha dañado se vuelven a copiar solas al revisarla. «Arreglar» hace lo mismo con el resto que está mal, si la original está en este ordenador. Las que estaban mal no se borran: pasan a la carpeta «Apartadas» de la copia. «Ignorar» las deja como están y no avisa más, salvo que cambien otra vez.
-- Los nombres y las caras van cifrados siempre: solo los abren los ordenadores de casa. Si los pierdes todos y no tienes el código de «Ajustes», «Avanzado», recuperas las fotos, pero hay que procesarlas y poner los nombres otra vez.
+- Los nombres y las caras van cifrados siempre: solo los abren los ordenadores de casa. Si los pierdes todos y no tienes el código de recuperación, recuperas las fotos, pero hay que procesarlas y poner los nombres otra vez.
 - Puedes pulsar «Parar» y seguir otro día: lo copiado se queda, y al volver a empezar solo copia lo que falta. Lo mismo si se corta o se desconecta el disco.
 - Mientras copia, prueba cuántas fotos a la vez van mejor en ese disco y se queda con lo más rápido. Al principio la velocidad sube y baja.
 - Con el ordenador enchufado, no se suspende hasta que acaba. No cierres la tapa.

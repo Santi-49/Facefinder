@@ -6,7 +6,7 @@ Para quien ya ha registrado la aplicación en Google. Sigue el orden: cada paso 
    y Google lo pide siempre. Por eso Google Home veía algo, pero el móvil no tenía por qué.
 2. **Los móviles pueden cambiar la tele.** «Salvapantallas», «Móviles y otras pantallas». Si solo
    pueden ver, la tele dice que no hay botones y puede que Google no enseñe el aviso.
-3. **«Ajustes avanzados», «Google Cast», «Probar en la tele».** Abre la aplicación, le pregunta lo mismo
+3. **«La tele y los móviles», «Más opciones», «Google Cast», «Probar en la tele».** Abre la aplicación, le pregunta lo mismo
    que preguntan los móviles y dice qué falta.
 4. **El móvil está preparado.** Android 6 o posterior, en el mismo wifi y sin red de invitados. En sus
    ajustes: Google, Dispositivos y uso compartido, Opciones de envío, «Controles multimedia para

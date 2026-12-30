@@ -40,8 +40,8 @@ toda la casa no salen en ella.
 - **Lo que lleva para la tele, sí:** las fotos, sus fechas y lugares, y los nombres de los posibles invitados.
 
 Si pierdes todos tus ordenadores, recuperas las fotos de la copia, pero no los nombres: habría que
-procesarlas y ponerlos otra vez. Para evitarlo puedes guardar un código fuera de casa. Está en «Ajustes»,
-«Avanzado», «Descargar el código», y es opcional.
+procesarlas y ponerlos otra vez. Para evitarlo puedes guardar un código fuera de casa. Está en «Dispositivos»,
+en los tres puntos de «Discos», y es opcional.
 
 # La tele sin ordenador
 
