@@ -39,6 +39,15 @@ class External:
     at: float  # when it was seen for the last time, or 0 if it never was
     folders: list[int] = field(default_factory=list)  # those of the photos in it
     copy: bool = False  # whether it also has a backup of Facefinder
+    uid: str = ""  # its id in the house: see disks.py
+    where: str = ""  # the computer or the television where it was seen for the last time
+    photos: int = 0  # how many it has, as far as it is known
+    is_tv: bool = False  # whether it also has photos for the television
+
+    @property
+    def place(self) -> str:
+        """Its name among the places where a photo can be: see reach.py."""
+        return self.uid or f"disk-{self.id}"
 
 
 def is_in(place: Path | str | None, disk: External) -> bool:
@@ -175,6 +184,14 @@ def rename(con: sqlite3.Connection, disk: str, name: str) -> None:
     named = db.read_setting(con, NAMED, {}) | {disk: " ".join(name.split())[:40]}
     with con:
         con.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (NAMED, json.dumps(named)))
+
+
+def forget(con: sqlite3.Connection, disk: str) -> None:
+    """Know nothing of a disk any more, until it is plugged in again."""
+    known = db.read_setting(con, KNOWN, {})
+    if known.pop(disk, None):
+        with con:
+            con.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (KNOWN, json.dumps(known)))
 
 
 def find_only_in(con: sqlite3.Connection, folders: set[int]) -> set[int]:

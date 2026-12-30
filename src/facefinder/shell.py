@@ -56,6 +56,7 @@ class Library:
     before: dict[int, int] = field(default_factory=dict)  # photos of each, before learning
     absent: list[Path] = field(default_factory=list)  # folders that cannot be reached now
     externals: list[External] = field(default_factory=list)  # the disks that come and go
+    disks: object = None  # those of the house: see disks.py
     reach: Reach = field(default_factory=Reach)  # where the photos that are not here are
     connect_television: Callable | None = None  # by its address: see app.py
     updater: Updater | None = field(default=None)  # only in the installed program
@@ -147,13 +148,15 @@ class Library:
     def is_on(self, place: str) -> bool:
         """Tell whether a place with photos is connected now: see reach.py."""
         if place.startswith(DISK):
-            return any(disk.here for disk in self.externals if DISK + disk.id == place)
+            if self.disks and self.disks.is_on(place):
+                return True
+            return any(disk.here for disk in self.externals if disk.place == place)
         return bool(self.sharing) and self.sharing.is_on(place)
 
     def name_of(self, place: str) -> str:
         """Return how a place is called."""
         if place.startswith(DISK):
-            names = [disk.name for disk in self.externals if DISK + disk.id == place]
+            names = [disk.name for disk in self.externals if disk.place == place]
             return names[0] if names else "un disco"
         pair = self.sharing.pairs().get(place) if self.sharing else None
         return pair["name"] if pair else "otro ordenador"

@@ -48,7 +48,7 @@ def describe(lib: Library, disk: externals.External) -> str:
         text = f"Copia de seguridad de {say_when(last['at'])}"
         new = _count_new(lib, disk)
         return text + (f". {count(new, 'foto nueva', 'fotos nuevas')} sin guardar" if new else "")
-    return "Lleva una copia de seguridad"
+    return "Tiene una copia de seguridad"
 
 
 def bring_button(lib: Library, disk: externals.External, redraw: Callable[[], object]) -> None:

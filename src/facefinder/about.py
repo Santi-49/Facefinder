@@ -34,8 +34,9 @@ PARTS = (
         " a internet.",
         "Dile en «Dispositivos» en qué carpetas están. Pueden ser del ordenador, de un disco, de un"
         " USB o de la red. En «Elegir carpetas» quitas las que no quieras, como las de papeles.",
-        "Los discos externos salen aparte, con su nombre. Aunque no estén conectados, sus fotos se"
-        " siguen viendo en pequeño.",
+        "Los discos externos salen aparte y son de toda la casa: conéctalos en cualquier ordenador"
+        " emparejado y salen sus fotos, sin configurar nada. Aunque no estén conectados, se siguen"
+        " viendo en pequeño.",
         "Con muchas fotos tarda horas. Puedes seguir usando el programa, pausar o apagar: continúa"
         " por donde iba.",
     )),

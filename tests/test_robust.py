@@ -7,7 +7,7 @@ import urllib.request
 
 import pytest
 
-from facefinder import db, faraway, model
+from facefinder import cloud, db, faraway, model
 from facefinder.externals import External
 from facefinder.processing import say_problem
 
@@ -89,6 +89,9 @@ class Others:
 
     def is_off(self, computer):
         return computer == "a"
+
+    def place_of(self, con):
+        return cloud.computer_of
 
 
 def test_what_is_not_connected_is_said_with_what_needs_it(con):

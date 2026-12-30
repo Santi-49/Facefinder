@@ -60,6 +60,7 @@ from .backup_page import LAST, backup_page
 from .cast import CastError, clean_id, explain_notice, is_ready, open_app
 from .copies import copies_section
 from .db import read_setting
+from .disks import Disks
 from .drive_page import drive_page
 from .fetch import Fetcher
 from .folders import find_absent, find_moved, list_folders
@@ -301,12 +302,27 @@ def build(lib: Library) -> None:
             changed = externals.look(con, connected)
             disks = externals.list_disks(con, connected)
             if lib.sharing:
-                lib.reach.look(con, disks, *lib.sharing.list_places())
+                disks = lib.disks.merge(con, disks)
+                lib.reach.look(con, disks, *lib.sharing.list_places(), lib.sharing.place_of(con))
             else:
                 lib.reach.look(con, disks, list)
             return changed, disks, faraway.look(con, lib.sharing, disks)
         finally:
             con.close()
+
+    def tend_disks(database: Path) -> bool:
+        """Bring up to date what is written in the disks. It can take long the first time."""
+        con = db.connect(database)
+        try:
+            connected = externals.list_connected()
+            disks = externals.list_disks(con, connected)
+        finally:
+            con.close()
+        return lib.disks.look(connected, disks)
+
+    async def look_after_disks() -> None:
+        if lib.disks and await run.io_bound(tend_disks, lib.database):
+            lib.work.look_again()  # there are folders of a disk that comes for the first time
 
     async def look_for_disks() -> None:
         """Notice that a disk is not plugged in. One of the network can take long to say so."""
@@ -327,6 +343,7 @@ def build(lib: Library) -> None:
         lib.reminder = await run.io_bound(find_reminder, lib.database)
 
     app.timer(DISKS_EVERY, look_for_disks)
+    app.timer(DISKS_EVERY, look_after_disks)
 
 
 def launch(native: bool = True, hidden: bool = False) -> None:
@@ -670,7 +687,9 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
             with contextlib.suppress(ValueError):
                 saver.take()
 
-    updates = televisions.Updates(connect, saver.list_showing, local_address)
+    updates = televisions.Updates(
+        connect, saver.list_showing, local_address, lib.disks.saw_in_television
+    )
 
     def look_for_old() -> None:
         con = db.connect(config.DB_PATH)
@@ -986,6 +1005,9 @@ def _launch(native: bool, hidden: bool) -> None:
         lambda: {one.id: (one.ip, one.port) for one in lib.nearby.look(local_address())},
     )
     lib.sharing.lost = saver.change_keys
+    lib.disks = Disks(config.DB_PATH, lib.sharing)
+    lib.disks.goes_on = lambda: not work.running and not lib.is_copying()
+    media.beside = lib.disks.beside
     if saver.is_new:  # whoever is at home sees it next to the code
         saver.set_pin(f"{secrets.randbelow(10_000):04}")
     lib.sharing.busy = lambda: work.running

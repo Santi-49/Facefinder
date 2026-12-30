@@ -10,7 +10,7 @@ from pathlib import Path
 
 from nicegui import run, ui
 
-from . import backup, choice, db, externals, folders, idle, remind
+from . import backup, choice, db, externals, folders, idle, remind, vault
 from .backup import BackupError
 from .choose_page import Chooser
 from .disk_page import list_disks
@@ -19,6 +19,7 @@ from .pace import Pace, meter, write_size
 from .shell import (
     Library,
     ask_folder,
+    ask_text,
     button,
     count,
     html,
@@ -650,7 +651,17 @@ def backup_page(
                 con.close()
 
         try:
-            copier.bring_back(await run.io_bound(look))
+            try:
+                plan = await run.io_bound(look)
+            except backup.LockedError:
+                text = await ask_text("¿Cuál es el código de recuperación de esta copia?")
+                if not text:
+                    tell("Sin el código solo puedes copiar las fotos a mano, sin los nombres.")
+                    return
+                if not vault.read_code(lib.con, text):
+                    raise BackupError("Ese código no es correcto. Revísalo.") from None
+                plan = await run.io_bound(look)
+            copier.bring_back(plan)
         except (BackupError, OSError) as error:
             tell(str(error))
         section.refresh()

@@ -26,11 +26,13 @@ from . import (
     idle,
     move,
     notices,
+    register,
     remind,
     report,
     starts,
     startup,
     sync,
+    vault,
 )
 from .backup_page import backup_section, is_soon
 from .disk_page import disk_section
@@ -179,14 +181,16 @@ def library_page(lib: Library) -> None:
             told.clear()
             with ui.element("div").classes("top-row"):
                 html("Discos" + info(
-                    "Discos externos y memorias USB. Pueden tener fotos tuyas, una copia de"
-                    " seguridad o las fotos de la tele. Que no estén conectados es normal."
+                    "Discos externos y memorias USB de toda la casa, estén donde estén. Pueden"
+                    " tener fotos, una copia de seguridad o las fotos de la tele. Conéctalos en"
+                    " cualquier ordenador de casa: no hay que configurar nada."
                 ), "h2")  # fmt: skip
                 button("Añadir disco", lambda: ui.navigate.to("/disco"))
             with ui.element("div").classes("card"):
                 backup_section(lib)
                 show_disks()
-                if not lib.externals:
+                show_strangers()
+                if not lib.externals and not (lib.disks and lib.disks.strangers):
                     html("Conecta uno para guardar una copia de tus fotos.", "p").classes(
                         "mute empty"
                     )
@@ -210,10 +214,58 @@ def library_page(lib: Library) -> None:
                         if copies.find_left(lib, disk):
                             button("Dejar la copia a medias", leave_copy, "plain")
                         button("Cambiar el nombre", lambda disk=disk: rename_disk(disk), "plain")
+                        if lib.disks and disk.here and disk.root in lib.disks.strangers:
+                            theirs = lambda r=disk.root: take_over(r)  # noqa: E731
+                            button("Usarlo en esta casa", theirs, "plain")
+                        if lib.disks and not disk.here:
+                            gone = lambda disk=disk: lose_disk(disk)  # noqa: E731
+                            button("Ya no tengo este disco", gone, "plain")
                 with ui.element("div").classes("in-disk"):
                     for folder in disk.folders:
                         if folder in by_id:
                             show_folder(by_id[folder], not disk.here)
+
+        def show_strangers() -> None:
+            """Those that were written by the computers of another house."""
+            ours = {disk.root for disk in lib.externals if disk.here}
+            for root, name in dict(lib.disks.strangers if lib.disks else {}).items():
+                if root in ours:  # it is used here too, and its row says it
+                    continue
+                with ui.element("div").classes("place disk"):
+                    html(icon("disk")).style("display:contents")
+                    called = f"<b>{escape(name or 'Disco')}{info(STRANGER)}</b>"
+                    html(f"{called}<small>Es de otra casa</small>")
+                    with menu(f"Más de {name or 'este disco'}"):
+                        button("Tengo el código de recuperación", ask_code, "plain")
+                        button("Usarlo en esta casa", lambda r=root: take_over(r), "plain")
+
+        async def ask_code() -> None:
+            if not (text := await ask_text("¿Cuál es el código de recuperación?")):
+                return
+            if vault.read_code(lib.con, text):
+                tell("Hecho. El disco aparecerá en unos segundos.")
+            else:
+                tell("Ese código no es correcto. Revísalo y prueba otra vez.")
+
+        async def take_over(root: str) -> None:
+            if await ask_sure(
+                "¿Usar este disco en esta casa?",
+                "Sus fotos y sus copias no se tocan. La otra casa dejará de reconocerlo.",
+                "Usarlo",
+            ):
+                await run.io_bound(lib.disks.take_over, Path(root))
+                disks.refresh()
+
+        async def lose_disk(disk: externals.External) -> None:
+            if await ask_sure(
+                f"¿Quitar {disk.name}?",
+                "Deja de salir en todos los ordenadores de casa, y también las fotos que solo"
+                " estén en él. En el disco no se borra nada: si lo conectas, vuelve.",
+                "Quitarlo",
+            ):
+                lib.disks.forget(lib.con, disk)
+                lib.externals = [one for one in lib.externals if one.id != disk.id]
+                redraw()
 
         def leave_copy() -> None:
             remind.leave_left(lib.con)
@@ -222,6 +274,13 @@ def library_page(lib: Library) -> None:
 
         def tell_disk(disk: externals.External) -> str:
             return f"<b>{escape(disk.name)}</b><small>{describe_disk(disk)}</small>"
+
+        def list_plugged() -> list:
+            some = [
+                (disk.id, disk.name, disk.here, disk.where, lib.is_on(disk.place), disk.photos)
+                for disk in lib.externals
+            ]
+            return [*some, *(lib.disks.strangers if lib.disks else ())]
 
         def follow() -> None:
             """Bring up to date how the copy goes, without drawing the buttons again."""
@@ -236,16 +295,25 @@ def library_page(lib: Library) -> None:
 
         def describe_disk(disk: externals.External) -> str:
             text = "Conectado" if disk.here else "No está conectado"
-            if disk.folders and not disk.here:
-                text += ". Tus fotos se siguen viendo en pequeño"
+            if lib.disks and disk.uid:
+                text = escape(lib.disks.say_where(disk))
+            elif lib.disks and disk.here and disk.root in lib.disks.strangers:
+                text += ". Lo ha usado otra casa" + info(STRANGER)
             if disk.copy:
-                text += f". {copies.describe(lib, disk)}"
+                text += f". {escape(copies.describe(lib, disk))}"
+            elif disk.photos and not disk.folders:
+                text += f". {count(disk.photos, 'foto', 'fotos')}"
+            if disk.is_tv:
+                text += ". Fotos para la tele"
             return text
 
         async def rename_disk(disk: externals.External) -> None:
             name = await ask_text("¿Cómo se llama este disco?", disk.name)
             if name and name != disk.name:
-                externals.rename(lib.con, disk.id, name)
+                if disk.uid:
+                    register.decide(lib.con, disk.uid, name)
+                else:
+                    externals.rename(lib.con, disk.id, name)
                 disk.name = name
                 disks.refresh()
 
@@ -521,7 +589,7 @@ def library_page(lib: Library) -> None:
         looking, asked, code = False, "", ""
         missing: dict[str, tuple[int, int]] = {}
         said: tuple = ()
-        plugged = [(disk.id, disk.here) for disk in lib.externals]
+        plugged = list_plugged()
         opened: set[tuple[int, str]] = set()  # the folders whose inside is seen
         html("Dispositivos", "h1")
         html("Los ordenadores, discos y teles de casa. Tus fotos pueden estar en varios.",
@@ -540,7 +608,7 @@ def library_page(lib: Library) -> None:
 
         def tick() -> None:
             nonlocal ran, said, plugged
-            if plugged != (plugged := [(disk.id, disk.here) for disk in lib.externals]):
+            if plugged != (plugged := list_plugged()):
                 redraw()
             follow()
             if lib.sharing:
@@ -593,6 +661,20 @@ def bring_before(lib: Library) -> None:
         button("Traerlo", bring).style("margin-top:14px")
 
 
+STRANGER = (
+    "Lo ha usado Facefinder en un ordenador que no está emparejado con este. Si los dos son de"
+    " casa, empareja los ordenadores. Si has cambiado de ordenador, elige «Usarlo en esta casa»."
+)
+CODE = """CÓDIGO DE RECUPERACIÓN DE FACEFINDER
+
+{}
+
+Sirve para recuperar en un ordenador nuevo los nombres de tus copias de seguridad.
+Imprímelo o guárdalo en otro sitio: no en este ordenador ni en el disco de la copia.
+Si lo pierdes, tus fotos se pueden abrir igual, pero no se sabrá quién sale en ellas.
+"""
+
+
 def say_start(told: list[dict]) -> str:
     """Return how long it took to open the last time that somebody waited for it."""
     for one in reversed(told):
@@ -600,6 +682,59 @@ def say_start(told: list[dict]) -> str:
             text = f"{seconds:.1f}".replace(".", ",")
             return f"La última vez tardó {text} segundos en abrirse y enseñar las fotos."
     return ""
+
+
+def recovery(lib: Library) -> None:
+    """Let the user close the names of the copies, with a code that only they have."""
+
+    def save() -> None:
+        vault.close_copies(lib.con, True)
+        path = config.EXPORT_DIR / "Código de recuperación de Facefinder.txt"
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(CODE.format(vault.write_code(lib.con)), "utf-8")
+        except OSError as error:
+            log.warning("The code could not be written: %s", error)
+            vault.close_copies(lib.con, is_on)
+            tell("No se ha podido guardar. Prueba otra vez.")
+            return
+        section.refresh()
+        tell("Código guardado en Imágenes, Facefinder.", "Ver dónde", lambda: show_file(path))
+
+    async def stop() -> None:
+        if await ask_sure(
+            "¿Quitar la protección?",
+            "Los nombres volverán a guardarse sin cifrar la próxima vez que pongas al día cada"
+            " copia.",
+            "Quitarla",
+        ):
+            vault.close_copies(lib.con, False)
+            section.refresh()
+
+    @ui.refreshable
+    def section() -> None:
+        nonlocal is_on
+        is_on = bool(vault.closes_copies(lib.con))
+        html("Proteger los nombres de tus copias" + info(
+            "Quien encuentre el disco podrá ver las fotos, pero no quién sale en ellas. Para"
+            " recuperar la copia en un ordenador nuevo te pedirá el código. Si lo pierdes, tus"
+            " fotos siguen ahí, pero no los nombres."
+        ), "h3").classes("group")  # fmt: skip
+        text = (
+            "Activado. Cada copia queda protegida cuando la pones al día. Guarda el código fuera"
+            " de este ordenador."
+            if is_on
+            else "Descarga un código y guárdalo fuera de este ordenador. Solo si quieres más"
+            " seguridad."
+        )
+        html(text, "p").classes("mute")
+        with ui.element("div").classes("row").style("margin-top:10px"):
+            button("Descargar el código otra vez" if is_on else "Descargar el código", save)
+            if is_on:
+                button("Quitar la protección", stop, "plain")
+
+    is_on = False
+    section()
 
 
 def advanced(lib: Library) -> None:
@@ -636,6 +771,7 @@ def advanced(lib: Library) -> None:
             licences = Path(getattr(sys, "_MEIPASS", "")) / "LICENCIAS.txt"
             if config.FROZEN and licences.is_file():
                 button("Licencias", lambda: open_file(licences), "plain")
+        recovery(lib)
 
 
 def settings_page(lib: Library) -> None:

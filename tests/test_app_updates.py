@@ -2,8 +2,8 @@
 
 import pytest
 
-from facefinder import televisions
-from facefinder.television import VERSION, Television
+from facefinder import disk, televisions
+from facefinder.television import MARK, VERSION, Television
 
 
 class Fake:
@@ -15,6 +15,9 @@ class Fake:
     def installed(self) -> int:
         self.done.append("asked")
         return self.version
+
+    def read_disk(self) -> str:
+        return "disk-0123456789ab"
 
     def is_showing(self) -> bool:
         return self.showing
@@ -65,6 +68,16 @@ def test_it_is_asked_once_each_time_that_it_is_turned_on(con, on):
     on.add("192.168.1.35")
     updates.look(con)
     assert television.done == ["asked", "asked"]
+
+
+def test_it_says_which_disk_of_the_house_it_has(con, on, monkeypatch, tmp_path):
+    seen, television = [], Television(tmp_path / "adb", "192.168.1.35")
+    said = 'cat: /storage/self/x: No such file\n{"facefinder": 1, "disk": "disk-0123456789ab"}'
+    monkeypatch.setattr(television, "_run", lambda *_, **__: said)
+    monkeypatch.setattr(television, "installed", lambda: VERSION)
+    televisions.Updates(lambda ip: television, saw=lambda *some: seen.append(some)).look(con)
+    assert seen == [("192.168.1.35", "disk-0123456789ab")]
+    assert (disk.OURS / disk.MARK).as_posix() == MARK
 
 
 def test_one_that_has_not_accepted_this_computer_is_left_in_peace(con, on):
