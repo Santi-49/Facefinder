@@ -9,7 +9,7 @@ from .shell import GEAR, Library, button, html, icon, page
 
 # Drawn, and not photographed, so that there is no photo of anybody in it. Each data-t is the number
 # of a button, and has its line in the list of the screen, in that order.
-TABS = ("Fotos", "Personas", "Viajes", "Mapa", "Salvapantallas", "Biblioteca")
+TABS = ("Fotos", "Personas", "Viajes", "Mapa", "Salvapantallas", "Dispositivos")
 
 
 def _btn(text: str, number: int = 0, kind: str = "", image: str = "") -> str:
@@ -401,34 +401,37 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
         ),
     ),
     (
-        "Biblioteca",
-        "Dónde están tus fotos, y los otros ordenadores de casa.",
-        _bar("Biblioteca")
-        + "<h1>Dónde están tus fotos</h1>"
-        + _line("Mis imágenes", _btn("Elegir qué se usa", 1) + _btn("", 2, "only", "more"), 0, "12.480 fotos y vídeos")
-        + _btn("Añadir otra carpeta", 3)
-        + "<h2>Otros ordenadores de casa</h2>"
-        + _line("El del despacho", _btn("Quitar de la casa", 5, "plain"), 0, "Conectado")
-        + _line("El portátil nuevo", _btn("Emparejar", 4, "main"), 0, "En el mismo wifi")
-        + "<h2>Sus fotos, también aquí</h2>" + _switch("Verlas|No", 6)
+        "Dispositivos",
+        "Los ordenadores, discos y teles de casa. Tus fotos pueden estar en varios.",
+        _bar("Dispositivos")
+        + "<h1>Dispositivos</h1><h2>Este ordenador</h2>"
+        + _line("Mis imágenes", _btn("Elegir carpetas", 1) + _btn("", 2, "only", "more"), 0, "12.480 fotos y vídeos")
+        + _btn("Añadir carpeta", 3)
+        + "<h2>Otros ordenadores</h2>"
+        + _line("El del despacho", _btn("", 0, "only", "more"), 0, "Al día")
+        + _line("El portátil nuevo", _btn("Emparejar", 4, "main"), 0, "Abierto")
+        + _line("Ver aquí sus fotos", _switch("Sí|No", 5), 0, "4.300 fotos que no están aquí")
         + "<h2>Discos</h2>"
-        + _line("El disco de las fotos", _btn("Cambiar el nombre", 8, "plain"), 0, "No está conectado. 1.200 fotos solo están en este disco")
-        + _btn("Preparar un disco", 7),
+        + _line("Copia de casa", _btn("Ponerla al día", 6) + _btn("", 7, "only", "more"), 0, "Conectado. Copia de seguridad de ayer")
+        + _btn("Añadir disco", 8)
+        + "<h2>Teles</h2>"
+        + _line("Salón", _btn("", 9, "only", "more"), 0, "Mostrando las fotos"),
         (
-            ("Elegir qué se usa", "Quita carpetas que no quieras ver, como las de papeles. No se borra nada."),
-            ("Los tres puntos", "Compartir la carpeta con otros ordenadores, expulsar el disco o quitarla de aquí."),
-            ("Añadir otra carpeta", "Del ordenador, de un disco, de un USB o de la red."),
+            ("Elegir carpetas", "Quita las que no quieras ver, como las de papeles. No se borra nada."),
+            ("Los tres puntos", "Lo que se usa menos: compartir la carpeta, expulsar su disco o quitarla."),
+            ("Añadir carpeta", "Del ordenador, de un disco, de un USB o de la red."),
             ("Emparejar", "Une otro ordenador a la casa. Hay que aceptarlo también en el otro."),
-            ("Quitar de la casa", "Deja de compartir con ese ordenador."),
-            ("Sus fotos, también aquí", "Las ves con una nube, sin que ocupen sitio."),
-            ("Preparar un disco", "Para guardar tus fotos, para la tele o para las dos cosas."),
-            ("Cambiar el nombre", "Para saber qué disco es. Lo reconoce aunque cambie de letra."),
+            ("Ver aquí sus fotos", "Salen con una nube, sin que ocupen sitio. Tachada: ahora no se puede abrir."),
+            ("Ponerla al día", "Copia solo las fotos nuevas. Si se corta, sigue sola."),
+            ("Los tres puntos del disco", "Cambiar lo que lleva, revisar la copia o ponerle nombre."),
+            ("Añadir disco", "Para guardar tus fotos, para la tele o para las dos cosas."),
+            ("Los tres puntos de la tele", "Su nombre, y cuándo se enciende y se apaga."),
         ),
     ),
     (
         "Preparar un disco",
         "Sirve uno que ya tenga cosas: no se tocan.",
-        _bar("Biblioteca")
+        _bar("Dispositivos")
         + "<h1>Preparar un disco</h1><h2>Qué disco</h2>"
         + _line("Mi disco (E:)", _btn("Elegir", 1, "main"), 0, "800 GB libres")
         + _row(_btn("Elegir una carpeta", 0, "plain"), _btn("Recuperar una copia de seguridad", 2, "plain"))
@@ -459,7 +462,7 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
         (
             ("Procesar lo que falta", "Empieza, y se puede pausar. Apagar el ordenador no lo estropea: continúa donde lo dejó."),
             ("Buscar fotos nuevas", "Mira si hay fotos nuevas en tus carpetas. También lo hace solo."),
-            ("Ver las carpetas", "Va a Biblioteca."),
+            ("Ver las carpetas", "Va a Dispositivos."),
             ("Lo que está mirado", "Los años que ya están completos salen llenos."),
         ),
     ),

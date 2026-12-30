@@ -213,3 +213,21 @@ def test_the_file_is_not_opened_for_each_photo_of_a_page(house, monkeypatch):  #
     assert len(opened) <= 2
     two.part("one")
     assert not two.is_on("one")
+
+
+def test_a_photo_knows_all_the_places_where_it_is(con, index):
+    from facefinder.externals import External
+    from facefinder.reach import DISK, Reach, join_names
+
+    index()
+    photo, digest = con.execute("SELECT id, hash FROM photos WHERE hash NOTNULL LIMIT 1").fetchone()
+    (folder,) = con.execute("SELECT id FROM folders WHERE active LIMIT 1").fetchone()
+    disk = External("3C", "Fotos", "E:\\", False, 0, [folder])
+    reach = Reach()
+    reach.look(con, [disk], lambda: [(digest, "other"), (b"nobody has it", "other")])
+    assert reach.places_of(photo) == (DISK + "3C", "other")
+    assert len(reach.list_closed(lambda place: place == "other")) == 1, "the rest are only there"
+    assert len(reach.list_closed(lambda place: False)) == 2, "with the computer, and without"
+    disk.here = True
+    reach.look(con, [disk], list)
+    assert reach.places_of(photo) == () and join_names(["A", "B", "C"]) == "A, B y C"

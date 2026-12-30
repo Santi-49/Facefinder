@@ -48,8 +48,12 @@ def test_without_the_screensaver_nothing_is_out(con):
 
 def test_a_tile_says_that_it_is_out():
     photo = SimpleNamespace(id=12, duration=None, is_away=False)
-    lib = SimpleNamespace(in_disks={})
+    from facefinder.reach import Reach
+
+    lib = SimpleNamespace(reach=Reach())
     assert photo_tile(lib, photo, 3, True) == "-12x3"
     assert photo_tile(lib, photo) == "12"
-    lib.in_disks[12] = "KINGSTON"  # which is not plugged in
-    assert photo_tile(lib, photo, 1, True) == "-d12"
+    lib.reach._of[12] = lib.reach._number(["disk:3C"])  # which is not plugged in
+    assert photo_tile(lib, photo, 1, True) == "-c0_12"
+    assert lib.reach.list_closed(lambda place: False) == [0]
+    assert lib.reach.list_closed(lambda place: True) == []

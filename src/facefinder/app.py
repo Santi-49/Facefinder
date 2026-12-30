@@ -233,10 +233,11 @@ def build(lib: Library) -> None:
             return
         pages.activity_page(lib, copies_section)
 
-    @ui.page("/biblioteca", title="Biblioteca")
+    @ui.page("/biblioteca", title="Dispositivos")  # as it was called before
+    @ui.page("/dispositivos", title="Dispositivos")
     def library() -> None:
         if not list_folders(lib.con):
-            pages.welcome_page(lib, "Biblioteca")
+            pages.welcome_page(lib, "Dispositivos")
             return
         library_page(lib)
 
@@ -293,18 +294,17 @@ def build(lib: Library) -> None:
     # What is already waiting to be sent or copied goes first
     app.timer(3, lambda: idle.look(lib.work, lib.con, not lib.absent and not lib.is_copying()))
 
-    def look_at_disks(database: Path) -> tuple[bool, list[externals.External], dict[int, str]]:
+    def look_at_disks(database: Path) -> tuple[bool, list[externals.External], list[faraway.Far]]:
         con = db.connect(database)
         try:
             connected = externals.list_connected()
             changed = externals.look(con, connected)
             disks = externals.list_disks(con, connected)
-            away = {
-                photo: disk.name
-                for disk in disks if not disk.here
-                for photo in externals.find_only_in(con, set(disk.folders))
-            }  # fmt: skip
-            return changed, disks, away, faraway.look(con, lib.sharing, disks)
+            if lib.sharing:
+                lib.reach.look(con, disks, *lib.sharing.list_places())
+            else:
+                lib.reach.look(con, disks, list)
+            return changed, disks, faraway.look(con, lib.sharing, disks)
         finally:
             con.close()
 
@@ -315,7 +315,7 @@ def build(lib: Library) -> None:
         await run.io_bound(drives.look_for_unplugged)
         lib.absent = await run.io_bound(find_absent, [Path(path) for (path,) in paths])
         found = await run.io_bound(look_at_disks, lib.database)
-        moved, lib.externals, lib.in_disks, lib.far = found
+        moved, lib.externals, lib.far = found
         lib.near = faraway.list_near(lib.sharing)
         if moved:  # a folder may be under another letter
             paths = lib.con.execute("SELECT path FROM folders WHERE active").fetchall()
@@ -660,6 +660,8 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
         except Exception:
             log.exception("The times of the television could not be read")
             return {"problem": NO_ANSWER}
+
+    lib.connect_television = connect
 
     def take_back(ips: list[str] | None = None) -> None:
         """Have the television open here, and not where another computer had it, nor alone."""

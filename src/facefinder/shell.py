@@ -13,7 +13,6 @@ from pathlib import Path
 from nicegui import app, run, ui
 
 from . import config, db, faraway, people, remind, televisions
-from .cloud import computer_of
 from .engine import Engine
 from .externals import External
 from .families import Family, list_families, split
@@ -25,6 +24,7 @@ from .media import Media
 from .nearby import Doors, Nearby
 from .places import fold
 from .processing import Processor
+from .reach import DISK, Reach
 from .remind import Reminder
 from .saver import Saver
 from .search import TextSearch
@@ -56,7 +56,8 @@ class Library:
     before: dict[int, int] = field(default_factory=dict)  # photos of each, before learning
     absent: list[Path] = field(default_factory=list)  # folders that cannot be reached now
     externals: list[External] = field(default_factory=list)  # the disks that come and go
-    in_disks: dict[int, str] = field(default_factory=dict)  # photos only in one that is not here
+    reach: Reach = field(default_factory=Reach)  # where the photos that are not here are
+    connect_television: Callable | None = None  # by its address: see app.py
     updater: Updater | None = field(default=None)  # only in the installed program
     doors: Doors | None = field(default=None)  # who asks to see the photos of this computer
     nearby: Nearby | None = field(default=None)  # the other computers with Facefinder
@@ -142,6 +143,20 @@ class Library:
         """Whether some folder is not where it was, and not because its disk is unplugged."""
         away = sum(len(disk.folders) for disk in self.externals if not disk.here)
         return len(self.absent) > away
+
+    def is_on(self, place: str) -> bool:
+        """Tell whether a place with photos is connected now: see reach.py."""
+        if place.startswith(DISK):
+            return any(disk.here for disk in self.externals if DISK + disk.id == place)
+        return bool(self.sharing) and self.sharing.is_on(place)
+
+    def name_of(self, place: str) -> str:
+        """Return how a place is called."""
+        if place.startswith(DISK):
+            names = [disk.name for disk in self.externals if DISK + disk.id == place]
+            return names[0] if names else "un disco"
+        pair = self.sharing.pairs().get(place) if self.sharing else None
+        return pair["name"] if pair else "otro ordenador"
 
     def is_copying(self) -> bool:
         """Tell whether a disk is being filled now."""
@@ -469,15 +484,11 @@ def photo_tile(lib: Library, photo: db.Photo, copies: int = 1, off: bool = False
     """Return what app.js needs to make a tile: all the photos are too many to send them whole.
 
     '12x3' are three photos almost equal, and '14v2:05' is a video. '-12' is not for the television,
-    'c12' is in another computer of the house, 'C12' in one that does not answer, and 'd12' in a
-    disk that is not plugged in.
+    and 'c2_12' is not here but in the set 2 of places: see reach.py.
     """
-    if photo.is_away:
-        near = lib.sharing and lib.sharing.is_on(computer_of(photo.folder))
-        mark = "c" if near else "C"
-        return f"{mark}{photo.id}" + (f"v{write_time(photo.duration)}" if photo.duration else "")
-    pile = f"x{copies}" if copies > 1 else ""
-    mark = ("-" if off else "") + ("d" if photo.id in lib.in_disks else "")
+    pile = f"x{copies}" if copies > 1 and not photo.is_away else ""
+    where = lib.reach.number_of(photo)
+    mark = ("-" if off else "") + (f"c{where}_" if where is not None else "")
     return f"{mark}{photo.id}{pile}" + (f"v{write_time(photo.duration)}" if photo.duration else "")
 
 
@@ -562,7 +573,7 @@ TABS = (
     ("Viajes", "/viajes"),
     ("Mapa", "/mapa"),
     ("Salvapantallas", "/salvapantallas"),
-    ("Biblioteca", "/biblioteca"),
+    ("Dispositivos", "/dispositivos"),
 )
 
 
@@ -662,11 +673,14 @@ def page(lib: Library, here: str) -> ui.element:
     update_seen: tuple = ()
     asking, offered, reminded = "", lib.asks_to_process(), lib.reminder
     television, shown = lib.new_television, ""
+    closed: list[int] | None = None  # the places of photos that are not connected
     far_seen: tuple[list[faraway.Far], list[str]] = [], []
 
     def refresh() -> None:
         nonlocal runs, recognised, update_seen, asking, offered, reminded, far_seen, television
-        nonlocal shown
+        nonlocal shown, closed
+        if closed != (closed := lib.reach.list_closed(lib.is_on)):
+            ui.run_javascript(f"window.closePlaces?.({closed})")
         if far_seen != (lib.far, lib.near):
             far_seen = lib.far, lib.near
             said, why = faraway.say(*far_seen)
@@ -697,7 +711,7 @@ def page(lib: Library, here: str) -> ui.element:
         now = write_status(list_tasks(lib), idle)
         if lib.is_lost():
             now = (
-                '<a href="/biblioteca" class="status problem" title="No se encuentran tus fotos">'
+                '<a href="/dispositivos" class="status problem" title="No se encuentran tus fotos">'
                 '<span class="ring"></span><span>No se encuentran tus fotos</span></a>'
             )
         if now != shown:  # the ring that turns would begin again
@@ -1033,7 +1047,7 @@ async def ask_shared(lib: Library, begins: bool = False) -> bool:
     with ui.dialog() as dialog, ui.element("div").classes("ask"):
         html("¿Qué carpetas compartes?", "h2")
         html("De las que no marques no sale nada, ni las personas que solo salen en ellas. Lo"
-             " puedes cambiar luego en Biblioteca.", "p").classes("mute")  # fmt: skip
+             " puedes cambiar luego en Dispositivos.", "p").classes("mute")  # fmt: skip
 
         @ui.refreshable
         def rows() -> None:

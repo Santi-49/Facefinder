@@ -273,18 +273,11 @@ def halfway(lib: Library, redraw: Callable[[], object]) -> None:
 
 
 def backup_section(lib: Library) -> None:
-    """Offer to prepare a disk, and say in the library when the last copy was made."""
-    html("Discos" + info(
-        "Un disco externo o un USB puede guardar tus fotos por si el ordenador se estropea, hacer"
-        " que la tele las ponga con el ordenador apagado, o las dos cosas. Vale uno que ya tenga"
-        " cosas: no se tocan."
-    ), "h2").classes("gap")  # fmt: skip
-    with ui.element("div").classes("row").style("margin:14px 0"):
-        button("Preparar un disco", lambda: ui.navigate.to("/disco"))
+    """Say how the last copy is, unless the row of its disk already says it."""
     ours = [disk for disk in lib.externals if disk.copy]  # they say it themselves
     left = db.read_setting(lib.con, remind.LEFT, {})
     if left and not any(externals.is_in(left["place"], disk) for disk in ours):
-        halfway(lib, lambda: ui.navigate.to("/biblioteca"))
+        halfway(lib, lambda: ui.navigate.to("/dispositivos"))
     copier = copier_of(lib)
     if copier.running and any(externals.is_in(copier.place, disk) for disk in ours):
         return
@@ -678,7 +671,7 @@ def backup_page(
 
     seen: tuple | None = None
     refresh: Callable[[], None] | None = None  # brings up to date what is being copied
-    with page(lib, "Biblioteca"), ui.element("div").classes("work"):
+    with page(lib, "Dispositivos"), ui.element("div").classes("work"):
         html("Copia de seguridad" if places else "Recuperar una copia de seguridad", "h1")
         if places:
             html("Tus fotos y sus nombres, en otro disco. No borra nada.", "p").classes("mute lead")
