@@ -52,6 +52,9 @@ def drive_page(
     plan: backup.Plan | None = None
     problem = ""
     opened = "tv" if there_already else ""  # for which of them the photos are being chosen
+    looked = 0, 0  # photos, while it sees what there is in the disk, and how many there are
+    looking: ui.element | None = None  # where that is said
+    at_once = False  # whether to begin as soon as it is known
     asked = 0  # so that only the last thing that was asked is told
     weights: dict[str, tuple[int, int]] = {}  # how many photos of each, and their bytes
     most = saver.disk_most if saver and saver.has_disk else USUAL
@@ -94,9 +97,9 @@ def drive_page(
 
     async def measure() -> None:
         """See how much goes to the disk and what is missing in it, once nothing changes."""
-        nonlocal plan, problem, asked, weights
+        nonlocal plan, problem, asked, weights, looked, at_once
         asked += 1
-        mine, plan, problem = asked, None, ""
+        mine, plan, problem, looked, at_once = asked, None, "", (0, 0), False
         section.refresh()
         await asyncio.sleep(CALM if weights else 0)
         if mine != asked:
@@ -105,29 +108,66 @@ def drive_page(
         both = keeps and not in_television
         ours, theirs = copy.choice, television.choice if television else None
 
-        def see() -> tuple[dict, backup.Plan | None]:
+        def weigh(what: str) -> tuple[int, int]:
+            if what == "tv":
+                many, small, whole = disk.weigh_choice(saver, theirs, 0 if both else most)
+                return many, whole if original else small
             con = db.connect(lib.database)
             try:
-                found = {"copy": choice.weigh_copy(con, ours)} if both else {}
-                if shows and theirs:
-                    many, small, whole = disk.weigh_choice(saver, theirs, 0 if both else most)
-                    found["tv"] = many, whole if original else small
-                if not where:
-                    return found, None
-                photos = choice.find_for_copy(con, ours)
-                near = lib.sharing.list_near() if lib.sharing else set()
-                return found, backup.look(con, where, photos=photos, near=near)
+                return choice.weigh_copy(con, ours)
             finally:
                 con.close()
 
+        def going(done: int, total: int) -> None:
+            nonlocal looked
+            if mine != asked:  # something else was chosen meanwhile
+                raise KeyboardInterrupt
+            looked = done, total
+
+        def see() -> backup.Plan | None:
+            con = db.connect(lib.database)
+            try:
+                photos = choice.find_for_copy(con, ours)
+                near = lib.sharing.list_near() if lib.sharing else set()
+                return backup.look(con, where, photos=photos, near=near, going=going)
+            except KeyboardInterrupt:
+                return None
+            finally:
+                con.close()
+
+        found, seen_plan, said = {}, None, ""
         try:
-            found, said = await run.io_bound(see), ""
+            for what, wanted in (("copy", both), ("tv", shows and theirs)):
+                if wanted:
+                    found[what] = await run.io_bound(weigh, what)
+                    if mine != asked:
+                        return
+                    weights = weights | found  # each number as soon as it is known
+                    section.refresh()
+            if where:
+                seen_plan = await run.io_bound(see)
         except (BackupError, OSError) as error:
-            found = {}, None
+            found = {}
             said = str(error) if isinstance(error, BackupError) else "No se puede leer ese disco."
-        if mine == asked:
-            (weights, plan), problem = found, said
-            section.refresh()
+        if mine != asked:
+            return
+        weights, plan, problem = found, seen_plan, said
+        ready, at_once = at_once and not problem and (not plan or plan.fits), False
+        section.refresh()
+        if ready:
+            begin()
+
+    def start(now: bool) -> None:
+        """Begin as soon as it has looked at everything, or not."""
+        nonlocal at_once
+        at_once = now
+        section.refresh()
+
+    def say_looked() -> str:
+        done, total = looked
+        if not total:
+            return "Mirando lo que ya tiene…"
+        return f"Mirando lo que ya tiene: {number(done)} de {number(total)}"
 
     def changed() -> None:
         background_tasks.create(measure())
@@ -298,11 +338,13 @@ def drive_page(
 
     def summary() -> bool:
         """Say what is going to be copied. Return whether it can begin."""
+        nonlocal looking
+        looking = None
         if problem:
             html(escape(problem), "p").props("role=status")
             return False
         if not weights or keeps and place and not plan:
-            html("Mirando lo que ya tiene…", "p").classes("mute").props("role=status")
+            looking = html(say_looked(), "p").classes("mute").props("role=status")
             return False
         if keeps and plan:
             many = count(len(plan.missing), "foto o vídeo", "fotos y vídeos")
@@ -360,15 +402,24 @@ def drive_page(
             return
         with ui.element("div").classes("go"):
             ready = summary()
-            if ready and not opened:
-                known = place and backup.find_copy(place)
-                button("Ponerlo al día" if known or in_television else "Preparar el disco", begin,
-                       "main")  # fmt: skip
+            if opened or problem:
+                return
+            known = place and backup.find_copy(place)
+            name = "Ponerlo al día" if known or in_television else "Preparar el disco"
+            if ready:
+                button(name, begin, "main")
+            elif at_once:
+                html("Empieza solo en cuanto acabe de mirar.", "p").props("role=status")
+                button("Cancelar", lambda: start(False))
+            else:
+                button(name, lambda: start(True), "main")
 
     seen: tuple = ()
 
     async def tick() -> None:
         nonlocal disks, seen, in_it
+        if looking:
+            looking.set_content(say_looked())
         # In another thread, as it may be choosing among all the photos
         in_it = await run.io_bound(look_in_television)
         now = (
