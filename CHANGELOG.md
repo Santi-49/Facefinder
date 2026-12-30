@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.53.0](https://github.com/Santi-49/Facefinder/compare/v1.52.0...v1.53.0) (2026-12-30)
+
+
+### Features
+
+* say how long is left of a copy, and what it does at the beginning ([3cada95](https://github.com/Santi-49/Facefinder/commit/3cada9527a5cb57f8ac7e27710683657697bbb49))
+* search by Christmas Eve, Easter or the summer, and remember a day like today and the birthdays ([ec4c39c](https://github.com/Santi-49/Facefinder/commit/ec4c39c022c6b45fd4f9016dec05c7cedd76722b))
+
+
+### Performance Improvements
+
+* see what a disk already has without opening its photos, and let the copy be asked for meanwhile ([dd7595d](https://github.com/Santi-49/Facefinder/commit/dd7595dbb2041c750b2806b74b37fc3d2f3b4e4f))
+
 ## [1.52.0](https://github.com/Santi-49/Facefinder/compare/v1.51.3...v1.52.0) (2026-12-30)
 
 
