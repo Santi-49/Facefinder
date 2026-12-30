@@ -12,6 +12,7 @@ from nicegui import run, ui
 
 from . import db, disk, drives, remind
 from .media import Media
+from .pace import Pace, meter
 from .saver import Saver
 from .shell import (
     Library,
@@ -29,14 +30,6 @@ log = logging.getLogger(__name__)
 REMOVABLE, FIXED = 2, 3  # what GetDriveTypeW calls them
 CLOUD = ("Google Drive", "OneDrive", "Dropbox", "iCloud")  # they are not really disks
 SOME = {"500": 500, "2.000": 2000, "Todas": 0}
-
-
-def _size(size: float) -> str:
-    """Write some bytes as people say them."""
-    big = size >= 1e9
-    return f"{size / (1e9 if big else 1e6):.{1 if size < 1e10 and big else 0}f}".replace(
-        ".", ","
-    ) + (" GB" if big else " MB")
 
 
 def list_disks() -> list[tuple[Path, str]]:
@@ -67,6 +60,7 @@ class Filler:
         self._stop = False
         self.disk: Path | None = None
         self.done = self.total = 0
+        self.pace = Pace()
         self.text = ""  # how it ended
         self.failed = self.stopped = False  # and whether it was because of a problem, or the user
         self.ended = 0  # how many times
@@ -81,6 +75,7 @@ class Filler:
             return
         self._saver.limit_disk(most, original)
         self.disk, self.done, self.total, self.text = path, 0, 0, ""
+        self.pace = Pace()
         self._stop = self.failed = self.stopped = False
         self._thread = threading.Thread(target=self._fill, daemon=True)
         self._thread.start()
@@ -91,6 +86,7 @@ class Filler:
 
     def _going(self, one: int) -> None:
         self.done += one
+        self.pace.note(self.done)
         if self._stop:
             raise KeyboardInterrupt
 
@@ -166,7 +162,7 @@ def disk_section(lib: Library) -> None:
             "margin:4px 0 14px"
         )
         if filler.running:
-            going(f"{filler.disk}", filler.done, filler.total, filler.stop)
+            meter(f"{filler.disk}", filler, in_bytes=False)
             return
         if wish == "on":
             in_television(now)
@@ -233,7 +229,7 @@ def disk_section(lib: Library) -> None:
     async def tick() -> None:
         nonlocal seen, wish, now
         wish, now = await run.io_bound(ask)
-        news = filler.running, filler.done // 5, filler.text, wish, now
+        news = filler.running, filler.running and filler.done, filler.text, wish, now
         if news != seen:
             seen = news
             section.refresh()

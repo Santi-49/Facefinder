@@ -13,9 +13,9 @@ from nicegui import run, ui
 from . import backup, choice, db, folders, remind
 from .backup import BackupError
 from .choose_page import Chooser
-from .disk_page import _size as write_size
 from .disk_page import list_disks
 from .drives import is_there
+from .pace import Pace, meter, write_size
 from .shell import (
     Library,
     ask_folder,
@@ -44,6 +44,7 @@ class Copier:
         self._thread: threading.Thread | None = None
         self._stop = False
         self.done = self.total = 0  # bytes
+        self.pace = Pace()
         self.text = ""  # how it ended
         self.where: Path | None = None  # what was brought back
         self.opens_again = False  # the names wait for that
@@ -104,7 +105,7 @@ class Copier:
         if self.running:
             return
         self.doing, self.found = doing, None
-        self.done, self.total, self.text = 0, total, ""
+        self.done, self.total, self.text, self.pace = 0, total, "", Pace()
         self._stop, self.where, self.opens_again = False, None, False
         self.whole_disk = self.failed = self.stopped = False
         self._thread = threading.Thread(target=self._run, args=(work,), daemon=True)
@@ -112,6 +113,7 @@ class Copier:
 
     def _going(self, size: int) -> None:
         self.done += size
+        self.pace.note(self.done)
         if self._stop:
             raise KeyboardInterrupt
 
@@ -434,12 +436,8 @@ def backup_page(
         await again()
 
     def going() -> None:
-        share = copier.done / copier.total if copier.total else 0
-        text = f"{write_size(copier.done)} de {write_size(copier.total)}"
-        with ui.element("div").classes("place gap"):
-            html(f"<b>{copier.doing}</b><small role=status>{text}</small>")
-            button("Parar", copier.stop)
-        html(f'<i style="width:{100 * share:.1f}%"></i>').classes("meter")
+        nonlocal refresh
+        refresh = meter(copier.doing, copier)
         html("Puedes seguir usando Facefinder. No desconectes el disco.", "p").classes("mute")
 
     def ended() -> None:
@@ -543,10 +541,12 @@ def backup_page(
 
     async def tick() -> None:
         nonlocal seen, disks
-        now = copier.running, copier.done // 10_000_000, copier.text, copier.ended
+        now = copier.running, copier.text, copier.ended
         if now != seen:
             seen = now
             section.refresh()
+        elif copier.running and refresh:
+            refresh()
         if not copier.running:  # one may be connected now
             found = await run.io_bound(list_disks)
             if found != disks:
@@ -554,6 +554,7 @@ def backup_page(
                 section.refresh()
 
     seen: tuple | None = None
+    refresh: Callable[[], None] | None = None  # brings up to date what is being copied
     with page(lib, "Biblioteca"), ui.element("div").classes("work"):
         html("Copia de seguridad" if places else "Recuperar una copia de seguridad", "h1")
         if places:
