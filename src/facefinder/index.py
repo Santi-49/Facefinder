@@ -20,7 +20,7 @@ import numpy as np
 from . import video
 from .config import CACHE_DIR, EXPORT_DIR, ROOT
 from .dates import best_date, folder_date
-from .db import BACK, DONE, KNOWN, MISSING, PENDING, UNREADABLE, to_blob
+from .db import BACK, DONE, GONE, KNOWN, MISSING, PENDING, UNREADABLE, to_blob
 from .drives import is_folder, is_left, is_there
 from .duplicates import fingerprint
 from .engine import Engine, Face, decode
@@ -45,8 +45,13 @@ TOO_SLOW = 10  # seconds after which a photo is given up
 SAME = 0.5  # likeness between two faces of one person in a video
 
 
-def list_files(root: Path, ignored: Container[str] = ()) -> tuple[dict[str, tuple[int, int]], bool]:
-    """Return the size and date of every photo, and whether all the folders could be read."""
+def list_files(
+    root: Path, ignored: Container[str] = (), whole: bool = False
+) -> tuple[dict[str, tuple[int, int]], bool]:
+    """Return the size and date of every photo, and whether all the folders could be read.
+
+    Those hidden with a dot, as the ones in the bin of a phone, only if the whole folder is wanted.
+    """
     found: dict[str, tuple[int, int]] = {}
     folders, complete = [(root, "")], True  # each one, and how its files begin
     while folders:
@@ -60,11 +65,12 @@ def list_files(root: Path, ignored: Container[str] = ()) -> tuple[dict[str, tupl
         for entry in entries:
             path = before + entry.name  # not with Path, which takes longer than the disk
             try:
+                hidden = not whole and entry.name.startswith(".")
                 if entry.is_dir(follow_symlinks=False):
-                    skipped = entry.name in SKIPPED or entry.name.startswith(".")
+                    skipped = hidden or entry.name in SKIPPED
                     if not skipped and Path(entry.path) not in OURS and path not in ignored:
                         folders.append((entry.path, f"{path}/"))
-                elif os.path.splitext(entry.name)[1].lower() in EXTENSIONS:
+                elif not hidden and os.path.splitext(entry.name)[1].lower() in EXTENSIONS:
                     stat = entry.stat()
                     found[path] = stat.st_size, int(stat.st_mtime)
             except OSError as error:  # the disk is damaged there
@@ -87,6 +93,8 @@ def scan_folders(con: sqlite3.Connection) -> None:
                 "SELECT id, path, size, mtime, state FROM files WHERE folder_id = ?", (folder,)
             )
         }
+        # Nothing at all where a drive goes is a drive that fails. In a folder, it was emptied
+        complete = complete and (bool(found) or not os.path.ismount(root))
         new += [(folder, path, stat) for path, stat in found.items() if path not in known]
         with con:
             for path, (file, stat, state) in known.items():
@@ -100,8 +108,11 @@ def scan_folders(con: sqlite3.Connection) -> None:
                         con.execute(f"UPDATE files SET state = {BACK} WHERE id = ?", (file,))
                 elif state == MISSING:
                     gone.append((file, path, stat))
-                elif found and complete:  # otherwise the drive is failing
-                    con.execute("UPDATE files SET state = ? WHERE id = ?", (MISSING, file))
+                elif complete:  # otherwise the drive is failing
+                    con.execute(f"UPDATE files SET {GONE} WHERE id = ?", (file,))
+                    stat = con.execute(
+                        "SELECT size, mtime FROM files WHERE id = ?", (file,)
+                    ).fetchone()
                     gone.append((file, path, stat))
     _add_files(con, new, gone)
 
@@ -350,23 +361,38 @@ def look_at(engine: Engine, looker: Looker, item: Loaded, stop: threading.Event)
     )
 
 
-def link_file(con: sqlite3.Connection, file: int, photo: int) -> None:
-    """Point a file to the photo it holds, which was already processed."""
-    old = con.execute("SELECT photo_id FROM files WHERE id = ?", (file,)).fetchone()[0]
-    con.execute("UPDATE files SET photo_id = ?, state = ? WHERE id = ?", (photo, DONE, file))
-    if old == photo or con.execute("SELECT 1 FROM files WHERE photo_id = ?", (old,)).fetchone():
-        return
-    # The user may have corrected it before knowing that it was a copy
+def _read_named(con: sqlite3.Connection, photo: int) -> list[tuple]:
+    """Return the faces of a photo that the user named, with their place and whose they are."""
+    return con.execute(
+        "SELECT x, y, w, h, person_id FROM faces WHERE photo_id = ? AND source = 'manual'",
+        (photo,),
+    ).fetchall()
+
+
+def _name_again(con: sqlite3.Connection, photo: int, named: Iterable[tuple]) -> None:
+    """Give to the faces of a photo the names that the user gave them in another one."""
     here = con.execute("SELECT x, y, w, h, id FROM faces WHERE photo_id = ?", (photo,)).fetchall()
-    for *box, person in con.execute(
-        "SELECT x, y, w, h, person_id FROM faces WHERE photo_id = ? AND source = 'manual'", (old,)
-    ).fetchall():
+    for *box, person in named:
         match = next((face for face in here if same_face(face[:4], box)), None)
         if match:
             con.execute(
-                "UPDATE faces SET person_id = ?, source = 'manual' WHERE id = ?",
+                "UPDATE faces SET source = 'manual', person_id = ("
+                " SELECT id FROM people WHERE id = ?) WHERE id = ?",
                 (person, match[4]),
             )
+
+
+def link_file(con: sqlite3.Connection, file: int, photo: int) -> None:
+    """Point a file to the photo it holds, which was already processed."""
+    old, digest = con.execute(
+        "SELECT p.id, p.hash FROM files f JOIN photos p ON p.id = f.photo_id WHERE f.id = ?",
+        (file,),
+    ).fetchone()
+    con.execute("UPDATE files SET photo_id = ?, state = ? WHERE id = ?", (photo, DONE, file))
+    if old == photo or con.execute("SELECT 1 FROM files WHERE photo_id = ?", (old,)).fetchone():
+        return
+    if not digest:  # the user may have corrected it before knowing that it was a copy
+        _name_again(con, photo, _read_named(con, old))
     con.execute("DELETE FROM photos WHERE id = ?", (old,))
 
 
@@ -382,6 +408,11 @@ def store_photo(
     if old_hash and con.execute(others, (photo, file, DONE)).fetchone():
         photo = new_photo(con, path)  # only one of its copies was edited
         con.execute("UPDATE files SET photo_id = ? WHERE id = ?", (photo, file))
+    elif old_hash and old_hash != item.hash:  # its copies that are gone still have what it was
+        con.execute(
+            "UPDATE files SET mtime = NULL WHERE photo_id = ? AND id != ? AND state = ?",
+            (photo, file, MISSING),
+        )
     twin = con.execute(
         "SELECT id FROM photos WHERE hash = ? AND id != ?", (item.hash, photo)
     ).fetchone()
@@ -496,6 +527,9 @@ def index_photos(
     waiting = deque([(photos[i : i + CHUNK], 0) for i in range(0, len(photos), CHUNK)] + videos)
     later: list[tuple[list, int]] = []
     reader, jump = Reader(stop), JUMP
+    # The names of what a file had before, as it may be now in another one: two were exchanged, or
+    # the original was kept with another name
+    named: dict[bytes, list[tuple]] = {}
 
     with ThreadPoolExecutor(4) as pool:
 
@@ -530,18 +564,45 @@ def index_photos(
                 seen = [item and look_at(engine, looker, item, stop) for item in loaded]
             except Stopped:
                 return
-            stored = []
+            stored, again, edited = [], [], []
             with con:
                 for (file, path), item, found in zip(files, loaded, seen, strict=True):
                     if item is None:
                         state = UNREADABLE if _is_damaged(path) else PENDING
                         con.execute("UPDATE files SET state = ? WHERE id = ?", (state, file))
-                    elif item.hash in known:
+                        continue
+                    if item.hash not in known and not item.thumb:
+                        again.append((file, path))  # it was known, but that photo has changed
+                        continue
+                    old, before = con.execute(
+                        "SELECT p.id, p.hash FROM files f JOIN photos p ON p.id = f.photo_id"
+                        " WHERE f.id = ?", (file,),
+                    ).fetchone()  # fmt: skip
+                    names = _read_named(con, old) if before and before != item.hash else []
+                    if item.hash in known:
                         link_file(con, file, known[item.hash])
                     else:
                         photo, faces = store_photo(con, file, item, found)
+                        _name_again(con, photo, named.pop(item.hash, []))
                         known[item.hash] = photo
                         stored.append((photo, item.thumb, faces, found.portraits))
+                        if before != item.hash:
+                            edited.append(photo)
+                    if (
+                        before
+                        and before != item.hash
+                        and not con.execute(
+                            "SELECT 1 FROM photos WHERE id = ? AND hash = ?", (old, before)
+                        ).fetchone()
+                    ):
+                        known.pop(before, None)
+                        named[before] = names
+            if again:
+                waiting.append((again, 0))
+                if len(waiting) == 1:
+                    ahead = begin()
+            for photo in edited:
+                media.forget(photo)
             for photo, thumb, faces, portraits in stored:
                 media.save("thumb", photo, thumb)
                 for face, portrait in zip(faces, portraits, strict=True):

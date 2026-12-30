@@ -420,7 +420,10 @@ def library_page(lib: Library) -> None:
             changed()
 
             def undo() -> None:
-                folders.restore_folder(lib.con, folder)
+                try:
+                    folders.restore_folder(lib.con, folder)
+                except ValueError as error:
+                    tell(str(error))
                 changed()
 
             tell("Ya no se usa esa carpeta. Las fotos siguen en su sitio.", "Deshacer", undo)
