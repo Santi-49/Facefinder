@@ -953,6 +953,7 @@ class Saver:
         self._disk: dict = {}  # what the television says about its disk
         self._disk_at = 0.0
         self._whole: dict[int, Path] = {}  # the files of the videos that are played whole
+        self._birthday_on = read_setting(self._con, "birthday_on", "")
         self._mending = threading.Lock()  # several screens may ask for the same copy
         self._planned = 0  # slides chosen since the screensaver was turned on
         self._threads: list[threading.Thread] = []
@@ -2534,9 +2535,21 @@ class Saver:
         return self._chooser.choose(
             show.calm,
             pair=show.pairs and turn(show.pairs_every),
-            birthday=show.birthdays and turn(show.birthdays_every),
+            birthday=self._congratulates() and turn(show.birthdays_every),
             video=show.videos and self._planned % EVERY_VIDEO == 0,
         )
+
+    def _congratulates(self) -> bool:
+        """Tell whether the birthdays are shown today: always, or only because it was asked for."""
+        return self.settings.birthdays or self._birthday_on == date.today().isoformat()
+
+    def show_birthdays(self, day: str) -> None:
+        """Show the birthdays of one day, although they are off."""
+        with self._lock, self._con:
+            self._birthday_on = day
+            self._con.execute(
+                "INSERT OR REPLACE INTO settings VALUES ('birthday_on', ?)", (json.dumps(day),)
+            )
 
     def _look_again(self) -> None:
         """Read which photos there are now, going on from where it was."""

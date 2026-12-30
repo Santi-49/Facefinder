@@ -131,6 +131,14 @@ CREATE TABLE IF NOT EXISTS trip_photos (  -- in which trip the user has put a ph
     photo_id INTEGER PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE,
     trip TEXT NOT NULL              -- its key, or nothing if it is in none
 );
+CREATE TABLE IF NOT EXISTS hours (  -- when, only for those of just after a night: see feasts.py
+    photo_id INTEGER PRIMARY KEY,
+    hour INTEGER NOT NULL           -- or -1 if the photo does not say it
+);
+CREATE TABLE IF NOT EXISTS told_days (  -- of which day the user says that a photo is
+    photo_id INTEGER PRIMARY KEY,
+    day TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value);
 CREATE TABLE IF NOT EXISTS kept_here (  -- what another computer told only to this one: see sync.py
     kind TEXT,    -- 'photo', by its contents, or 'person', by the name that all of them use

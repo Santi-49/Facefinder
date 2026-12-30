@@ -228,7 +228,7 @@ const PHOTOS = `<div class="bone-grid">${times(18, bone('100%', 200, 0))}</div>`
 const HEIGHTS = [26, 8, 26, 40, 26, 26, 20, 30, 30, 14, 60, 48, 14, 70, 20, 14, 8, 8, 8];
 const line = (...end) => `<div class="bone-line"><span>${bone(230, 18)}${bone(120, 14)}</span>${END}${end.join('')}</div>`;
 const OUTLINES = {
-  '/': () => finder('Busca: nieve, Burgos, un nombre…') + bones(heading('¿A quién buscas?'), END, bone(205, 46, 23), ROUND) + GROUPS
+  '/': () => finder('Busca: nieve, Nochebuena 2023, un nombre…') + bones(heading('¿A quién buscas?'), END, bone(205, 46, 23), ROUND) + GROUPS
     + `<div class="bone-years">${HEIGHTS.map((height) => bone('100%', height, 3)).join('')}</div>` + bones(either('Con personas', 'Todas')) + PHOTOS,
   '/personas': () => bones(heading('Personas'), END, ROUND) + bones('<input class="field saver-find" placeholder="Busca a alguien">') + GROUPS + bones(bone(240, 22))
     + `<div class="bone-cards">${times(9, `<span>${bones(times(4, bone(88, 88, 26)))}${bone('100%', 40)}${bone(90, 14)}</span>`)}</div>`,

@@ -16,7 +16,7 @@ from urllib.parse import quote
 
 from nicegui import run, ui
 
-from . import dates, db, families, folders, off_television, people, startup, trip_move
+from . import dates, db, families, feasts, folders, off_television, people, startup, trip_move
 from .absorb import Candidate, candidates
 from .cloud import list_house_folders
 from .family_menu import FamilyMenu
@@ -96,6 +96,7 @@ class Search:
     order: str = ""  # one of ORDERS or LONGEST
     where: str = ""  # one of PLACES
     every: bool = False  # without looking for anything, also the photos with nobody
+    feast: str = ""  # one of feasts.FEASTS, or a day
 
     @classmethod
     def read(cls, lib: Library, query: Mapping[str, str]) -> Self:
@@ -116,6 +117,7 @@ class Search:
             query["orden"] if query.get("orden") in ORDERS | LONGEST else "",
             query["donde"] if query.get("donde") in PLACES else "",
             query.get("ver") == "todas",
+            query["fecha"] if feasts.find(query.get("fecha", "")) else "",
         )
 
     def address(self, page: str = "/") -> str:
@@ -133,6 +135,7 @@ class Search:
             "orden": self.order,
             "donde": self.where,
             "ver": "todas" if self.every else "",
+            "fecha": self.feast,
         }
         return f"{page}?" + "&".join(f"{key}={value}" for key, value in parts.items() if value)
 
@@ -175,15 +178,17 @@ class Search:
             or self.text
             or self.years
             or self.month
+            or self.feast
             or self.kind in ("videos", "largos")
         )
 
     def title(self, lib: Library) -> str:
         """Say what is being looked for."""
         names = self.names(lib) if self.people else ""
-        if names or self.text:
-            return ": ".join(part for part in (names, self.text) if part)
         first, last = self.years or (0, 0)
+        feast = feasts.write(self.feast, first if first == last else None)
+        if names or self.text or feast:
+            return ": ".join(part for part in (names, feast, self.text) if part)
         when = [dates.MONTHS[self.month - 1]] if self.month else []
         when += [f"{first} a {last}" if first < last else str(first)] if first else []
         return " de ".join([KINDS.get(self.kind, "Fotos y vídeos"), *when])
@@ -250,8 +255,21 @@ def read_ages(text: str) -> tuple[int, int] | None:
     return min(low, high), max(low, high)
 
 
-def find_with(lib: Library, search: Search) -> list[db.Photo]:
-    """Find the photos of some people, or all of them if there are none."""
+def find_with(lib: Library, search: Search, doubts: list[db.Photo] | None = None) -> list[db.Photo]:
+    """Find the photos of some people, or all of them if there are none.
+
+    With a feast, leave apart those that may be of it: see feasts.py.
+    """
+    photos = _find_with(lib, search)
+    if not search.feast:
+        return photos
+    sure, maybe = feasts.sort_out(lib.con, search.feast, search.sort(photos))
+    if doubts is not None:
+        doubts += maybe
+    return sure
+
+
+def _find_with(lib: Library, search: Search) -> list[db.Photo]:
     if not search.people:
         return [p for p in db.all_photos(lib.con, waiting=True) if search.allows(p)]
     photos = db.find_photos(lib.con, search.people, search.match_any, alone=search.alone)
@@ -350,6 +368,7 @@ def photos_page(lib: Library, search: Search) -> None:
     everyone = sorted((p for _, some in parts for p in some), key=lambda p: p.id in away)
     known = {p.id: p for p in lib.people()}
     picked: list[int] = []
+    doubts: list[db.Photo] = []  # those that may be of the feast
     show_filters = False
 
     def show_text() -> None:
@@ -385,14 +404,33 @@ def photos_page(lib: Library, search: Search) -> None:
 
     def find() -> list[Found]:
         """Return the photos of the search, in one group or in one for each reason."""
-        photos = find_with(lib, search)
-        if not search.text:  # with words, what fits best goes first
+        doubts.clear()
+        photos = find_with(lib, search, doubts)
+        if not search.text and not search.feast:  # with words, what fits best goes first
             photos = search.sort(photos)
         groups = lib.text.find(lib.con, search.text, photos) if search.text else [Found("", photos)]
+        if search.feast and not search.text and doubts:
+            groups.append(Found("Quizá también", doubts[:]))
         if search.piles:
             for group in groups:
                 group.photos = db.group_copies(group.photos)
         return groups
+
+    def in_doubt() -> list[db.Photo]:
+        return [] if search.text else [photo for photo in doubts if in_years(photo)]
+
+    def tell_feast(is_of_it: bool) -> None:
+        """Take note of whether some photos are of the feast: the chosen ones, or all in doubt."""
+        some = in_doubt()
+        some = [photo for photo in some if photo.id in picked] or some
+        feasts.tell(lib.con, search.feast, some, is_of_it)
+        update()
+
+        def undo() -> None:
+            feasts.forget(lib.con, some)
+            update()
+
+        tell("Guardado. Tus fotos no se han cambiado.", "Deshacer", undo)
 
     def in_years(photo: db.Photo) -> bool:
         return not search.years or search.years[0] <= (photo.year or 0) <= search.years[1]
@@ -402,6 +440,8 @@ def photos_page(lib: Library, search: Search) -> None:
             text.strip(),
             {p.id: p.name for p in sorted(everyone, key=lambda p: -p.photos)},
         )
+        feast, year, text = feasts.split(text)
+        changes = {"feast": feast, "years": (year, year) if year else None} if feast else {}
         if text and not lib.text.ready:
             note = tell("Preparando la búsqueda. Solo tarda la primera vez.")
             try:
@@ -410,7 +450,8 @@ def photos_page(lib: Library, search: Search) -> None:
                 tell("Para buscar por lo que se ve hace falta internet, solo la primera vez.")
             if not note.is_deleted:
                 note.delete()
-        update(text=text, people=[*search.people, *(i for i in found if i not in search.people)])
+        who = [*search.people, *(i for i in found if i not in search.people)]
+        update(text=text, people=who, **changes)
 
     with page(lib, "Fotos"):
         viewer = Viewer(lib, lambda: content.refresh())
@@ -419,7 +460,7 @@ def photos_page(lib: Library, search: Search) -> None:
             html(icon("search")).style("display:contents")
             ui.element("input").classes("field").props(
                 'type=search aria-label="Buscar con palabras"'
-                ' placeholder="Busca: nieve, Burgos, un nombre…"'
+                ' placeholder="Busca: nieve, Nochebuena 2023, un nombre…"'
             ).on("search", lambda e: look_for(e.args), js_handler="(e) => emit(e.target.value)")
             button("Buscar con una foto", lambda: ui.navigate.to("/foto"), "only inside", "camera")
         if search.text:
@@ -496,6 +537,8 @@ def photos_page(lib: Library, search: Search) -> None:
             choose_years(Counter(p.year for p in photos if p.year))
             if shown:
                 show(groups)
+                if some := in_doubt():
+                    ask_feast(some)
             elif search.text and not lib.con.execute("SELECT 1 FROM looks LIMIT 1").fetchone():
                 html("Todavía no se puede buscar por lo que se ve", "h2")
                 html(
@@ -516,6 +559,16 @@ def photos_page(lib: Library, search: Search) -> None:
                     "mute"
                 )
             selection(names, shown)
+
+        def ask_feast(some: list[db.Photo]) -> None:
+            """Ask about what arrived just after, as its date is not that of the photo."""
+            text = "Llegaron por WhatsApp uno o dos días después, y no se sabe de qué día son."
+            html(text, "p").classes("mute gap")
+            html(f"¿Son de {feasts.write(search.feast)}? Marca algunas, o contesta por todas.", "p")
+            with ui.element("div").classes("row").style("margin-top:12px"):
+                many = "Sí, lo es" if len(some) == 1 else "Sí, lo son"
+                button(many, lambda: tell_feast(True), "main")
+                button("No", lambda: tell_feast(False))
 
         def follow() -> None:
             """Show the first photos as soon as they are found."""
@@ -549,6 +602,8 @@ def photos_page(lib: Library, search: Search) -> None:
         def chips() -> None:
             """Show what is being filtered. Touching it takes it out."""
             used: list[tuple[str, dict]] = []
+            if search.feast:
+                used.append((feasts.write(search.feast), {"feast": ""}))
             if search.years:
                 first, last = search.years
                 used.append((f"{first} a {last}" if first < last else str(first), {"years": None}))

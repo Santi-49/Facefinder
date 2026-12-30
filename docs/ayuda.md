@@ -171,12 +171,20 @@ todas: quien lo tenga puede abrirlas. Hazlo en un disco en exFAT, porque muchas 
 
 El disco para la tele, sin una copia de seguridad, no sirve para recuperar tus fotos.
 
+## Buscar por fechas señaladas
+
+Escribe en Fotos «Nochebuena 2023», «Reyes 2010», «Semana Santa» o «verano», con año o sin él. También valen Navidad (del 24 al 26 de diciembre), Navidades (hasta Reyes), Nochevieja, Año Nuevo, San Juan, Halloween y las estaciones. «Invierno 2023» es el que empieza en diciembre de 2023.
+
+- Las noches llegan hasta las 6 de la mañana del día siguiente.
+- Las fotos de WhatsApp llevan la fecha en que llegaron. Las de uno o dos días después salen aparte, en «Quizá también», y dices si son de ese día. Tus fotos no se cambian.
+
 ## Avisos
 
 Salen en una esquina de la pantalla de Windows, solo cuando no tienes Facefinder delante.
 
 - **Tareas y fallos:** tus fotos ya están procesadas, una copia ha terminado o se ha parado, otro ordenador quiere unirse, has conectado el disco de la copia, o los invitados están a punto de llegar o de irse.
-- **Sugerencias:** hay muchas fotos sin procesar, faltan nombres por poner o un disco lleva tiempo sin ponerse al día. Dos al día como mucho.
+- **Recuerdos:** qué hicisteis tal día como hoy y los cumpleaños del día siguiente. Están apagados hasta que los enciendas.
+- **Sugerencias:** hay muchas fotos sin procesar, faltan nombres por poner o un disco lleva tiempo sin ponerse al día. Entre sugerencias y recuerdos, dos al día como mucho.
 
 De noche esperan a la mañana, menos los de los invitados y los de otros ordenadores. Se quitan en «Ajustes», «Avisos». Si no sale ninguno, mira que Windows no los tenga apagados o esté en «No molestar».
 

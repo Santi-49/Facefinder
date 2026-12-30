@@ -98,7 +98,7 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
         "Fotos",
         "Para encontrar cualquier foto.",
         _bar("Fotos")
-        + _field("Busca: nieve, Burgos, un nombre…", 1, f'<span class="push" data-t="2">{icon("camera")}</span>')
+        + _field("Busca: nieve, Nochebuena 2023, un nombre…", 1, f'<span class="push" data-t="2">{icon("camera")}</span>')
         + _row(
             "<h1>¿A quién buscas?</h1>",
             f'<span class="btn push" data-t="3"><span class="label">{icon("order")} Más recientes</span></span>',
