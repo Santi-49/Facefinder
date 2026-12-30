@@ -68,6 +68,8 @@ class Filler:
         self.disk: Path | None = None
         self.done = self.total = 0
         self.text = ""  # how it ended
+        self.failed = self.stopped = False  # and whether it was because of a problem, or the user
+        self.ended = 0  # how many times
 
     @property
     def running(self) -> bool:
@@ -79,7 +81,7 @@ class Filler:
             return
         self._saver.limit_disk(most, original)
         self.disk, self.done, self.total, self.text = path, 0, 0, ""
-        self._stop = False
+        self._stop = self.failed = self.stopped = False
         self._thread = threading.Thread(target=self._fill, daemon=True)
         self._thread.start()
 
@@ -113,12 +115,16 @@ class Filler:
             if plan.left_out:
                 self.text += f" No han cabido {number(plan.left_out)}: el disco está casi lleno."
         except KeyboardInterrupt:
+            self.stopped = True
             self.text = "Parado. Lo copiado ya sirve, y si vuelves a empezar sigue por donde iba."
         except disk.DiskError as error:
-            self.text = str(error)
+            self.failed, self.text = True, str(error)
         except Exception:
+            self.failed = True
             log.exception("The disk could not be filled")
             self.text = "No se ha podido terminar. Vuelve a empezar: sigue por donde iba."
+        finally:
+            self.ended += 1
 
 
 def has_exfat(path: Path) -> bool:

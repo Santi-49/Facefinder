@@ -171,6 +171,20 @@ todas: quien lo tenga puede abrirlas. Hazlo en un disco en exFAT, porque muchas 
 
 El disco para la tele, sin una copia de seguridad, no sirve para recuperar tus fotos.
 
+## Avisos
+
+Salen en una esquina de la pantalla de Windows, solo cuando no tienes Facefinder delante.
+
+- **Tareas y fallos:** tus fotos ya están procesadas, una copia ha terminado o se ha parado, otro ordenador quiere unirse, has conectado el disco de la copia, o los invitados están a punto de llegar o de irse.
+- **Sugerencias:** hay muchas fotos sin procesar, faltan nombres por poner o un disco lleva tiempo sin ponerse al día. Dos al día como mucho.
+
+De noche esperan a la mañana, menos los de los invitados y los de otros ordenadores. Se quitan en «Ajustes», «Avisos». Si no sale ninguno, mira que Windows no los tenga apagados o esté en «No molestar».
+
+**El ordenador no se suspende con invitados.** Desde una hora antes de que lleguen hasta que se van,
+si es el que da las fotos a la tele. La pantalla sí se apaga. Si cierras la tapa, lo suspendes tú o se
+queda sin batería, la tele se queda sin fotos. Para que siga encendido también otros días, elige «Seguir
+encendido» en «Ajustes», «Mientras la tele saca fotos».
+
 ## Problemas
 
 **La tele se queda en negro o no contesta.** Comprueba que el ordenador está encendido, con

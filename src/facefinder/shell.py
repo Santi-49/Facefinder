@@ -67,7 +67,7 @@ class Library:
     # Closes the program, whether it has a window or not
     leave: Callable[[], None] = field(default=lambda: app.shutdown())
     has_window: Callable[[], bool] = field(default=lambda: True)
-    open_window: Callable[[], bool] = field(default=lambda: False)  # if there was none
+    open_window: Callable[..., bool] = field(default=lambda *_: False)  # if there was none
     reminder: Reminder | None = None  # that a disk has to be brought up to date
     new_television: dict | None = None  # that is in this wifi and could show the photos
     far: list[faraway.Far] = field(default_factory=list)  # what is not connected now

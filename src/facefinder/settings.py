@@ -14,6 +14,7 @@ from pathlib import Path
 from nicegui import run, ui
 
 from . import (
+    awake,
     cloud,
     config,
     db,
@@ -22,6 +23,7 @@ from . import (
     folders,
     idle,
     move,
+    notices,
     report,
     starts,
     startup,
@@ -615,6 +617,41 @@ def settings_page(lib: Library) -> None:
             ), "h2").classes("gap").style("margin-bottom:14px")  # fmt: skip
             switch({"Procesarlas cuando no uso el ordenador": True, "Solo cuando lo diga": False},
                    idle.is_wanted(lib.con), set_alone)  # fmt: skip
+
+            html("Mientras la tele saca fotos" + info(
+                "Con invitados no se suspende solo, elijas lo que elijas. Si cierras la tapa, lo"
+                " suspendes tú o se queda sin batería, la tele deja de tener fotos."
+            ), "h2").classes("gap").style("margin-bottom:14px")  # fmt: skip
+            switch({"Suspenderse como siempre": False, "Seguir encendido": True},
+                   awake.is_wanted(lib.con), set_awake)  # fmt: skip
+
+            html("Avisos" + info(
+                "Salen en una esquina de la pantalla cuando no tienes Facefinder delante. De noche"
+                " esperan a la mañana, menos los de invitados y los de otros ordenadores."
+            ), "h2").classes("gap")  # fmt: skip
+            off = notices.read_off(lib.con)
+            for group, name, text in (
+                (notices.TASKS, "Tareas y fallos", "Cuando algo acaba, se para o te necesita."),
+                (notices.IDEAS, "Sugerencias", "Como poner nombres. Dos al día como mucho."),
+            ):
+                with ui.element("div").classes("place"):
+                    html(f"<b>{name}</b><small>{text}</small>")
+                    switch({"Sí": True, "No": False}, group not in off,
+                           lambda on, group=group: set_notices(group, on))  # fmt: skip
+            quiet = [told for kind, told in notices.KINDS.items() if kind in off]
+            if quiet and notices.IDEAS not in off:
+                html(f"No te avisa de {escape(' ni de '.join(quiet))}.", "p").classes("mute")
+                button("Volver a avisar", lambda: set_notices(notices.IDEAS, True)).style(
+                    "margin-top:10px"
+                )
+
+        def set_notices(group: str, wanted: bool) -> None:
+            notices.set_wanted(lib.con, group, wanted)
+            boot.refresh()
+
+        def set_awake(wanted: bool) -> None:
+            awake.set_wanted(lib.con, wanted)
+            boot.refresh()
 
         def set_alone(wanted: bool) -> None:
             idle.set_wanted(lib.con, wanted)

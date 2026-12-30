@@ -46,6 +46,15 @@ def is_plugged() -> bool:
     )
 
 
+def has_battery() -> bool:
+    """Tell whether it is a laptop, which can be left without power, and has a lid."""
+    if sys.platform != "win32":
+        return False
+    power = _Power()
+    known = ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(power))
+    return bool(known) and power.flag & 0xFF not in (128, 255)
+
+
 def is_wanted(con: sqlite3.Connection) -> bool:
     """Tell whether the user lets it."""
     return bool(db.read_setting(con, KEY, True))

@@ -53,6 +53,7 @@ class Copier:
         self.bring = lambda kind, photo, to: None  # what only another computer has: see share.py
         self.found: backup.Check | None = None  # how the copy is
         self.doing = "Copiando"
+        self.failed = self.stopped = False  # and whether it was because of a problem, or the user
         self.ended = 0  # how many times, as one may begin and end before the page looks
 
     @property
@@ -105,7 +106,7 @@ class Copier:
         self.doing, self.found = doing, None
         self.done, self.total, self.text = 0, total, ""
         self._stop, self.where, self.opens_again = False, None, False
-        self.whole_disk = False
+        self.whole_disk = self.failed = self.stopped = False
         self._thread = threading.Thread(target=self._run, args=(work,), daemon=True)
         self._thread.start()
 
@@ -119,12 +120,14 @@ class Copier:
         try:
             work(con)
         except KeyboardInterrupt:
+            self.stopped = True
             self.text = "Parado. Lo copiado se queda, y si vuelves a empezar sigue por donde iba."
             if self.doing == "Revisando":
                 self.text = "Parado. No se ha terminado de revisar."
         except BackupError as error:
-            self.text = str(error)
+            self.failed, self.text = True, str(error)
         except Exception:
+            self.failed = True
             log.exception("The backup could not be finished")
             self.text = "No se ha podido terminar. Vuelve a empezar: sigue por donde iba."
         else:

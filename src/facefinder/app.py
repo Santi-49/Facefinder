@@ -25,9 +25,10 @@ from uuid import uuid4
 
 from fastapi import Body, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
-from nicegui import app, core, run, ui
+from nicegui import Client, app, core, run, ui
 from nicegui import native as native_window
 from nicegui.native import find_open_port
+from PIL import Image
 
 from . import (
     config,
@@ -48,6 +49,7 @@ from . import (
     starts,
     startup,
     televisions,
+    toast,
     window,
 )
 from .about import about_page
@@ -62,6 +64,7 @@ from .live import Live
 from .lookup import lookup_page
 from .media import Media
 from .nearby import HOUSE_PORT, Doors, Nearby, computer_name
+from .notices import Notice, Notices
 from .processing import Processor
 from .saver import Saver
 from .saver_web import (
@@ -89,6 +92,7 @@ from .trips import Trips
 from .trips_page import Filter, trip_page, trips_page
 from .update import Updater
 from .upgrade import upgrade
+from .watch import Watch
 
 log = logging.getLogger(__name__)
 
@@ -392,6 +396,51 @@ def build_door(lib: Library) -> None:
         return True
 
 
+def go_to(lib: Library, address: str = "/") -> None:
+    """Leave a page in front of the user, in the window that there is or in another one."""
+    if lib.open_window(address):
+        return
+    for client in list(Client.instances.values()):
+        if client.has_socket_connection:
+            client.run_javascript(f"location.href = {json.dumps(address)}")
+    window.bring_front()
+
+
+def tell_outside(lib: Library, tray: window.Tray) -> None:
+    """Use the notices of Windows for what happens while nobody looks at the program."""
+
+    def show(notice: Notice, ticket: str) -> None:
+        def ask_windows() -> None:
+            buttons = [(button.text, bool(button.do)) for button in notice.buttons]
+            text = toast.write(notice.title, notice.text, buttons, ticket)
+            if not toast.show(text, notice.kind, notice.minutes):
+                tray.say(f"{notice.title}. {notice.text}")
+
+        threading.Thread(target=ask_windows, daemon=True).start()
+
+    def register() -> None:
+        icon = config.CACHE_DIR / "icon.png"
+        try:
+            with Image.open(STATIC / "facefinder.ico") as image:
+                image.convert("RGBA").save(icon)
+            toast.register(icon)
+        except OSError:
+            log.warning("The notices could not be prepared", exc_info=True)
+
+    app.on_startup(lambda: threading.Thread(target=register, daemon=True).start())
+    notices = Notices(lib.con, show, window.is_in_front, lambda: go_to(lib))
+    watch = Watch(lib, lib.saver, notices, lambda address: go_to(lib, address))
+
+    @app.post("/facefinder/aviso/{ticket}/{number}")
+    async def press(ticket: str, number: int) -> bool:
+        """Do what was chosen in a notice. One that is not known only opens the program."""
+        if not await notices.press(ticket, number):
+            go_to(lib)
+        return True
+
+    app.timer(5, watch.look)
+
+
 def keep_window(lib: Library, hidden: bool) -> None:
     """Let the program go on without its window, with an icon next to the clock."""
 
@@ -421,8 +470,8 @@ def keep_window(lib: Library, hidden: bool) -> None:
         gc.collect()
         window.give_back()
 
-    def show() -> bool:
-        opened = keeper.open()
+    def show(address: str = "") -> bool:
+        opened = keeper.open(address)
         if opened:
             tray.set(False)
         return opened
@@ -444,23 +493,13 @@ def keep_window(lib: Library, hidden: bool) -> None:
     native_window.activate = keeper.activate  # as ui.run calls it
     lib.leave, lib.open_window = keeper.leave, show
     lib.has_window = lambda: keeper.is_open
-    looked, reminded = time.monotonic(), None
 
     def look_for_new() -> None:
-        """Say that there are new photos, as without a window nobody sees it."""
-        nonlocal looked, reminded
-        if time.monotonic() - looked > LOOK_EVERY:
-            looked = time.monotonic()
-            if not lib.work.running:
-                lib.work.check_folder()
-        elif not keeper.is_open and lib.asks_to_process():
-            lib.put_off = lib.work.counts[db.PENDING]
-            tray.say("Hay fotos nuevas sin procesar. Abre Facefinder para procesarlas.")
-        elif not keeper.is_open and lib.reminder and lib.reminder != reminded:
-            reminded = lib.reminder
-            tray.say(f"{reminded.title}. {reminded.text}")
+        if not lib.work.running:
+            lib.work.check_folder()
 
-    app.timer(60, look_for_new)
+    app.timer(LOOK_EVERY, look_for_new, immediate=False)
+    tell_outside(lib, tray)
 
 
 def build_saver(lib: Library, saver: Saver, network: Network) -> None:
