@@ -47,7 +47,8 @@ choose. When somebody comes, it shows the photos they are in, and they take home
 copying them. The names and the faces are shared too, so the work is done only once.
 
 **Nothing lost.** Keep a copy on an external disk, with the names and the faces, and check later that
-it is still whole. It knows each disk, and which photos are nowhere else.
+it is still whole. It knows each disk in all your computers, and
+which photos are nowhere else.
 
 ## What it costs
 
@@ -170,6 +171,7 @@ src/facefinder/
 ├── television.py  update.py                    Set up the television, and new versions
 ├── agents.py  cli.py                           The commands, also for AI agents
 ├── share.py  sync.py  recall.py                Other computers of the house
+├── disks.py  hidden.py  register.py  vault.py  The disks of the house, known in all of them
 ├── disk.py  drives.py  externals.py  backup.py  The disk of the television, and the copies
 └── static/                                     Pages, styles and icons
 tv/       The app for the television

@@ -32,6 +32,8 @@ volver.
   etiquetas. Solo lee las que otro ordenador puede tener, así que es mucho más rápido que procesar.
 - **Antes de procesar:** siempre pregunta a los demás, también si pulsas «Procesar». Si alguno está
   apagado, el aviso de fotos sin procesar lo dice, por si las tiene él.
+- **Los discos** son de toda la casa: conéctalos en cualquier ordenador, sin configurar nada. Además
+  llevan las novedades de uno a otro si nunca están encendidos a la vez. Está en [los discos de casa](disco.md).
 - **Con los demás apagados o lejos:** cada ordenador guarda lo que han procesado los otros, también de
   las fotos que no tiene, salvo lo de las carpetas que no se comparten con él. Si le llegan después, por ejemplo en un
   disco, no hay nada que procesar. Ocupa unos 5 KB por foto, y no se guarda si quedan menos de 3 GB
@@ -54,7 +56,7 @@ Las que otro ordenador comparte contigo salen también aquí, en Fotos, Personas
 las búsquedas. Hace falta la 1.37 en los dos.
 
 - **Con una nube:** no están en este ordenador. Al abrirlas se traen, y después ya se ven solas.
-- **Con la nube tachada:** ese ordenador no está conectado. Se ven las que ya habías abierto. Para verlas
+- **Con la nube tachada:** ahora no está conectado ningún ordenador ni disco que la tenga. Se ven las que ya habías abierto. Para verlas
   todas, en Dispositivos, «Verlas en pequeño sin conexión». Ocupan unos 1,3 GB cada 42.000 fotos.
 - **Guardar una copia aquí:** al abrir la foto, trae el archivo original.
 - **Solo las de aquí, o solo las otras:** en Fotos, en los filtros.
@@ -78,7 +80,8 @@ las búsquedas. Hace falta la 1.37 en los dos.
   de invitados del router.
 - **El enlace de los móviles de casa** abre los controles y las fotos. Cada móvil escribe una vez un
   PIN, que en las instalaciones nuevas viene puesto. Si no tienes, ponlo en Salvapantallas. El de los invitados solo enseña lo suyo, y caduca.
-- **Los discos y las copias de seguridad** no van cifrados: quien los tenga puede verlos.
+- **Las fotos de los discos** no van cifradas: quien tenga el disco puede verlas. Los nombres se pueden
+  [proteger](disco.md).
 
 ## La tele
 
