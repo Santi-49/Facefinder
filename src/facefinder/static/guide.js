@@ -7,6 +7,12 @@ const DONE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4
 const HOME = '<div class="g-apps"><i></i><i></i><i></i><i></i></div><div class="g-shows"><i></i><i></i><i></i></div>';
 const list = (title, items, here, end = '') => `${HOME}<div class="g-menu"><b>${title}</b>${items.map((item, i) =>
   `<div class="${i === here ? 'here' : ''}">${item}${i === here ? end : ''}</div>`).join('')}</div>`;
+const INFO = '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 9.2v4.6M10 6.2v.1"/></svg>';
+const CHECK = `Misma red: en la tele, abre Ajustes, Red e Internet, y mira que el wifi se llame igual que el de este ordenador. No vale el de invitados.
+
+Android TV: en Ajustes, Sistema o Preferencias del dispositivo, entra en Información. Tiene que poner Android TV o Google TV. Otra pista es que tenga la tienda Google Play.
+
+Samsung y LG usan otro sistema. Con un aparato con Google TV en el HDMI también sirven: busca entonces en los Ajustes del aparato, no en los de la tele.`;
 const scene = (kind, more = '') => `<div class="g-photo ${kind}"><i></i><i></i><i></i><i></i></div>${more}`;
 const CAPTION = '<div class="g-text"><b>Playa de Pals</b>Agosto de 2016</div>';
 const CODE = `<svg class="g-code" viewBox="0 0 9 9" aria-hidden="true"><path d="M0 0h3v3h-3zM6 0h3v3h-3zM0 6h3v3h-3zM4 0h1v2h-1zM4 3h2v1h-2zM0 4h2v1h-2zM3 5h2v1h-2zM6 4h1v2h-1zM8 4h1v1h-1zM4 7h1v2h-1zM6 7h2v1h-2zM8 8h1v1h-1z"/></svg>`;
@@ -197,7 +203,7 @@ export function openGuide(name, { api = '', ip = '', cast = '', pair = false, fr
     return `<div class="g-find">${busy ? '<p role="status">Buscando en el wifi de casa…</p>' : some
       ? `<p>${some > 1 ? 'Hay varias. Elige la tuya.' : `He encontrado ${found[0].name ? `«${safe(found[0].name)}»` : 'una tele'}.`}</p><div class="row">${found.map((one) =>
         `<button class="btn ${one.ip === address ? 'main' : ''}" data-tv="${safe(one.ip)}" aria-pressed="${one.ip === address}">${safe(one.name || `Tele ${one.ip}`)}${one.known ? ', ya añadida' : ''}</button>`).join('')}</div>`
-      : found ? '<p role="status">No la encuentro. Mira que esté encendida, y en el mismo wifi.</p>' : ''}
+      : found ? `<p role="status">No encuentro ninguna tele. Tiene que estar encendida, en la misma red que este ordenador y ser Android TV.<i class="info" tabindex="0" role="button" aria-label="Cómo comprobarlo" data-tip="${CHECK}">${INFO}</i></p>` : ''}
       ${busy ? '' : `<button class="btn ${some ? '' : 'main'}" data-go="find">${found ? 'Buscar otra vez' : 'Buscar la tele'}</button>`}
       <details ${found && !some ? 'open' : ''}><summary>Escribir su dirección a mano</summary>
         <div class="g-tv small"><div class="g-screen">${list('Red e Internet', ['Casa', 'Dirección IP'], 1, '<em>192.168.1.20</em>')}</div></div>

@@ -118,6 +118,10 @@ Sirve cualquiera con Android TV o Google TV. Las Samsung y las LG usan otro sist
 aparato con Google TV conectado al HDMI. La tele y el ordenador tienen que estar en el mismo wifi, y
 el ordenador encendido con Facefinder abierto.
 
+Para saber si la tuya sirve, entra en sus Ajustes, en «Sistema» o «Preferencias del dispositivo»,
+«Información»: tiene que poner Android TV o Google TV. Si usas un aparato en el HDMI, mira en los
+ajustes del aparato, no en los de la tele.
+
 Se prepara en «Salvapantallas»: pulsa «Poner mis fotos en la tele». La guía encuentra la tele
 sola y enseña cada paso.
 
