@@ -74,7 +74,10 @@ ordenador: sigue donde lo dejó.
 | Enseñar fotos en la tele mientras las miras | «En directo», arriba a la derecha. La foto que abres sale en la tele al momento, y no pasa sola. «Salir del directo» lo deja como estaba. Solo puede estar una persona a la vez |
 | Poner en la tele las fotos de este ordenador | «Salvapantallas», «Tomar el control» |
 | Saber qué está haciendo | Arriba a la derecha hay una rueda por cada cosa: verde si procesa, azul si sincroniza y naranja si copia. Al señalarla dice qué hace, cuánto lleva y cuánto falta. Al pulsarla se abre «Actividad» |
-| Saber qué hay en cada disco externo | «Dispositivos», «Discos». Pone si está conectado y si lleva una copia de seguridad. En los tres puntos, «Cambiar el nombre»: lo llamas como quieras |
+| Saber qué hay en cada disco externo | «Dispositivos», «Discos». Salen los de toda la casa, y dónde está o se vio cada uno. En los tres puntos, «Cambiar el nombre»: cambia en todos los ordenadores |
+| Usar en este ordenador un disco de otro de casa | Conéctalo. No hay que configurar nada: salen sus fotos con los nombres puestos. Los dos ordenadores tienen que estar emparejados |
+| Quitar un disco que ya no tengo | «Dispositivos», los tres puntos del disco, «Ya no tengo este disco». Si lo conectas otra vez, vuelve |
+| Que nadie vea los nombres si pierdo el disco de la copia | «Ajustes», «Avanzado», «Descargar el código». Es opcional. Guárdalo fuera del ordenador: lo pedirá al recuperar la copia en uno nuevo |
 | Ver las fotos de un disco que no está conectado | Se siguen viendo en pequeño, con una nube tachada. Al abrir una, pone dónde está y qué tienes que conectar para verla entera |
 | Desconectar un disco con tus fotos | «Dispositivos», botón de los tres puntos de la carpeta, «Expulsar el disco». Facefinder deja de usarlo al momento. Al volver a conectarlo, sigue solo |
 | Saber cómo va la sincronización con los otros ordenadores | «Actividad», la rueda de arriba a la derecha, «Sincronizar» |
@@ -166,7 +169,7 @@ Guarda en otro disco las fotos y los vídeos originales, con los nombres y las c
 - Al conectar el disco mira si falta alguna foto de la copia o está a medias, y la vuelve a copiar.
 - Para saber si sigue bien, elige el disco y pulsa «Revisar la copia». Lee todas las fotos y dice cuáles faltan, están dañadas o han cambiado. Con muchas tarda, y se puede parar.
 - Las que el disco ha dañado se vuelven a copiar solas al revisarla. «Arreglar» hace lo mismo con el resto que está mal, si la original está en este ordenador. Las que estaban mal no se borran: pasan a la carpeta «Apartadas» de la copia. «Ignorar» las deja como están y no avisa más, salvo que cambien otra vez.
-- Los nombres y las caras van sin contraseña. Quien tenga el disco puede verlos.
+- Los nombres y las caras van sin contraseña, y quien tenga el disco puede verlos. Si quieres protegerlos, descarga un código en «Ajustes», «Avanzado».
 - Puedes pulsar «Parar» y seguir otro día: lo copiado se queda, y al volver a empezar solo copia lo que falta. Lo mismo si se corta o se desconecta el disco.
 - Mientras copia, prueba cuántas fotos a la vez van mejor en ese disco y se queda con lo más rápido. Al principio la velocidad sube y baja.
 - Con el ordenador enchufado, no se suspende hasta que acaba. No cierres la tapa.
