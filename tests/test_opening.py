@@ -201,6 +201,37 @@ def test_nothing_that_matters_is_cut_by_an_update(tmp_path):
     assert installed
 
 
+def test_the_corner_tells_all_that_goes_on(tmp_path):
+    from facefinder import db
+    from facefinder.shell import Library, list_tasks
+
+    pace = SimpleNamespace(left=lambda done, total: 2400)
+    work = SimpleNamespace(
+        running=False, state="idle", counts={db.DONE: 30, db.PENDING: 70}, seconds_left=60,
+        recognised=0.4, synchronised=(10, 40),
+    )  # fmt: skip
+    lib = Library(None, SimpleNamespace(converting=set()), work, tmp_path, tmp_path)
+    lib.sending = lambda: ""
+    assert list_tasks(lib) == []
+    work.running, work.state = True, "scanning"
+    assert list_tasks(lib) == [], "it takes a moment"
+    work.state = "indexing"
+    assert [task.text for task in list_tasks(lib)] == ["Procesando, 30 %"]
+    assert list_tasks(lib)[0].detail == "Procesando, 30 %. Falta 1 minuto"
+    lib.copier = SimpleNamespace(running=True, doing="Copiando", done=0, total=200, pace=pace)
+    assert [task.text for task in list_tasks(lib)] == ["Copia, preparando", "Procesando, 30 %"]
+    lib.copier.done = 100
+    first = list_tasks(lib)[0]
+    assert (first.text, first.share, first.address) == ("Copia, 50 %", 0.5, "/copia")
+    assert first.detail == "Copia, 50 %. Faltan 40 minutos"
+    lib.copier.running = False
+    lib.filler = SimpleNamespace(running=True, done=1, total=4, pace=pace)
+    work.state = "sharing"
+    lib.sending = lambda: "Enviando a Ana"
+    told = [task.text for task in list_tasks(lib)]
+    assert told == ["Disco de la tele, 25 %", "Sincronizando, faltan 30", "Enviando a Ana"]
+
+
 def test_the_page_that_explains_everything_names_things_that_exist():
     """What goes in quotes has to be called that way on the screen."""
     import re
