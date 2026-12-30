@@ -23,6 +23,7 @@ from .shell import (
     ask_text,
     button,
     count,
+    drop,
     end_row,
     face_url,
     html,
@@ -544,7 +545,7 @@ async def _ask_labels(now: list[str], known: list[str]) -> list[str] | None:
         # What was written and not added counts too
         end_row(dialog, "Guardar", lambda text: (add(text), dialog.submit(chosen)), WRITTEN)
     result = await dialog
-    dialog.delete()
+    drop(dialog)
     return result
 
 
