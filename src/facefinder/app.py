@@ -31,6 +31,7 @@ from nicegui.native import find_open_port
 from PIL import Image
 
 from . import (
+    awake,
     config,
     db,
     drives,
@@ -949,6 +950,7 @@ def _launch(native: bool, hidden: bool) -> None:
     lib.fetcher.start()
     if config.FROZEN and sys.platform == "win32":
         lib.updater = Updater(config.CACHE_DIR / "update")
+        lib.updater.waits_for = lib.doing
         lib.updater.start()
 
         @app.post("/used")
@@ -956,9 +958,10 @@ def _launch(native: bool, hidden: bool) -> None:
             lib.updater.used_at = time.monotonic()
 
         def update_alone() -> None:
-            copying = any(one and one.running for one in (lib.filler, lib.copier))
-            asked = lib.updater.at_end and bool(lib.updater.ready) and not copying
-            if asked or lib.updater.may_install(work.running or lib.saver.is_watched or copying):
+            doing = bool(lib.doing())
+            asked = lib.updater.at_end and bool(lib.updater.ready) and not doing
+            seen = lib.saver.is_watched or lib.saver.has_visit(awake.BEFORE)
+            if lib.updater.may_install(doing or seen) or asked:
                 log.info("It updates: %s", "as it was asked" if asked else "nobody is using it")
                 lib.updater.install(lib.leave, hidden=not lib.has_window())
 

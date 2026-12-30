@@ -1833,6 +1833,11 @@ class Saver:
         show = self.settings
         return bool(show.guests) and time.time() < show.since < show.until
 
+    def has_visit(self, before: float = 0) -> bool:
+        """Tell whether there are guests, or they come in some seconds."""
+        show, now = self.settings, time.time()
+        return show.on and bool(show.guests) and show.since - before <= now < show.until
+
     def _visiting(self) -> list[int]:
         """Return who has come: of those chosen, the ones who do not live here."""
         if not self._guests():

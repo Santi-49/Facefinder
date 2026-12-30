@@ -3180,6 +3180,14 @@ def test_an_installer_that_is_gone_is_looked_for_again(tmp_path, monkeypatch) ->
     assert started and updater.ready is None
 
 
+def test_a_visit_counts_from_a_while_before(saver) -> None:
+    saver.settings.on, now = True, time.time()
+    assert not saver.has_visit(3600)
+    saver.settings.guests, saver.settings.since = [1], now + 1800
+    saver.settings.until = now + 7200
+    assert saver.has_visit(3600) and not saver.has_visit()
+
+
 def test_reads_dates_with_the_name_of_the_month():
     assert dates.parse("5 de mayo de 1980") == "1980-05-05"
     assert dates.parse("Mayo de 1980") == "1980-05" and dates.parse("de mayo") is None

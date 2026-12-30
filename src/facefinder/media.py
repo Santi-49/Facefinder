@@ -68,6 +68,7 @@ class Media:
         # Brings a copy of what only another computer of the house has: see share.py
         self.away: Callable[..., bytes | None] = lambda kind, item, to=None: None
         self.piece: Callable[[int, int], Piece | None] = lambda item, at: None
+        self.converting: set[int] = set()  # the videos that are being copied
         self.arriving: dict[int, Arriving] = {}  # the video that is being brought
 
     def path(self, kind: str, item: int) -> Path:
@@ -138,6 +139,7 @@ class Media:
             if not fails and plays_anywhere(source):
                 return source
             copy.parent.mkdir(parents=True, exist_ok=True)
+            self.converting.add(video)
             if not make_film(source, partial, lambda s: going(done + s * (1 - done))):
                 return kept
             partial.replace(copy)
@@ -145,6 +147,7 @@ class Media:
             log.warning("Cannot copy %s: %s", source, error)
             return kept
         finally:
+            self.converting.discard(video)
             partial.unlink(missing_ok=True)
         films = [*copy.parents[1].rglob("*.mp4"), *copy.parents[1].rglob("*-casa.*")]
         films = sorted(set(films), key=lambda path: path.stat().st_mtime)
