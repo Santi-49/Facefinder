@@ -19,18 +19,26 @@ def is_copying(lib: Library, path: Path) -> bool:
 
 
 async def leave(lib: Library, path: Path) -> None:
-    """Stop using a drive, and take it out if Windows wants."""
+    """Take out a drive, and say how it goes."""
+    if not is_copying(lib, path):
+        tell("Dejando de usar el disco…")
+    tell(await take_out(lib, path))
+
+
+async def take_out(lib: Library, path: Path) -> str:
+    """Stop using a drive, and take it out if Windows wants. Return what to say."""
     if is_copying(lib, path):
-        tell("Se está copiando en ese disco. Pulsa «Parar» en la copia y vuelve a probar.")
-        return
-    tell("Dejando de usar el disco…")
+        return "Se está copiando en ese disco. Pulsa «Parar» en la copia y vuelve a probar."
     drives.leave(path)
     await run.io_bound(lib.work.let_go)
     out = await run.io_bound(drives.eject, path)
-    tell("Ya puedes desconectar el disco." if out else
-         "Facefinder ya no usa ese disco. Expúlsalo desde Windows, en la barra de abajo. Si no te"
-         " deja, lo está usando otro programa.")  # fmt: skip
     lib.work.look_again()  # what there is in the others
+    if out:
+        return "Ya puedes desconectar el disco."
+    return (
+        "Facefinder ya no usa ese disco. Expúlsalo desde Windows, en la barra de abajo. Si no te"
+        " deja, lo está usando otro programa."
+    )
 
 
 def eject_button(lib: Library, path: Path, after=lambda: None) -> None:
