@@ -169,6 +169,14 @@ def set_ignored(con: sqlite3.Connection, folder: int, path: str, ignored: bool) 
         con.execute(f"DELETE FROM ignored WHERE {inside}", values)
         con.execute("INSERT OR IGNORE INTO ignored VALUES (?, ?)", (folder, path))
         con.execute(f"UPDATE files SET {GONE} WHERE state != {MISSING} AND {inside}", values)
+        # Neither are those hidden in Windows in the backup now
+        hidden = f"IN (SELECT id FROM files WHERE {inside})"
+        con.execute(
+            "UPDATE files SET mtime = NULL WHERE id IN"
+            f" (SELECT file_id FROM concealed WHERE changed AND file_id {hidden})",
+            values,
+        )
+        con.execute(f"DELETE FROM concealed WHERE file_id {hidden}", values)
 
 
 def list_subfolders(con: sqlite3.Connection, folder: int, path: str = "") -> list[Subfolder]:

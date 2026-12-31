@@ -6,6 +6,8 @@ import logging
 import os
 import re
 import sqlite3
+import stat as modes
+import sys
 import threading
 import time
 from collections import defaultdict, deque
@@ -45,17 +47,29 @@ TOO_SLOW = 10  # seconds after which a photo is given up
 SAME = 0.5  # likeness between two faces of one person in a video
 
 
+def is_concealed(entry: os.DirEntry) -> bool:
+    """Tell whether the user hid a file or a folder with the file explorer of Windows."""
+    if sys.platform != "win32":
+        return False
+    return bool(entry.stat(follow_symlinks=False).st_file_attributes & modes.FILE_ATTRIBUTE_HIDDEN)
+
+
 def list_files(
-    root: Path, ignored: Container[str] = (), whole: bool = False
+    root: Path,
+    ignored: Container[str] = (),
+    whole: bool = False,
+    concealed: set[str] | None = None,
 ) -> tuple[dict[str, tuple[int, int]], bool]:
     """Return the size and date of every photo, and whether all the folders could be read.
 
     Those hidden with a dot, as the ones in the bin of a phone, only if the whole folder is wanted.
+    Those hidden in Windows, or inside a folder that is, are also noted in 'concealed'.
     """
     found: dict[str, tuple[int, int]] = {}
-    folders, complete = [(root, "")], True  # each one, and how its files begin
+    # Each one, how its files begin, and whether it is hidden
+    folders, complete = [(root, "", False)], True
     while folders:
-        place, before = folders.pop()
+        place, before, inside = folders.pop()
         try:
             entries = list(os.scandir(place))
         except OSError as error:
@@ -69,10 +83,13 @@ def list_files(
                 if entry.is_dir(follow_symlinks=False):
                     skipped = hidden or entry.name in SKIPPED
                     if not skipped and Path(entry.path) not in OURS and path not in ignored:
-                        folders.append((entry.path, f"{path}/"))
+                        away = concealed is not None and (inside or is_concealed(entry))
+                        folders.append((entry.path, f"{path}/", away))
                 elif not hidden and os.path.splitext(entry.name)[1].lower() in EXTENSIONS:
                     stat = entry.stat()
                     found[path] = stat.st_size, int(stat.st_mtime)
+                    if concealed is not None and (inside or is_concealed(entry)):
+                        concealed.add(path)
             except OSError as error:  # the disk is damaged there
                 log.warning("Skipped %s: %s", entry.name, error)
                 complete = False
@@ -81,12 +98,14 @@ def list_files(
 
 def scan_folders(con: sqlite3.Connection) -> None:
     """Note the photos that are new, changed, moved or gone. It does not open them."""
-    new: list[tuple[int, str, tuple[int, int]]] = []
+    new: list[tuple[int, str, tuple[int, int], bool]] = []  # the last, whether it is hidden
     gone: list[tuple[int, str, tuple[int, int]]] = []
     for folder, root in con.execute("SELECT id, path FROM folders WHERE active").fetchall():
         if not is_folder(Path(root)):
             continue  # a drive that is not connected: its photos are not gone
-        found, complete = list_files(Path(root), list_ignored(con, folder))
+        hidden: set[str] = set()
+        found, complete = list_files(Path(root), list_ignored(con, folder), concealed=hidden)
+        kept = dict(con.execute("SELECT file_id, changed FROM concealed"))
         known = {
             path: (file, (size, mtime), state)
             for file, path, size, mtime, state in con.execute(
@@ -95,19 +114,41 @@ def scan_folders(con: sqlite3.Connection) -> None:
         }
         # Nothing at all where a drive goes is a drive that fails. In a folder, it was emptied
         complete = complete and (bool(found) or not os.path.ismount(root))
-        new += [(folder, path, stat) for path, stat in found.items() if path not in known]
+        new += [
+            (folder, path, stat, path in hidden)
+            for path, stat in found.items()
+            if path not in known
+        ]
         with con:
             for path, (file, stat, state) in known.items():
-                if path in found:
-                    if found[path] != stat:
+                if path in hidden:
+                    if found[path] != stat or file not in kept:
+                        unread = found[path] != stat or state in (PENDING, UNREADABLE)
+                        con.execute(
+                            "UPDATE files SET size = ?, mtime = ?, state = ? WHERE id = ?",
+                            (*found[path], MISSING, file),
+                        )
+                        con.execute(
+                            "INSERT OR REPLACE INTO concealed VALUES (?, ?)", (file, unread)
+                        )
+                elif path in found:
+                    if file in kept:
+                        con.execute("DELETE FROM concealed WHERE file_id = ?", (file,))
+                    if found[path] != stat or kept.get(file):
                         con.execute(
                             "UPDATE files SET size = ?, mtime = ?, state = ? WHERE id = ?",
                             (*found[path], PENDING, file),
                         )
                     elif state == MISSING:
                         con.execute(f"UPDATE files SET state = {BACK} WHERE id = ?", (file,))
-                elif state == MISSING:
+                elif state == MISSING and file not in kept:
                     gone.append((file, path, stat))
+                elif complete and state == MISSING:
+                    con.execute("DELETE FROM concealed WHERE file_id = ?", (file,))
+                    if kept[file]:
+                        con.execute("UPDATE files SET mtime = NULL WHERE id = ?", (file,))
+                    else:
+                        gone.append((file, path, stat))
                 elif complete:  # otherwise the drive is failing
                     con.execute(f"UPDATE files SET {GONE} WHERE id = ?", (file,))
                     stat = con.execute(
@@ -127,23 +168,28 @@ def _add_files(con: sqlite3.Connection, new: list[tuple], gone: list[tuple]) -> 
     for file, path, stat in gone:
         moved.setdefault(key(path, stat), []).append(file)
     twins: dict[tuple, int] = {}
-    for _, path, stat in new:
+    for _, path, stat, _ in new:
         twins[key(path, stat)] = twins.get(key(path, stat), 0) + 1
     with con:
-        for folder, path, stat in new:
+        for folder, path, stat, hidden in new:
             before = moved.get(key(path, stat), [])
             if len(before) == 1 and twins[key(path, stat)] == 1:
                 con.execute(
-                    f"UPDATE files SET folder_id = ?, path = ?, state = {BACK} WHERE id = ?",
-                    (folder, path, before[0]),
+                    "UPDATE files SET folder_id = ?, path = ?, state ="
+                    f" CASE WHEN ? THEN {MISSING} ELSE {BACK} END WHERE id = ?",
+                    (folder, path, hidden, before[0]),
                 )
+                if hidden:
+                    con.execute("INSERT INTO concealed VALUES (?, 0)", (before[0],))
                 continue
             photo = new_photo(con, path)
-            con.execute(
-                "INSERT INTO files(folder_id, path, size, mtime, photo_id, video)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                (folder, path, *stat, photo, video.is_video(path)),
-            )
+            file = con.execute(
+                "INSERT INTO files(folder_id, path, size, mtime, photo_id, state, video)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (folder, path, *stat, photo, MISSING if hidden else PENDING, video.is_video(path)),
+            ).lastrowid
+            if hidden:
+                con.execute("INSERT INTO concealed VALUES (?, 1)", (file,))
 
 
 def new_photo(con: sqlite3.Connection, path: str) -> int:
@@ -410,8 +456,14 @@ def store_photo(
         con.execute("UPDATE files SET photo_id = ? WHERE id = ?", (photo, file))
     elif old_hash and old_hash != item.hash:  # its copies that are gone still have what it was
         con.execute(
-            "UPDATE files SET mtime = NULL WHERE photo_id = ? AND id != ? AND state = ?",
+            "UPDATE files SET mtime = NULL WHERE photo_id = ? AND id != ? AND state = ?"
+            " AND id NOT IN (SELECT file_id FROM concealed)",
             (photo, file, MISSING),
+        )
+        con.execute(
+            "UPDATE concealed SET changed = 1 WHERE file_id IN"
+            " (SELECT id FROM files WHERE photo_id = ? AND id != ?)",
+            (photo, file),
         )
     twin = con.execute(
         "SELECT id FROM photos WHERE hash = ? AND id != ?", (item.hash, photo)

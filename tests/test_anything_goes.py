@@ -1,14 +1,17 @@
 """What people do with their photos and disks at the worst moment. Each one was broken once."""
 
+import ctypes
 import hashlib
 import os
 import random
+import sys
 from pathlib import Path
 
 import pytest
 from conftest import PNG
 
-from facefinder import backup, db, folders, people
+from facefinder import backup, choice, db, folders, people
+from facefinder import index as indexing
 from facefinder.backup import FOLDER, PHOTOS
 from facefinder.index import scan_folders
 
@@ -217,3 +220,119 @@ def test_in_any_order_each_photo_is_what_its_file_has(con, two, index, seed):
         if not path.name.startswith(".") and path.read_bytes() != b"spoilt"
     }
     assert {path: hashed for path, (hashed, _) in look(con).items()} == there
+
+
+# What the user hides in Windows is not seen, but it is still in the backup
+
+
+@pytest.fixture
+def conceal(monkeypatch):
+    """Return how to hide something, or to show it again. Out of Windows it is only noted."""
+    if sys.platform == "win32":
+
+        def mark(path, hidden=True):
+            assert ctypes.windll.kernel32.SetFileAttributesW(str(path), 0x2 if hidden else 0x80)
+
+        return mark
+    away = set()
+    monkeypatch.setattr(indexing, "is_concealed", lambda entry: entry.path in away)
+    return lambda path, hidden=True: (away.add if hidden else away.discard)(str(path))
+
+
+def kept(place) -> set[str]:
+    return {digest(path) for path in (place / FOLDER / PHOTOS).rglob("*.png")}
+
+
+def fill(con, place) -> None:
+    backup.fill(backup.look(con, place), con)
+
+
+def seen(con) -> int:
+    return con.execute("SELECT COUNT(*) FROM album").fetchone()[0]
+
+
+def test_a_hidden_photo_is_not_seen_but_is_kept(con, two, index, drive, conceal):
+    conceal(two / "a.png")
+    assert index() == 0
+    assert set(look(con)) == {"2012/b.png"} and seen(con) == 1
+    assert not db.files_of(con, 1) or not db.files_of(con, 2)
+    assert choice.weigh_copy(con, choice.Choice())[0] == 2
+    fill(con, drive)
+    assert kept(drive) == {digest(two / "a.png"), digest(two / "b.png")}
+    fill(con, drive)  # and it does not go away the next time
+    assert len(kept(drive)) == 2 and not backup.look(con, drive).missing
+    conceal(two / "a.png", False)
+    assert index() == 0  # there is nothing to process again
+    assert look(con)["2012/a.png"][1] == "Ana"
+
+
+def test_all_that_is_inside_a_hidden_folder_is_hidden(con, two, index, drive, conceal):
+    put(two / "trip" / "c.png", 150)
+    conceal(two)
+    assert index() == 0 and not look(con) and seen(con) == 0
+    fill(con, drive)
+    assert len(kept(drive)) == 3
+    conceal(two, False)
+    assert index() == 1  # the one that was never seen
+    assert len(look(con)) == 3
+
+
+def test_a_hidden_photo_that_changes_is_kept_as_it_is_now(con, two, index, drive, conceal):
+    conceal(two / "a.png")
+    index()
+    fill(con, drive)
+    (two / "a.png").unlink()  # Windows does not write over what is hidden
+    put(two / "a.png", 200)
+    conceal(two / "a.png")
+    index()
+    fill(con, drive)
+    assert digest(two / "a.png") in kept(drive)
+    conceal(two / "a.png", False)
+    assert index() == 1
+    assert look(con)["2012/a.png"][0] == digest(two / "a.png")
+
+
+def test_a_hidden_photo_can_be_moved_or_deleted(con, two, index, drive, conceal):
+    (two.parent / "2015").mkdir()
+    conceal(two / "a.png")
+    index()
+    os.replace(two / "a.png", two.parent / "2015" / "a.png")
+    conceal(two.parent / "2015")
+    index()
+    assert not [path for path in look(con) if path.endswith("a.png")]
+    conceal(two.parent / "2015", False)
+    conceal(two.parent / "2015" / "a.png", False)
+    assert index() == 0 and look(con)["2015/a.png"][1] == "Ana"
+    conceal(two.parent / "2015" / "a.png")
+    index()
+    (two.parent / "2015" / "a.png").unlink()
+    index()
+    assert not con.execute("SELECT 1 FROM concealed").fetchone()
+    fill(con, drive)
+    assert kept(drive) == {digest(two / "b.png")}
+
+
+def test_a_copy_that_is_not_hidden_is_still_seen(con, two, index, conceal):
+    (two / "c.png").write_bytes((two / "a.png").read_bytes())
+    index()
+    conceal(two / "a.png")
+    index()
+    assert look(con)["2012/c.png"][1] == "Ana" and seen(con) == 2
+    put(two / "c.png", 200)  # the hidden one is not taken for it
+    index()
+    conceal(two / "a.png", False)
+    index()
+    assert look(con)["2012/a.png"][0] == digest(two / "a.png") != look(con)["2012/c.png"][0]
+
+
+def test_what_is_left_out_is_not_in_the_copy_although_it_is_hidden(con, two, index, drive, conceal):
+    conceal(two / "a.png")
+    index()
+    folder = folders.list_folders(con)[0].id
+    folders.set_ignored(con, folder, "2012", True)
+    index()
+    fill(con, drive)
+    assert not kept(drive)
+    folders.set_ignored(con, folder, "2012", False)
+    index()
+    assert set(look(con)) == {"2012/b.png"}

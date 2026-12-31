@@ -173,12 +173,13 @@ def _find_files(
 ) -> list[list[_File]]:
     """Return the files in use, those equal together. With some photos, also those almost equal."""
     rows = con.execute(
-        """SELECT d.path, f.path, COALESCE(f.size, 0), COALESCE(f.mtime, 0), f.photo_id,
-                  CASE WHEN f.state IN (:done, :house) THEN p.hash END
+        f"""SELECT d.path, f.path, COALESCE(f.size, 0), COALESCE(f.mtime, 0), f.photo_id,
+                  CASE WHEN f.state IN (:done, :house) OR f.id IN (
+                      SELECT file_id FROM concealed WHERE NOT changed) THEN p.hash END
            FROM files f JOIN folders d ON d.id = f.folder_id AND (
                d.active OR f.state = :house AND (:folders NOTNULL OR :photos NOTNULL))
            JOIN photos p ON p.id = f.photo_id
-           WHERE f.state != :missing
+           WHERE {db.KEPT}
              AND (:folders IS NULL OR d.id IN (SELECT value FROM json_each(:folders)))
              AND (:photos IS NULL OR p.id IN (SELECT value FROM json_each(:photos))
                   OR p.stack IN (SELECT stack FROM photos
@@ -186,7 +187,6 @@ def _find_files(
            ORDER BY f.state = :house, f.id""",
         {
             "done": db.DONE,
-            "missing": db.MISSING,
             "house": db.HOUSE,
             "folders": None if folders is None else json.dumps(list(folders)),
             "photos": None if photos is None else json.dumps(list(photos)),

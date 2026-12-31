@@ -133,7 +133,7 @@ def find_in_folders(
     return {
         photo
         for photo, folder, path in con.execute(
-            "SELECT photo_id, folder_id, path FROM files WHERE state != ?", (db.MISSING,)
+            f"SELECT photo_id, folder_id, path FROM files f WHERE {db.KEPT}"
         )
         if folder in chosen and not (folder in outside and path.startswith(outside[folder]))
     }
@@ -147,8 +147,8 @@ def find_for_copy(con: sqlite3.Connection, choice: Choice) -> set[int] | None:
     if places is None:
         rows = con.execute(
             "SELECT f.photo_id FROM files f JOIN folders d ON d.id = f.folder_id AND d.active"
-            " WHERE f.state != ?", (db.MISSING,),
-        )  # fmt: skip
+            f" WHERE {db.KEPT}"
+        )
         places = {photo for (photo,) in rows}
     return places if who is None else places & who
 
@@ -158,8 +158,8 @@ def weigh_copy(con: sqlite3.Connection, choice: Choice) -> tuple[int, int]:
     found = find_for_copy(con, choice)
     rows = con.execute(
         "SELECT photo_id, MAX(f.size) FROM files f JOIN folders d ON d.id = f.folder_id"
-        " WHERE f.state != ? AND (d.active OR ?) GROUP BY photo_id",
-        (db.MISSING, found is not None),
+        f" WHERE {db.KEPT} AND (d.active OR ?) GROUP BY photo_id",
+        (found is not None,),
     )
     sizes = [size or 0 for photo, size in rows if found is None or photo in found]
     return len(sizes), sum(sizes)
