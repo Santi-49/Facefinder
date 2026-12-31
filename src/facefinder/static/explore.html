@@ -2,35 +2,40 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#181c25" media="(prefers-color-scheme: dark)">
 <title>Fotos</title>
 <link rel="icon" href="../static/facefinder.ico">
 <link rel="stylesheet" href="../static/leaflet.css">
 <link rel="stylesheet" href="../static/style.css">
 <style>
-.rest.on i { box-shadow: 0 0 0 3px var(--bg), 0 0 0 7px var(--accent); }
-.explore { padding-top: 0; } .explore .bar-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; margin: 0 -40px; padding: 14px 40px; background: var(--bg); } .explore .finder { flex: 1; margin: 0; max-width: 720px; }
+.rest.on i { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--accent); }
+.explore { padding-top: 0; } .explore .bar-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; margin: 0 -36px; padding: 14px 36px; background: var(--bg); } .explore .finder { flex: 1; margin: 0; max-width: 720px; }
 .bar-top .btn { background: none; color: inherit; text-decoration: none; } .bar-top .btn:hover { background: var(--soft); } .bar-top > a { margin-left: -12px; }
 #ways { margin: 4px 0 14px; } #ways[hidden] { display: none; } #ways button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; } #ways .icon { width: 18px; height: 18px; } .explore .strip { margin: 14px 0 22px; } .explore #head { min-height: 48px; margin: 12px 0 0; } .explore #photos { margin-top: 16px; transition: opacity .15s; } .looking { opacity: .35; } .explore .picking .check { opacity: 1; } .explore .tile { -webkit-touch-callout: none; user-select: none; } .explore .tile img { pointer-events: none; }
 .explore .tiles h2 { display: flex; align-items: center; gap: 6px; min-height: 40px; } .explore .tiles h2 .btn { display: none; min-height: 40px; padding: 0 5px; font-size: 16px; color: var(--accent); } .explore .picking h2 .btn { display: inline-flex; }
 #picked { left: 0; right: 0; bottom: 0; width: auto; transform: none; max-width: none; border-radius: 0; padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); justify-content: center; background: var(--soft); color: var(--ink); border-top: 1px solid var(--line); } #picked[hidden] { display: none; } #picked small { margin-left: 8px; font-size: 16px; font-weight: 400; color: var(--mute); } #picked .only { background: none; margin-left: -10px; }
 @media (max-width: 600px) { #picked { flex-wrap: wrap; } #picked .main { flex: 1 0 100%; justify-content: center; } .explore:has(.picking) { padding-bottom: 190px; } } #picked b { margin-right: auto; } #picked .btn { min-height: 48px; } #picked .btn.main { background: var(--accent); color: var(--on-accent); }
-.sheet { box-sizing: border-box; width: min(620px, 100%); max-width: none; max-height: 88dvh; margin: auto; padding: 24px; border: 0; border-radius: 22px; background: var(--bg); color: var(--ink); overflow: auto; overscroll-behavior: contain; }
+.sheet { box-sizing: border-box; width: min(620px, 100%); max-width: none; max-height: 88dvh; margin: auto; padding: 24px; border: 0; border-radius: 28px; background: var(--bg); color: var(--ink); overflow: auto; overscroll-behavior: contain; }
 .sheet::backdrop { background: rgb(0 0 0 / .6); } .sheet .top-line { display: flex; align-items: center; justify-content: space-between; margin: -8px -8px 8px 0; } .sheet h2 { margin: 0; } .sheet .top-line .btn { background: none; }
 .sheet .part { margin-top: 22px; } .sheet .part > b { display: block; margin-bottom: 10px; } .sheet .switch { display: flex; } .sheet .switch button { flex: 1; min-height: 44px; } .sheet .years { margin: 0; } .sheet .option-box { display: block; min-height: 44px; } .sheet select { min-height: 48px; background: var(--soft); border-color: transparent; } .sheet select option { background: var(--bg); }
 .sheet .foot { position: sticky; bottom: -24px; display: flex; gap: 10px; margin: 26px -24px -24px; padding: 14px 24px calc(14px + env(safe-area-inset-bottom)); background: var(--bg); } .sheet .foot .btn { min-height: 48px; justify-content: center; } .sheet .foot .main { flex: 1; }
-.queued { display: flex; align-items: center; gap: 14px; padding: 8px 0; } .queued + .queued { border-top: 1px solid var(--line); } .queued img { width: 76px; height: 56px; object-fit: cover; } .queued span { flex: 1; } .queued small { display: block; color: var(--mute); } .queued .btn { background: none; }
+.queued { display: flex; align-items: center; gap: 14px; padding: 8px 0; } .queued + .queued { border-top: 1px solid var(--line); } .queued img { width: 76px; height: 56px; object-fit: cover; border-radius: 10px; } .queued span { flex: 1; } .queued small { display: block; color: var(--mute); } .queued .btn { background: none; }
 #large { box-sizing: border-box; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #000; color: #fff; }
 #large[open] { display: flex; flex-direction: column; } #large .shown { flex: 1; min-height: 0; display: grid; place-items: center; touch-action: pan-y; }
 #large .shown > * { max-width: 100%; max-height: 100%; min-height: 0; } #large .shown > img { width: 100%; height: 100%; object-fit: contain; }
 #large .foot { display: flex; align-items: center; gap: 12px; padding: 12px 18px calc(14px + env(safe-area-inset-bottom)); } #large .foot span:first-child { flex: 1; }
-#large .btn { background: rgb(40 40 40 / .75); color: #fff; } #large .btn.main { min-height: 48px; padding-inline: 20px; background: #62d3a4; color: #10261c; } #large .main[aria-pressed="true"] { background: #24493a; color: #62d3a4; } #large .btn:disabled { visibility: hidden; }
+#large .btn { background: rgb(40 40 40 / .75); color: #fff; } #large .btn.main { min-height: 48px; padding-inline: 20px; background: #8fb0ff; color: #0c1a40; } #large .main[aria-pressed="true"] { background: #26365f; color: #8fb0ff; } #large .btn:disabled { visibility: hidden; }
 #large > .btn { position: absolute; z-index: 1; } #large .shut { top: 14px; right: 14px; } #large .left { left: 14px; top: calc(50% - 24px); } #large .right { right: 14px; top: calc(50% - 24px); }
+@media (prefers-reduced-motion: reduce) { .sheet[open] { animation: none !important; } }
 @media (hover: none) { #large .left, #large .right { display: none; } }
 @media (max-width: 800px) {
   .explore .bar-top { margin: 0 -18px; padding: 10px 18px; } .explore .tiles { --size: 108px; }
   .explore .strip { flex-wrap: nowrap; overflow-x: auto; margin: 6px -18px 14px; padding: 8px 18px; gap: 8px; scrollbar-width: none; } .explore .strip::-webkit-scrollbar { display: none; } .explore .who { flex: none; width: 78px; } .explore .who img { width: 62px; } .explore .rest i { width: 62px; height: 62px; } .explore .who b { font-size: 14px; }
-  .sheet { width: 100%; margin: auto 0 0; border-radius: 22px 22px 0 0; }
+  .sheet { width: 100%; margin: auto 0 0; border-radius: 28px 28px 0 0; } .sheet[open] { animation: rise .34s var(--drawer); } @keyframes rise { from { transform: translateY(40%); opacity: 0; } }
+  /* Where the thumb is: what is seen, and to choose */
+  #ways { position: fixed; z-index: 6; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); margin: 0; padding: 4px; border-radius: 30px; background: var(--bg); box-shadow: 0 6px 28px rgb(16 24 48 / .26); transform: translateX(-50%); white-space: nowrap; } #ways button { min-height: 48px; padding-inline: 20px; border-radius: 26px; } #ways button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); box-shadow: none; } .explore:has(.picking) #ways { display: none; }
 }
 </style>
 </head>
@@ -184,7 +189,7 @@ function groups(people) {
     const on = some.filter((person) => people.includes(person.id)).length;
     const open = name === unfolded;
     return `<section class="${open ? 'unfolded' : ''}"><button class="btn fold ${on === some.length ? 'main' : on ? 'some' : ''}" data-fold="${safe(name)}" aria-expanded="${open}"
-      data-amount="${on && on < some.length ? `${on} de ` : ''}${some.length}">${safe(name)}</button><div class="inside">${ofGroup(name).length > 1 ? `<button class="btn" data-group="${safe(name)}">${areAll(name) ? 'Quitar a todos' : 'Elegir a todos'}</button>` : ''}<div class="strip">${some.map(face).join('')}</div></div></section>`;
+      data-amount="${on && on < some.length ? `${on} de ` : ''}${some.length}"><span class="few">${some.slice(0, 3).map((person) => `<img src="media/face/${person.id}" alt="">`).join('')}</span>${safe(name)}</button><div class="inside">${ofGroup(name).length > 1 ? `<button class="btn" data-group="${safe(name)}">${areAll(name) ? 'Quitar a todos' : 'Elegir a todos'}</button>` : ''}<div class="strip">${some.map(face).join('')}</div></div></section>`;
   }).join('') + (here.length && here.length <= 8 ? `<div class="strip chosen">${here.map(face).join('')}</div>` : '');
 }
 
