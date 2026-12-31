@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.61.0](https://github.com/Santi-49/Facefinder/compare/v1.60.0...v1.61.0) (2026-12-31)
+
+
+### Features
+
+* menu, people and screensaver with what was liked of both designs ([a422faa](https://github.com/Santi-49/Facefinder/commit/a422faa3d98cbcae6f23d3bef42fc8c29eedbb94))
+* the pages follow one design, with the navigation at the left ([cb1edeb](https://github.com/Santi-49/Facefinder/commit/cb1edebdc2986a4989af054e367bedcacfe1c3c9))
+* the television shows its settings at the right, beside the photo ([d52b06d](https://github.com/Santi-49/Facefinder/commit/d52b06df288abb99cd69db76580f76fc04149083))
+* the tutorial and the guides draw the new pages ([400c83b](https://github.com/Santi-49/Facefinder/commit/400c83bbc802502dfff66b720eab0ec016bd8eb5))
+
+
+### Documentation
+
+* the pictures of the README show the new design ([7031f97](https://github.com/Santi-49/Facefinder/commit/7031f972176d50604c125e71479add8f90bfb595))
+* where each thing is now ([963986e](https://github.com/Santi-49/Facefinder/commit/963986e73909703a192ce96e1baf01928043b122))
+
 ## [1.60.0](https://github.com/Santi-49/Facefinder/compare/v1.59.0...v1.60.0) (2026-12-31)
 
 
