@@ -30,14 +30,14 @@ people to see them together.
 looks at the pictures.
 
 <div align="center">
-<img src="docs/search.jpg" width="760" alt="Looking for 'nieve', snow, finds the photos where there is snow">
+<img src="docs/search.jpg" width="760" alt="Looking for Florencia finds the photos taken there, and who is in them">
 </div>
 
 **Your trips, already made.** It finds them on its own, by date and place, and says who went and what
 is seen. Join them, move photos from one to another or make your own.
 
 <div align="center">
-<img src="docs/trip.jpg" width="760" alt="A trip to Banff, day by day, with the labels mountain, forest and lake">
+<img src="docs/trip.jpg" width="760" alt="A trip to Funchal, day by day, with who went and the labels beach and island">
 </div>
 
 **Your photos on the television.** A screensaver for Android TV and Google TV with the people you
