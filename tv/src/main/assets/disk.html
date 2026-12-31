@@ -5,28 +5,31 @@
 <style>
 /* As the one with the computer on: see tv.html */
 @font-face { font-family: "Familjen Grotesk"; src: url("familjen.woff2") format("woff2"); font-weight: 400 700; }
+/* The same scale of the rest of the program, twice as large, as it is seen from the sofa: every space is
+   .4, .8, 1.2, 1.6, 2.4, 3.2 or 4.8vw, and the text 1.3, 1.6, 2, 2.8 or 4vw. Here gap does not work */
 html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #fff; }
-body, button { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
+body, button { font: 400 2vw/1.25 "Familjen Grotesk", sans-serif; } b, h1, h2 { font-weight: 600; }
 .slide { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .9s ease; } .slide.on { opacity: 1; }
 .slide img, .slide video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; }
 .slide .back { top: -8%; left: -8%; width: 116%; height: 116%; object-fit: cover; filter: blur(28px) brightness(.45); }
-.slide::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 24%; background: linear-gradient(transparent, rgba(0,0,0,.62)); }
-.slide p { position: absolute; z-index: 1; left: 5vw; bottom: 3vw; margin: 0; font-size: 1.35em; font-weight: 600; letter-spacing: -.01em; text-shadow: 0 0 .5vw rgba(0,0,0,.5); transition: transform .35s ease; }
-.slide small { display: block; font-size: .74em; font-weight: 500; letter-spacing: 0; } .helped .slide p { transform: translateY(-4.4vw); }
-#paused { z-index: 3; position: absolute; top: 3.2vw; left: 3.2vw; width: .7vw; height: 2.2vw; border: solid #fff; border-width: 0 .65vw; opacity: .85; } [hidden] { display: none !important; }
-#help { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; padding: 1.4vw 2vw; background: rgba(14,18,16,.94); font-size: .7em; transform: translateY(100%); transition: transform .35s ease; } .helped #help { transform: none; }
-#help div { display: flex; align-items: center; margin: .4vw .85vw; } #help i { box-sizing: border-box; min-width: 2.7vw; height: 2.7vw; padding: 0 .7vw; margin-right: .7vw; border-radius: 1.35vw; background: #2f3b35; color: #62d3a4; font: 600 .85em/2.7vw "Familjen Grotesk", sans-serif; text-align: center; }
-#who { position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; z-index: 5; padding: 2.4vw 5vw; background: #141a17; overflow: hidden; }
-#who h1 { margin: 0 0 .3em; font-size: 1.5em; font-weight: 600; letter-spacing: -.02em; } #who > p { margin: 0 0 1.2vw; color: #a3b0a9; font-size: .88em; }
-#who h2 { margin: 1.4vw 0 .4vw; font-size: 1em; font-weight: 600; } #who .row { display: flex; flex-wrap: wrap; margin: 0 -.6vw; }
+.slide::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 24%; background: linear-gradient(transparent, rgba(0,0,0,.64)); }
+.slide p { position: absolute; z-index: 1; left: 4.8vw; right: 4.8vw; bottom: 3.2vw; margin: 0; font-size: 2.8vw; font-weight: 600; letter-spacing: -.01em; text-shadow: 0 0 .4vw rgba(0,0,0,.6); transition: transform .3s ease; }
+.slide small { display: block; font-size: 2vw; font-weight: 400; letter-spacing: 0; } .helped .slide p { transform: translateY(-4.8vw); } .asking .slide p { visibility: hidden; }
+#paused { z-index: 3; position: absolute; top: 3.2vw; left: 4.8vw; width: .8vw; height: 2.4vw; border: solid #fff; border-width: 0 .8vw; opacity: .85; } [hidden] { display: none !important; }
+#help { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; padding: 1.2vw 1.6vw; background: rgba(20,26,23,.94); font-size: 1.3vw; white-space: nowrap; transform: translateY(100%); transition: transform .3s ease; } .helped #help { transform: none; }
+#help div { display: flex; align-items: center; margin: 0 .8vw; } #help i { box-sizing: border-box; min-width: 3.2vw; height: 3.2vw; padding: 0 .8vw; margin-right: .8vw; border-radius: 1.6vw; background: #343e39; color: #62d3a4; font: 600 1.3vw/3.2vw "Familjen Grotesk", sans-serif; text-align: center; }
+/* Who has come, at the right, as the settings with the computer on */
+#who { z-index: 5; position: absolute; top: 0; right: 0; width: 46vw; height: 100%; box-sizing: border-box; padding: 3.2vw; background: #141a17; font-size: 1.6vw; overflow: hidden; }
+#who h1 { margin: 0 0 .4vw; font-size: 2.8vw; line-height: 3.2vw; letter-spacing: -.02em; } #who > p { margin: 0 0 1.6vw; color: #a3b0a9; }
+#who h2 { margin: 2.4vw 0 .8vw; font-size: 2vw; } #who .row { display: flex; flex-wrap: wrap; margin: 0 -.8vw; }
 #who button { border: 0; background: none; color: inherit; outline: none; }
-.face { width: 10.4vw; margin: 0 .6vw .4vw; padding: .8vw 0 .6vw; border-radius: 1vw; text-align: center; font-size: .82em !important; color: #b9c5bf !important; }
-.face img { display: block; width: 8vw; height: 8vw; box-sizing: border-box; margin: 0 auto .6vw; object-fit: cover; border: .35vw solid transparent; padding: .25vw; border-radius: 30%; }
-.face.on { color: #62d3a4 !important; } .face.on img { border-color: #62d3a4; }
+#who .face { box-sizing: border-box; width: 9.6vw; margin: 0 .4vw .8vw 0; padding: .8vw .4vw; border-radius: 1.2vw; text-align: center; color: #c3cec8; font-size: 1.3vw; line-height: 1.6vw; }
+.face img { display: block; box-sizing: border-box; width: 7.6vw; height: 7.6vw; margin: 0 auto .8vw; padding: .2vw; border: .4vw solid transparent; border-radius: 30%; object-fit: cover; }
+#who .face.on { color: #62d3a4; font-weight: 600; } .face.on img { border-color: #62d3a4; }
 /* From the sofa, where one is has to be clear: it is the only thing with a light background */
-.face:focus { background: #edf2ef !important; color: #18211d !important; } .face.on:focus { color: #08734f !important; } .face.on:focus img { border-color: #08734f; }
-.action { margin: 0 .6vw; padding: .8vw 1.6vw; border-radius: .8vw; background: #2f3b35 !important; } .action:focus { background: #edf2ef !important; color: #18211d !important; }
-.phone { float: right; width: 15vw; margin: 0 0 1vw 3vw; font-size: .82em; } .phone svg { display: block; width: 15vw; height: 15vw; border-radius: 1vw; background: #fff; shape-rendering: crispEdges; } .phone b { display: block; margin: .8vw 0 .2vw; font-weight: 600; } .phone span { color: #a3b0a9; }
+#who .face:focus { background: #edf2ef; color: #18211d; } #who .face.on:focus { color: #08734f; } .face.on:focus img { border-color: #08734f; }
+#who .action { height: 4vw; margin: 0 .8vw; padding: 0 1.6vw; border-radius: 1.2vw; background: #343e39; font-size: 1.6vw; font-weight: 600; } #who .action:focus { background: #edf2ef; color: #18211d; }
+.phone { position: fixed; left: 4.8vw; bottom: 3.2vw; box-sizing: border-box; width: 40vw; min-height: 14.4vw; padding: 1.6vw 1.6vw 1.6vw 14.4vw; border-radius: 1.6vw; background: rgba(20,26,23,.94); } .phone svg { position: absolute; left: 1.6vw; top: 1.6vw; width: 11.2vw; height: 11.2vw; border-radius: .8vw; background: #fff; shape-rendering: crispEdges; } .phone b { display: block; margin-bottom: .4vw; font-size: 2vw; } .phone span { color: #a3b0a9; }
 #said { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #a3b0a9; }
 </style>
 <div id="said" hidden>No hay fotos en el disco.</div>
@@ -142,6 +145,7 @@ function openWho() {
   });
   box.hidden = false;
   document.body.classList.remove('helped');
+  document.body.classList.add('asking');
   clearTimeout(timer);
   (box.querySelector('.face.on') || box.querySelector('.face') || done).focus();
 }
@@ -164,7 +168,7 @@ window.asked = (text) => {
   else if (what === 'guests' && Array.isArray(names)) { closeWho(); setGuests(names.filter((name) => list.people.some((person) => person.name === name))); choose(); }
 };
 
-function closeWho() { $('who').hidden = true; }
+function closeWho() { $('who').hidden = true; document.body.classList.remove('asking'); }
 window.goBack = () => { const open = !$('who').hidden; if (open) { closeWho(); wait(); } return open; };
 
 // To the nearest one in that direction
