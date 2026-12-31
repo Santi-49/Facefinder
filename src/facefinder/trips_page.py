@@ -53,6 +53,7 @@ from .trips import (
 from .viewer import Viewer
 
 SHOWN = 10  # labels in view, and people of a trip
+FRAMES = 6  # photos of each trip in the list
 
 
 @dataclass
@@ -155,6 +156,7 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
         for name, value in changes.items():
             setattr(chosen, name, value)
         ui.run_javascript(f"history.replaceState(null, '', {json.dumps(chosen.address())})")
+        tools.refresh()
         listing.refresh()
 
     async def ask_who() -> None:
@@ -201,14 +203,15 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
     with page(lib, "Viajes"):
 
         @ui.refreshable
-        def listing() -> None:
-            with ui.element("div").classes("row head"):
-                html("Viajes" + info(
+        def tools() -> None:
+            """Show which trips are seen, and in which order."""
+            with ui.element("div").classes("tools"):
+                html(info(
                     "Salen solos, por la fecha y el lugar que guardan las fotos del móvil. Si no lo"
                     " guardan, por el nombre de la carpeta. Si algo no es un viaje, ábrelo y"
                     " quítalo: se puede recuperar. Las etiquetas salen de lo que se ve."
                     " Los más importantes son los de más días y más fotos."
-                ), "h1")  # fmt: skip
+                ))  # fmt: skip
                 if len({trip.is_day for trip in trips}) > 1:
                     switch(
                         {"Todos": None, "Viajes": False, "Escapadas": True},
@@ -220,8 +223,10 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
                     chosen.best,
                     lambda value: update(best=value),
                 )
-                ui.element("span").classes("push")
                 button("Crear un viaje", create)
+
+        @ui.refreshable
+        def listing() -> None:
             filters()
             shown = _choose(lib, known, chosen)
             if not shown:
@@ -235,10 +240,10 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
             ):
                 some = list(group)
                 cards = "".join(
-                    f'<a href="{_link(trip)}"><img src="/media/thumb/{covers[trip.key]}" alt=""'
-                    f' loading="lazy"><b>{escape(trip.name)}</b>'
+                    f'<a href="{_link(trip)}"><span><b>{escape(trip.name)}</b>'
                     f"<small>{_short(trip, chosen.best)}</small>"
-                    f"<small>{escape(' · '.join(known.labels[trip.key]))}</small></a>"
+                    f"<small>{escape(' · '.join(known.labels[trip.key]))}</small></span>"
+                    f"<i>{_strip(trip, covers[trip.key])}</i></a>"
                     for trip in some
                 )
                 years += f'<section style="--count:{len(some)}">{year and f"<h2>{year}</h2>"}'
@@ -263,14 +268,17 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
                         button("Volver a ponerlo", lambda trip=trip: recover(trip))
 
         if trips:
-            with ui.element("div").classes("finder"):
-                html(icon("search")).style("display:contents")
-                ui.element("input").classes("field").props(
-                    'type=search aria-label="Buscar un viaje"'
-                    ' placeholder="Busca: nieve, Roma, 2019, un nombre…"'
-                    f' value="{escape(chosen.text)}"'
-                ).on("input", lambda e: update(text=e.args.strip()),
-                     js_handler="(e) => emit(e.target.value)", throttle=0.3)  # fmt: skip
+            html("Viajes", "h1").classes("unseen")
+            with ui.element("div").classes("desk"):
+                with ui.element("div").classes("finder"):
+                    html(icon("search")).style("display:contents")
+                    ui.element("input").classes("field").props(
+                        'type=search aria-label="Buscar un viaje"'
+                        ' placeholder="Busca: nieve, Roma, 2019, un nombre…"'
+                        f' value="{escape(chosen.text)}"'
+                    ).on("input", lambda e: update(text=e.args.strip()),
+                         js_handler="(e) => emit(e.target.value)", throttle=0.3)  # fmt: skip
+                tools()
             listing()
         if removed:
             taken_out()
@@ -288,6 +296,16 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
         if lib.work.counts[db.PENDING]:
             html("Van saliendo mientras se procesan las fotos.", "p").classes("mute lead")
         button("Crear un viaje", create).style("margin-top:22px")
+
+
+def _strip(trip: Trip, cover: int) -> str:
+    """Return the cover of a trip and, after it, photos from its beginning to its end."""
+    others = [photo for photo in trip.photos if photo != cover]
+    step = max(1, len(others) / (FRAMES - 1))
+    some = [others[int(i * step)] for i in range(FRAMES - 1) if int(i * step) < len(others)]
+    return "".join(
+        f'<img src="/media/thumb/{photo}" alt="" loading="lazy">' for photo in (cover, *some)
+    )
 
 
 def _short(trip: Trip, whole: bool = False) -> str:

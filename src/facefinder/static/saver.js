@@ -18,6 +18,7 @@
   const WORDS = [['place', 'Lugar'], ['date', 'Fecha'], ['clock', 'Hora']];
   const MORE = { pairs: 'pairs_every', birthdays: 'birthdays_every', videos: 'volume' };
   const FEW = 9;  // faces at first
+  const ALL_IN_VIEW = 16;  // with more people, each group is opened to see them
   const CHOSEN = 8;  // those seen without opening their group
   const ARROW = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="${home ? '/static' : 'static'}/icons.svg#${name}"></use></svg>`;
@@ -172,7 +173,7 @@
     wanted = unfolded = '';
     root.querySelectorAll('[data-find]').forEach((field) => { field.value = ''; });
     $('plan').innerHTML = `<dialog class="saver-plan" aria-label="Invitados"><h1>Invitados</h1>
-      <h2>Quién viene</h2><div data-part="plan-find"></div><div class="folds" data-part="plan-people"></div>
+      <div data-part="plan-find"></div><div class="folds ${state.people.length <= ALL_IN_VIEW ? 'flat' : ''}" data-part="plan-people"></div>
       <h2>Cuándo</h2><div data-part="plan-here"></div>
       <div class="row"><label data-part="plan-from">Llegan a las <input class="field" type="time" data-plan="from" value="${plan.from}"></label>
       <label>Se van a las <input class="field" type="time" data-plan="to" value="${plan.to}"></label></div>
@@ -300,6 +301,14 @@
   function groups(on) {
     if (!state.families.length) return strip(state.people, on);
     const all = parts();
+    if (state.people.length <= ALL_IN_VIEW) {  // nothing to open: the name of a group is to choose it
+      return all.map((part, i) => {
+        const whole = part.people.length && part.people.every((id) => on.includes(id));
+        const name = part.loose || !part.people.length ? `<span class="btn fold">${safe(part.name)}</span>`
+          : `<button class="btn fold ${whole ? 'main' : ''}" data-do="family" data-value="${i}" title="${whole ? 'Quitar a todos' : 'Elegir a todos'}">${safe(part.name)}</button>`;
+        return `<section>${name}<div class="inside">${strip(part.here, on)}</div></section>`;
+      }).join('');
+    }
     const opened = all.find((part) => part.name === unfolded);
     const chosen = state.people.filter((p) => on.includes(p.id));
     const pills = all.map((part) => {
@@ -321,9 +330,9 @@
 
   function draw() {
     if (!state.on) {
-      const off = `<div class="saver-off"><h1>Salvapantallas</h1>
+      const off = `<div class="saver-off">${state.elsewhere ? '<h1 class="unseen">Salvapantallas</h1>' : '<h1>Tus fotos en la tele cuando nadie la usa</h1>'}
         ${state.elsewhere ? `${other()}${mirror()}<div class="row"><button class="btn main" data-do="take">Tomar el control</button></div>`
-    : `<p class="mute">Tus fotos en la tele cuando nadie la usa. Tú eliges quién sale.${state.tv_ip ? '' : ' La primera vez te decimos, paso a paso, cómo preparar la tele.'}</p>
+    : `<p class="mute">Tú eliges quién sale.${state.tv_ip ? '' : ' La primera vez te decimos, paso a paso, cómo preparar la tele.'}</p>
         <div class="row"><button class="btn main" data-do="begin">Poner mis fotos en la tele</button><button class="btn plain" data-do="on" data-value="true">Solo para los móviles</button></div>`}</div>`;
       if (drawn.off !== off) root.innerHTML = off;  // else the screen of the other computer would begin again
       drawn = { off };
@@ -332,11 +341,10 @@
       return;
     }
     if (!$('now')) {
-      root.innerHTML = `<div class="saver-top"><section><div data-part="now"></div><div class="row" data-part="bar"></div></section>
-        <section><h2>A continuación</h2><div class="saver-next" data-part="next"></div></section></div>
-        <section class="saver-who"><h1>Quién sale</h1>
-        <div class="row" data-part="who"></div></section>
-        <div class="saver-more"><section><h1>Ajustes</h1><div data-part="set"></div></section><div data-part="phone"></div></div>
+      root.innerHTML = `${home ? '<h1 class="unseen">Salvapantallas</h1>' : ''}<div class="saver-top"><section><div data-part="now"></div><div class="row" data-part="bar"></div></section>
+        <section class="saver-who"><div data-part="who"></div><div data-part="phone"></div></section></div>
+        <section class="saver-coming"><h2>A continuación</h2><div class="saver-next" data-part="next"></div></section>
+        <div class="saver-more" data-part="set"></div>
         <div data-part="note"></div><div data-part="plan"></div><div data-part="first"></div>`;
       drawn = {};
     }
@@ -362,8 +370,8 @@
     put('set', settings());
     if (home) {
       put('phone', `<section class="saver-phone"><img src="${api}/qr.svg" alt="Código para abrir los controles en el móvil">
-        <div><h2>Desde el móvil</h2><p>Escanea el código con el wifi de casa. ${state.pin && number ? `PIN: <b>${safe(number)}</b>` : ''}</p></div></section>
-        <button class="btn" data-do="on" data-value="false">${icon('power')}Apagar el salvapantallas</button>`);
+        <p>Para el móvil, con el wifi de casa. ${state.pin && number ? `PIN: <b>${safe(number)}</b>` : ''}</p>
+        <button class="btn plain" data-do="on" data-value="false">${icon('power')}Apagar</button></section>`);
     }
   }
 

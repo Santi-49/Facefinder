@@ -5,88 +5,92 @@
 <title>Salvapantallas</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
-@font-face { font-family: "Familjen Grotesk"; src: url("static/familjen.woff2") format("woff2"); font-weight: 400 700; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #fff; cursor: none; }
-body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
-.slide { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .9s ease; display: flex; }
+@font-face { font-family: "Sofia Sans"; src: url("static/sofia.woff2") format("woff2"); font-weight: 1 1000; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #edeeef; cursor: none; }
+body { font: 500 2.2vw/1.2 "Sofia Sans", sans-serif; }
+.slide { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .9s ease; display: flex; background: #000; }
 .slide.on { opacity: 1; }
 .half { position: relative; flex: 1 1 0; min-width: 0; height: 100%; overflow: hidden; }
 .half + .half { margin-left: .5vw; }
-.back { position: absolute; top: -8%; left: -8%; width: 116%; height: 116%; object-fit: cover; filter: blur(28px) brightness(.45); }
 .photo { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; }
-.half::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 24%; background: linear-gradient(transparent, rgba(0,0,0,.62)); }
+.half::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 26%; background: linear-gradient(transparent, rgba(0,0,0,.72)); }
 .half.bare::after { display: none; }
 /* Some televisions cut the edges: 5 % is what Google asks for */
-.text { position: absolute; left: 5vw; bottom: 3vw; right: 5vw; z-index: 1; text-shadow: 0 0 .5vw rgba(0,0,0,.5); }
+.text { position: absolute; left: 5vw; bottom: 3vw; right: 5vw; z-index: 1; text-shadow: 0 0 .5vw rgba(0,0,0,.6); }
 /* The old text goes before the new one comes, so that they are never seen together */
 .text { opacity: 0; transition: opacity .4s ease .5s; } .slide.on .text { opacity: 1; }
 .slide.off .text { opacity: 0; transition: opacity .15s; }
 /* What the buttons of the remote do does not cover the place and the date */
-.text, #clock { transition: opacity .4s ease .5s, transform .35s ease; } .helped .text, .helped #clock { transform: translateY(-4.4vw); }
-.text span { display: block; } .text b { display: block; font-size: 1.35em; font-weight: 600; letter-spacing: -.01em; }
-#clock { position: absolute; right: 5vw; bottom: 3vw; font-size: 1.5em; font-weight: 600; text-shadow: 0 0 .5vw rgba(0,0,0,.6); }
-#note { z-index: 6; position: absolute; top: 3vw; left: 50%; transform: translateX(-50%); background: rgba(14,18,16,.88); padding: 1vw 1.8vw; border-radius: 1vw; font-size: .85em; white-space: nowrap; }
-#panel { z-index: 5; position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 2.4vw 5vw; background: #141a17; font-size: 1.85vw; }
-#panel h1 { font-size: 1.7em; font-weight: 600; letter-spacing: -.02em; margin: 0 0 .3em; }
-#keys { position: absolute; right: 5vw; top: 3.4vw; font-size: .9em; }
-#panel p { margin: 0; color: #a3b0a9; }
-#faces { display: flex; margin: .8vw -1vw .4vw; overflow: hidden; height: 13.6vw; }
-.face { flex: none; width: 10.4vw; margin: 0 .6vw; padding-top: .8vw; text-align: center; font-size: .82em; color: #b9c5bf; }
-.face img { display: block; width: 8vw; height: 8vw; margin: 0 auto .6vw; border-radius: 30%; object-fit: cover; border: .35vw solid transparent; padding: .25vw; }
-.many { box-sizing: border-box; width: 8vw; height: 8vw; margin: 0 auto .6vw; border-radius: 30%; background: #2f3b35 content-box; border: .35vw solid transparent; padding: .25vw; color: #fff; font-size: 3vw; font-weight: 600; line-height: 6.8vw; } .face.on .many { border-color: #62d3a4; }
-.face.on { color: #62d3a4; } .face.on img { border-color: #62d3a4; }
-/* From the sofa, where one is has to be clear: it is the only thing with a light background */
-.face.here { background: #edf2ef; border-radius: 1vw; color: #18211d; } .face.here.on { color: #08734f; } .face.here .many { color: #fff; } .face.here img { border-color: #edf2ef; } .face.here.on img, .face.here.on .many { border-color: #08734f; }
-#rows { width: 52vw; }
-.option { display: flex; justify-content: space-between; padding: .55vw 1.2vw; margin: 0 -1.2vw; border-radius: .8vw; }
-.option span { color: #a3b0a9; } .option.here { background: #edf2ef; color: #18211d; } .option.here span { color: #08734f; }
+.text, #clock { transition: opacity .4s ease .5s, transform .35s ease; } .helped .text, .helped #clock { transform: translateY(-4.8vw); }
+.text span { display: block; } .text b { display: block; font-size: 1.5em; font-weight: 650; line-height: 1.08; letter-spacing: -.01em; margin-bottom: .15em; overflow-wrap: break-word; }
+/* A photo that is not as wide as the screen goes to the right, and what is said of it is in the black */
+.aside .photo { object-position: right; } .aside .half::after { display: none; } .aside .text { bottom: 5vw; text-shadow: none; }
+#clock { position: absolute; right: 5vw; bottom: 3vw; font-size: 1.6em; font-weight: 600; font-variant-numeric: tabular-nums; text-shadow: 0 0 .5vw rgba(0,0,0,.6); }
+.beside #clock { right: auto; left: 5vw; top: 3vw; bottom: auto; transform: none; } .beside #paused { top: 9vw; left: 5vw; }
+#note { z-index: 6; position: absolute; top: 3vw; left: 50%; transform: translateX(-50%); background: #edeeef; color: #000; padding: .8vw 1.6vw; border-radius: .4vw; font-weight: 600; white-space: nowrap; }
+#panel { z-index: 5; position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 2.8vw 5vw; background: #000; font-size: 1.9vw; }
+#panel h1 { font-size: 2em; line-height: 1.1; font-weight: 650; letter-spacing: -.01em; margin: 0 0 .2em; }
+#keys { position: absolute; right: 5vw; top: 3.8vw; font-size: .9em; }
+#panel p { margin: 0; color: #a6abaf; }
+#faces { display: flex; margin: .8vw -1vw .6vw; overflow: hidden; height: 13.2vw; }
+.face { position: relative; flex: none; width: 10.4vw; margin: 0 .6vw; padding-top: .9vw; text-align: center; font-size: .85em; line-height: 1.1; color: #c5c9cc; }
+.face img, .many { box-sizing: border-box; display: block; width: 7.6vw; height: 7.6vw; margin: 0 auto .8vw; border-radius: 50%; object-fit: cover; }
+.many { background: #26282b; color: #edeeef; font-size: 3vw; font-weight: 600; line-height: 7.6vw; }
+/* From the sofa, where one is has to be clear: it is the only thing with a light background. Who is chosen has the pencil round the face */
+.face.on::after { content: ""; position: absolute; left: 50%; top: .3vw; width: 8.8vw; height: 8.8vw; margin-left: -4.4vw; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none' fill='none' stroke='%23ff5a43' stroke-width='4.5' stroke-linecap='round'%3E%3Cpath d='M63 6C33-1 5 17 4 48c-1 30 22 49 49 48 28-1 44-23 43-49C95 20 74 3 42 9'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
+.face.on { color: #fff; font-weight: 700; } .face.here { background: #edeeef; border-radius: .4vw; color: #000; font-weight: 700; } .face.here .many { background: #000; }
+#rows { width: 54vw; }
+.option { display: flex; justify-content: space-between; padding: .62vw 1.2vw; margin: 0 -1.2vw; border-radius: .4vw; font-weight: 600; }
+.option span { color: #a6abaf; font-weight: 500; } .option.here, .option.here span { background: #edeeef; color: #000; }
 .option.turns.here span::before { content: '\2039\00a0\00a0'; } .option.turns.here span::after { content: '\00a0\00a0\203a'; }
-#codes { position: absolute; right: 5vw; bottom: 3.4vw; width: 15vw; text-align: center; font-size: .9em; line-height: 1.25; }
-#codes div { width: 15vw; } #codes img { display: block; width: 15vw; height: 15vw; margin-bottom: .8vw; border-radius: .8vw; } #codes b { display: block; font-weight: 600; }
+#codes { position: absolute; right: 5vw; bottom: 3.4vw; width: 14vw; font-size: .9em; }
+#codes div { width: 14vw; } #codes img { display: block; width: 14vw; height: 14vw; margin-bottom: .8vw; background: #fff; } #codes b { display: block; font-weight: 600; }
 /* How the remote is used, one thing at a time */
-#lesson { z-index: 7; position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 4vw 6vw; background: #141a17; font-size: 1.85vw; }
-#lesson h1 { margin: 2.4vw 0 .5vw; font-size: 1.9em; font-weight: 600; letter-spacing: -.02em; } #lesson p { width: 78vw; margin: 0; color: #c3cec8; font-size: 1.15em; line-height: 1.35; }
-#lesson .scene { display: flex; align-items: center; height: 27vw; } #lesson .foot { position: absolute; left: 6vw; right: 6vw; bottom: 3vw; display: flex; justify-content: space-between; color: #a3b0a9; }
-.remote { flex: none; width: 13vw; margin-right: 5vw; padding: 1.6vw 0 1.4vw; border-radius: 3vw; background: #252e29; text-align: center; }
-.remote div { display: flex; justify-content: center; } .remote i { display: block; box-sizing: border-box; width: 3.2vw; height: 3.2vw; margin: .2vw; border-radius: 1vw; background: #3a4741; color: #dfe7e2; font: 600 1.15vw/3.2vw "Familjen Grotesk", sans-serif; }
-.remote .wide { width: 6.6vw; margin: 1vw .3vw 0; } .remote i.on { background: #62d3a4; color: #10201a; animation: press 1.8s ease infinite; } .remote i.on.twice { animation: twice 2.2s ease infinite; }
+#lesson { z-index: 7; position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 4vw 6vw; background: #000; font-size: 1.9vw; }
+#lesson h1 { margin: 2.2vw 0 .5vw; font-size: 2.2em; line-height: 1.1; font-weight: 650; letter-spacing: -.01em; } #lesson p { width: 80vw; margin: 0; color: #c5c9cc; font-size: 1.15em; line-height: 1.3; }
+#lesson .scene { display: flex; align-items: center; height: 27vw; } #lesson .foot { position: absolute; left: 6vw; right: 6vw; bottom: 3vw; display: flex; justify-content: space-between; color: #a6abaf; }
+.remote { flex: none; width: 13vw; margin-right: 5vw; padding: 1.6vw 0 1.4vw; border-radius: 3vw; background: #26282b; text-align: center; }
+.remote div { display: flex; justify-content: center; } .remote i { display: block; box-sizing: border-box; width: 3.2vw; height: 3.2vw; margin: .2vw; border-radius: 50%; background: #3d4145; color: #edeeef; font: 600 1.25vw/3.2vw "Sofia Sans", sans-serif; }
+.remote .wide { width: 6.6vw; margin: 1vw .3vw 0; border-radius: 1.6vw; } .remote i.on { background: #ff5a43; color: #000; animation: press 1.8s ease infinite; } .remote i.on.twice { animation: twice 2.2s ease infinite; }
 @keyframes press { 0%, 45%, 100% { transform: none; } 20% { transform: scale(.82); } } @keyframes twice { 0%, 16%, 34%, 100% { transform: none; } 8%, 25% { transform: scale(.8); } }
-.set { position: relative; width: 46vw; height: 25.9vw; overflow: hidden; border-radius: 1vw; background: linear-gradient(#8fc1d8 0 46%, #3f7f9a 46% 62%, #d9c49a 62%); font-size: 1.5vw; box-shadow: 0 0 0 .5vw #050706; }
-.set.snow { background: linear-gradient(#a9c4dc 0 40%, #e9eff3 40%); } .set.sheet { background: #1b231f; padding: 1.8vw 2.2vw; box-sizing: border-box; }
-.set .place { position: absolute; left: 0; right: 0; bottom: 0; padding: 3vw 1.6vw 1.4vw; background: linear-gradient(transparent, rgba(0,0,0,.6)); text-shadow: 0 0 .5vw rgba(0,0,0,.6); } .set .place b { display: block; font-size: 1.2em; font-weight: 600; }
-.set .says { position: absolute; top: 1.4vw; left: 50%; transform: translateX(-50%); padding: .6vw 1.2vw; border-radius: .7vw; background: rgba(14,18,16,.9); white-space: nowrap; }
-.set .card { position: absolute; top: 1.4vw; right: 1.4vw; display: flex; align-items: center; padding: 1vw; border-radius: .9vw; background: rgba(14,18,16,.9); } .set .card svg { width: 7vw; height: 7vw; margin-right: 1vw; background: #fff; border-radius: .4vw; }
-.set .people { display: flex; margin: 1vw 0; } .set .people div { width: 5.4vw; margin-right: 1vw; padding: .5vw; border-radius: .8vw; text-align: center; color: #a3b0a9; font-size: .8em; } .set .people span { display: block; height: 4.4vw; margin-bottom: .4vw; border: .25vw solid transparent; border-radius: 30%; background: #3a4741; }
-.set .people .on { color: #62d3a4; } .set .people .on span { border-color: #62d3a4; } .set .people .here { background: #edf2ef; color: #18211d; }
-.set .menu { padding: .5vw 1vw; border-radius: .6vw; display: flex; justify-content: space-between; } .set .menu.here { background: #edf2ef; color: #18211d; }
-#take { z-index: 4; position: absolute; right: 3.2vw; top: 3.2vw; display: flex; align-items: center; background: rgba(14,18,16,.9); border-radius: 1.2vw; padding: 1.5vw; }
-#take img { width: 17vw; height: 17vw; border-radius: .7vw; margin-right: 1.4vw; } #take p { width: 20vw; margin: 0; color: #a3b0a9; } #take b { display: block; color: #fff; font-size: 1.15em; font-weight: 600; margin-bottom: .3vw; }
-#take i { width: 5vw; font-style: normal; font-size: 2em; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.set { position: relative; width: 46vw; height: 25.9vw; overflow: hidden; background: linear-gradient(#8fc1d8 0 46%, #3f7f9a 46% 62%, #d9c49a 62%); font-size: 1.6vw; box-shadow: 0 0 0 .3vw #54595e; }
+.set.snow { background: linear-gradient(#a9c4dc 0 40%, #e9eff3 40%); } .set.sheet { background: #000; padding: 1.8vw 2.2vw; box-sizing: border-box; }
+.set .place { position: absolute; left: 0; right: 0; bottom: 0; padding: 3vw 1.6vw 1.4vw; background: linear-gradient(transparent, rgba(0,0,0,.7)); } .set .place b { display: block; font-size: 1.3em; font-weight: 650; }
+.set .says { position: absolute; top: 1.4vw; left: 50%; transform: translateX(-50%); padding: .5vw 1.2vw; border-radius: .4vw; background: #edeeef; color: #000; font-weight: 600; white-space: nowrap; }
+.set .card { position: absolute; top: 1.4vw; right: 1.4vw; display: flex; align-items: center; padding: 1vw; background: #000; } .set .card svg { width: 7vw; height: 7vw; margin-right: 1vw; background: #fff; }
+.set .people { display: flex; margin: 1vw 0; } .set .people div { position: relative; width: 5.4vw; margin-right: 1vw; padding: .6vw .5vw; border-radius: .4vw; text-align: center; color: #c5c9cc; font-size: .85em; } .set .people span { display: block; width: 4.4vw; height: 4.4vw; margin: 0 auto .5vw; border-radius: 50%; background: #3d4145; }
+.set .people .on::after { content: ""; position: absolute; left: .6vw; top: 0; width: 5.3vw; height: 5.5vw; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none' fill='none' stroke='%23ff5a43' stroke-width='4.5' stroke-linecap='round'%3E%3Cpath d='M63 6C33-1 5 17 4 48c-1 30 22 49 49 48 28-1 44-23 43-49C95 20 74 3 42 9'/%3E%3C/svg%3E") center / 100% 100% no-repeat; } .set .people .on { color: #fff; } .set .people .here { background: #edeeef; color: #000; }
+.set .menu { padding: .5vw 1vw; border-radius: .4vw; display: flex; justify-content: space-between; } .set .menu.here { background: #edeeef; color: #000; }
+#take { z-index: 4; position: absolute; right: 0; top: 0; display: flex; align-items: center; background: #000; padding: 3vw 5vw 2.4vw 2.4vw; }
+#take img { width: 17vw; height: 17vw; margin-right: 1.8vw; background: #fff; } #take p { width: 19vw; margin: 0; color: #a6abaf; } #take b { display: block; color: #fff; font-size: 1.3em; line-height: 1.1; font-weight: 650; margin-bottom: .5vw; }
+#take i { width: 4vw; font-style: normal; font-size: 2em; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.beside #take { right: auto; left: 0; padding-left: 5vw; }
 .option svg { width: 1.15em; height: 1.15em; margin-right: .5em; vertical-align: -.2em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-#wait { position: absolute; top: 50%; left: 0; right: 0; transform: translateY(-50%); text-align: center; color: #a3b0a9; }
-#help { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; flex-wrap: wrap; padding: 1.4vw 2vw; background: rgba(14,18,16,.94); font-size: .7em; transform: translateY(100%); transition: transform .35s ease; } #help.on { transform: none; }
-#help div { display: flex; align-items: center; margin: .4vw .85vw; } #help i { box-sizing: border-box; min-width: 2.7vw; height: 2.7vw; padding: 0 .7vw; margin-right: .7vw; border-radius: 1.35vw; background: #2f3b35; color: #62d3a4; font: 600 .85em/2.7vw "Familjen Grotesk", sans-serif; text-align: center; }
+#wait { position: absolute; top: 50%; left: 0; right: 0; transform: translateY(-50%); text-align: center; color: #a6abaf; }
+#help { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; flex-wrap: wrap; padding: 1vw 2vw 1.6vw; background: #000; font-size: 1.45vw; transform: translateY(100%); transition: transform .35s ease; } #help.on { transform: none; }
+#help div { display: flex; align-items: center; margin: .4vw .8vw; } #help i { box-sizing: border-box; min-width: 2.7vw; height: 2.7vw; padding: 0 .7vw; margin-right: .6vw; border-radius: 1.35vw; background: #edeeef; color: #000; font: 700 .95em/2.7vw "Sofia Sans", sans-serif; text-align: center; }
 #line { z-index: 3; position: absolute; left: 0; bottom: 0; width: 0; height: .28vw; background: rgba(255,255,255,.55); }
-#film { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; padding: 5vw 4vw 2vw; background: linear-gradient(transparent, rgba(0,0,0,.8) 45%); font-size: .85em; opacity: 0; transition: opacity .3s; pointer-events: none; } #film.on { opacity: 1; }
-#film div { display: flex; align-items: center; } #film b { font-weight: 600; } #film b, #film span { min-width: 7vw; } #film span { text-align: right; } #film u { flex: 1; height: .6vw; border-radius: .3vw; background: rgba(255,255,255,.3); overflow: hidden; } #film i { display: block; width: 0; height: 100%; background: #62d3a4; } #film p { margin: .8vw 0 0; color: #c3cec8; font-size: .8em; text-align: center; }
+#film { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; padding: 5vw 5vw 2.6vw; background: linear-gradient(transparent, rgba(0,0,0,.85) 45%); font-size: .9em; opacity: 0; transition: opacity .3s; pointer-events: none; } #film.on { opacity: 1; }
+#film div { display: flex; align-items: center; } #film b { font-weight: 600; } #film b, #film span { min-width: 7vw; font-variant-numeric: tabular-nums; } #film span { text-align: right; } #film u { flex: 1; height: .5vw; background: rgba(255,255,255,.3); overflow: hidden; } #film i { display: block; width: 0; height: 100%; background: #fff; } #film p { margin: .8vw 0 0; color: #c5c9cc; font-size: .8em; text-align: center; }
 /* What says where and when it was does not stay for an hour */
 .film .text, .film .half::after { animation: leave 1s 8s forwards; } .moving .film .text { visibility: hidden; } @keyframes leave { to { opacity: 0; } } .screen #film { display: none; }
 #black { z-index: 5; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; opacity: 0; transition: opacity 2s; pointer-events: none; } #black.on { opacity: 1; }
 /* Below the words is the photo, for the menu of the phone to share it when it is held */
 .screen .text, .screen .half::after { pointer-events: none; }
 #low { z-index: 6; position: absolute; left: 0; right: 0; bottom: 24px; display: flex; flex-wrap: wrap; justify-content: center; pointer-events: none; transition: opacity .4s; }
-#low > * { pointer-events: auto; display: flex; align-items: center; box-sizing: border-box; margin: 5px; text-decoration: none; height: 48px; padding: 0 22px; border: 0; border-radius: 24px; background: #edf2ef; color: #18211d; font: 600 17px "Familjen Grotesk", sans-serif; white-space: nowrap; cursor: pointer; } #live { background: rgba(20, 26, 23, .8); color: #fff; }
+#low > * { pointer-events: auto; display: flex; align-items: center; box-sizing: border-box; margin: 5px; text-decoration: none; height: 50px; padding: 0 22px; border: 0; border-radius: 6px; background: #edeeef; color: #000; font: 650 19px "Sofia Sans", sans-serif; white-space: nowrap; cursor: pointer; } #live { background: rgba(0, 0, 0, .75); color: #fff; }
 #tools { z-index: 6; position: absolute; top: 20px; right: 20px; display: flex; transition: opacity .4s; }
-#tools > *, .side { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; margin-left: 10px; padding: 0; border: 0; border-radius: 50%; background: rgba(20, 26, 23, .8); color: #fff; cursor: pointer; }
-#tools > *:hover, .side:hover { background: rgba(60, 70, 65, .9); } #tools svg, .side svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#tools > *, .side { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; margin-left: 10px; padding: 0; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .7); color: #fff; cursor: pointer; }
+#tools > *:hover, .side:hover { background: #3d4145; } #tools svg, .side svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .side { z-index: 6; position: absolute; top: 50%; left: 20px; width: 60px; height: 60px; margin: -30px 0 0; transition: opacity .4s; } #after { left: auto; right: 20px; }
 .screen.idle #tools, .screen.idle .side, .screen.idle #low { opacity: 0; } .screen.idle #low > * { pointer-events: none; } .screen, .screen body { cursor: default; touch-action: none; } .closer .slide.on .text { visibility: hidden; } .closer body { cursor: grab; } .screen.idle, .screen.idle body { cursor: none; }
-#search.shut { position: relative; } #search.shut::after { content: ""; position: absolute; left: 7px; bottom: 7px; width: 16px; height: 16px; border-radius: 50%; background: #62d3a4 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 7.5h6v4H5zM6.2 7.5V6a1.8 1.8 0 0 1 3.6 0v1.5' fill='none' stroke='%2310261c' stroke-width='1.4'/%3E%3C/svg%3E"); }
-@media (max-width: 420px) { #tools { top: 14px; right: 12px; } #tools > * { width: 48px; height: 48px; margin-left: 7px; } }
-@media (max-width: 900px) { .screen #take { display: none; } #wait { padding: 0 32px; } .screen body { font-size: 18px; } #low { bottom: 96px; } }
-#finder { z-index: 8; position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; background: #1b211e; }
-#paused { z-index: 3; position: absolute; top: 3.2vw; left: 3.2vw; width: .7vw; height: 2.2vw; border: solid #fff; border-width: 0 .65vw; opacity: .85; filter: drop-shadow(0 0 .4vw rgba(0,0,0,.7)); }
-#hour { position: absolute; left: 3.2vw; bottom: 3vw; font-size: 2.2em; font-weight: 600; color: #6f7a74; }
+#search.shut { position: relative; } #search.shut::after { content: ""; position: absolute; left: 7px; bottom: 7px; width: 17px; height: 17px; border-radius: 50%; background: #edeeef url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 7.5h6v4H5zM6.2 7.5V6a1.8 1.8 0 0 1 3.6 0v1.5' fill='none' stroke='%23000' stroke-width='1.4'/%3E%3C/svg%3E"); }
+@media (max-width: 900px) { .screen #take { display: none; } #wait { padding: 0 32px; } .screen body { font-size: 20px; } #low { bottom: 96px; } }
+/* On a phone held upright, what is touched is where the thumb is */
+@media (max-width: 900px) and (orientation: portrait) { #tools { top: auto; left: 0; right: 0; bottom: 22px; justify-content: center; } #tools > * { margin: 0 9px; background: #26282b; } #low { bottom: 92px; left: 15px; right: 15px; } #low > * { flex: 1; justify-content: center; } .screen .text { left: 20px; right: 20px; bottom: 168px; } .screen .half::after { height: 45%; background: linear-gradient(transparent, rgba(0,0,0,.8) 60%); } }
+#finder { z-index: 8; position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; background: #17181a; }
+#paused { z-index: 3; position: absolute; top: 3.2vw; left: 3.2vw; width: .7vw; height: 2.2vw; border: solid #fff; border-width: 0 .65vw; opacity: .85; }
+#hour { position: absolute; left: 3.2vw; bottom: 3vw; font-size: 2.2em; font-weight: 600; color: #6f757a; }
 [hidden] { display: none !important; }
 </style>
 </head>
@@ -273,9 +277,6 @@ function dark(on) {
 function half(photo, image) {
   const box = document.createElement('div');
   box.className = 'half' + (photo.trip || photo.place || photo.date ? '' : ' bare');
-  const back = document.createElement('img');
-  back.className = 'back';
-  back.src = place('thumb', photo.id);
   const front = image;
   front.className = 'photo';
   const text = document.createElement('div');
@@ -284,9 +285,23 @@ function half(photo, image) {
   if (photo.trip || photo.place) text.appendChild(document.createElement('b')).textContent = photo.trip || photo.place;
   if (photo.trip && photo.place) text.appendChild(document.createElement('span')).textContent = photo.place;
   text.appendChild(document.createTextNode(photo.date));
-  box.append(back, front, text);
+  box.append(front, text);
   return box;
 }
+
+// If one photo leaves enough black beside it, what is said of it goes there and does not cover it
+function arrange() {
+  const slide = document.querySelector('.slide:not(.off)');
+  if (!slide) return;
+  const photos = slide.querySelectorAll('.photo'), photo = photos[0];
+  const ratio = (photo.naturalWidth || photo.videoWidth || 2) / (photo.naturalHeight || photo.videoHeight || 1);
+  const free = 100 * (1 - ratio * innerHeight / innerWidth);  // of the width of the screen
+  const beside = photos.length === 1 && free > 24;
+  slide.classList.toggle('aside', beside);
+  document.body.classList.toggle('beside', beside);
+  slide.querySelector('.text').style.right = beside ? 101.5 - free + 'vw' : '';
+}
+window.addEventListener('resize', arrange);
 
 const nameOf = (slide) => slide.photos.map((photo) => photo.id + (photo.trip || '') + photo.place + photo.date).join();
 
@@ -324,6 +339,7 @@ async function show(slide) {
   document.querySelectorAll('.slide video').forEach((video) => (next.contains(video) && !(mirror && paused) ? play(video) : video.pause()));
   const old = Array.from(document.querySelectorAll('.slide')).filter((other) => other !== next);
   old.forEach((other) => other.classList.add('off'));
+  arrange();
   requestAnimationFrame(() => requestAnimationFrame(() => next.classList.add('on')));
   setTimeout(() => old.forEach((other) => {
     other.querySelectorAll('video').forEach(release);
@@ -764,6 +780,7 @@ const ROWS = [  // what is changed most: the rest is on the phone
 let rows = ROWS;  // without the guests, not until when they stay
 const BUTTONS = ['code', 'lesson'];  // the others change with the arrows
 const valueOf = (key, more) => (more ? (settings[key] ? settings[more] : -1) : settings[key]);
+const ALL_IN_VIEW = 16;
 let settings = null, chosen = [], unfolded = '', row = 0, column = 0, sending, removed = null;
 
 function element(parent, name, text) {
@@ -791,6 +808,13 @@ function tiles() {
   const others = settings.people.filter((person) => !settings.families.some((family) => family.everyone.indexOf(person.id) >= 0));
   if (!settings.families.length) return others.map(one);
   const all = [];
+  if (settings.people.length <= ALL_IN_VIEW) {  // nothing to open: a group is to choose it whole
+    settings.families.forEach((family) => {
+      if (family.people.length > 1) all.push({ name: family.name, people: family.people });
+      inside(family).forEach((person) => all.push(one(person)));
+    });
+    return all.concat(others.map(one));
+  }
   settings.families.forEach((family) => {
     all.push({ name: family.name, group: family.name, people: family.people });
     if (unfolded !== family.name) return;
@@ -804,7 +828,7 @@ function tiles() {
 function draw() {
   $('who').textContent = settings.visitors
     ? 'Quedan ' + left() + ' con invitados, hasta las ' + clock(settings.until)
-    : 'Abre un grupo con OK y elige a los invitados';
+    : 'Elige a los invitados con OK';
   $('faces').textContent = '';
   // Eight fit: the list moves with the arrows
   const all = tiles();
@@ -865,7 +889,7 @@ const LESSONS = [
   ['Las fotos, en el móvil', 'ok twice', 'snow', SNOW + '<div class="card">' + SQUARES + 'Ver y descargar<br>las fotos</div>', 'Pulsa OK dos veces seguidas y sale un código durante diez segundos. Se escanea con la cámara del móvil, conectado al wifi de casa.'],
   ['Que una foto no vuelva a salir', 'down', '', BEACH + '<div class="says">Esta foto no volverá a salir</div>', 'Pulsa abajo. La foto no se borra, solo deja de salir aquí. Si ha sido sin querer, pulsa OK mientras se ve el aviso.'],
   ['Abrir los ajustes', 'up', 'sheet', menu(-1), 'Pulsa arriba en cualquier foto. Los cambios se guardan solos.'],
-  ['Elegir quién sale', 'left right ok', 'sheet', 'Quién sale<div class="people"><div class="here"><span></span>Familia</div><div class="on"><span></span>Ana</div><div class="on"><span></span>Marc</div><div><span></span>Eva</div></div>', 'Está arriba del todo de los ajustes. Con OK abres un grupo y marcas a los invitados: desde entonces, en todas las fotos sale alguno de ellos.'],
+  ['Elegir quién sale', 'left right ok', 'sheet', 'Quién sale<div class="people"><div class="here"><span></span>Familia</div><div class="on"><span></span>Ana</div><div class="on"><span></span>Marc</div><div><span></span>Eva</div></div>', 'Está arriba del todo de los ajustes. Con OK marcas a los invitados, uno a uno o por grupos: desde entonces, en todas las fotos sale alguno de ellos.'],
   ['Cambiar un ajuste', 'left right', 'sheet', menu(1), 'Baja hasta el que quieras y cámbialo con izquierda y derecha.'],
   ['Volver a la tele', 'back', '', BEACH, 'Atrás cierra lo que esté abierto y, desde una foto, vuelve a la tele. Las fotos salen otra vez solas cuando nadie la use.'],
 ];

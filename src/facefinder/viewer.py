@@ -176,24 +176,25 @@ class Viewer:
                     self._arrow("chevron_right", "right:12px", "Foto siguiente", 1)
             with ui.element("aside").classes("side"):
                 button("Cerrar", self._dialog.close, "only", "close").classes("shut")
-                html("Quién sale" if faces else "No se ha encontrado ninguna cara", "h2")
-                if faces:
-                    html("Pulsa una cara para decir quién es.", "p").classes("mute")
-                for face, *_, seconds, born, name in faces:
-                    age = write_age(born, taken) if born and taken else ""
-                    with ui.element("button").classes("face").props(f"data-face={face}") as item:
+                when = write(taken).removeprefix("el ").removeprefix("en ") if taken else ""
+                html(escape(when or "Sin fecha"), "p").classes("when")
+                if place:
+                    html(escape(place), "p").classes("mute")
+                with ui.element("div").classes("people"):
+                    if not faces:
+                        html("No se ha encontrado ninguna cara", "p").classes("mute")
+                    for face, *_, seconds, born, name in faces:
+                        age = write_age(born, taken) if born and taken else ""
+                        item = ui.element("button").classes("face")
+                        item.props(f'data-face={face} title="Pulsa para decir quién es"')
                         item.on("click", lambda _, face=face: self._correct(face))
-                        html(
-                            f'<img src="{face_url(face)}" alt="">'
-                            f"<span>{escape(label(name))}<small>{age}</small></span>"
-                        ).style("display:contents")
-                    if seconds:
-                        self._list_moments(json.loads(seconds))
-                if taken or place:
-                    html("Cuándo y dónde", "h2")
-                    when = write(taken).removeprefix("el ").removeprefix("en ") if taken else ""
-                    html("<br>".join(escape(t) for t in (when, place) if t), "p").classes("mute")
-                html("Este vídeo" if video else "Esta foto", "h2")
+                        with item:
+                            html(
+                                f'<img src="{face_url(face)}" alt="">'
+                                f"<span>{escape(label(name))}<small>{age}</small></span>"
+                            ).style("display:contents")
+                        if seconds:
+                            self._list_moments(json.loads(seconds))
                 if video and not away:
                     button("Abrir con el reproductor", lambda: open_file(files[0]), "", "play")
                 if self._lib.live:
@@ -216,9 +217,8 @@ class Viewer:
                     if away[1]:
                         button("Guardar una copia aquí", self._save_here, "", "download")
                 else:
-                    html("Archivo", "h2")
-                    html("<br>".join(escape(str(file)) for file in files), "p").classes("mute")
                     button("Mostrar en la carpeta", lambda: show_file(files[0]), "", "folder")
+                    html("<br>".join(escape(str(file)) for file in files), "p").classes("mute file")
             for item in self._photos[self._index + 1 : self._index + 2]:  # ready for the next step
                 html(f'<link rel="prefetch" as="image" href="/media/preview/{item}">')
 

@@ -599,7 +599,7 @@ def library_page(lib: Library) -> None:
         said: tuple = ()
         plugged = list_plugged()
         opened: set[tuple[int, str]] = set()  # the folders whose inside is seen
-        html("Dispositivos", "h1")
+        html("Dispositivos", "h1").classes("unseen")
         html("Los ordenadores, discos y teles de casa. Tus fotos pueden estar en varios.",
              "p").classes("mute lead")  # fmt: skip
         with ui.element("section").classes("devices").props("id=ordenador"):
@@ -867,7 +867,7 @@ def settings_page(lib: Library) -> None:
             set_computer_name(lib.con, text)
             tell("Nombre guardado.")
 
-        html("Ajustes", "h1")
+        html("Ajustes", "h1").classes("unseen")
         with ui.element("section").classes("card"):
             html("Este ordenador", "h2")
             with ui.element("div").classes("place"):

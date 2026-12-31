@@ -170,8 +170,8 @@ class _Splash:
         paper, ink, mute, soft, green = (
             window.to_number(colour)
             for colour in (
-                ("#1b211e", "#edf2ef", "#a3b0a9", "#38423d", "#62d3a4") if dark
-                else ("#ffffff", "#18211d", "#5c6963", "#f0f3f1", "#08734f")
+                ("#17181a", "#eeeff0", "#a6abaf", "#383b3f", "#ff5a43") if dark
+                else ("#ffffff", "#121314", "#585e63", "#eff0f1", "#d4281a")
             )
         )  # fmt: skip
         brushes = {one: gdi.CreateSolidBrush(one) for one in (paper, soft, green)}

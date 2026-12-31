@@ -50,18 +50,19 @@ def map_page(lib: Library, search: Search) -> None:
             '<link rel="stylesheet" href="/static/leaflet.css">'
             '<script src="/static/leaflet.js"></script><script src="/static/map.js"></script>'
         )
-        with ui.element("div").classes("row").style("margin-bottom:18px"):
-            title = f"Mapa de {escape(search.names(lib))}" if search.people else "Mapa"
-            html(title, "h1")
-            if search.people or search.text:
-                button("Ver todo el mapa", lambda: ui.navigate.to("/mapa"))
-            ui.element("span").classes("push")
-            text_field(go, 'placeholder="Ir a un lugar" aria-label="Ir a un lugar"').classes(
-                "short"
+        with ui.element("div").classes("atlas"):
+            with ui.element("div").classes("row over"):
+                title = f"Mapa de {escape(search.names(lib))}" if search.people else "Mapa"
+                html(title, "h1").classes("" if search.people else "unseen")
+                if search.people or search.text:
+                    button("Ver todo el mapa", lambda: ui.navigate.to("/mapa"))
+                ui.element("span").classes("push")
+                text_field(go, 'placeholder="Ir a un lugar" aria-label="Ir a un lugar"').classes(
+                    "short"
+                )
+            ui.element("div").props("id=map").classes("map").on(
+                "moved", moved, js_handler="(event) => emit(event.detail)"
             )
-        ui.element("div").props("id=map").classes("map").on(
-            "moved", moved, js_handler="(event) => emit(event.detail)"
-        )
         ui.run_javascript(f"startMap({json.dumps(points)})")
 
         @ui.refreshable

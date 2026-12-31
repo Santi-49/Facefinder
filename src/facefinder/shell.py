@@ -640,7 +640,7 @@ def page(lib: Library, here: str) -> ui.element:
         f"/static/{name}?{(STATIC / name).stat().st_mtime_ns}" for name in ("style.css", "app.js")
     )
     ui.add_head_html(f'<link rel="stylesheet" href="{style}"><script src="{script}"></script>')
-    ui.colors(primary="#08734f")
+    ui.colors(primary="#121314")
     with ui.element("header").classes("top own" if lib.own_bar else "top"):
         if lib.own_bar:
             html("<b>Facefinder</b>").classes("name")
@@ -661,7 +661,7 @@ def page(lib: Library, here: str) -> ui.element:
             live_button(lib)
         mark = " here" if here == "Ajustes" else ""
         html(f'<a href="/ajustes" class="gear{mark}" title="Ajustes" aria-label="Ajustes">'
-             f"{GEAR}</a>")  # fmt: skip
+             f"{GEAR}Ajustes</a>")  # fmt: skip
         if lib.own_bar:
             html(WINDOW).classes("window")
     if lib.sharing and lib.sharing.pairs():  # some pictures come from there: see app.js

@@ -241,27 +241,23 @@ const push = (text, kind = '') => `<button class="btn ${kind}"><span class="labe
 const either = (...texts) => `<div class="switch">${texts.map((text, i) => `<button aria-pressed="${!i}">${text}</button>`).join('')}</div>`;
 const finder = (text) => `<div class="finder"><input class="field" placeholder="${text}"></div>`;
 const END = '<u></u>', ROUND = bone(48, 48, 24);
-const GROUPS = bones(bone(162, 41), bone(130, 41), bone(156, 41));
+const desk = (text, ...more) => `<div class="desk">${finder(text)}<div class="tools">${more.join('')}</div></div>`;
+const FACES = `<div class="strip">${times(9, `<span class="who">${bone(68, 68, 34)}</span>`)}</div>`;
 const PHOTOS = `<div class="bone-grid">${times(18, bone('100%', 200, 0))}</div>`;
-const HEIGHTS = [26, 8, 26, 40, 26, 26, 20, 30, 30, 14, 60, 48, 14, 70, 20, 14, 8, 8, 8];
 const line = (...end) => `<div class="bone-line"><span>${bone(230, 18)}${bone(120, 14)}</span>${END}${end.join('')}</div>`;
 const OUTLINES = {
-  '/': () => finder('Busca: nieve, Nochebuena 2023, un nombre…') + bones(heading('¿A quién buscas?'), END, bone(205, 46, 23), ROUND) + GROUPS
-    + `<div class="bone-years">${HEIGHTS.map((height) => bone('100%', height, 3)).join('')}</div>` + bones(either('Con personas', 'Todas')) + PHOTOS,
-  '/personas': () => bones(heading('Personas'), END, ROUND) + bones('<input class="field saver-find" placeholder="Busca a alguien">') + GROUPS + bones(bone(240, 22))
-    + `<div class="bone-cards">${times(9, `<span>${bones(times(4, bone(88, 88, 26)))}${bone('100%', 40)}${bone(90, 14)}</span>`)}</div>`,
-  '/viajes': () => finder('Busca: nieve, Roma, 2019, un nombre…') + bones(heading('Viajes'), either('Por años', 'Los más importantes'), END, push('Crear un viaje'))
-    + bones(push('Quién fue'), bone(72, 40, 20), bone(68, 40, 20))
-    + bones(bone(60, 22)) + `<div class="bone-cards trips">${times(8, `<span>${bone('100%', 180, 0)}${bone('80%', 18)}${bone('55%', 14)}</span>`)}</div>`,
-  '/mapa': () => bones(heading('Mapa'), END, '<input class="field short" placeholder="Ir a un lugar">') + bones(bone('100%', 459, 18)) + bones(heading('En esta zona', 2), bone(60, 16)) + PHOTOS,
-  '/salvapantallas': () => `<div class="bone-saver"><span>${bone('100%', 413, 0)}${bones(bone(220, 22), END, bone(150, 48))}</span>
-    <span>${heading('A continuación', 2)}<div class="bone-next">${times(6, bone('100%', 120, 0))}</div></span></div>
-    ${heading('Quién sale')}${bones(bone(180, 20), bone(110, 48))}${heading('Ajustes')}<div class="work">${times(4, line(bone(110, 40)))}</div>`,
-  '/dispositivos': () => `<div class="work">${heading('Dispositivos')}<p class="mute lead">Los ordenadores, discos y teles de casa. Tus fotos pueden estar en varios.</p>${
+  '/': () => desk('Busca: nieve, Nochebuena 2023, un nombre…', either('Con personas', 'Todas'), bone(150, 42), ROUND) + FACES + PHOTOS,
+  '/personas': () => bones(times(6, bone(108, 108, 54)), END, ROUND)
+    + `<div class="bone-cards">${times(6, `<span>${bone('100%', 80, 0)}${bone('100%', 44, 6)}</span>`)}</div>`,
+  '/viajes': () => desk('Busca: nieve, Roma, 2019, un nombre…', either('Por años', 'Los más importantes'), push('Crear un viaje'))
+    + times(5, `<div class="bone-trip"><span>${bone('70%', 20, 0)}${bone('50%', 14, 0)}</span>${bone('100%', 110, 0)}</div>`),
+  '/mapa': () => `${bone('100%', 460, 0)}<br>${PHOTOS}`,
+  '/salvapantallas': () => `<div class="saver-top"><span>${bone('100%', 440, 0)}</span><span>${bone(180, 24)}<br>${bone('100%', 46, 6)}</span></div>
+    <div class="saver-coming"><h2>A continuación</h2><div class="saver-next">${times(6, bone('100%', 110, 0))}</div></div>`,
+  '/dispositivos': () => `<div class="work">${
     [['Este ordenador', 'Añadir carpeta'], ['Otros ordenadores', 'Añadir ordenador'], ['Discos', 'Añadir disco'], ['Teles', 'Añadir tele']].map(([name, add]) =>
-      `<section class="devices"><div class="top-row">${heading(name, 2)}${push(add)}</div><div class="card"><div class="place">${line(ROUND)}</div></div></section>`).join('')}</div>`,
-  '/ajustes': () => `<div class="work">${heading('Ajustes')}<h2 class="gap">Nombre de este ordenador</h2><p class="mute">Así lo ven los otros ordenadores de casa.</p>
-    ${bones(bone(340, 41))}${times(2, bones(bone(180, 22)) + bones(bone(340, 41)))}</div>`,
+      `<section class="devices"><div class="top-row">${heading(name, 2)}${push(add)}</div>${line(ROUND)}</section>`).join('')}</div>`,
+  '/ajustes': () => `<div class="work">${times(4, `<section class="devices">${line(bone(110, 42))}${line(bone(110, 42))}</section>`)}</div>`,
 };
 
 const clear = () => document.querySelectorAll('.bones').forEach((one) => one.remove());

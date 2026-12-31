@@ -20,7 +20,7 @@ from . import polite
 log = logging.getLogger(__name__)
 
 # Background and text, as --bg and --ink in style.css
-LIGHT, DARK = ("#ffffff", "#18211d"), ("#1b211e", "#edf2ef")
+LIGHT, DARK = ("#ffffff", "#121314"), ("#17181a", "#eeeff0")
 DARK_MODE, CAPTION, TEXT = 20, 35, 36  # what DwmSetWindowAttribute calls them
 
 
