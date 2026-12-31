@@ -3,6 +3,12 @@
 const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const DONE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
+// Its drawings have their own file, asked for by whoever shows them
+const looks = document.head.appendChild(document.createElement('link'));
+looks.rel = 'stylesheet';
+looks.href = new URL(`./drawings.css${new URL(import.meta.url).search}`, import.meta.url);
+const dressed = new Promise((done) => { looks.onload = looks.onerror = done; });
+
 // The screens of a television, drawn with what matters in them
 const HOME = '<div class="g-apps"><i></i><i></i><i></i><i></i></div><div class="g-shows"><i></i><i></i><i></i></div>';
 const list = (title, items, here, end = '') => `${HOME}<div class="g-menu"><b>${title}</b>${items.map((item, i) =>
@@ -133,7 +139,7 @@ const VISITS = [
   {
     title: 'Cuando se van', key: '',
     screen: scene('garden', '<div class="g-text"><b>En casa</b>Mayo de 2019</div>'),
-    text: 'A la hora que pusiste vuelven a salir los de casa. Si se van antes, pulsa Volver ya. En sus móviles solo quedan las guardadas, hasta la mañana siguiente.',
+    text: 'A la hora que pusiste vuelven a salir los de casa. Si se van antes, pulsa Ya se han ido. En sus móviles solo quedan las guardadas, hasta la mañana siguiente.',
   },
 ];
 
@@ -202,7 +208,7 @@ export function openGuide(name, { api = '', ip = '', cast = '', pair = false, fr
     const some = found && found.length;
     return `<div class="g-find">${busy ? '<p role="status">Buscando en el wifi de casa…</p>' : some
       ? `<p>${some > 1 ? 'Hay varias. Elige la tuya.' : `He encontrado ${found[0].name ? `«${safe(found[0].name)}»` : 'una tele'}.`}</p><div class="row">${found.map((one) =>
-        `<button class="btn ${one.ip === address ? 'main' : ''}" data-tv="${safe(one.ip)}" aria-pressed="${one.ip === address}">${safe(one.name || `Tele ${one.ip}`)}${one.known ? ', ya añadida' : ''}</button>`).join('')}</div>`
+        `<button class="chip ${one.ip === address ? 'on' : ''}" data-tv="${safe(one.ip)}" aria-pressed="${one.ip === address}">${safe(one.name || `Tele ${one.ip}`)}${one.known ? ', ya añadida' : ''}</button>`).join('')}</div>`
       : found ? `<p role="status">No encuentro ninguna tele. Tiene que estar encendida, en la misma red que este ordenador y ser Android TV.<i class="info" tabindex="0" role="button" aria-label="Cómo comprobarlo" data-tip="${CHECK}">${INFO}</i></p>` : ''}
       ${busy ? '' : `<button class="btn ${some ? '' : 'main'}" data-go="find">${found ? 'Buscar otra vez' : 'Buscar la tele'}</button>`}
       <details ${found && !some ? 'open' : ''}><summary>Escribir su dirección a mano</summary>
@@ -270,9 +276,9 @@ export function openGuide(name, { api = '', ip = '', cast = '', pair = false, fr
     const own = isOld && steps === TELEVISION ? { ...steps[at], ...OLD[steps[at].title] } : steps[at];
     const step = pairing && steps[at].install ? PAIR : own, last = at === steps.length - 1;
     const waits = (step.find && !address) || step.pair || (step.install && !installed);
-    box.innerHTML = `<header><span>${at + 1} de ${steps.length}</span><button class="btn plain" data-go="close">Cerrar</button></header>
+    box.innerHTML = `<header><span>${at + 1} de ${steps.length}</span><span class="g-steps">${steps.map((_, i) => `<i class="${i <= at ? 'on' : ''}"></i>`).join('')}</span><button class="btn plain" data-go="close">Cerrar</button></header>
       <div class="g-body">${step.find ? '' : `<div class="g-scene"><div class="g-tv"><div class="g-screen">${step.screen}</div></div>${step.key ? REMOTE : ''}</div>`}
-      <h1 tabindex="-1">${step.title}</h1>${step.text ? `<p>${step.text}</p>` : ''}${step.find ? finder() : ''}${step.pair ? pairer() : ''}${steps === CAST ? casting(step) : ''}
+      <h2 tabindex="-1">${step.title}</h2>${step.text ? `<p>${step.text}</p>` : ''}${step.find ? finder() : ''}${step.pair ? pairer() : ''}${steps === CAST ? casting(step) : ''}
       ${step.install ? `<div class="row"><button class="btn ${installed ? '' : 'main'}" data-go="install" ${busy ? 'disabled' : ''}>${installed ? 'Volver a instalar' : 'Instalar'}</button><p role="status">${safe(said)}</p></div>` : ''}</div>
       <footer>${at ? '<button class="btn" data-go="back">Atrás</button>' : ''}
       ${waits ? '' : `<button class="btn main push" data-go="${last ? 'close' : 'next'}">${last ? 'Entendido' : 'Siguiente'}</button>`}</footer>`;
@@ -285,7 +291,7 @@ export function openGuide(name, { api = '', ip = '', cast = '', pair = false, fr
     draw();
     if (steps[at].find && !found && !busy) find();
     box.scrollTop = 0;
-    box.querySelector('h1').focus();
+    box.querySelector('h2').focus();
   }
 
   async function find() {
@@ -324,7 +330,7 @@ export function openGuide(name, { api = '', ip = '', cast = '', pair = false, fr
     const button = event.target.closest('button');
     if (!button) return;
     if (button.dataset.copy) { navigator.clipboard.writeText(button.dataset.copy).then(() => { copied = button.dataset.copy; draw(); }).catch(() => {}); return; }
-    if (button.dataset.tv) { address = button.dataset.tv; draw(); box.querySelector('h1').focus(); return; }
+    if (button.dataset.tv) { address = button.dataset.tv; draw(); box.querySelector('h2').focus(); return; }
     const { go: action } = button.dataset;
     if (action === 'close') box.close();
     else if (action === 'next') go(at + 1);
@@ -350,6 +356,5 @@ export function openGuide(name, { api = '', ip = '', cast = '', pair = false, fr
   });
   box.addEventListener('close', () => { box.remove(); onDone(installed); });
   draw();
-  box.showModal();
-  box.querySelector('h1').focus();
+  dressed.then(() => { box.showModal(); box.querySelector('h2').focus(); });
 }
