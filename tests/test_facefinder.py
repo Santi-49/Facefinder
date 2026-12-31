@@ -1418,10 +1418,17 @@ def test_guests_take_the_photos_kept_for_them(con, saver, tmp_path, monkeypatch)
     (tmp_path / "copy.jpg").write_bytes(b"small")
     (tmp_path / "original.jpg").write_bytes(b"large")
     saver._media.original = lambda photo: tmp_path / "original.jpg"
+
+    def is_large(path: Path) -> bool:
+        try:
+            return path.read_bytes() == b"large"
+        except PermissionError:  # Windows, at the very moment when it is being replaced
+            return False
+
     first, second = sorted(load_photos(con, saver.people()))[:2]
     saver.keep([first])
     end = time.monotonic() + 5
-    while saver.kept()[first].read_bytes() != b"large" and time.monotonic() < end:
+    while not is_large(saver.kept()[first]) and time.monotonic() < end:
         time.sleep(0.02)
     saver.settings.key = "secret"
     client = TestClient(network_app(saver, saver._media, TextSearch(Path())))
@@ -1441,7 +1448,7 @@ def test_guests_take_the_photos_kept_for_them(con, saver, tmp_path, monkeypatch)
     assert not saver.kept()
     saver.keep([first, second])
     end = time.monotonic() + 10
-    while any(p.read_bytes() != b"large" for p in saver.kept().values()):
+    while not all(map(is_large, saver.kept().values())):
         assert time.monotonic() < end
         time.sleep(0.02)
     path = saver.kept()[first]
