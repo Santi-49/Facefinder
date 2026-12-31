@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.59.0](https://github.com/Santi-49/Facefinder/compare/v1.58.0...v1.59.0) (2026-12-31)
+
+
+### Features
+
+* say what to look at when no television is found ([104be1d](https://github.com/Santi-49/Facefinder/commit/104be1dce8a47b002153a3603ecf55211a026d59))
+
+
+### Bug Fixes
+
+* a copy cut by the power leaves no halves, and an edited photo is always copied ([4262cfd](https://github.com/Santi-49/Facefinder/commit/4262cfd2ea263f3d13f6afb90bd5ae28ee7a3f06))
+* long names do not cover the others, and leaving a page with a question open is not an error ([708b2ac](https://github.com/Santi-49/Facefinder/commit/708b2ac94eaeed96a52e82dc3a1f627464b50318))
+* photos that are exchanged, edited, hidden or moved keep who is in them ([f4a79bd](https://github.com/Santi-49/Facefinder/commit/f4a79bdf75ca41fa1fe38d9c854e0e219a05d8ac))
+* three computers that share at once do not wait for each other nor miss a change ([4186d4e](https://github.com/Santi-49/Facefinder/commit/4186d4e73da87e378091414be303d1116408c42c))
+
 ## [1.58.0](https://github.com/Santi-49/Facefinder/compare/v1.57.1...v1.58.0) (2026-12-30)
 
 
