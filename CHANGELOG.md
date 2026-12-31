@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.62.0](https://github.com/Santi-49/Facefinder/compare/v1.61.0...v1.62.0) (2026-12-31)
+
+
+### Features
+
+* a television can show only the time until the photos are put again ([5e5fffd](https://github.com/Santi-49/Facefinder/commit/5e5fffd7ee5e7067e2629f782317682d8ec4cdb9))
+
+
+### Bug Fixes
+
+* with few photos the screensaver repeats them instead of stopping ([b43bfb7](https://github.com/Santi-49/Facefinder/commit/b43bfb7daa2a33f8dc3575cbbd953efe66233331))
+
 ## [1.61.0](https://github.com/Santi-49/Facefinder/compare/v1.60.0...v1.61.0) (2026-12-31)
 
 
