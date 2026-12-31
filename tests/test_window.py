@@ -13,7 +13,7 @@ STYLE = Path(window.__file__).parent / "static" / "style.css"
 
 
 def test_the_bar_has_the_colours_of_the_page():
-    found = re.findall(r"--bg: (#\w+);.*?--ink: (#\w+);", STYLE.read_text("utf-8"))
+    found = re.findall(r"--shell: (#\w+);.*?--ink: (#\w+);", STYLE.read_text("utf-8"))
     assert found[:2] == [window.LIGHT, window.DARK]
     assert window.to_number("#1b211e") == 0x1E211B
 

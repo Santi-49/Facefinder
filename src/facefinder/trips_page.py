@@ -233,16 +233,17 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
             for year, group in groupby(
                 shown, key=lambda trip: "" if chosen.best else trip.year or "Sin fecha"
             ):
-                some = list(group)
+                some = list(group)  # they go on in the same row: the first one has the year
+                badge = f"<h2>{year}</h2>" if year else ""
                 cards = "".join(
-                    f'<a href="{_link(trip)}"><img src="/media/thumb/{covers[trip.key]}" alt=""'
-                    f' loading="lazy"><b>{escape(trip.name)}</b>'
+                    f'<a href="{_link(trip)}">{"" if i else badge}<img'
+                    f' src="/media/thumb/{covers[trip.key]}" alt="" loading="lazy">'
+                    f"<b>{escape(trip.name)}</b>"
                     f"<small>{_short(trip, chosen.best)}</small>"
                     f"<small>{escape(' · '.join(known.labels[trip.key]))}</small></a>"
-                    for trip in some
+                    for i, trip in enumerate(some)
                 )
-                years += f'<section style="--count:{len(some)}">{year and f"<h2>{year}</h2>"}'
-                years += f"<div>{cards}</div></section>"
+                years += f"<section>{cards}</section>"
             html(years).classes("journeys")
 
         async def create() -> None:

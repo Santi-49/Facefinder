@@ -176,6 +176,11 @@ class Viewer:
                     self._arrow("chevron_right", "right:12px", "Foto siguiente", 1)
             with ui.element("aside").classes("side"):
                 button("Cerrar", self._dialog.close, "only", "close").classes("shut")
+                if taken or place:
+                    when = write(taken).removeprefix("el ").removeprefix("en ") if taken else ""
+                    html(escape(when or place), "h2")
+                    if when and place:
+                        html(escape(place), "p").classes("mute")
                 html("Quién sale" if faces else "No se ha encontrado ninguna cara", "h2")
                 if faces:
                     html("Pulsa una cara para decir quién es.", "p").classes("mute")
@@ -189,10 +194,6 @@ class Viewer:
                         ).style("display:contents")
                     if seconds:
                         self._list_moments(json.loads(seconds))
-                if taken or place:
-                    html("Cuándo y dónde", "h2")
-                    when = write(taken).removeprefix("el ").removeprefix("en ") if taken else ""
-                    html("<br>".join(escape(t) for t in (when, place) if t), "p").classes("mute")
                 html("Este vídeo" if video else "Esta foto", "h2")
                 if video and not away:
                     button("Abrir con el reproductor", lambda: open_file(files[0]), "", "play")

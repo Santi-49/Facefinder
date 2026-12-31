@@ -239,24 +239,23 @@ const bones = (...parts) => `<div class="bone-row">${parts.join('')}</div>`;
 const heading = (text, size = 1) => `<h${size}>${text}</h${size}>`;
 const push = (text, kind = '') => `<button class="btn ${kind}"><span class="label">${text}</span></button>`;
 const either = (...texts) => `<div class="switch">${texts.map((text, i) => `<button aria-pressed="${!i}">${text}</button>`).join('')}</div>`;
-const finder = (text) => `<div class="finder"><input class="field" placeholder="${text}"></div>`;
+const finder = (text) => `<div class="finder"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#search"></use></svg><input class="field" placeholder="${text}"></div>`;
 const END = '<u></u>', ROUND = bone(48, 48, 24);
-const GROUPS = bones(bone(162, 41), bone(130, 41), bone(156, 41));
-const PHOTOS = `<div class="bone-grid">${times(18, bone('100%', 200, 0))}</div>`;
-const HEIGHTS = [26, 8, 26, 40, 26, 26, 20, 30, 30, 14, 60, 48, 14, 70, 20, 14, 8, 8, 8];
+const GROUPS = bones(bone(190, 56, 28), bone(170, 56, 28), bone(184, 56, 28));
+const PHOTOS = `<div class="bone-grid">${times(18, bone('100%', 184, 6))}</div>`;
 const line = (...end) => `<div class="bone-line"><span>${bone(230, 18)}${bone(120, 14)}</span>${END}${end.join('')}</div>`;
 const OUTLINES = {
-  '/': () => finder('Busca: nieve, Nochebuena 2023, un nombre…') + bones(heading('¿A quién buscas?'), END, bone(205, 46, 23), ROUND) + GROUPS
-    + `<div class="bone-years">${HEIGHTS.map((height) => bone('100%', height, 3)).join('')}</div>` + bones(either('Con personas', 'Todas')) + PHOTOS,
-  '/personas': () => bones(heading('Personas'), END, ROUND) + bones('<input class="field saver-find" placeholder="Busca a alguien">') + GROUPS + bones(bone(240, 22))
-    + `<div class="bone-cards">${times(9, `<span>${bones(times(4, bone(88, 88, 26)))}${bone('100%', 40)}${bone(90, 14)}</span>`)}</div>`,
+  '/': () => finder('Busca: nieve, Nochebuena 2023, un nombre…') + bones(heading('¿A quién buscas?')) + GROUPS
+    + bones(either('Con personas', 'Todas'), END, bone(205, 42, 21), ROUND) + PHOTOS,
+  '/personas': () => finder('Busca a alguien') + bones(heading('Personas'), END, ROUND) + GROUPS + bones(bone(240, 22))
+    + `<div class="bone-cards">${times(9, `<span>${bones(times(4, bone(66, 66, 33)))}${bone('100%', 40)}${bone(90, 14)}</span>`)}</div>`,
   '/viajes': () => finder('Busca: nieve, Roma, 2019, un nombre…') + bones(heading('Viajes'), either('Por años', 'Los más importantes'), END, push('Crear un viaje'))
     + bones(push('Quién fue'), bone(72, 40, 20), bone(68, 40, 20))
-    + bones(bone(60, 22)) + `<div class="bone-cards trips">${times(8, `<span>${bone('100%', 180, 0)}${bone('80%', 18)}${bone('55%', 14)}</span>`)}</div>`,
-  '/mapa': () => bones(heading('Mapa'), END, '<input class="field short" placeholder="Ir a un lugar">') + bones(bone('100%', 459, 18)) + bones(heading('En esta zona', 2), bone(60, 16)) + PHOTOS,
-  '/salvapantallas': () => `<div class="bone-saver"><span>${bone('100%', 413, 0)}${bones(bone(220, 22), END, bone(150, 48))}</span>
-    <span>${heading('A continuación', 2)}<div class="bone-next">${times(6, bone('100%', 120, 0))}</div></span></div>
-    ${heading('Quién sale')}${bones(bone(180, 20), bone(110, 48))}${heading('Ajustes')}<div class="work">${times(4, line(bone(110, 40)))}</div>`,
+    + `<div class="bone-cards trips">${times(8, `<span>${bone('100%', 200, 16)}${bone('80%', 18)}${bone('55%', 14)}</span>`)}</div>`,
+  '/mapa': () => `${finder('Ir a un lugar')}<div class="atlas"><div class="map"></div><section>${heading('Mapa')}${bones(heading('En esta zona', 2), bone(60, 16))}${PHOTOS}</section></div>`,
+  '/salvapantallas': () => `<div class="bone-saver"><span>${bone('100%', 440, 20)}${bones(bone(220, 22), END, bone(150, 48))}</span>
+    <span>${heading('A continuación', 2)}${times(6, bones(bone(104, 58), bone(120, 16)))}</span></div>
+    ${bones(bone('100%', 80, 20))}${heading('Ajustes')}<div class="work">${times(4, line(bone(110, 40)))}</div>`,
   '/dispositivos': () => `<div class="work">${heading('Dispositivos')}<p class="mute lead">Los ordenadores, discos y teles de casa. Tus fotos pueden estar en varios.</p>${
     [['Este ordenador', 'Añadir carpeta'], ['Otros ordenadores', 'Añadir ordenador'], ['Discos', 'Añadir disco'], ['Teles', 'Añadir tele']].map(([name, add]) =>
       `<section class="devices"><div class="top-row">${heading(name, 2)}${push(add)}</div><div class="card"><div class="place">${line(ROUND)}</div></div></section>`).join('')}</div>`,
@@ -277,10 +276,10 @@ function outline(where) {
 addEventListener('pagehide', () => keep('left', { url: address(), height: scrollY }));
 document.addEventListener('click', (event) => {
   const { target } = event;
-  const tab = target.closest?.('.top a:not(.status)');
+  const tab = target.closest?.('.rail nav a');
   if (tab) keep('how', 'tab');
   if (tab && !event.ctrlKey && !event.shiftKey && !event.metaKey) {  // it answers at once, whatever the page takes
-    document.querySelectorAll('.top .here').forEach((one) => one.classList.remove('here'));
+    document.querySelectorAll('.rail .here').forEach((one) => one.classList.remove('here'));
     tab.classList.add('here');
     outline(new URL(tab.href).pathname);
     scrollTo(0, 0);
@@ -309,24 +308,38 @@ const trouble = (text) => { if (troubles++ < 5) fetch('/trouble', { method: 'POS
 addEventListener('error', (event) => { if (event.message) trouble(`${event.message} (${event.filename}:${event.lineno})\n${event.error?.stack || ''}`); });
 addEventListener('unhandledrejection', (event) => trouble(event.reason?.stack || event.reason));
 
-// The tabs come first: when they do not fit, what is beside them loses its text, from the least needed
-function fit(top, tabs) {
-  const steps = ['t1', 't2', 't3', 't4'];
-  top.classList.remove(...steps);
-  for (const step of steps) {
-    if (tabs.scrollWidth <= tabs.clientWidth + 1) break;
-    top.classList.add(step);
-  }
+// What the television shows, in the bar at the left of any page, to go on or stop it from there
+{
+  const small = (action, name, text) => `<button class="btn only" data-tele="${action}" title="${text}" aria-label="${text}"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#${name}"></use></svg></button>`;
+  let drawn = '', paused = false;
+  const draw = (state) => {
+    const box = document.querySelector('.playing');
+    if (!box) return;
+    const photo = state?.on && state.watching && state.current?.photos[0];
+    box.hidden = !photo || location.pathname === '/salvapantallas';
+    if (box.hidden) return;
+    paused = state.paused;
+    const name = document.createElement('i');
+    name.textContent = photo.trip || photo.place || photo.date || 'Sin fecha';
+    const now = `<a href="/salvapantallas" tabindex="-1" aria-hidden="true"><img src="/media/thumb/${photo.id}" alt=""></a>
+      <div><a href="/salvapantallas"><small class="${paused ? 'still' : ''}">${paused ? 'En pausa' : 'En la tele'}</small><b>${name.innerHTML}</b></a>
+      ${small('pause', paused ? 'play' : 'pause', paused ? 'Seguir' : 'Pausar')}${small('next', 'next', 'Siguiente')}</div>`;
+    if (now !== drawn) box.innerHTML = drawn = now;
+  };
+  const ask = async () => {
+    if (!document.hidden && document.querySelector('.playing')) {
+      await fetch('/saver/state').then((answer) => (answer.ok ? answer.json() : null)).then(draw).catch(() => {});
+    }
+    setTimeout(ask, 4000);
+  };
+  addEventListener('DOMContentLoaded', () => setTimeout(ask, 300));
+  document.addEventListener('click', ({ target }) => {
+    const action = target.closest?.('[data-tele]')?.dataset.tele;
+    if (!action) return;
+    fetch(`/saver/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: action === 'pause' ? !paused : null }) })
+      .then((answer) => answer.json()).then(draw).catch(() => {});
+  });
 }
-new MutationObserver((_, waiting) => {
-  const top = document.querySelector('.top'), tabs = top?.querySelector('nav');
-  if (!tabs) return;
-  waiting.disconnect();
-  const again = () => fit(top, tabs);
-  new ResizeObserver(again).observe(top);
-  new MutationObserver(again).observe(top, { childList: true, subtree: true });
-  document.fonts?.ready.then(again);
-}).observe(document, { childList: true, subtree: true });
 
 // The pictures that another computer of the house gives take longer. It is only said while they are
 // awaited, as the next time they are already here

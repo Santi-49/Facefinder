@@ -167,14 +167,14 @@ class _Splash:
         from . import window  # it only has what Windows gives
 
         dark = window.is_dark()
-        paper, ink, mute, soft, green = (
+        paper, ink, mute, soft, accent = (
             window.to_number(colour)
             for colour in (
-                ("#1b211e", "#edf2ef", "#a3b0a9", "#38423d", "#62d3a4") if dark
-                else ("#ffffff", "#18211d", "#5c6963", "#f0f3f1", "#08734f")
+                ("#181c25", "#eceff6", "#a2abbd", "#343b4a", "#8fb0ff") if dark
+                else ("#ffffff", "#161b26", "#5a6275", "#eff2f7", "#2450c8")
             )
         )  # fmt: skip
-        brushes = {one: gdi.CreateSolidBrush(one) for one in (paper, soft, green)}
+        brushes = {one: gdi.CreateSolidBrush(one) for one in (paper, soft, accent)}
         fonts = [
             gdi.CreateFontW(-px(high), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI")
             for high, weight in ((23, 600), (14, 400))
@@ -204,7 +204,7 @@ class _Splash:
                 place = wintypes.RECT(*map(px, box))
                 user.DrawTextW(dc, words, -1, ctypes.byref(place), how)
             gdi.SelectObject(dc, gdi.GetStockObject(8))  # without an edge
-            for brush, end in ((soft, 1.0), (green, share)):
+            for brush, end in ((soft, 1.0), (accent, share)):
                 gdi.SelectObject(dc, brushes[brush])
                 right = px(28) + max(px(8), round(px(WIDE - 56) * end))
                 gdi.RoundRect(dc, px(28), px(134), right, px(142), px(8), px(8))

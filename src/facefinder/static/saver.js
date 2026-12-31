@@ -66,6 +66,15 @@
     return `<div class="shot${photo.video ? ' clip' : ''}"><img src="${media}/${photo.video ? 'thumb' : kind}/${photo.id}" alt="${safe(caption(photo))}">
       <button class="away" data-do="${action}" data-value="${photo.id}" title="${text}" aria-label="${text}">${CROSS}</button></div>`;
   };
+  // What comes next, one below another. A pair of photos keeps a cross in each one
+  const queued = (item) => {
+    const [one, other] = item.photos;
+    const [action, text] = item.asked ? ['unask', 'Quitar de la cola'] : ['reject', 'No sacar en la tele'];
+    const about = item.photos.map((p) => p.trip || p.place || p.date).filter((name, i, all) => name && all.indexOf(name) === i).map(safe).join(' y ');
+    return `<div class="coming-up">${other ? slide(item, 'thumb') : `<div class="scene ${item.asked ? 'asked' : ''}"><div class="shot${one.video ? ' clip' : ''}"><img src="${media}/thumb/${one.id}" alt=""></div></div>`}
+      <div><b>${about || 'Sin fecha'}</b><small>${item.asked ? 'En la cola' : item.photos.map((p) => p.date).filter((date, i, all) => date && all.indexOf(date) === i && safe(date) !== about).map(safe).join(' y ')}</small></div>${
+  other ? '' : `<button class="away" data-do="${action}" data-value="${one.id}" title="${text}" aria-label="${text}">${CROSS}</button>`}</div>`;
+  };
   const slide = (item, kind) => `<div class="scene ${item.asked && kind === 'thumb' ? 'asked' : ''}">${item.photos.map((p) => picture(p, kind, item.asked)).join('')}</div>`;
   // How long each photo stays if it is automatic, once it is known
   const automatic = (pace) => DURATIONS.map(([value, text]) => [value, value || !pace ? text : `${text} <small>(${Math.round(pace)} s)</small>`]);
@@ -306,7 +315,7 @@
       const some = part.people.filter((id) => on.includes(id)).length;
       const whole = some > 0 && some === part.people.length;
       return `<button class="btn fold ${whole ? 'main' : some ? 'some' : ''}" data-do="fold" data-value="${safe(part.name)}" aria-expanded="${part === opened}"
-        data-amount="${some && !whole ? `${some} de ` : ''}${part.people.length}">${safe(part.name)}</button>`;
+        data-amount="${some && !whole ? `${some} de ` : ''}${part.people.length}"><span class="few">${part.here.slice(0, 3).map((p) => `<img src="${media}/face/${p.face}" alt="">`).join('')}</span>${safe(part.name)}</button>`;
     }).join('');
     const inside = opened ? `${opened.loose || !opened.people.length ? '' : `<button class="btn" data-do="family" data-value="${all.indexOf(opened)}">${
       opened.people.every((id) => on.includes(id)) ? 'Quitar a todos' : 'Elegir a todos'}</button>`}${strip(opened.here, on)}`
@@ -357,7 +366,7 @@
       ${round('next', 'next', 'Siguiente')}</div>`}
       ${away && current && !state.elsewhere && !state.alone ? `<button class="btn main saver-stop" ${state.tv_ip ? `data-do="now">Poner en la tele` : 'data-do="guide" data-value="television">Preparar la tele'}</button>` : ''}
       ${state.playing ? '<button class="btn saver-stop" data-do="stop">Vaciar la cola</button>' : ''}`);
-    put('next', mirror() ? `<p class="mute">Lo elige ${safe(state.elsewhere)}. Para elegirlo desde aquí, toma el control.</p>` : state.next.map((item) => slide(item, 'thumb')).join('') || `<p class="mute">${state.absent ? 'No se encuentran las fotos. ¿Está conectado su disco?' : state.nothing ? (state.starting ? 'Todavía se están mirando tus fotos. Irán saliendo aquí.' : 'No hay fotos con estos ajustes.') : 'Preparando las fotos…'}</p>`);
+    put('next', mirror() ? `<p class="mute">Lo elige ${safe(state.elsewhere)}. Para elegirlo desde aquí, toma el control.</p>` : state.next.map(queued).join('') || `<p class="mute">${state.absent ? 'No se encuentran las fotos. ¿Está conectado su disco?' : state.nothing ? (state.starting ? 'Todavía se están mirando tus fotos. Irán saliendo aquí.' : 'No hay fotos con estos ajustes.') : 'Preparando las fotos…'}</p>`);
     put('who', who());
     put('set', settings());
     if (home) {

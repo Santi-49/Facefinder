@@ -556,6 +556,13 @@ WINDOW = "".join(
         ("close", "Cerrar", "M2 2l8 8M10 2l-8 8"),
     )
 )
+BRAND = (  # as facefinder.ico: someone in a photo, with another one behind
+    '<svg class="brand" viewBox="0 0 32 32" aria-hidden="true">'
+    '<rect width="32" height="32" rx="9.5"/>'
+    '<rect class="far" x="13" y="5" width="13.4" height="14" rx="4"/>'
+    '<rect class="near" x="5.5" y="10.5" width="15.5" height="16" rx="4.6"/>'
+    '<path d="M10.2 16.4v.1M16.2 16.4v.1M10 20.4q3.2 2.6 6.4 0"/></svg>'
+)
 GEAR = (  # eight teeth around a wheel, as the lines with dots are the filters
     '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor"'
     ' stroke-width="1.8" stroke-linecap="round" aria-hidden="true">'
@@ -570,14 +577,23 @@ BACK = (
 )
 
 
-TABS = (
-    ("Fotos", "/"),
-    ("Personas", "/personas"),
-    ("Viajes", "/viajes"),
-    ("Mapa", "/mapa"),
-    ("Salvapantallas", "/salvapantallas"),
-    ("Dispositivos", "/dispositivos"),
+TABS = (  # with its icon: first the photos, and then where they are seen
+    ("Fotos", "/", "photos"),
+    ("Personas", "/personas", "people"),
+    ("Viajes", "/viajes", "trip"),
+    ("Mapa", "/mapa", "map"),
+    ("Salvapantallas", "/salvapantallas", "tv"),
 )
+OTHERS = (("Dispositivos", "/dispositivos", "devices"), ("Ajustes", "/ajustes", "gear"))
+
+
+def _links(places: tuple[tuple[str, str, str], ...], here: str) -> str:
+    """Write the links of the bar at the left. The one of this page is marked."""
+    return "".join(
+        f'<a href="{target}"{" class=here aria-current=page" if name == here else ""}>'
+        f"{icon(image)}<span>{name}</span></a>"
+        for name, target, image in places
+    )
 
 
 LIVE_IN = ("Fotos", "Personas", "Viajes", "Mapa")  # where photos are opened
@@ -640,37 +656,24 @@ def page(lib: Library, here: str) -> ui.element:
         f"/static/{name}?{(STATIC / name).stat().st_mtime_ns}" for name in ("style.css", "app.js")
     )
     ui.add_head_html(f'<link rel="stylesheet" href="{style}"><script src="{script}"></script>')
-    ui.colors(primary="#08734f")
-    with ui.element("header").classes("top own" if lib.own_bar else "top"):
-        if lib.own_bar:
-            html("<b>Facefinder</b>").classes("name")
-        html(f'<button class="back" title="Volver" aria-label="Volver">{BACK}</button>')
-        new = not list_folders(lib.con)
-        if new:  # everything would be empty: only the way to begin
-            if not lib.own_bar:
-                html("<b>Facefinder</b>")
-        else:
-            html("".join(
-                f'<a href="{target}"{" class=here aria-current=page" if name == here else ""}>'
-                f"{name}</a>"
-                for name, target in TABS
-            ), "nav")  # fmt: skip
-        far = html("").classes("far-away")
+    ui.colors(primary="#2450c8")
+    new = not list_folders(lib.con)  # everything would be empty: only the way to begin
+    with ui.element("aside").classes("rail bare" if new else "rail"):
+        html(f"{BRAND}<b>Facefinder</b>").classes("name")
+        if not new:
+            html(_links(TABS, here), "nav")
+            html("").classes("playing").props("hidden")  # filled by app.js
+        html(_links(OTHERS[1:] if new else OTHERS, here), "nav").classes("others")
         status = html("").classes("status")
+    with ui.element("header").classes("top own" if lib.own_bar else "top"):
+        html(f'<button class="back" title="Volver" aria-label="Volver">{BACK}</button>')
+        far = html("").classes("far-away")
         if not new and here in LIVE_IN:
             live_button(lib)
-        mark = " here" if here == "Ajustes" else ""
-        html(f'<a href="/ajustes" class="gear{mark}" title="Ajustes" aria-label="Ajustes">'
-             f"{GEAR}</a>")  # fmt: skip
         if lib.own_bar:
             html(WINDOW).classes("window")
     if lib.sharing and lib.sharing.pairs():  # some pictures come from there: see app.js
         ui.run_javascript("document.documentElement.dataset.house = 1")
-    ui.run_javascript(  # in a narrow window not all of them fit
-        "const here = document.querySelector('nav .here');"
-        "if (here) here.parentElement.scrollLeft ="
-        " here.offsetLeft - here.parentElement.offsetLeft - 60"
-    )
     runs = lib.work.finished_runs
     recognised = lib.work.recognitions
     update_seen: tuple = ()

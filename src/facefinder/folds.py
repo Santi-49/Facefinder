@@ -1,12 +1,13 @@
 """Groups of people that take one line until they are opened, one at a time."""
 
-from collections.abc import Iterator, Set
+from collections.abc import Collection, Iterator, Set
 from contextlib import contextmanager
 
 from nicegui import ui
 
-from .shell import Library, button
+from .shell import Library, button, face_url, html
 
+FACES = 3  # of a group, seen before opening it
 FEW = 8  # chosen people that are seen without opening their group
 
 
@@ -15,18 +16,27 @@ class Folds:
 
     def __init__(self, lib: Library, page: str) -> None:
         self._opened, self._page = lib.opened, page
+        self._covers = {person.id: person.cover for person in lib.people()}
         self._parts: dict[str, tuple[ui.element, ui.element]] = {}
         self._box = ui.element("div").classes("folds")
 
     @contextmanager
-    def add(self, name: str, people: Set[int], chosen: Set[int] = frozenset()) -> Iterator[None]:
+    def add(
+        self, name: str, people: Collection[int], chosen: Set[int] = frozenset()
+    ) -> Iterator[None]:
         """Create a group, and fill it with what is seen once it is opened."""
-        on = len(people & chosen)
+        if self._page == "Personas":  # people are what one comes to see: the first group is open
+            self._opened.setdefault(self._page, name)
+        on = len(chosen & set(people))
         amount = f"{on} de {len(people)}" if 0 < on < len(people) else str(len(people))
         with self._box, ui.element("section") as section:
             pill = button(name, lambda: self._toggle(name), "fold")
             pill.classes("main" if on == len(people) > 0 else "some" if on else "")
             pill.props(f'data-amount="{amount}"')
+            covers = [self._covers[i] for i in people if i in self._covers][:FACES]
+            faces = "".join(f'<img src="{face_url(cover)}" alt="">' for cover in covers)
+            with pill:
+                html(faces, "span").classes("few")
             self._parts[name] = section, pill
             with ui.element("div").classes("inside"):
                 yield
