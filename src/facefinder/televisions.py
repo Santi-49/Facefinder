@@ -18,6 +18,7 @@ from .television import (
     DEBUG,
     REMOTE,
     VERSION,
+    NotArrivingError,
     Television,
     answers,
     ask_name,
@@ -30,6 +31,8 @@ KNOWN = "televisions"  # in the settings: {"id", "ip", "name", "network"} of eac
 AGAIN = 1800  # seconds until one that is on is asked again, or those that are not are looked for
 UNWANTED = "tv_unwanted"  # the same: those that were offered and are not wanted
 RESTING = "tv_resting"  # the same: those that only show the time. Of all the house: see sync.py
+ARRIVES = 20  # seconds that a television may take to ask for the photos: it tries others first
+NOT_ARRIVING = "La tele no consigue conectar con este ordenador."
 LET = "tv_let"  # the same: those that have let this computer in
 
 
@@ -127,6 +130,30 @@ def note_let(con: sqlite3.Connection, ip: str) -> None:
     """Remember that a television accepts this computer."""
     if not has_let(con, ip):
         _write(con, LET, [*read_setting(con, LET, []), ip])
+
+
+def put_photos(television: Television, address: str, asked_since: Callable[[float], bool]) -> None:
+    """Start the photos of this computer in a television, and see that it comes for them.
+
+    It goes to the computer that prepared it, which sends it here if it is on. If it does not come,
+    it is told where this one is. Not before, as it would forget the other, where it goes when this
+    one is off.
+    """
+    for where in ("", address):
+        since = time.time()
+        television.start(where)
+        if arrives(since, asked_since):
+            return
+        log.info("The television does not come%s", ", although it knows where" if where else "")
+    raise NotArrivingError(NOT_ARRIVING)
+
+
+def arrives(since: float, asked_since: Callable[[float], bool]) -> bool:
+    """Wait until a television asks for the photos. Tell whether it has."""
+    end = time.monotonic() + ARRIVES
+    while not (there := asked_since(since)) and time.monotonic() < end:
+        time.sleep(0.5)
+    return there
 
 
 def remember(con: sqlite3.Connection, ip: str) -> None:
