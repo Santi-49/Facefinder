@@ -124,6 +124,7 @@ def controls(saver: Saver) -> APIRouter:
             "change": lambda: saver.change(**value),
             "take": lambda: saver.take(),
             "alone": lambda: saver.leave_alone(),
+            "rest": lambda: saver.rest(str(value["ip"]), bool(value["on"])),
             "disk": lambda: saver.hear_disk(dict(value)),
             "use-disk": lambda: saver.use_disk(value is not None, int(value or 0)),
         }
@@ -340,7 +341,7 @@ def network_app(
             saver.reached(video, second)
         # The television loads the page again when the program is updated
         page = (STATIC / "tv.html").stat().st_mtime
-        return saver.watch() | {
+        return saver.watch(television=request.client.host) | {
             "page": page,
             "leads": leads,
             "go": saver.gone_to,
@@ -350,6 +351,11 @@ def network_app(
             "alone": saver.goes_alone,
             "allowed": saver.settings.screens_control,
         }
+
+    @inside.post("/tv/rest")
+    def rest(request: Request, value: Annotated[bool, Body(embed=True)]) -> bool:
+        """Show only the time in the television that asks for it, or the photos again."""
+        return saver.rest(request.client.host, value)
 
     @inside.get("/tv/wants")
     def wants(request: Request) -> bool:

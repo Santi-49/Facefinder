@@ -29,6 +29,7 @@ log = logging.getLogger(__name__)
 KNOWN = "televisions"  # in the settings: {"id", "ip", "name", "network"} of each one
 AGAIN = 1800  # seconds until one that is on is asked again, or those that are not are looked for
 UNWANTED = "tv_unwanted"  # the same: those that were offered and are not wanted
+RESTING = "tv_resting"  # the same: those that only show the time. Of all the house: see sync.py
 LET = "tv_let"  # the same: those that have let this computer in
 
 
@@ -45,6 +46,31 @@ def list_known(con: sqlite3.Connection) -> list[dict]:
         if ip and ip not in {one["ip"] for one in known}:
             known.append({"id": "", "ip": ip, "name": "", "network": ""})
     return sorted(known, key=lambda one: one["name"].casefold())
+
+
+def list_resting(con: sqlite3.Connection) -> list[str]:
+    """Return those that only show the time, until somebody wants the photos there again."""
+    return read_setting(con, RESTING, [])
+
+
+def rests(con: sqlite3.Connection, ip: str) -> bool:
+    """Tell whether a television only shows the time."""
+    return not _called(con, ip).isdisjoint(list_resting(con))
+
+
+def rest(con: sqlite3.Connection, ip: str, on: bool) -> None:
+    """Have a television show only the time, or the photos again."""
+    if rests(con, ip) == on:
+        return
+    names = _called(con, ip)
+    others = [one for one in list_resting(con) if one not in names]
+    # By its identity, if it has one, as the address may change
+    _write(con, RESTING, [*others, max(names, key=lambda name: name != ip)] if on else others)
+
+
+def _called(con: sqlite3.Connection, ip: str) -> set[str]:
+    """Return the address of a television and, if it is known, its identity."""
+    return {ip} | {one["id"] for one in read_setting(con, KNOWN, []) if one["ip"] == ip} - {""}
 
 
 def look(con: sqlite3.Connection) -> list[dict]:
