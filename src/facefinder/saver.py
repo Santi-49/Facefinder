@@ -1537,12 +1537,15 @@ class Saver:
             return self.settings.guests
         return [] if self.settings.everything else self.settings.family
 
-    def watch(self, only_look: bool = False) -> dict:
+    def watch(self, only_look: bool = False, television: str = "") -> dict:
         """Tell the television what to show. It asks every few seconds.
 
         The other screens only look, and the photos go on by them just if the television is off.
+        One that only shows the time does not even look, so that no photo is lost there.
         """
         with self._lock:
+            rests = bool(television) and televisions.rests(self._con, television)
+            only_look = only_look or rests
             self._follow()
             now = time.time()
             follows = only_look and self.is_watched
@@ -1569,10 +1572,12 @@ class Saver:
             following = [
                 self._describe(slide)
                 for slide in self._queue
-                if self._is_ready(slide) and not any(photo.duration for photo in slide.photos)
+                if not rests
+                and self._is_ready(slide)
+                and not any(photo.duration for photo in slide.photos)
             ][:SHOWN_NEXT]
             return {
-                "slide": self._describe(self._current),
+                "slide": None if rests else self._describe(self._current),
                 "next": following,
                 "left": max(0.0, self._stay - gone),
                 "gone": gone,
@@ -1587,7 +1592,8 @@ class Saver:
                 "guests": self._guests(),
                 "until": self.settings.until,
                 "visitors": self._visitors(),
-                "hush": self._hushes(),
+                "hush": rests or self._hushes(),
+                "rests": rests,
             }
 
     def _hushes(self) -> bool:
@@ -1712,6 +1718,7 @@ class Saver:
                 "next": slides,
                 "chosen": self._chosen(),
                 "tv_ip": televisions.current(self._con),
+                "teles": self._list_televisions(),
                 "tv_new": bool(self._saved("tv_new")),  # it has not let this computer in yet
                 "coming": self._is_coming,
                 "elsewhere": "" if self._is_coming else (self.elsewhere() or ("", ""))[1],
@@ -1997,6 +2004,10 @@ class Saver:
             if not self.goes_alone and self._saved("tv_alone"):  # it is back, whoever asked for it
                 with self._con:
                     self._con.execute("DELETE FROM settings WHERE key = 'tv_alone'")
+            if televisions.rests(self._con, television):
+                if self._leader == television:
+                    self._leader = ""
+                return False
             last = self._televisions.get(self._leader, (0, 0))[0]
             if self._leader != television and 0 <= now - last < LEADS:
                 return False
@@ -2006,8 +2017,46 @@ class Saver:
     def list_showing(self) -> dict[str, int]:
         """Return the addresses of the televisions that show the photos now, and their version."""
         with self._lock:
-            now, some = time.time(), self._televisions.items()
-            return {ip: version for ip, (at, version) in some if 0 <= now - at < WATCHING}
+            some = list(self._televisions.items())
+            return {
+                ip: version
+                for ip, (_, version) in some
+                if self._is_open(ip) and not televisions.rests(self._con, ip)
+            }
+
+    def rest(self, television: str, on: bool) -> bool:
+        """Have a television show only the time, or the photos again. Tell if it is open here."""
+        with self._lock:
+            known = {one["ip"] for one in televisions.list_known(self._con)}
+            if television not in known | self._televisions.keys():
+                raise ValueError("unknown television")
+            televisions.rest(self._con, television, on)
+            if on and not self.list_showing():
+                self._watched = min(self._watched, time.time() - WATCHING)  # nobody sees them
+                self._notice()
+            return self._is_open(television)
+
+    def rests(self, television: str) -> bool:
+        """Tell whether a television only shows the time."""
+        with self._lock:
+            return televisions.rests(self._con, television)
+
+    def _is_open(self, television: str) -> bool:
+        return 0 <= time.time() - self._televisions.get(television, (0, 0))[0] < WATCHING
+
+    def _list_televisions(self) -> list[dict]:
+        """Return the televisions, and what is on each one, without asking them."""
+        showing = self.list_showing()
+        names = {one["ip"]: one["name"] for one in televisions.list_known(self._con)}
+        return [
+            {
+                "ip": ip,
+                "name": names.get(ip, ""),
+                "showing": ip in showing,
+                "rests": televisions.rests(self._con, ip),
+            }
+            for ip in {**names, **showing}
+        ]
 
     def leave_alone(self) -> None:
         """Have the television go on with the photos of its disk, although this computer is on."""

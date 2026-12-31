@@ -55,6 +55,8 @@ ordenador: sigue donde lo dejó.
 | Recuperar un viaje que quitaste | «Viajes», abajo, «Los que quitaste» |
 | Que en la tele solo salga un viaje | Ábrelo en «Viajes», botón de los tres puntos. O «Salvapantallas», «Viajes». Cuando se hayan visto todas sus fotos, vuelven a salir las de siempre |
 | Encender el salvapantallas | «Salvapantallas», «Poner mis fotos en la tele». Sin tele, «Solo para los móviles» |
+| Quitar las fotos de una tele y dejar solo el reloj | «Salvapantallas», «Solo el reloj», en el ordenador o en el móvil. Con el mando, arriba, «Dejar solo el reloj». Sigue así, también al volver a encenderla, hasta que alguien ponga las fotos otra vez |
+| Volver a poner las fotos en una tele que solo muestra el reloj | OK en el mando. O «Salvapantallas», «Poner en la tele», en cualquier ordenador de la casa. En el móvil, «Poner fotos» |
 | Elegir a los invitados | «Salvapantallas», «Invitados»: quién viene, y si ya están o vienen más tarde |
 | Elegir quién sale sin invitados | «Salvapantallas», «Los de casa». Es el mismo grupo que en «Personas» |
 | Que alguien no salga nunca | «Salvapantallas», «Quién y qué sale», «Quién no sale nunca» |
@@ -144,9 +146,9 @@ ordenador la usa otra vez solo.
 | Botón del mando | Qué hace |
 |---|---|
 | Izquierda y derecha | Foto anterior y siguiente |
-| Arriba | Abre los ajustes |
+| Arriba | Abre los ajustes. Ahí está «Dejar solo el reloj» |
 | Abajo | Esa foto no vuelve a salir. OK lo deshace |
-| OK | Guarda la foto |
+| OK | Guarda la foto. Si la tele solo muestra el reloj, vuelve a poner las fotos |
 | OK dos veces seguidas | Muestra diez segundos el código para verlas y descargarlas en el móvil |
 | Atrás | Vuelve a la tele |
 

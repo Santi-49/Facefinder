@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from conftest import unit
 
-from facefinder import db, people, sync
+from facefinder import db, people, sync, televisions
 
 HOUR = 3600_000
 
@@ -519,3 +519,13 @@ def test_many_changes_are_shown_once_and_also_if_it_was_cut(house, monkeypatch):
             sync._catch_up(two.con)
     sync._catch_up(two.con)
     assert two.view() == one.view()
+
+
+def test_a_television_that_only_shows_the_time_does_so_from_any_computer(house):
+    one, other = house(2)
+    meet(one, other)
+    ip = "192.168.1.35"
+    for computer, on in ((one, True), (other, False)):
+        computer.touch(partial(televisions.rest, computer.con, ip, on))
+        meet(one, other)
+        assert [televisions.rests(c.con, ip) for c in (one, other)] == [on, on]

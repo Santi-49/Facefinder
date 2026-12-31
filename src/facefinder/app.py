@@ -577,6 +577,7 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
             televisions.remember(con, value.strip())
             televisions.note_let(con, value.strip())
             saver.was_let_in()
+            saver.rest(value.strip(), False)
             take_back()
         except NotPairedError as error:
             return {"problem": str(error), "pair": True}
@@ -641,9 +642,13 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
         """Put the photos on some televisions, by their addresses. Return how each one went."""
         if not saver.settings.on:
             network.set(True)
+        # One that shows the time has it open: the photos come by themselves
+        ready = {ip for ip in value if saver.rests(ip) and saver.rest(ip, False)}
         take_back(value)
 
         def begin(ip: str) -> dict:
+            if ip in ready:
+                return {"problem": ""}
             try:
                 connect(ip).start()
                 return {"problem": ""}
@@ -677,6 +682,7 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
             television = connect(ip)
             television.set_times(start, off)
             if now:
+                saver.rest(ip, False)
                 take_back()
                 television.start()
             return television.look()
@@ -741,6 +747,8 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
             network.set(True)
         if saver.is_watched:
             return ""
+        if saver.rests(ip) and saver.rest(ip, False):
+            return ""  # it is open, only with the time
         take_back([ip])
         try:
             connect(ip).start()
