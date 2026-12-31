@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.60.0](https://github.com/Santi-49/Facefinder/compare/v1.59.0...v1.60.0) (2026-12-31)
+
+
+### Features
+
+* what is hidden in Windows is not seen, but it is still in the backup ([b79944c](https://github.com/Santi-49/Facefinder/commit/b79944cecab3ff3249187230ea0bcdcdfd4120f9))
+
 ## [1.59.0](https://github.com/Santi-49/Facefinder/compare/v1.58.0...v1.59.0) (2026-12-31)
 
 
