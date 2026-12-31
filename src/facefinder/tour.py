@@ -69,6 +69,15 @@ def _bar(here: str = "", numbers: bool = False) -> str:
     )
 
 
+def _foot(*parts: str) -> str:
+    """What a page says and does, below its photos and above the parts of the program."""
+    return f'<div class="t-caption">{"".join(parts)}</div>'
+
+
+def _wall(*parts: str) -> str:
+    return f'<div class="t-wall">{"".join(parts)}</div>'
+
+
 def _row(*parts: str, style: str = "") -> str:
     return f'<div class="row" style="{style}">{"".join(parts)}</div>'
 
@@ -76,16 +85,16 @@ def _row(*parts: str, style: str = "") -> str:
 YEARS = "".join(
     f'<i style="height:{h}%"></i>' for h in (30, 12, 34, 60, 38, 46, 90, 72, 24, 55, 40)
 )
-PHOTOS = _row(*map(_photo, ("snow", "garden", "beach")), style="margin-top:14px")
+PHOTOS = _wall(*map(_photo, ("snow", "garden", "beach", "snow")))
 VALUE = f'<span class="mute">{{}} {icon("down")}</span>'
 
 TICK = icon("check")
 
 SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
     (
-        "La barra de arriba",
+        "La barra de abajo",
         "Está en todas las páginas.",
-        _bar("Fotos", numbers=True) + "<h1>¿A quién buscas?</h1>" + PHOTOS,
+        PHOTOS + _bar("Fotos", numbers=True),
         (
             ("Volver", "A la página anterior, donde la dejaste."),
             ("Las seis partes", "Buscar, poner nombres, los viajes, el mapa, la tele y tus carpetas."),
@@ -97,67 +106,60 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
     (
         "Fotos",
         "Para encontrar cualquier foto.",
-        _bar("Fotos")
-        + _field("Busca: nieve, Nochebuena 2023, un nombre…", 1, f'<span class="push" data-t="2">{icon("camera")}</span>')
-        + _row(
-            "<h1>¿A quién buscas?</h1>",
-            f'<span class="btn push" data-t="3"><span class="label">{icon("order")} Más recientes</span></span>',
-            _btn("", 4, "only", "filter"),
-            style="margin-top:22px",
+        _wall(
+            _photo("snow", '<span class="t-check" data-t="2"></span>').replace("<div", '<div data-t="1"', 1),
+            *map(_photo, ("garden", "beach", "snow", "beach", "snow", "beach", "garden")),
         )
-        + _row(_fold("Los de casa", 4, 5), _fold("Primos", 6), _fold("Los demás", 20), style="margin-top:16px")
-        + f'<div class="t-years" data-t="6">{YEARS}</div>'
-        + _row(_switch("Con personas|Todas", 7), style="margin-top:14px")
-        + _row(
-            _photo("snow", '<span class="t-check" data-t="9"></span>').replace("<div", '<div data-t="8"', 1),
-            _photo("garden"),
-            _photo("beach"),
-            style="margin-top:14px",
-        ),
+        + _foot(
+            f'<div class="t-years" data-t="3">{YEARS}</div>',
+            _field("Nieve, Nochebuena…", 4, f'<span class="push" data-t="5">{icon("camera")}</span>', "270px"),
+            "<h2>¿A quién buscas?</h2>",
+            _face(1, "Ana", 6), _face(2, "Luis"), _face(3, "Marta"),
+            f'<span class="btn push" data-t="7">Ver a todos {icon("down")}</span>',
+            _btn("", 8, "only", "filter"),
+        )
+        + _bar("Fotos"),
         (
-            ("Buscar", "Escribe un nombre, un sitio, un año o lo que se ve en la foto. O todo junto: «Ana nieve 2015»."),
-            ("La cámara", "Busca a alguien a partir de una foto suya."),
-            ("El orden", "Las más recientes o las más antiguas primero."),
-            ("Filtros", "Solo fotos o vídeos, un mes, la edad que tenían, o que no salga nadie más."),
-            ("Las personas", "Abre un grupo y toca las caras. Con varias, salen las fotos donde están juntas."),
-            ("Los años", "Toca uno, o arrastra para elegir varios."),
-            ("Con personas o todas", "«Todas» incluye los paisajes y las fotos sin caras."),
             ("Una foto", "Tócala para verla grande."),
             ("El círculo", "Marca varias fotos. Abajo salen las opciones: ponerlas en la tele, copiarlas a una carpeta, no sacarlas en la tele o pasarlas a un viaje."),
+            ("Los años", "Cada barra es un año. Toca una, o arrastra para elegir varias. La oscura es la de las fotos que estás viendo."),
+            ("Buscar", "Escribe un nombre, un sitio, un año o lo que se ve en la foto. O todo junto: «Ana nieve 2015»."),
+            ("La cámara", "Busca a alguien a partir de una foto suya."),
+            ("Las personas", "Toca una cara. Con varias, salen las fotos donde están juntas."),
+            ("Ver a todos", "Todas las personas, en sus grupos."),
+            ("Filtros", "El orden, solo fotos o vídeos, un mes, la edad que tenían, o que no salga nadie más. «Todas» incluye los paisajes y las fotos sin caras."),
         ),
     ),
     (
         "Una foto abierta",
         "Con las flechas del teclado también pasas de una a otra.",
-        '<div class="t-dark"><div>'
+        '<div class="t-dark">'
         + _photo(
             "beach",
             '<span class="t-box" data-t="2"></span>'
-            f'<span class="t-side" data-t="1">{icon("right")}</span>',
-            "width:100%;aspect-ratio:4/3",
+            f'<span class="t-side" data-t="1">{icon("right")}</span>' + _btn("", 9, "only", "close"),
+            "width:62%;margin:0 auto;aspect-ratio:4/3",
         )
-        + "</div><aside>"
-        + _btn("", 9, "only", "close")
-        + "<h2>Quién sale</h2>"
-        + _row(_face(1), "<b>Ana</b>")
-        + _row(_face(2), "<b>Luis</b>")
-        + "<h2>Esta foto</h2>"
-        + _btn("Poner en la cola de la tele", 3, "", "queue")
-        + _btn("No sacar en la tele", 4, "", "eye-off")
-        + _btn("Pasar a un viaje", 5, "", "trip")
-        + "<h2>Archivo</h2>"
-        + _btn("Mostrar en la carpeta", 6, "", "folder")
-        + "<h2>Dónde está</h2>"
-        + f'<p class="mute" data-t="7">{icon("cloud")} En el otro ordenador</p>'
-        + _btn("Guardar una copia aquí", 8, "", "download")
-        + "</aside></div>",
+        + _row(
+            "<div><h2>3 de agosto de 2016</h2><small>Pals</small></div>",
+            _face(1), "<b>Ana</b>", _face(2), "<b>Luis</b>",
+            f'<span class="mute push" data-t="7">En el otro ordenador {icon("cloud")}</span>',
+            _btn("Guardar una copia aquí", 8, "", "download"),
+        )
+        + _row(
+            _btn("Poner en la cola de la tele", 3, "main push", "queue"),
+            _btn("No sacar en la tele", 4, "", "eye-off"),
+            _btn("Pasar a un viaje", 5, "", "trip"),
+            _btn("", 6, "only", "more"),
+        )
+        + "</div>",
         (
             ("Las flechas", "La foto anterior y la siguiente."),
             ("Una cara", "Tócala, en la foto o en la lista, para decir quién es o corregirlo."),
             ("Poner en la cola de la tele", "Sale en la tele después de la que se ve ahora."),
             ("No sacar en la tele", "No vuelve a salir allí. La foto no se borra."),
             ("Pasar a un viaje", "La añade a un viaje, o crea uno con ella."),
-            ("Mostrar en la carpeta", "Abre la carpeta donde está el archivo."),
+            ("Los tres puntos", "Abrirla con el reproductor, o ver en qué carpeta está."),
             ("La nube", "La foto está en otro ordenador de la casa. Tachada, ahora no está conectado."),
             ("Guardar una copia aquí", "Trae la foto entera a este ordenador."),
             ("Cerrar", "Vuelve a la lista. También con Esc."),
@@ -166,150 +168,146 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
     (
         "Personas",
         "Facefinder junta las caras que se parecen. Tú dices quién es cada una.",
-        _bar("Personas")
-        + _row("<h1>Personas</h1>", _btn("", 1, "only push", "more"))
-        + _field("Busca a alguien", 2, width="40%")
-        + _row(_fold("Los de casa", 4, 3), _fold("Primos", 6), _fold("Los demás", 20), style="margin-top:16px")
+        '<div class="row t-cards" data-t="1"><div><h2>Los de casa</h2>'
+        + _row(_face(1, "Ana"), _face(2, "Luis"), _face(3, "Marta"), _face(4, "Pablo"))
+        + "</div><div><h2>Primos</h2>" + _row(_face(2, "Eva"), _face(3, "Marc")) + "</div></div>"
         + "<h2>13 personas por nombrar</h2>"
         + '<div class="row t-cards">'
         + "<div>" + _row(*(_face(3) for _ in range(4)))
-        + '<span class="t-input" data-t="4">¿Quién es?</span>'
-        + _row("<small>24 fotos</small>", '<b class="push" data-t="5">No me interesa</b>') + "</div>"
+        + '<span class="t-input" data-t="2">¿Quién es?</span>'
+        + _row("<small>24 fotos</small>", '<b class="push" data-t="3">No me interesa</b>') + "</div>"
         + "<div>" + _row(*(_face(4) for _ in range(4)))
         + '<span class="t-input">¿Quién es?</span>'
-        + _row("<small>19 fotos</small>", '<b class="push">No me interesa</b>') + "</div></div>",
+        + _row("<small>19 fotos</small>", '<b class="push">No me interesa</b>') + "</div></div>"
+        + _foot(
+            "<h2>Personas</h2>", _field("Busca a alguien", 4, width="250px"),
+            _btn("Poner nombres", 5, "main push"), _btn("", 6, "only", "more"),
+        )
+        + _bar("Personas"),
         (
-            ("Los tres puntos", "Crear un grupo, como «Primos», y ordenarlos. Al lado, «Poner nombres» baja a los que faltan."),
-            ("Buscar", "Encuentra a alguien por su nombre."),
-            ("Los grupos", "Ábrelos para ver a su gente. Toca una cara para ir a su página, o usa el botón derecho para cambiarla de grupo."),
+            ("Los grupos", "Toca una cara para ir a su página, o usa el botón derecho para cambiarla de grupo."),
             ("¿Quién es?", "Escribe el nombre. Si ya existe, se unen. Empieza por la familia: cada nombre ayuda con los demás."),
             ("No me interesa", "Para desconocidos. Deja de preguntarte por esa cara."),
+            ("Buscar", "Encuentra a alguien por su nombre."),
+            ("Poner nombres", "Baja a los que faltan."),
+            ("Los tres puntos", "Crear un grupo, como «Primos», y ordenarlos."),
         ),
     ),
     (
         "Una persona",
         "Todas sus caras, para revisarlas.",
-        _bar("Personas")
-        + _row(
-            _face(1, "", 1).replace("t-who", "t-who large"),
-            '<h1 data-t="2">Ana</h1>',
-            _btn("Ver sus fotos", 3, "main push"),
-            _btn("", 4, "only", "more"),
-        )
-        + _row(*(_face(1, year) for year in ("2008", "2012", "2016", "2020")), style="margin-top:20px")
+        _row(*(_face(1, year) for year in ("2008", "2010", "2012", "2014", "2016", "2018", "2020")))
         + _row(
             "<span>Toca las caras que no sean de Ana.</span>",
-            _switch("Por año|Las dudosas primero", 5).replace("t-switch", "t-switch push"),
+            _switch("Por año|Las dudosas primero", 1).replace("t-switch", "t-switch push"),
             style="margin-top:20px",
         )
-        + _row(_face(1), _face(1), _face(2, "", 6), _face(1), _face(1), style="margin-top:14px"),
+        + _row(_face(1), _face(1), _face(2, "", 2), _face(1), _face(1), style="margin-top:14px")
+        + _foot(
+            _face(1, "", 3), '<h2 data-t="4">Ana</h2>',
+            _btn("Ver sus fotos", 5, "main push"), _btn("", 6, "only", "more"),
+        )
+        + _bar("Personas"),
         (
+            ("Las dudosas primero", "Pone delante las caras en las que puede haberse equivocado."),
+            ("Una cara que no es suya", "Tócala y di de quién es. Lo que dices tú no lo cambia nunca."),
             ("La portada", "Elige la cara que la representa."),
             ("El nombre", "Púlsalo para cambiarlo. Al lado se pone la fecha de nacimiento, y las fotos dicen qué edad tenía."),
             ("Ver sus fotos", "Todas las fotos donde sale."),
             ("Los tres puntos", "Unirla con otra que es la misma, cambiarla de grupo u ocultarla."),
-            ("Las dudosas primero", "Pone delante las caras en las que puede haberse equivocado."),
-            ("Una cara que no es suya", "Tócala y di de quién es. Lo que dices tú no lo cambia nunca."),
         ),
     ),
     (
         "Viajes",
         "Salen solos, por la fecha y el sitio de las fotos.",
-        _bar("Viajes")
-        + _field("Busca: nieve, Roma, 2019, un nombre…", 1)
-        + _row(
-            "<h1>Viajes</h1>",
-            _switch("Por años|Los más importantes", 2),
-            _btn("Crear un viaje", 3, "push"),
-            style="margin-top:22px",
+        _wall(
+            '<div data-t="1">' + _photo("snow") + "<b>La Molina con Primos</b><small>28 al 31 de diciembre de 2018</small></div>",
+            "<div>" + _photo("beach") + "<b>Playa de Pals</b><small>3 al 9 de agosto de 2016</small></div>",
+            "<div>" + _photo("garden") + "<b>Olot</b><small>12 al 14 de mayo de 2015</small></div>",
+        ).replace("t-wall", "t-wall three")
+        + _foot(
+            "<h2>Viajes</h2>", _field("Nieve, Roma, 2019…", 2, width="230px"),
+            _switch("Por años|Los más importantes", 3), _btn("Quién fue", 4),
+            '<span class="chip" data-t="5">Nieve</span><span class="chip">Playa</span>',
+            _btn("Crear un viaje", 6, "push"),
         )
-        + _row(_btn("Quién fue", 4), '<span class="chip" data-t="5">Nieve</span><span class="chip">Playa</span>', style="margin-top:16px")
-        + '<h2>2018</h2><div class="row">'
-        + '<div data-t="6">' + _photo("snow") + "<b>La Molina con Primos</b></div>"
-        + "<div>" + _photo("beach") + "<b>Playa de Pals</b></div></div>",
+        + _bar("Viajes"),
         (
+            ("Un viaje", "Ábrelo para ver sus fotos día a día."),
             ("Buscar", "Por sitio, año, persona o lo que se ve."),
             ("Por años o los más importantes", "Los importantes son los de más días y más fotos."),
-            ("Crear un viaje", "Con las fechas que tú digas."),
             ("Quién fue", "Solo los viajes donde estaban esas personas."),
             ("Las etiquetas", "Solo los de un tipo, como nieve o playa."),
-            ("Un viaje", "Ábrelo para ver sus fotos día a día."),
+            ("Crear un viaje", "Con las fechas que tú digas."),
         ),
     ),
     (
         "Un viaje",
         "Sus fotos, por días.",
-        _bar("Viajes")
-        + _row(
-            "<h1>La Molina con Primos</h1>",
-            _btn("Cambiar el nombre", 1, "plain push"),
-            _btn("Poner en la cola de la tele", 2, "main", "queue"),
-            _btn("", 3, "only", "more"),
+        _wall(_photo("snow", "", "width:100%;aspect-ratio:3/1")).replace("t-wall", "t-wall one") + PHOTOS
+        + _foot(
+            "<div><h2>La Molina con Primos</h2><small>28 al 31 de diciembre de 2018, 84 fotos</small></div>",
+            _face(1, "Ana", 1), _face(2, "Luis"), _face(3, "Marta"), _face(4, "Pablo"),
+            '<span class="chip">Nieve</span>', _btn("Cambiar etiquetas", 2, "plain"),
+            _btn("Poner en la cola de la tele", 3, "main push", "queue"), _btn("", 4, "only", "more"),
         )
-        + _row('<span class="chip">Viaje</span><span class="chip">Nieve</span>', _btn("Cambiar etiquetas", 4, "plain"), style="margin-top:14px")
-        + _row(_face(1, "Ana", 5), _face(2, "Luis"), _face(3, "Marta"), _face(4, "Pablo"), style="margin-top:14px")
-        + "<h2>28 de diciembre</h2>" + PHOTOS,
+        + _bar("Viajes"),
         (
-            ("Cambiar el nombre", "El que tú quieras, con las fechas igual."),
-            ("Poner en la cola de la tele", "Enseña el viaje en la tele, foto a foto."),
-            ("Los tres puntos", "Dejar solo este viaje en el salvapantallas, copiarlo a una carpeta o a un disco, o decir que no es un viaje."),
-            ("Cambiar etiquetas", "Para encontrarlo después por tipo."),
             ("Quién fue", "Toca una cara para ir a su página."),
+            ("Cambiar etiquetas", "Para encontrarlo después por tipo."),
+            ("Poner en la cola de la tele", "Enseña el viaje en la tele, foto a foto."),
+            ("Los tres puntos", "Cambiarle el nombre, dejar solo este viaje en el salvapantallas, copiarlo a una carpeta o a un disco, o decir que no es un viaje."),
         ),
     ),
     (
         "Mapa",
         "Las fotos que guardan dónde se hicieron, como casi todas las del móvil.",
-        _bar("Mapa")
-        + _row("<h1>Mapa</h1>", _field("Ir a un lugar", 1, width="26%").replace("t-field", "t-field push"))
-        + '<div class="t-map"><span class="t-zoom" data-t="2">+<br>&minus;</span>'
-        + '<span class="t-pin" style="left:62%;top:30%" data-t="3">' + _photo("snow") + "<em>12</em></span>"
+        '<div class="t-map"><span class="t-zoom" data-t="1">+<br>&minus;</span>'
+        + '<span class="t-pin" style="left:62%;top:30%" data-t="2">' + _photo("snow") + "<em>12</em></span>"
         + '<span class="t-pin" style="left:36%;top:52%">' + _photo("beach") + "<em>48</em></span></div>"
-        + '<h2 data-t="4" style="width:max-content">En esta zona</h2>' + PHOTOS,
+        + _foot("<h2>Mapa</h2>", _field("Ir a un lugar", 3, width="240px"), '<h2 data-t="4">En esta zona</h2>')
+        + PHOTOS.replace("t-wall", "t-wall reel")
+        + _bar("Mapa"),
         (
-            ("Ir a un lugar", "Escribe una ciudad y el mapa va allí."),
             ("Acercar y alejar", "También con la rueda del ratón."),
             ("Un montón de fotos", "El número dice cuántas hay. Púlsalo para acercarte."),
+            ("Ir a un lugar", "Escribe una ciudad y el mapa va allí."),
             ("En esta zona", "Debajo salen las fotos de lo que se ve en el mapa."),
         ),
     ),
     (
         "Salvapantallas",
         "Lo que está saliendo en la tele, y lo que viene.",
-        _bar("Salvapantallas")
-        + '<div class="t-two"><div>'
+        '<div class="t-two">'
         + _photo("beach", f'<span class="t-away" data-t="1">{icon("close")}</span>', "width:100%;aspect-ratio:16/9")
+        + "<div><b>A continuación</b>"
+        + '<div class="t-next" data-t="2">' + "".join(map(_photo, ("snow", "garden", "snow"))) + "</div></div></div>"
         + _row(
-            "<b>Agosto de 2016</b>",
-            _btn("", 2, "only push", "save"),
-            _btn("", 3, "only", "previous"),
-            _btn("", 4, "only", "pause"),
-            _btn("", 0, "only", "next"),
-            _btn("Poner en la tele", 5, "main"),
-            style="margin-top:14px",
+            '<span class="t-qr" data-t="3"></span>', "<b>Desde el móvil</b>",
+            _btn("Apagar el salvapantallas", 4, "push", "power"),
         )
-        + "<h1 style='margin-top:26px'>Quién sale</h1>"
-        + _row('<span class="mute">Salen los de casa.</span>', _btn("Invitados", 7, "main"), style="margin-top:10px")
-        + "</div><div><h2 style='margin-top:0'>A continuación</h2>"
-        + '<div class="t-next" data-t="6">' + "".join(map(_photo, ("snow", "garden", "beach", "snow"))) + "</div>"
-        + _row('<span class="t-qr" data-t="8"></span>', "<b>Desde el móvil</b>", style="margin-top:26px")
-        + _btn("Apagar el salvapantallas", 9, "", "power")
-        + "</div></div>",
+        + _foot(
+            "<b>Agosto de 2016</b>",
+            _btn("", 5, "only", "save"), _btn("", 6, "only", "previous"),
+            _btn("", 7, "only main", "pause"), _btn("", 0, "only", "next"),
+            _btn("Poner en la tele", 8, "main"), _btn("Invitados", 9, "main push"),
+        )
+        + _bar("Salvapantallas"),
         (
             ("La cruz", "Quita esta foto de la tele y no vuelve a salir allí. Se puede deshacer."),
+            ("A continuación", "Las siguientes fotos. Con la cruz quitas una antes de que salga."),
+            ("El código", "Escanéalo para manejar todo esto desde el móvil, con el wifi de casa."),
+            ("Apagar el salvapantallas", "La tele vuelve a lo suyo hasta que lo enciendas."),
             ("Guardar", "La aparta para dársela a los invitados."),
             ("Anterior y siguiente", "Cambian la foto en la tele."),
             ("Pausa", "Deja quieta la foto que se ve."),
             ("Poner en la tele", "Las fotos salen ya, sin esperar a que la tele esté sin usar."),
-            ("A continuación", "Las siguientes fotos. Con la cruz quitas una antes de que salga."),
             ("Invitados", "Di quién viene y solo salen fotos suyas."),
-            ("El código", "Escanéalo para manejar todo esto desde el móvil, con el wifi de casa."),
-            ("Apagar el salvapantallas", "La tele vuelve a lo suyo hasta que lo enciendas."),
         ),
     ),
     (
         "Los ajustes de la tele",
-        "Debajo, en Salvapantallas. Cada línea se abre al pulsarla y se guarda sola.",
+        "En Salvapantallas, más abajo. Cada línea se abre al pulsarla y se guarda sola.",
         _bar("Salvapantallas")
         + "<h1>Ajustes</h1><h2>Quién y qué sale</h2>"
         + _line("Qué sale", VALUE.format("Con personas"), 1)
@@ -388,7 +386,7 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
         "En un móvil, una tableta u otro ordenador, con el código de la tele. Enseña lo mismo que ella.",
         '<div class="t-mobile">'
         + _photo("beach", "", "width:100%;height:100%")
-        + '<span class="btn" style="left:20px;bottom:20px" data-t="1">Ver y descargar fotos</span>'
+        + '<span class="btn" style="left:20px;bottom:24px" data-t="1">Ver y descargar fotos</span>'
         + '<span class="btn" style="left:260px;bottom:20px" data-t="2">Volver a la tele</span>'
         + f'<span class="t-tool" style="right:200px" data-t="3">{icon("pause")}</span>'
         + f'<span class="t-tool" style="right:140px" data-t="4">{icon("download")}</span>'
@@ -474,7 +472,7 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
     ),
     (
         "Ajustes",
-        "Con la rueda de arriba a la derecha.",
+        "Con la rueda de abajo a la derecha.",
         _bar()
         + "<h1>Ajustes</h1><h2>Este ordenador</h2>"
         + '<span class="t-input" data-t="1">El del salón</span>'

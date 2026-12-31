@@ -43,7 +43,7 @@ PARTS = (
     ("Buscar una foto", (
         "En «Fotos», toca a una persona o escribe lo que buscas: un nombre, un sitio o lo que se"
         " ve, como «nieve» o «perro».",
-        "Si eliges a varias personas, salen las fotos donde están juntas. Con las barras de arriba"
+        "Si eliges a varias personas, salen las fotos donde están juntas. Con las barras de debajo"
         " eliges los años.",
         "Con el botón de la cámara buscas a alguien a partir de una foto suya.",
     )),
