@@ -1,0 +1,16 @@
+name: Firewall
+on: push
+jobs:
+  look:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          $d = "$env:LOCALAPPDATA\Programs\Facefinder"; mkdir $d | Out-Null
+          Copy-Item (Get-Command python).Source "$d\Facefinder.exe"
+          New-NetFirewallRule -DisplayName facefinder.exe -Direction Inbound -Action Block -Program "$d\facefinder.exe".ToLower() | Out-Null
+          New-NetFirewallRule -DisplayName otro -Direction Inbound -Action Block -Program "C:\otro.exe" | Out-Null
+          foreach ($i in 1,2) { "" | cmd /c ".\a b.cmd" }
+          Get-NetFirewallRule | ? DisplayName -in facefinder.exe,otro,"Facefinder en casa" | ft DisplayName,Action,Enabled,Profile
+          netsh advfirewall firewall show rule name="Facefinder en casa" verbose
