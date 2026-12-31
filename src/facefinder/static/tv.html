@@ -25,68 +25,75 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 .text, #clock { transition: opacity .4s ease .5s, transform .35s ease; } .helped .text, .helped #clock { transform: translateY(-4.4vw); }
 .text span { display: block; } .text b { display: block; font-size: 1.35em; font-weight: 600; letter-spacing: -.01em; }
 #clock { position: absolute; right: 5vw; bottom: 3vw; font-size: 1.5em; font-weight: 600; text-shadow: 0 0 .5vw rgba(0,0,0,.6); }
-#note { z-index: 6; position: absolute; top: 3vw; left: 50%; transform: translateX(-50%); background: rgba(14,18,16,.88); padding: 1vw 1.8vw; border-radius: 1vw; font-size: .85em; white-space: nowrap; }
-#panel { z-index: 5; position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 2.4vw 5vw; background: #141a17; font-size: 1.85vw; }
-#panel h1 { font-size: 1.7em; font-weight: 600; letter-spacing: -.02em; margin: 0 0 .3em; }
-#keys { position: absolute; right: 5vw; top: 3.4vw; font-size: .9em; }
-#panel p { margin: 0; color: #a3b0a9; }
-#faces { display: flex; margin: .8vw -1vw .4vw; overflow: hidden; height: 13.6vw; }
-.face { flex: none; width: 10.4vw; margin: 0 .6vw; padding-top: .8vw; text-align: center; font-size: .82em; color: #b9c5bf; }
-.face img { display: block; width: 8vw; height: 8vw; margin: 0 auto .6vw; border-radius: 30%; object-fit: cover; border: .35vw solid transparent; padding: .25vw; }
-.many { box-sizing: border-box; width: 8vw; height: 8vw; margin: 0 auto .6vw; border-radius: 30%; background: #2f3b35 content-box; border: .35vw solid transparent; padding: .25vw; color: #fff; font-size: 3vw; font-weight: 600; line-height: 6.8vw; } .face.on .many { border-color: #62d3a4; }
-.face.on { color: #62d3a4; } .face.on img { border-color: #62d3a4; }
+#note { z-index: 6; position: absolute; top: 3vw; left: 50%; transform: translateX(-50%); background: #151718; padding: 1vw 1.8vw; border-radius: .5vw; font-size: .85em; white-space: nowrap; }
+/* What is opened comes up at the foot of the photo, which stays above, whole */
+.slide { transition: opacity .9s ease, height .35s ease; }
+html:not(.screen) .lower .slide { height: 25.6vw; } html:not(.screen) .taking .slide { height: 38vw; }
+.lower .text, .lower #clock, .taking .text, .taking #clock, .lower .half::after, .taking .half::after { visibility: hidden; }
+#panel { z-index: 5; position: absolute; left: 0; right: 0; bottom: 0; height: 30.65vw; box-sizing: border-box; padding: 1.5vw 5vw 0; background: #151718; font-size: 1.75vw; }
+#panel p { margin: 0; color: #b0b6ba; }
+#asks { position: absolute; left: 5vw; top: 2.4vw; width: 15vw; } #panel h1 { margin: 0 0 .3vw; font-size: 1.35em; font-weight: 600; letter-spacing: -.02em; } #who { font-size: .86em; line-height: 1.3; }
+#keys { position: absolute; left: 5vw; bottom: 2.7vw; font-size: .82em; }
+#faces { display: flex; height: 11.4vw; margin: 0 16vw 0 16vw; overflow: hidden; }
+.face { flex: none; box-sizing: border-box; width: 7.2vw; padding: .6vw .2vw 0; border-radius: .5vw; text-align: center; font-size: .82em; line-height: 1.15; color: #c9ced1; }
+.face img, .many { display: block; box-sizing: border-box; width: 5.8vw; height: 5.8vw; margin: 0 auto .4vw; border-radius: 50%; border: .3vw solid transparent; padding: .25vw; } .face img { object-fit: cover; }
+.many { background: #34393c content-box; color: #fff; font-size: 2.2vw; font-weight: 600; line-height: 4.7vw; }
+.face.on { color: #fff; font-weight: 600; } .face.on img, .face.on .many { border-color: #fff; }
 /* From the sofa, where one is has to be clear: it is the only thing with a light background */
-.face.here { background: #edf2ef; border-radius: 1vw; color: #18211d; } .face.here.on { color: #08734f; } .face.here .many { color: #fff; } .face.here img { border-color: #edf2ef; } .face.here.on img, .face.here.on .many { border-color: #08734f; }
-#rows { width: 52vw; }
-.option { display: flex; justify-content: space-between; padding: .55vw 1.2vw; margin: 0 -1.2vw; border-radius: .8vw; }
-.option span { color: #a3b0a9; } .option.here { background: #edf2ef; color: #18211d; } .option.here span { color: #08734f; }
+.face.here { background: #eceeef; color: #17191b; } .face.here .many { color: #fff; } .face.here.on img, .face.here.on .many { border-color: #17191b; }
+#rows { height: 12.4vw; margin: .5vw 17vw 0 -1vw; column-count: 2; column-gap: 1vw; column-fill: auto; }
+.option { display: flex; justify-content: space-between; padding: .43vw 1vw; border-radius: .5vw; break-inside: avoid; white-space: nowrap; }
+.option span { color: #b0b6ba; } .option.here { background: #eceeef; color: #17191b; } .option.here span { color: #17191b; font-weight: 600; }
 .option.turns.here span::before { content: '\2039\00a0\00a0'; } .option.turns.here span::after { content: '\00a0\00a0\203a'; }
-#codes { position: absolute; right: 5vw; bottom: 3.4vw; width: 15vw; text-align: center; font-size: .9em; line-height: 1.25; }
-#codes div { width: 15vw; } #codes img { display: block; width: 15vw; height: 15vw; margin-bottom: .8vw; border-radius: .8vw; } #codes b { display: block; font-weight: 600; }
+#codes { position: absolute; right: 5vw; top: 2.4vw; width: 14vw; font-size: .86em; line-height: 1.25; }
+#codes img { display: block; width: 14vw; height: 14vw; margin-bottom: .8vw; border-radius: .5vw; background: #fff; } #codes b { display: block; font-weight: 600; }
 /* How the remote is used, one thing at a time */
-#lesson { z-index: 7; position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 4vw 6vw; background: #141a17; font-size: 1.85vw; }
-#lesson h1 { margin: 2.4vw 0 .5vw; font-size: 1.9em; font-weight: 600; letter-spacing: -.02em; } #lesson p { width: 78vw; margin: 0; color: #c3cec8; font-size: 1.15em; line-height: 1.35; }
-#lesson .scene { display: flex; align-items: center; height: 27vw; } #lesson .foot { position: absolute; left: 6vw; right: 6vw; bottom: 3vw; display: flex; justify-content: space-between; color: #a3b0a9; }
-.remote { flex: none; width: 13vw; margin-right: 5vw; padding: 1.6vw 0 1.4vw; border-radius: 3vw; background: #252e29; text-align: center; }
-.remote div { display: flex; justify-content: center; } .remote i { display: block; box-sizing: border-box; width: 3.2vw; height: 3.2vw; margin: .2vw; border-radius: 1vw; background: #3a4741; color: #dfe7e2; font: 600 1.15vw/3.2vw "Familjen Grotesk", sans-serif; }
-.remote .wide { width: 6.6vw; margin: 1vw .3vw 0; } .remote i.on { background: #62d3a4; color: #10201a; animation: press 1.8s ease infinite; } .remote i.on.twice { animation: twice 2.2s ease infinite; }
+#lesson { z-index: 7; position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 3vw 5vw; background: linear-gradient(#000 0 36vw, #151718 36vw); font-size: 1.85vw; }
+#lesson h1 { margin: 5vw 0 .4vw; font-size: 1.5em; font-weight: 600; letter-spacing: -.02em; } #lesson p { width: 82vw; margin: 0; color: #c9ced1; line-height: 1.35; }
+#lesson .scene { display: flex; align-items: center; height: 30vw; } #lesson .foot { position: absolute; left: 5vw; right: 5vw; bottom: 2.8vw; display: flex; justify-content: space-between; color: #b0b6ba; font-size: .9em; }
+.remote { flex: none; width: 13vw; margin-right: 9vw; padding: 1.6vw 0 1.4vw; border-radius: 1.6vw; background: #24282a; text-align: center; }
+.remote div { display: flex; justify-content: center; } .remote i { display: block; box-sizing: border-box; width: 3.2vw; height: 3.2vw; margin: .2vw; border-radius: .6vw; background: #3b4144; color: #eceeef; font: 600 1.15vw/3.2vw "Familjen Grotesk", sans-serif; }
+.remote .wide { width: 6.6vw; margin: 1vw .3vw 0; } .remote i.on { background: #fff; color: #17191b; animation: press 1.8s ease infinite; } .remote i.on.twice { animation: twice 2.2s ease infinite; }
 @keyframes press { 0%, 45%, 100% { transform: none; } 20% { transform: scale(.82); } } @keyframes twice { 0%, 16%, 34%, 100% { transform: none; } 8%, 25% { transform: scale(.8); } }
-.set { position: relative; width: 46vw; height: 25.9vw; overflow: hidden; border-radius: 1vw; background: linear-gradient(#8fc1d8 0 46%, #3f7f9a 46% 62%, #d9c49a 62%); font-size: 1.5vw; box-shadow: 0 0 0 .5vw #050706; }
-.set.snow { background: linear-gradient(#a9c4dc 0 40%, #e9eff3 40%); } .set.sheet { background: #1b231f; padding: 1.8vw 2.2vw; box-sizing: border-box; }
+.set { position: relative; width: 53vw; height: 29.8vw; overflow: hidden; border-radius: .4vw; background: linear-gradient(#8fc1d8 0 46%, #3f7f9a 46% 62%, #d9c49a 62%); font-size: 1.5vw; box-shadow: 0 0 0 .3vw #34393c; }
+.set.snow { background: linear-gradient(#a9c4dc 0 40%, #e9eff3 40%); } .set .low, .set .card { position: absolute; left: 0; right: 0; bottom: 0; padding: 1.2vw 2vw; background: #151718; }
 .set .place { position: absolute; left: 0; right: 0; bottom: 0; padding: 3vw 1.6vw 1.4vw; background: linear-gradient(transparent, rgba(0,0,0,.6)); text-shadow: 0 0 .5vw rgba(0,0,0,.6); } .set .place b { display: block; font-size: 1.2em; font-weight: 600; }
-.set .says { position: absolute; top: 1.4vw; left: 50%; transform: translateX(-50%); padding: .6vw 1.2vw; border-radius: .7vw; background: rgba(14,18,16,.9); white-space: nowrap; }
-.set .card { position: absolute; top: 1.4vw; right: 1.4vw; display: flex; align-items: center; padding: 1vw; border-radius: .9vw; background: rgba(14,18,16,.9); } .set .card svg { width: 7vw; height: 7vw; margin-right: 1vw; background: #fff; border-radius: .4vw; }
-.set .people { display: flex; margin: 1vw 0; } .set .people div { width: 5.4vw; margin-right: 1vw; padding: .5vw; border-radius: .8vw; text-align: center; color: #a3b0a9; font-size: .8em; } .set .people span { display: block; height: 4.4vw; margin-bottom: .4vw; border: .25vw solid transparent; border-radius: 30%; background: #3a4741; }
-.set .people .on { color: #62d3a4; } .set .people .on span { border-color: #62d3a4; } .set .people .here { background: #edf2ef; color: #18211d; }
-.set .menu { padding: .5vw 1vw; border-radius: .6vw; display: flex; justify-content: space-between; } .set .menu.here { background: #edf2ef; color: #18211d; }
-#take { z-index: 4; position: absolute; right: 3.2vw; top: 3.2vw; display: flex; align-items: center; background: rgba(14,18,16,.9); border-radius: 1.2vw; padding: 1.5vw; }
-#take img { width: 17vw; height: 17vw; border-radius: .7vw; margin-right: 1.4vw; } #take p { width: 20vw; margin: 0; color: #a3b0a9; } #take b { display: block; color: #fff; font-size: 1.15em; font-weight: 600; margin-bottom: .3vw; }
-#take i { width: 5vw; font-style: normal; font-size: 2em; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.set .says { position: absolute; top: 1.4vw; left: 50%; transform: translateX(-50%); padding: .6vw 1.2vw; border-radius: .5vw; background: #151718; white-space: nowrap; }
+.set .card { display: flex; align-items: center; } .set .card svg { width: 7vw; height: 7vw; margin-right: 1vw; background: #fff; border-radius: .4vw; }
+.set .people { display: flex; margin: 1vw 0; } .set .people div { width: 5.4vw; margin-right: 1vw; padding: .5vw; border-radius: .4vw; text-align: center; color: #c9ced1; font-size: .8em; } .set .people span { display: block; width: 4.4vw; height: 4.4vw; margin: 0 auto; margin-bottom: .4vw; border: .25vw solid transparent; border-radius: 50%; background: #3b4144; }
+.set .people .on { color: #fff; } .set .people .on span { border-color: #fff; } .set .people .here { background: #eceeef; color: #17191b; }
+.set .menu { padding: .5vw 1vw; border-radius: .6vw; display: flex; justify-content: space-between; } .set .menu.here { background: #eceeef; color: #17191b; }
+#take { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; box-sizing: border-box; height: 18.25vw; display: flex; align-items: center; padding: 0 5vw 1vw; background: #151718; }
+#take img { width: 14vw; height: 14vw; border-radius: .5vw; margin-right: 2.4vw; background: #fff; } #take p { flex: 1; margin: 0; color: #c9ced1; } #take b { display: block; color: #fff; font-size: 1.35em; font-weight: 600; margin-bottom: .3vw; }
+#take i { font-style: normal; font-size: 3em; font-weight: 600; font-variant-numeric: tabular-nums; } .screen #take { bottom: auto; top: 0; }
 .option svg { width: 1.15em; height: 1.15em; margin-right: .5em; vertical-align: -.2em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-#wait { position: absolute; top: 50%; left: 0; right: 0; transform: translateY(-50%); text-align: center; color: #a3b0a9; }
-#help { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; flex-wrap: wrap; padding: 1.4vw 2vw; background: rgba(14,18,16,.94); font-size: .7em; transform: translateY(100%); transition: transform .35s ease; } #help.on { transform: none; }
-#help div { display: flex; align-items: center; margin: .4vw .85vw; } #help i { box-sizing: border-box; min-width: 2.7vw; height: 2.7vw; padding: 0 .7vw; margin-right: .7vw; border-radius: 1.35vw; background: #2f3b35; color: #62d3a4; font: 600 .85em/2.7vw "Familjen Grotesk", sans-serif; text-align: center; }
+#wait { position: absolute; top: 50%; left: 0; right: 0; transform: translateY(-50%); text-align: center; color: #b0b6ba; }
+#help { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; flex-wrap: wrap; padding: 1.4vw 2vw; background: #151718; font-size: .7em; transform: translateY(100%); transition: transform .35s ease; } #help.on { transform: none; }
+#help div { display: flex; align-items: center; margin: .4vw .85vw; } #help i { box-sizing: border-box; min-width: 2.7vw; height: 2.7vw; padding: 0 .7vw; margin-right: .7vw; border-radius: .5vw; background: #34393c; color: #fff; font: 600 .85em/2.7vw "Familjen Grotesk", sans-serif; text-align: center; }
 #line { z-index: 3; position: absolute; left: 0; bottom: 0; width: 0; height: .28vw; background: rgba(255,255,255,.55); }
 #film { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; padding: 5vw 4vw 2vw; background: linear-gradient(transparent, rgba(0,0,0,.8) 45%); font-size: .85em; opacity: 0; transition: opacity .3s; pointer-events: none; } #film.on { opacity: 1; }
-#film div { display: flex; align-items: center; } #film b { font-weight: 600; } #film b, #film span { min-width: 7vw; } #film span { text-align: right; } #film u { flex: 1; height: .6vw; border-radius: .3vw; background: rgba(255,255,255,.3); overflow: hidden; } #film i { display: block; width: 0; height: 100%; background: #62d3a4; } #film p { margin: .8vw 0 0; color: #c3cec8; font-size: .8em; text-align: center; }
+#film div { display: flex; align-items: center; } #film b { font-weight: 600; } #film b, #film span { min-width: 7vw; } #film span { text-align: right; } #film u { flex: 1; height: .6vw; border-radius: .3vw; background: rgba(255,255,255,.3); overflow: hidden; } #film i { display: block; width: 0; height: 100%; background: #fff; } #film p { margin: .8vw 0 0; color: #d5d9db; font-size: .8em; text-align: center; }
 /* What says where and when it was does not stay for an hour */
 .film .text, .film .half::after { animation: leave 1s 8s forwards; } .moving .film .text { visibility: hidden; } @keyframes leave { to { opacity: 0; } } .screen #film { display: none; }
 #black { z-index: 5; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; opacity: 0; transition: opacity 2s; pointer-events: none; } #black.on { opacity: 1; }
 /* Below the words is the photo, for the menu of the phone to share it when it is held */
 .screen .text, .screen .half::after { pointer-events: none; }
 #low { z-index: 6; position: absolute; left: 0; right: 0; bottom: 24px; display: flex; flex-wrap: wrap; justify-content: center; pointer-events: none; transition: opacity .4s; }
-#low > * { pointer-events: auto; display: flex; align-items: center; box-sizing: border-box; margin: 5px; text-decoration: none; height: 48px; padding: 0 22px; border: 0; border-radius: 24px; background: #edf2ef; color: #18211d; font: 600 17px "Familjen Grotesk", sans-serif; white-space: nowrap; cursor: pointer; } #live { background: rgba(20, 26, 23, .8); color: #fff; }
+#low > * { pointer-events: auto; display: flex; align-items: center; box-sizing: border-box; margin: 5px; text-decoration: none; height: 48px; padding: 0 22px; border: 0; border-radius: 8px; background: #fbfcfc; color: #17191b; font: 600 17px "Familjen Grotesk", sans-serif; white-space: nowrap; cursor: pointer; } #live { background: rgba(21, 23, 24, .8); color: #fff; }
 #tools { z-index: 6; position: absolute; top: 20px; right: 20px; display: flex; transition: opacity .4s; }
-#tools > *, .side { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; margin-left: 10px; padding: 0; border: 0; border-radius: 50%; background: rgba(20, 26, 23, .8); color: #fff; cursor: pointer; }
-#tools > *:hover, .side:hover { background: rgba(60, 70, 65, .9); } #tools svg, .side svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#tools > *, .side { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; margin-left: 10px; padding: 0; border: 0; border-radius: 50%; background: rgba(21, 23, 24, .8); color: #fff; cursor: pointer; }
+#tools > *:hover, .side:hover { background: rgba(66, 72, 76, .9); } #tools svg, .side svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .side { z-index: 6; position: absolute; top: 50%; left: 20px; width: 60px; height: 60px; margin: -30px 0 0; transition: opacity .4s; } #after { left: auto; right: 20px; }
 .screen.idle #tools, .screen.idle .side, .screen.idle #low { opacity: 0; } .screen.idle #low > * { pointer-events: none; } .screen, .screen body { cursor: default; touch-action: none; } .closer .slide.on .text { visibility: hidden; } .closer body { cursor: grab; } .screen.idle, .screen.idle body { cursor: none; }
-#search.shut { position: relative; } #search.shut::after { content: ""; position: absolute; left: 7px; bottom: 7px; width: 16px; height: 16px; border-radius: 50%; background: #62d3a4 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 7.5h6v4H5zM6.2 7.5V6a1.8 1.8 0 0 1 3.6 0v1.5' fill='none' stroke='%2310261c' stroke-width='1.4'/%3E%3C/svg%3E"); }
-@media (max-width: 420px) { #tools { top: 14px; right: 12px; } #tools > * { width: 48px; height: 48px; margin-left: 7px; } }
-@media (max-width: 900px) { .screen #take { display: none; } #wait { padding: 0 32px; } .screen body { font-size: 18px; } #low { bottom: 96px; } }
-#finder { z-index: 8; position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; background: #1b211e; }
+#search.shut { position: relative; } #search.shut::after { content: ""; position: absolute; left: 7px; bottom: 7px; width: 16px; height: 16px; border-radius: 50%; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 7.5h6v4H5zM6.2 7.5V6a1.8 1.8 0 0 1 3.6 0v1.5' fill='none' stroke='%2317191b' stroke-width='1.4'/%3E%3C/svg%3E"); }
+/* In a phone or a computer the buttons are at the foot, as in the program */
+.screen #tools { top: auto; bottom: 20px; } .screen #clock { bottom: 88px; }
+@media (max-width: 900px) { .screen #tools { left: 0; right: 0; justify-content: center; } .screen .text, .screen #clock { bottom: 92px; } }
+@media (max-width: 420px) { #tools > * { width: 48px; height: 48px; margin-left: 7px; } }
+@media (max-width: 900px) { .screen #take { display: none; } #wait { padding: 0 32px; } .screen body { font-size: 18px; } #low { bottom: 172px; } }
+#finder { z-index: 8; position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; background: #151718; }
 #paused { z-index: 3; position: absolute; top: 3.2vw; left: 3.2vw; width: .7vw; height: 2.2vw; border: solid #fff; border-width: 0 .65vw; opacity: .85; filter: drop-shadow(0 0 .4vw rgba(0,0,0,.7)); }
-#hour { position: absolute; left: 3.2vw; bottom: 3vw; font-size: 2.2em; font-weight: 600; color: #6f7a74; }
+#hour { position: absolute; left: 3.2vw; bottom: 3vw; font-size: 2.2em; font-weight: 600; color: #787f83; }
 [hidden] { display: none !important; }
 </style>
 </head>
@@ -105,7 +112,7 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 <div id="line"></div>
 <div id="film"><div><b></b><u><i></i></u><span></span></div><p>&#9668; &#9658; 30 segundos&nbsp;&nbsp;&nbsp;&nbsp;OK pausa&nbsp;&nbsp;&nbsp;&nbsp;&#9660; Siguiente&nbsp;&nbsp;&nbsp;&nbsp;&#9650; Ajustes&nbsp;&nbsp;&nbsp;&nbsp;Atrás para salir</p></div>
 <div id="panel" hidden>
-  <h1>Quién sale</h1><p id="keys">Flechas para moverte, OK para elegir, Atrás para salir</p><p id="who"></p><div id="faces"></div><div id="rows"></div>
+  <div id="asks"><h1>Quién sale</h1><p id="who"></p></div><p id="keys">Flechas para moverte, OK para elegir, Atrás para salir</p><div id="faces"></div><div id="rows"></div>
   <div id="codes"><div><img id="ours" alt=""><b>Ajustes en el móvil</b><p>Con el wifi de casa</p></div>
   </div>
 </div>
@@ -685,12 +692,19 @@ function download() {
 
 let noting, counting, code = false;
 
+// The photo gets smaller, still whole, while there is something at its foot
+function makeRoom() {
+  document.body.classList.toggle('lower', !$('panel').hidden);
+  document.body.classList.toggle('taking', $('panel').hidden && !$('take').hidden);
+}
+
 // The code to take the photos home. It counts the seconds that are left, and goes away by itself
 function farewell(key, left) {
   if (key === code) return;
   code = key;
   clearInterval(counting);
   $('take').hidden = !code;
+  makeRoom();
   if (!code) return;
   $('note').hidden = true;
   $('take').querySelector('img').src = 'saver/guests.svg?' + code;
@@ -698,7 +712,7 @@ function farewell(key, left) {
   const count = () => {
     const seconds = Math.ceil((end - Date.now()) / 1000);
     $('take').querySelector('i').textContent = Math.max(0, seconds);
-    if (seconds <= 0) { clearInterval(counting); $('take').hidden = true; }
+    if (seconds <= 0) { clearInterval(counting); $('take').hidden = true; makeRoom(); }
   };
   count();
   counting = setInterval(count, 200);
@@ -850,6 +864,7 @@ function open() {
     $('ours').src = 'saver/qr.svg';
     $('note').hidden = true;
     $('panel').hidden = false;
+    makeRoom();
     draw();
   }).catch(() => note('El ordenador no está conectado.', 5));
 }
@@ -862,11 +877,11 @@ const menu = (here) => ['Años', 'Cada foto', 'Vídeos'].map((name, i) => '<div 
 const LESSONS = [
   ['Pasar de foto', 'left right', 'snow', SNOW, 'Izquierda vuelve a la anterior y derecha pasa a la siguiente. Si no tocas nada, cambian solas.'],
   ['Guardar una foto', 'ok', '', BEACH + '<div class="says">Guardada</div>', 'Pulsa OK cuando os guste una. Queda en Guardadas, para verla y descargarla desde el móvil. Con OK otra vez se quita.'],
-  ['Las fotos, en el móvil', 'ok twice', 'snow', SNOW + '<div class="card">' + SQUARES + 'Ver y descargar<br>las fotos</div>', 'Pulsa OK dos veces seguidas y sale un código durante diez segundos. Se escanea con la cámara del móvil, conectado al wifi de casa.'],
+  ['Las fotos, en el móvil', 'ok twice', 'snow', SNOW + '<div class="card">' + SQUARES + 'Ver y descargar las fotos</div>', 'Pulsa OK dos veces seguidas y sale un código durante diez segundos. Se escanea con la cámara del móvil, conectado al wifi de casa.'],
   ['Que una foto no vuelva a salir', 'down', '', BEACH + '<div class="says">Esta foto no volverá a salir</div>', 'Pulsa abajo. La foto no se borra, solo deja de salir aquí. Si ha sido sin querer, pulsa OK mientras se ve el aviso.'],
-  ['Abrir los ajustes', 'up', 'sheet', menu(-1), 'Pulsa arriba en cualquier foto. Los cambios se guardan solos.'],
-  ['Elegir quién sale', 'left right ok', 'sheet', 'Quién sale<div class="people"><div class="here"><span></span>Familia</div><div class="on"><span></span>Ana</div><div class="on"><span></span>Marc</div><div><span></span>Eva</div></div>', 'Está arriba del todo de los ajustes. Con OK abres un grupo y marcas a los invitados: desde entonces, en todas las fotos sale alguno de ellos.'],
-  ['Cambiar un ajuste', 'left right', 'sheet', menu(1), 'Baja hasta el que quieras y cámbialo con izquierda y derecha.'],
+  ['Abrir los ajustes', 'up', '', '<div class="low">' + menu(-1) + '</div>', 'Pulsa arriba en cualquier foto. Los cambios se guardan solos.'],
+  ['Elegir quién sale', 'left right ok', '', '<div class="low">Quién sale<div class="people"><div class="here"><span></span>Familia</div><div class="on"><span></span>Ana</div><div class="on"><span></span>Marc</div><div><span></span>Eva</div></div></div>', 'Es lo primero de los ajustes. Con OK abres un grupo y marcas a los invitados: desde entonces, en todas las fotos sale alguno de ellos.'],
+  ['Cambiar un ajuste', 'left right', 'snow', '<div class="low">' + menu(1) + '</div>', 'Baja hasta el que quieras y cámbialo con izquierda y derecha.'],
   ['Volver a la tele', 'back', '', BEACH, 'Atrás cierra lo que esté abierto y, desde una foto, vuelve a la tele. Las fotos salen otra vez solas cuando nadie la use.'],
 ];
 let lesson = 0;
@@ -885,7 +900,7 @@ function teach(number) {
 // The app calls this with the Back button: it tells whether there was something to close
 window.goBack = () => {
   if (!$('lesson').hidden) $('lesson').hidden = true;
-  else if (!$('panel').hidden) $('panel').hidden = true;
+  else if (!$('panel').hidden) { $('panel').hidden = true; makeRoom(); }
   else if (code) showCode(false);
   else return false;
   return true;
@@ -895,6 +910,7 @@ function change(step) {
   const [key, , values, more] = rows[row - 1];
   if (key === 'code') {
     $('panel').hidden = true;
+    makeRoom();
     showCode(!code);
     return;
   }

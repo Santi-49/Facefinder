@@ -7,27 +7,29 @@
 @font-face { font-family: "Familjen Grotesk"; src: url("familjen.woff2") format("woff2"); font-weight: 400 700; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #fff; }
 body, button { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
-.slide { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .9s ease; } .slide.on { opacity: 1; }
+.slide { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: hidden; opacity: 0; transition: opacity .9s ease, height .35s ease; } .slide.on { opacity: 1; }
 .slide img, .slide video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; }
 .slide .back { top: -8%; left: -8%; width: 116%; height: 116%; object-fit: cover; filter: blur(28px) brightness(.45); }
 .slide::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 24%; background: linear-gradient(transparent, rgba(0,0,0,.62)); }
 .slide p { position: absolute; z-index: 1; left: 5vw; bottom: 3vw; margin: 0; font-size: 1.35em; font-weight: 600; letter-spacing: -.01em; text-shadow: 0 0 .5vw rgba(0,0,0,.5); transition: transform .35s ease; }
 .slide small { display: block; font-size: .74em; font-weight: 500; letter-spacing: 0; } .helped .slide p { transform: translateY(-4.4vw); }
 #paused { z-index: 3; position: absolute; top: 3.2vw; left: 3.2vw; width: .7vw; height: 2.2vw; border: solid #fff; border-width: 0 .65vw; opacity: .85; } [hidden] { display: none !important; }
-#help { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; padding: 1.4vw 2vw; background: rgba(14,18,16,.94); font-size: .7em; transform: translateY(100%); transition: transform .35s ease; } .helped #help { transform: none; }
-#help div { display: flex; align-items: center; margin: .4vw .85vw; } #help i { box-sizing: border-box; min-width: 2.7vw; height: 2.7vw; padding: 0 .7vw; margin-right: .7vw; border-radius: 1.35vw; background: #2f3b35; color: #62d3a4; font: 600 .85em/2.7vw "Familjen Grotesk", sans-serif; text-align: center; }
-#who { position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; z-index: 5; padding: 2.4vw 5vw; background: #141a17; overflow: hidden; }
-#who h1 { margin: 0 0 .3em; font-size: 1.5em; font-weight: 600; letter-spacing: -.02em; } #who > p { margin: 0 0 1.2vw; color: #a3b0a9; font-size: .88em; }
-#who h2 { margin: 1.4vw 0 .4vw; font-size: 1em; font-weight: 600; } #who .row { display: flex; flex-wrap: wrap; margin: 0 -.6vw; }
+/* What is opened comes up at the foot of the photo, which stays above, whole */
+.lower .slide { height: 25.6vw; } .lower .slide p, .lower .slide::after { visibility: hidden; }
+#help { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; padding: 1.4vw 2vw; background: #151718; font-size: .7em; transform: translateY(100%); transition: transform .35s ease; } .helped #help { transform: none; }
+#help div { display: flex; align-items: center; margin: .4vw .85vw; } #help i { box-sizing: border-box; min-width: 2.7vw; height: 2.7vw; padding: 0 .7vw; margin-right: .7vw; border-radius: .5vw; background: #34393c; color: #fff; font: 600 .85em/2.7vw "Familjen Grotesk", sans-serif; text-align: center; }
+#who { position: absolute; left: 0; right: 0; bottom: 0; height: 30.65vw; box-sizing: border-box; z-index: 5; padding: 1.8vw 5vw 3vw; background: #151718; font-size: 1.75vw; overflow: hidden; }
+#who h1 { margin: 0 0 .2em; font-size: 1.35em; font-weight: 600; letter-spacing: -.02em; } #who > p { margin: 0 0 1vw; color: #b0b6ba; font-size: .88em; }
+#who h2 { margin: 1vw .6vw .3vw; font-size: 1em; font-weight: 600; } #who .row, .groups { display: flex; flex-wrap: wrap; margin: 0 -.6vw; } #who .group { margin-right: 2.6vw; } #who .group .row { margin: 0; }
 #who button { border: 0; background: none; color: inherit; outline: none; }
-.face { width: 10.4vw; margin: 0 .6vw .4vw; padding: .8vw 0 .6vw; border-radius: 1vw; text-align: center; font-size: .82em !important; color: #b9c5bf !important; }
-.face img { display: block; width: 8vw; height: 8vw; box-sizing: border-box; margin: 0 auto .6vw; object-fit: cover; border: .35vw solid transparent; padding: .25vw; border-radius: 30%; }
-.face.on { color: #62d3a4 !important; } .face.on img { border-color: #62d3a4; }
+.face { box-sizing: border-box; width: 7.2vw; padding: .6vw .2vw; border-radius: .5vw; text-align: center; font-size: .82em !important; line-height: 1.15 !important; color: #c9ced1 !important; }
+.face img { display: block; width: 5.8vw; height: 5.8vw; box-sizing: border-box; margin: 0 auto .4vw; object-fit: cover; border: .3vw solid transparent; padding: .25vw; border-radius: 50%; }
+.face.on { color: #fff !important; font-weight: 600 !important; } .face.on img { border-color: #fff; }
 /* From the sofa, where one is has to be clear: it is the only thing with a light background */
-.face:focus { background: #edf2ef !important; color: #18211d !important; } .face.on:focus { color: #08734f !important; } .face.on:focus img { border-color: #08734f; }
-.action { margin: 0 .6vw; padding: .8vw 1.6vw; border-radius: .8vw; background: #2f3b35 !important; } .action:focus { background: #edf2ef !important; color: #18211d !important; }
-.phone { float: right; width: 15vw; margin: 0 0 1vw 3vw; font-size: .82em; } .phone svg { display: block; width: 15vw; height: 15vw; border-radius: 1vw; background: #fff; shape-rendering: crispEdges; } .phone b { display: block; margin: .8vw 0 .2vw; font-weight: 600; } .phone span { color: #a3b0a9; }
-#said { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #a3b0a9; }
+.face:focus { background: #eceeef !important; color: #17191b !important; } .face.on:focus img { border-color: #17191b; }
+.action { margin: 0 .6vw; padding: .7vw 1.4vw; border-radius: .5vw; font-size: 1em !important; background: #34393c !important; } .action:focus { background: #eceeef !important; color: #17191b !important; }
+.phone { float: right; width: 14vw; margin: 0 0 1vw 3vw; font-size: .86em; } .phone svg { display: block; width: 14vw; height: 14vw; border-radius: .5vw; background: #fff; shape-rendering: crispEdges; } .phone b { display: block; margin: .8vw 0 .2vw; font-weight: 600; } .phone span { color: #b0b6ba; }
+#said { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #b0b6ba; }
 </style>
 <div id="said" hidden>No hay fotos en el disco.</div>
 <div id="paused" hidden></div>
@@ -129,9 +131,11 @@ function openWho() {
   const done = add(actions, 'button', 'Ver las fotos', 'action');
   done.onclick = () => { closeWho(); setGuests([...chosen]); choose(); };
   if (people.length) add(actions, 'button', 'Se han ido todos', 'action').onclick = () => { closeWho(); setGuests([]); choose(); };
+  const all = add(box, 'div', '', 'groups');
   Object.keys(groups).sort((a, b) => !a - !b).forEach((name) => {
-    add(box, 'h2', name || 'Los demás');
-    const row = add(box, 'div', '', 'row');
+    const group = add(all, 'div', '', 'group');
+    add(group, 'h2', name || 'Los demás');
+    const row = add(group, 'div', '', 'row');
     groups[name].forEach((person) => {
       const one = add(row, 'button', '', 'face' + (chosen.has(person.name) ? ' on' : ''));
       const image = add(one, 'img');
@@ -142,6 +146,7 @@ function openWho() {
   });
   box.hidden = false;
   document.body.classList.remove('helped');
+  document.body.classList.add('lower');
   clearTimeout(timer);
   (box.querySelector('.face.on') || box.querySelector('.face') || done).focus();
 }
@@ -164,7 +169,7 @@ window.asked = (text) => {
   else if (what === 'guests' && Array.isArray(names)) { closeWho(); setGuests(names.filter((name) => list.people.some((person) => person.name === name))); choose(); }
 };
 
-function closeWho() { $('who').hidden = true; }
+function closeWho() { $('who').hidden = true; document.body.classList.remove('lower'); }
 window.goBack = () => { const open = !$('who').hidden; if (open) { closeWho(); wait(); } return open; };
 
 // To the nearest one in that direction
@@ -181,9 +186,10 @@ function walk(key) {
   });
   if (!best) return;
   best.focus({ preventScroll: true });
-  const box = best.getBoundingClientRect(), who = $('who');
-  if (box.bottom > innerHeight * .92) who.scrollTop += box.bottom - innerHeight * .6;
-  if (box.top < innerHeight * .08) who.scrollTop -= innerHeight * .4 - box.top;
+  const box = best.getBoundingClientRect(), who = $('who'), edge = who.getBoundingClientRect();
+  const below = innerHeight * .06, above = innerHeight * .1;  // with the name of its group
+  if (box.bottom > edge.bottom - below) who.scrollTop += box.bottom - edge.bottom + below;
+  if (box.top < edge.top + above) who.scrollTop -= edge.top + above - box.top;
 }
 
 // Its copy or, if the photo of the user is already in the disk, that one
