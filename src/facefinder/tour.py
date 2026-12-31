@@ -5,11 +5,10 @@ from html import escape
 
 from nicegui import ui
 
-from .shell import GEAR, Library, button, html, icon, page
+from .shell import OTHERS, TABS, Library, button, html, icon, page
 
 # Drawn, and not photographed, so that there is no photo of anybody in it. Each data-t is the number
 # of a button, and has its line in the list of the screen, in that order.
-TABS = ("Fotos", "Personas", "Viajes", "Mapa", "Salvapantallas", "Dispositivos")
 
 
 def _btn(text: str, number: int = 0, kind: str = "", image: str = "") -> str:
@@ -59,13 +58,20 @@ def _bar(here: str = "", numbers: bool = False) -> str:
     def mark(number: int) -> str:
         return f' data-t="{number}"' if numbers else ""
 
-    names = "".join(f'<span class="{"on" if name == here else ""}">{name}</span>' for name in TABS)
+    names = "".join(
+        f'<span class="{"on" if name == here else ""}">{icon(image)}{name}</span>'
+        for name, _, image in TABS
+    )
+    (devices, _, one), (settings, _, gear) = OTHERS
     return (
-        f'<div class="t-top"><span class="btn"{mark(1)}>{icon("left")} Volver</span>'
-        f'<div class="t-tabs"{mark(2)}>{names}</div>'
-        f'<span class="t-status"{mark(3)}><i></i>240 sin procesar</span>'
-        f'<span class="btn"{mark(4)}><span class="label">{icon("tv")} En directo</span></span>'
-        f'<span class="t-gear"{mark(5)}>{GEAR}</span></div>'
+        f'<div class="t-rail"><b>Facefinder</b><div class="t-tabs"{mark(2)}>{names}</div>'
+        f'<div class="t-tabs last"><span class="{"on" if here == devices else ""}">{icon(one)}'
+        f'{devices}</span><span class="{"on" if here == settings else ""}"{mark(5)}>{icon(gear)}'
+        f'{settings}</span></div><span class="t-status"{mark(3)}><i></i>240 sin procesar</span></div>'
+        '<div class="t-top">'
+        + (f'<span class="btn"{mark(1)}>{icon("left")} Volver</span>' if numbers else "")
+        + f'<span class="btn push"{mark(4)}><span class="label">{icon("tv")} En directo</span></span>'
+        "</div>"
     )
 
 
@@ -73,9 +79,7 @@ def _row(*parts: str, style: str = "") -> str:
     return f'<div class="row" style="{style}">{"".join(parts)}</div>'
 
 
-YEARS = "".join(
-    f'<i style="height:{h}%"></i>' for h in (30, 12, 34, 60, 38, 46, 90, 72, 24, 55, 40)
-)
+YEARS = "".join(f'<i style="--n:{h}"></i>' for h in (30, 12, 34, 60, 38, 46, 90, 72, 24, 55, 40))
 PHOTOS = _row(*map(_photo, ("snow", "garden", "beach")), style="margin-top:14px")
 VALUE = f'<span class="mute">{{}} {icon("down")}</span>'
 
@@ -83,15 +87,15 @@ TICK = icon("check")
 
 SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
     (
-        "La barra de arriba",
+        "El menú",
         "Está en todas las páginas.",
         _bar("Fotos", numbers=True) + "<h1>¿A quién buscas?</h1>" + PHOTOS,
         (
             ("Volver", "A la página anterior, donde la dejaste."),
-            ("Las seis partes", "Buscar, poner nombres, los viajes, el mapa, la tele y tus carpetas."),
+            ("Las partes", "Buscar, poner nombres, los viajes, el mapa y la tele. Con las fotos en la tele, debajo sale la de ahora."),
             ("Sin procesar", "Cuántas fotos faltan por mirar. Púlsalo para empezar o pausar."),
             ("En directo", "La foto que abras sale en la tele al momento, hasta que lo apagues."),
-            ("La rueda", "Los ajustes del programa, la ayuda y este tutorial."),
+            ("Ajustes", "Los ajustes del programa, la ayuda y este tutorial."),
         ),
     ),
     (
@@ -99,15 +103,15 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
         "Para encontrar cualquier foto.",
         _bar("Fotos")
         + _field("Busca: nieve, Nochebuena 2023, un nombre…", 1, f'<span class="push" data-t="2">{icon("camera")}</span>')
+        + "<h1 style='margin-top:26px'>¿A quién buscas?</h1>"
+        + _row(_fold("Los de casa", 4, 5), _fold("Primos", 6), _fold("Los demás", 20), style="margin-top:16px")
+        + f'<div class="t-years" data-t="6">{YEARS}</div>'
         + _row(
-            "<h1>¿A quién buscas?</h1>",
+            _switch("Con personas|Todas", 7),
             f'<span class="btn push" data-t="3"><span class="label">{icon("order")} Más recientes</span></span>',
             _btn("", 4, "only", "filter"),
             style="margin-top:22px",
         )
-        + _row(_fold("Los de casa", 4, 5), _fold("Primos", 6), _fold("Los demás", 20), style="margin-top:16px")
-        + f'<div class="t-years" data-t="6">{YEARS}</div>'
-        + _row(_switch("Con personas|Todas", 7), style="margin-top:14px")
         + _row(
             _photo("snow", '<span class="t-check" data-t="9"></span>').replace("<div", '<div data-t="8"', 1),
             _photo("garden"),
@@ -120,7 +124,7 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
             ("El orden", "Las más recientes o las más antiguas primero."),
             ("Filtros", "Solo fotos o vídeos, un mes, la edad que tenían, o que no salga nadie más."),
             ("Las personas", "Abre un grupo y toca las caras. Con varias, salen las fotos donde están juntas."),
-            ("Los años", "Toca uno, o arrastra para elegir varios."),
+            ("Los años", "Siempre a la derecha. Toca uno, o arrastra para elegir varios."),
             ("Con personas o todas", "«Todas» incluye los paisajes y las fotos sin caras."),
             ("Una foto", "Tócala para verla grande."),
             ("El círculo", "Marca varias fotos. Abajo salen las opciones: ponerlas en la tele, copiarlas a una carpeta, no sacarlas en la tele o pasarlas a un viaje."),
@@ -224,9 +228,9 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
             style="margin-top:22px",
         )
         + _row(_btn("Quién fue", 4), '<span class="chip" data-t="5">Nieve</span><span class="chip">Playa</span>', style="margin-top:16px")
-        + '<h2>2018</h2><div class="row">'
-        + '<div data-t="6">' + _photo("snow") + "<b>La Molina con Primos</b></div>"
-        + "<div>" + _photo("beach") + "<b>Playa de Pals</b></div></div>",
+        + '<div class="row" style="margin-top:22px"><div data-t="6">'
+        + _photo("snow", '<span class="t-year">2018</span>') + "<b>La Molina con Primos</b></div>"
+        + "<div>" + _photo("beach", '<span class="t-year">2016</span>') + "<b>Playa de Pals</b></div></div>",
         (
             ("Buscar", "Por sitio, año, persona o lo que se ve."),
             ("Por años o los más importantes", "Los importantes son los de más días y más fotos."),
@@ -241,7 +245,7 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
         "Sus fotos, por días.",
         _bar("Viajes")
         + _row(
-            "<h1>La Molina con Primos</h1>",
+            "<h1>La Molina</h1>",
             _btn("Cambiar el nombre", 1, "plain push"),
             _btn("Poner en la cola de la tele", 2, "main", "queue"),
             _btn("", 3, "only", "more"),
@@ -261,16 +265,17 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
         "Mapa",
         "Las fotos que guardan dónde se hicieron, como casi todas las del móvil.",
         _bar("Mapa")
-        + _row("<h1>Mapa</h1>", _field("Ir a un lugar", 1, width="26%").replace("t-field", "t-field push"))
-        + '<div class="t-map"><span class="t-zoom" data-t="2">+<br>&minus;</span>'
+        + _field("Ir a un lugar", 1)
+        + '<div class="t-two" style="margin-top:22px"><div class="t-map"><span class="t-zoom" data-t="2">+<br>&minus;</span>'
         + '<span class="t-pin" style="left:62%;top:30%" data-t="3">' + _photo("snow") + "<em>12</em></span>"
         + '<span class="t-pin" style="left:36%;top:52%">' + _photo("beach") + "<em>48</em></span></div>"
-        + '<h2 data-t="4" style="width:max-content">En esta zona</h2>' + PHOTOS,
+        + '<div><h1>Mapa</h1><h2 data-t="4" style="width:max-content">En esta zona</h2><div class="t-next">'
+        + "".join(map(_photo, ("snow", "garden", "beach", "snow"))) + "</div></div></div>",
         (
             ("Ir a un lugar", "Escribe una ciudad y el mapa va allí."),
             ("Acercar y alejar", "También con la rueda del ratón."),
             ("Un montón de fotos", "El número dice cuántas hay. Púlsalo para acercarte."),
-            ("En esta zona", "Debajo salen las fotos de lo que se ve en el mapa."),
+            ("En esta zona", "Al lado salen las fotos de lo que se ve en el mapa."),
         ),
     ),
     (
@@ -288,10 +293,14 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
             _btn("Poner en la tele", 5, "main"),
             style="margin-top:14px",
         )
-        + "<h1 style='margin-top:26px'>Quién sale</h1>"
-        + _row('<span class="mute">Salen los de casa.</span>', _btn("Invitados", 7, "main"), style="margin-top:10px")
+        + _row("<b>Quién sale</b>", "<span>Salen los de casa.</span>", _btn("Invitados", 7, "main push"), style="margin-top:26px")
         + "</div><div><h2 style='margin-top:0'>A continuación</h2>"
-        + '<div class="t-next" data-t="6">' + "".join(map(_photo, ("snow", "garden", "beach", "snow"))) + "</div>"
+        + '<div class="t-queue" data-t="6">'
+        + "".join(
+            f"<div>{_photo(kind)}<b>{place}</b></div>"
+            for kind, place in (("snow", "Alp"), ("garden", "Barcelona"), ("beach", "Pals"))
+        )
+        + "</div>"
         + _row('<span class="t-qr" data-t="8"></span>', "<b>Desde el móvil</b>", style="margin-top:26px")
         + _btn("Apagar el salvapantallas", 9, "", "power")
         + "</div></div>",
@@ -371,8 +380,8 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
     (
         "El mando de la tele",
         "Las fotos empiezan solas cuando nadie usa la tele.",
-        '<div class="t-tele"><div class="t-remote"><i data-t="1">&#9650;</i><i data-t="2">&#9668;</i>'
-        '<i data-t="3">OK</i><i>&#9658;</i><i data-t="4">&#9660;</i><i data-t="5">Atrás</i></div>'
+        '<div class="t-tele"><div class="t-remote"><i data-t="1">' + icon("up") + '</i><i data-t="2">' + icon("left") + '</i>'
+        '<i data-t="3">OK</i><i>' + icon("right") + '</i><i data-t="4">' + icon("down") + '</i><i data-t="5">Atrás</i></div>'
         + _photo("snow", '<div class="g-text"><b>La Molina</b>Enero de 2012</div>', "flex:1;aspect-ratio:16/9")
         + "</div>",
         (
@@ -474,7 +483,7 @@ SCREENS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
     ),
     (
         "Ajustes",
-        "Con la rueda de arriba a la derecha.",
+        "En el menú, abajo.",
         _bar()
         + "<h1>Ajustes</h1><h2>Este ordenador</h2>"
         + '<span class="t-input" data-t="1">El del salón</span>'
