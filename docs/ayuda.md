@@ -79,6 +79,7 @@ ordenador: sigue donde lo dejó.
 | Quitar un disco que ya no tengo | «Dispositivos», los tres puntos del disco, «Ya no tengo este disco». Si lo conectas otra vez, vuelve |
 | Recuperar también los nombres si pierdo todos mis ordenadores | Descarga antes el código en «Dispositivos», los tres puntos de «Discos», y guárdalo fuera del ordenador. Es opcional |
 | Ver las fotos de un disco que no está conectado | Se siguen viendo en pequeño, con una nube tachada. Al abrir una, pone dónde está y qué tienes que conectar para verla entera |
+| Que una carpeta o una foto no se vea | En el explorador de archivos: botón derecho, «Propiedades», «Oculto». Deja de verse en Facefinder y en la tele la próxima vez que mire las carpetas, pero sigue entrando en la copia de seguridad. En la copia no va oculta |
 | Desconectar un disco con tus fotos | «Dispositivos», botón de los tres puntos de la carpeta, «Expulsar el disco». Facefinder deja de usarlo al momento. Al volver a conectarlo, sigue solo |
 | Saber cómo va la sincronización con los otros ordenadores | «Actividad», la rueda de arriba a la derecha, «Sincronizar» |
 | Ver un vídeo que está en otro ordenador | Ábrelo: se puede ver mientras llega, y arriba dice cuánto ha llegado |

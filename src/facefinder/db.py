@@ -32,6 +32,8 @@ BACK = f"""CASE WHEN (SELECT hash FROM photos WHERE id = photo_id) IS NULL THEN 
 # that is known, so without its date it will not be taken for it when it comes back
 GONE = f"""state = {MISSING}, mtime = CASE WHEN state IN ({PENDING}, {UNREADABLE}) AND
     (SELECT hash FROM photos WHERE id = photo_id) NOTNULL THEN NULL ELSE mtime END"""
+# The files 'f' that a backup keeps
+KEPT = f"(f.state != {MISSING} OR f.id IN (SELECT file_id FROM concealed))"
 # A face this much smaller than the people searched is just someone passing by
 BACKGROUND = 0.4
 PART = 4096  # vectors that are compared at once
@@ -89,6 +91,11 @@ CREATE TABLE IF NOT EXISTS files (
     state INTEGER NOT NULL DEFAULT {PENDING},
     video INTEGER NOT NULL DEFAULT 0,
     UNIQUE (folder_id, path)
+);
+CREATE TABLE IF NOT EXISTS concealed ( -- files that the user hid in Windows. They are MISSING, so
+                                    -- they are not seen anywhere, but they go into the backup
+    file_id INTEGER PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE,
+    changed INTEGER NOT NULL        -- whether it is not the photo that is known, or not yet
 );
 CREATE TABLE IF NOT EXISTS faces (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

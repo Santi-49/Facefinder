@@ -170,8 +170,9 @@ def library_page(lib: Library) -> None:
                         button("Está en otro sitio", lambda i=folder.id: relocate(i), "plain")
                     button("Quitar", lambda i=folder.id: remove(i), "plain")
             if here in opened:
-                html("Quita la marca de lo que no quieras ver aquí. No se borra nada.",
-                     "p").classes("mute")  # fmt: skip
+                html("Quita la marca de lo que no quieras ver aquí. No se borra nada."
+                     + info("Lo que ocultas en Windows tampoco se ve aquí, pero sí entra en la"
+                            " copia de seguridad."), "p").classes("mute")  # fmt: skip
                 with ui.element("div").classes("branches"):
                     branches(folder.id, "")
 
