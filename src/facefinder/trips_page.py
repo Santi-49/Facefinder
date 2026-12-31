@@ -202,48 +202,42 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
 
         @ui.refreshable
         def listing() -> None:
-            with ui.element("div").classes("row head"):
-                html("Viajes" + info(
-                    "Salen solos, por la fecha y el lugar que guardan las fotos del móvil. Si no lo"
-                    " guardan, por el nombre de la carpeta. Si algo no es un viaje, ábrelo y"
-                    " quítalo: se puede recuperar. Las etiquetas salen de lo que se ve."
-                    " Los más importantes son los de más días y más fotos."
-                ), "h1")  # fmt: skip
+            with ui.element("div").classes("results-row"):
                 if len({trip.is_day for trip in trips}) > 1:
                     switch(
                         {"Todos": None, "Viajes": False, "Escapadas": True},
                         chosen.days,
                         lambda value: update(days=value),
                     )
-                switch(
-                    {"Por años": False, "Los más importantes": True},
-                    chosen.best,
-                    lambda value: update(best=value),
-                )
-                ui.element("span").classes("push")
-                button("Crear un viaje", create)
-            filters()
+                filters()
+                with ui.element("div").classes("row"):
+                    switch(
+                        {"Por años": False, "Los más importantes": True},
+                        chosen.best,
+                        lambda value: update(best=value),
+                    )
             shown = _choose(lib, known, chosen)
             if not shown:
-                html("Ningún viaje es así", "h2")
-                button("Verlos todos", lambda: ui.navigate.to("/viajes"), "main").style(
-                    "margin-top:14px"
-                )
+                with ui.element("div").classes("stack"):
+                    html("Ningún viaje es así", "h2")
+                    button("Verlos todos", lambda: ui.navigate.to("/viajes"), "main")
             years = ""
             for year, group in groupby(
                 shown, key=lambda trip: "" if chosen.best else trip.year or "Sin fecha"
             ):
                 some = list(group)
                 cards = "".join(
-                    f'<a href="{_link(trip)}"><img src="/media/thumb/{covers[trip.key]}" alt=""'
-                    f' loading="lazy"><b>{escape(trip.name)}</b>'
-                    f"<small>{_short(trip, chosen.best)}</small>"
+                    f'<a class="cover" href="{_link(trip)}"><span class="picture">'
+                    f'<img src="/media/{_size(chosen, i)}/{covers[trip.key]}"'
+                    ' alt="" loading="lazy">'
+                    f'<span class="over"><b>{escape(trip.name)}</b>'
+                    f"<small>{_short(trip, chosen.best)}</small></span></span>"
                     f"<small>{escape(' · '.join(known.labels[trip.key]))}</small></a>"
-                    for trip in some
+                    for i, trip in enumerate(some)
                 )
                 years += f'<section style="--count:{len(some)}">{year and f"<h2>{year}</h2>"}'
                 years += f"<div>{cards}</div></section>"
-            html(years).classes("journeys")
+            html(years).classes("journeys best" if chosen.best else "journeys")
 
         async def create() -> None:
             if key := await trip_move.ask_new_trip(lib, [*trips, *removed]):
@@ -263,31 +257,46 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
                         button("Volver a ponerlo", lambda trip=trip: recover(trip))
 
         if trips:
-            with ui.element("div").classes("finder"):
-                html(icon("search")).style("display:contents")
-                ui.element("input").classes("field").props(
-                    'type=search aria-label="Buscar un viaje"'
-                    ' placeholder="Busca: nieve, Roma, 2019, un nombre…"'
-                    f' value="{escape(chosen.text)}"'
-                ).on("input", lambda e: update(text=e.args.strip()),
-                     js_handler="(e) => emit(e.target.value)", throttle=0.3)  # fmt: skip
+            with ui.element("div").classes("head"):
+                html("Viajes" + info(
+                    "Salen solos, por la fecha y el lugar que guardan las fotos del móvil. Si no lo"
+                    " guardan, por el nombre de la carpeta. Si algo no es un viaje, ábrelo y"
+                    " quítalo: se puede recuperar. Las etiquetas salen de lo que se ve."
+                    " Los más importantes son los de más días y más fotos."
+                ), "h1")  # fmt: skip
+                with ui.element("div").classes("finder"):
+                    html(icon("search"))
+                    ui.element("input").classes("field").props(
+                        'type=search aria-label="Buscar un viaje"'
+                        ' placeholder="Busca: nieve, Roma, 2019, un nombre…"'
+                        f' value="{escape(chosen.text)}"'
+                    ).on("input", lambda e: update(text=e.args.strip()),
+                         js_handler="(e) => emit(e.target.value)", throttle=0.3)  # fmt: skip
+                ui.element("span").classes("push")
+                button("Crear un viaje", create)
             listing()
         if removed:
             taken_out()
         if trips or removed:
             return
-        html("Todavía no hay viajes", "h1")
-        html(
-            "Se encuentran solos, por la fecha y el lugar de las fotos."
-            + info(
-                "Lo que está lejos de casa es un viaje. También vale el nombre de la carpeta, si es"
-                " el de un sitio."
-            ),
-            "p",
-        ).classes("mute lead")
-        if lib.work.counts[db.PENDING]:
-            html("Van saliendo mientras se procesan las fotos.", "p").classes("mute lead")
-        button("Crear un viaje", create).style("margin-top:22px")
+        with ui.element("div").classes("stack"):
+            html("Todavía no hay viajes", "h1")
+            html(
+                "Se encuentran solos, por la fecha y el lugar de las fotos."
+                + info(
+                    "Lo que está lejos de casa es un viaje. También vale el nombre de la carpeta,"
+                    " si es el de un sitio."
+                ),
+                "p",
+            ).classes("mute")
+            if lib.work.counts[db.PENDING]:
+                html("Van saliendo mientras se procesan las fotos.", "p").classes("mute")
+            button("Crear un viaje", create, "main")
+
+
+def _size(chosen: Filter, position: int) -> str:
+    """Return which picture a cover needs. The most important one is larger than the others."""
+    return "preview" if chosen.best and not position else "thumb"
 
 
 def _short(trip: Trip, whole: bool = False) -> str:
@@ -302,10 +311,9 @@ async def trip_page(lib: Library, key: str) -> None:
     trip = find_again(key, trips)
     with page(lib, "Viajes"):
         if not trip:
-            html("Este viaje ya no está", "h1")
-            button("Ver los viajes", lambda: ui.navigate.to("/viajes"), "main").style(
-                "margin-top:20px"
-            )
+            with ui.element("div").classes("stack"):
+                html("Este viaje ya no está", "h1")
+                button("Ver los viajes", lambda: ui.navigate.to("/viajes"), "main")
             return
         inside = set(trip.photos)
         photos = {photo.id: photo for photo in db.all_photos(lib.con) if photo.id in inside}
@@ -335,6 +343,7 @@ async def trip_page(lib: Library, key: str) -> None:
 
         def use_as_cover(photo: int) -> None:
             before = set_cover(lib.con, trip, photo, trips)
+            heading.refresh()
             tell(
                 f"Esta foto es la portada de {trip.name}.",
                 "Deshacer",
@@ -372,7 +381,7 @@ async def trip_page(lib: Library, key: str) -> None:
                     ):
                         html(escape(one), "span")
                 text = "Cambiar etiquetas" if labels[trip.key] else "Poner etiquetas"
-                button(text, change_labels, "plain")
+                button(text, change_labels, "plain only" if labels[trip.key] else "plain", "edit")
 
         async def copy(some: list[db.Photo]) -> None:
             await copy_out(lib, f"{trip.name} {trip.when}", some)
@@ -408,31 +417,32 @@ async def trip_page(lib: Library, key: str) -> None:
                 lambda: ui.navigate.to("/salvapantallas"),
             )
 
-        with ui.element("div").classes("row head"):
+        @ui.refreshable
+        def heading() -> None:
+            """Show its name over its cover."""
+            cover = choose_covers(lib.con, [trip])[trip.key]
+            about = [trip.place, trip.when, count(len(shown), "foto", "fotos")]
+            about = escape(" · ".join(part for part in about if part))
+            words = f'<div class="over"><h1>{escape(trip.name)}</h1><p>{about}</p></div>'
+            html(f'<img src="/media/preview/{cover}" alt="">{words}').classes("trip-top")
 
-            @ui.refreshable
-            def heading() -> None:
-                html(escape(trip.name), "h1")
-                about = [trip.place, trip.when, count(len(shown), "foto", "fotos")]
-                html(escape(" · ".join(part for part in about if part)), "p").classes("mute")
+        heading()
 
-            with ui.element("div"):
-                heading()
-            ui.element("span").classes("push")
+        async def call() -> None:
+            name = await ask_text("¿Cómo se llama este viaje?", trip.name)
+            if name and name != trip.name:
+                rename(lib.con, trip, name, trips)
+                ui.navigate.to(_link(trip))
 
-            async def call() -> None:
-                name = await ask_text("¿Cómo se llama este viaje?", trip.name)
-                if name and name != trip.name:
-                    rename(lib.con, trip, name, trips)
-                    ui.navigate.to(_link(trip))
-
-            button("Cambiar el nombre", call, "plain")
+        with ui.element("div").classes("trip-row"):
+            about_it()
 
             @ui.refreshable
             def actions() -> None:
                 if lib.live:
                     queue_button(lambda: watch(shown))
                 with menu("Más opciones"):
+                    button("Cambiar el nombre", call, "plain")
                     if lib.saver:
                         text = "Quitarlo del" if is_chosen() else "Dejar solo este viaje en el"
                         button(f"{text} salvapantallas", use, "plain")
@@ -445,7 +455,6 @@ async def trip_page(lib: Library, key: str) -> None:
                     button("No es un viaje", forget, "plain")
 
             actions()
-        about_it()
         _who_went(lib, trip)
         sizes = db.stack_sizes(lib.con)
         by_day = groupby(shown, key=lambda photo: (photo.taken or "")[:10])
@@ -478,14 +487,17 @@ async def trip_page(lib: Library, key: str) -> None:
                     html(count(len(picked), "foto elegida", "fotos elegidas"), "span")
                     if lib.live:
                         queue_button(lambda: watch(some))
-                    button("Copiar a una carpeta", lambda: copy(some))
-                    if lib.saver:
-                        button(off_television.text(lib, picked), lambda: take_off(list(picked)))
-                    button("Pasar a otro viaje", lambda: move(list(picked)))
-                    button("Quitar del viaje", lambda: take_out(list(picked)))
-                    if len(picked) == 1:
-                        button("Usar de portada", cover)
-                    button("Cancelar", unselect, "plain")
+                    button("Quitar del viaje", lambda: take_out(list(picked)), "wide-only")
+                    with menu("Más opciones"):
+                        if len(picked) == 1:
+                            button("Usar de portada", cover, "plain")
+                        button("Quitar del viaje", lambda: take_out(list(picked)), "plain")
+                        button("Pasar a otro viaje", lambda: move(list(picked)), "plain")
+                        button("Copiar a una carpeta", lambda: copy(some), "plain")
+                        if lib.saver:
+                            text = off_television.text(lib, picked)
+                            button(text, lambda: take_off(list(picked)), "plain")
+                    button("Cancelar", unselect, "only", "close")
 
         def cover() -> None:
             use_as_cover(picked[0])

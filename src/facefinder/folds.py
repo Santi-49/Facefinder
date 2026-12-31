@@ -30,6 +30,7 @@ class Folds:
             self._parts[name] = section, pill
             with ui.element("div").classes("inside"):
                 yield
+        self._opened.setdefault(self._page, name)  # the first one, until the user says another
         self._show()
 
     def _toggle(self, name: str) -> None:

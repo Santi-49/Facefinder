@@ -266,7 +266,7 @@ def halfway(lib: Library, redraw: Callable[[], object]) -> None:
         lib.paused = ""
         redraw()
 
-    with ui.element("div").classes("place gap"):
+    with ui.element("div").classes("place"):
         text = lib.paused or f"En {left['place']}"
         html(f"<b>La copia está a medias</b><small role=status>{escape(text)}</small>")
         if not is_soon(lib):
@@ -364,7 +364,7 @@ def backup_page(
 
     def what() -> None:
         """Choose which photos are copied."""
-        html("Qué se copia", "h2").classes("gap")
+        html("Qué se copia", "h2")
         if chosen:
             with ui.element("div").classes("place"):
                 many = count(len(chosen[1]), "foto o vídeo", "fotos y vídeos")
@@ -385,7 +385,7 @@ def backup_page(
             "Vale uno que ya tenga cosas: no se tocan. Todo va en una carpeta que se llama"
             f" «{backup.FOLDER}», con tus mismas carpetas dentro. Si luego borras o cambias una"
             " foto en el ordenador, en la copia sigue la de antes."
-        ), "h2").classes("gap")  # fmt: skip
+        ), "h2")  # fmt: skip
         for path, name in disks:
             if path == place:
                 continue
@@ -402,7 +402,7 @@ def backup_page(
         if not disks and not place:
             html("Conecta un disco o un USB a este ordenador y saldrá aquí.", "p").classes("mute")
         if not place:
-            button("Elegir una carpeta", pick, "plain" if disks else "").style("margin-top:14px")
+            button("Elegir una carpeta", pick, "plain" if disks else "")
 
     def result() -> None:
         """Say what is missing in the disk, before copying anything."""
@@ -436,16 +436,14 @@ def backup_page(
                 text += ". Si se estropea, se pierden: haz la copia en otro."
             if whole:
                 text = "Se copia todo, aunque ya esté en otra carpeta de ese disco."
-            html(text, "p").style("margin-top:10px")
+            html(text, "p")
             switch({"Solo lo que falta": False, "Copia completa": True}, whole, set_whole)
         if not plan.fits:
             short = write_size(plan.needed + backup.FREE - plan.free)
-            html(f"No cabe todo: faltan {short}. Elige menos fotos u otro disco.", "p").style(
-                "margin-top:14px"
-            )
+            html(f"No cabe todo: faltan {short}. Elige menos fotos u otro disco.", "p")
         text = "Copiar" if plan.missing else "Poner al día"
         button(text if plan.fits else "Copiar lo que quepa", begin,
-               "main" if plan.fits else "").style("margin-top:18px")  # fmt: skip
+               "main" if plan.fits else "")  # fmt: skip
         if quick:
             health(quick)
 
@@ -454,12 +452,10 @@ def backup_page(
         html("La copia que ya tenías" + info(
             "Un disco puede estropear una foto sin avisar. «Revisar la copia» las lee todas y las"
             " compara con las que copiaste. Con muchas tarda, y se puede parar."
-        ), "h2").classes("gap")  # fmt: skip
+        ), "h2")  # fmt: skip
         many = len(found.problems)
         text = f"{count(many, 'foto falta o ha cambiado', 'fotos faltan o han cambiado')}."
-        html(text if many else "A simple vista no falta nada.", "p").classes("mute").style(
-            "margin:4px 0 14px"
-        )
+        html(text if many else "A simple vista no falta nada.", "p").classes("mute")
         with ui.element("div").classes("row"):
             if many:
                 button("Ver qué ha pasado", lambda: show(found))
@@ -478,13 +474,12 @@ def backup_page(
         problems, outside = found.problems, found.outside
         bad = len(problems) + len(found.names)
         seen = count(found.seen, "foto o vídeo", "fotos y vídeos")
-        html("La copia tiene algo que mirar" if bad else "La copia está bien", "h2").classes("gap")
+        html("La copia tiene algo que mirar" if bad else "La copia está bien", "h2")
         if not bad:
             html(f"{seen}, como los dejaste.", "p").classes("mute").props("role=status")
         if copier.mended:
             html(f"{count(copier.mended, 'estaba dañada y se ha', 'estaban dañadas y se han')}"
-                 " vuelto a copiar. Si pasa más veces, cambia de disco.", "p").style(
-                "margin-top:14px")  # fmt: skip
+                 " vuelto a copiar. Si pasa más veces, cambia de disco.", "p")  # fmt: skip
         for kind, one, more, why in (
             (backup.MISSING, "falta", "faltan", "Se han borrado de la copia."),
             (backup.DAMAGED, "está dañada", "están dañadas",
@@ -494,21 +489,21 @@ def backup_page(
             if some := found.of(kind):
                 with ui.element("div").classes("place"):
                     html(f"<b>{count(len(some), one, more)}</b><small>{why}</small>")
-                with ui.element("details").classes("tip").style("margin:0 0 10px"):
+                with ui.element("details").classes("tip"):
                     html("Cuáles son", "summary")
                     names = "<br>".join(escape(problem.path) for problem in some[:MOST])
                     rest = len(some) - MOST
                     html(names + (f"<br>Y {number(rest)} más" if rest > 0 else ""), "p")
         if found.names:
-            html("Los nombres y las caras de la copia están dañados.", "p").style("margin-top:14px")
+            html("Los nombres y las caras de la copia están dañados.", "p")
         if outside:
             text = count(outside, "foto que estaba", "fotos que estaban")
             html(f"{text} en otra carpeta de ese disco ya no está ahí. Pulsa «Copiar» para tenerla"
                  " en la copia." if outside == 1 else
                  f"{text} en otras carpetas de ese disco ya no están ahí. Pulsa «Copiar» para"
-                 " tenerlas en la copia.", "p").style("margin-top:14px")  # fmt: skip
+                 " tenerlas en la copia.", "p")  # fmt: skip
         if found.ignored:
-            with ui.element("div").classes("row").style("margin-top:14px"):
+            with ui.element("div").classes("row"):
                 text = count(found.ignored, "que ignoraste sigue", "que ignoraste siguen")
                 html(f"{text} igual.", "span").classes("mute")
                 button("Verlas", lambda: revise(found.folder, True), "plain")
@@ -516,12 +511,12 @@ def backup_page(
         if bad:
             html("«Arreglar» las vuelve a copiar." + info(
                 f"No borra nada: las que están mal pasan a la carpeta «{backup.ASIDE}» de la copia."
-            ), "p").classes("mute").style("margin-top:14px")  # fmt: skip
+            ), "p").classes("mute")  # fmt: skip
         if lost:
             html(f"{count(lost, 'no se puede', 'no se pueden')} arreglar ahora, porque la"
                  " original no está conectada.", "p").classes(
                 "mute")  # fmt: skip
-        with ui.element("div").classes("row").style("margin-top:18px"):
+        with ui.element("div").classes("row"):
             if found.fixable or found.names:
                 button("Arreglar", lambda: mend(found), "main")
             if problems:
@@ -552,8 +547,8 @@ def backup_page(
         html(f"No desconectes el disco. {idle.explain_awake()}", "p").classes("mute")
 
     def ended() -> None:
-        html(escape(copier.text), "p").props("role=status").classes("gap")
-        with ui.element("div").classes("row").style("margin-top:14px"):
+        html(escape(copier.text), "p").props("role=status")
+        with ui.element("div").classes("row"):
             if copier.opens_again:
                 button("Abrir de nuevo Facefinder", lambda: restart(lib.leave), "main")
             elif copier.where:
@@ -604,22 +599,23 @@ def backup_page(
             checked(copier.found)
         elif places and not brings_back:
             halfway(lib, section.refresh)
-            what()
-            where()
-            if place:
-                result()
+            with ui.element("div").classes("card stack"):
+                what()
+            with ui.element("div").classes("card stack"):
+                where()
+                if place:
+                    result()
         else:
             recover()
 
     def recover() -> None:
-        html("Conecta el disco y elige dónde dejar las fotos.", "p").classes("mute lead gap")
         found = [(path, name) for path, name in disks if backup.find_copy(path)]
         for path, name in found:
             with ui.element("div").classes("place"):
                 html(f"<b>{escape(name)} ({path.drive or escape(str(path))})</b>"
                      "<small>Tiene una copia</small>")  # fmt: skip
                 button("Recuperar", lambda path=path: bring_back(path), "" if places else "main")
-        button("Está en otra carpeta", find, "plain")
+        button("Está en otra carpeta", find, "plain" if found else "")
 
     async def find() -> None:
         if path := await ask_folder():
@@ -683,11 +679,14 @@ def backup_page(
 
     seen: tuple | None = None
     refresh: Callable[[], None] | None = None  # brings up to date what is being copied
-    with page(lib, "Dispositivos"), ui.element("div").classes("work"):
+    with page(lib, "Dispositivos").classes("reading"), ui.element("div").classes("stack wide"):
         brings_back = brings_back or not places
-        html("Recuperar una copia de seguridad" if brings_back else "Copia de seguridad", "h1")
-        if not brings_back:
-            html("Tus fotos y sus nombres, en otro disco. No borra nada.", "p").classes("mute lead")
+        with ui.element("div").classes("stack tight"):
+            html("Recuperar una copia de seguridad" if brings_back else "Copia de seguridad", "h1")
+            text = "Tus fotos y sus nombres, en otro disco. No borra nada."
+            if brings_back:
+                text = "Conecta el disco y elige dónde dejar las fotos."
+            html(text, "p").classes("mute")
         section()
         ui.timer(1, tick)
         if there and not copier.running:

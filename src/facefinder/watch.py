@@ -280,7 +280,7 @@ class Watch:
         elif self._notices.may_suggest("name", 30 * DAY) and self._forgets_names():
             title = "Pon nombre a más gente"
             text = "Facefinder reconocerá mejor a todos."
-            buttons = self._open("Poner nombres", "/personas"), Button("Más tarde")
+            buttons = self._open("Poner nombres", "/personas?nombrar=1"), Button("Más tarde")
             self._notices.suggest(Notice("name", title, text, buttons), 30 * DAY)
 
     # Memories

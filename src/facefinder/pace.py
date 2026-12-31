@@ -77,11 +77,11 @@ def meter(name: str, one, in_bytes: bool = True, stop: str = "Parar") -> Callabl
 
     Only the text and the bar change: a button that is drawn again may be missed.
     """
-    with ui.element("div").classes("place gap"):
+    with ui.element("div").classes("place"):
         with ui.element("div"):
             html(f"<b>{escape(name)}</b>")
             text = html("", "small").props("role=status")
-            more = html("", "small").style("display:block")
+            more = html("", "small")
         button(stop, one.stop)
     bar = html("").classes("meter")
 

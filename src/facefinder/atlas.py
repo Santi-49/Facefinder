@@ -7,7 +7,7 @@ from nicegui import run, ui
 
 from .pages import Search, find_with
 from .places import find_town, name_place
-from .shell import Library, button, count, html, page, photo_tile, tell, text_field, tiles
+from .shell import Library, button, count, html, icon, page, photo_tile, tell, text_field, tiles
 from .viewer import Viewer
 
 SHOWN = 300
@@ -40,28 +40,30 @@ def map_page(lib: Library, search: Search) -> None:
     with page(lib, "Mapa"):
         viewer = Viewer(lib)
         if not points:
-            html("Todavía no hay fotos en el mapa", "h1")
-            html(
-                "Aparecen al procesar las que guardan dónde se hicieron, casi siempre de móvil.",
-                "p",
-            ).classes("mute").style("margin-top:10px")
+            with ui.element("div").classes("stack tight"):
+                html("Todavía no hay fotos en el mapa", "h1")
+                html(
+                    "Aparecen al procesar las que guardan dónde se hicieron, casi siempre de"
+                    " móvil.", "p",
+                ).classes("mute")  # fmt: skip
             return
         ui.add_head_html(
             '<link rel="stylesheet" href="/static/leaflet.css">'
             '<script src="/static/leaflet.js"></script><script src="/static/map.js"></script>'
         )
-        with ui.element("div").classes("row").style("margin-bottom:18px"):
+        whole = ui.element("div").classes("places")
+        with whole:
+            ui.element("div").props("id=map").classes("map").on(
+                "moved", moved, js_handler="(event) => emit(event.detail)"
+            )
+        with whole, ui.element("div").classes("places-side") as side:
             title = f"Mapa de {escape(search.names(lib))}" if search.people else "Mapa"
             html(title, "h1")
+            with ui.element("div").classes("finder"):
+                html(icon("search"))
+                text_field(go, 'type=search placeholder="Ir a un lugar" aria-label="Ir a un lugar"')
             if search.people or search.text:
                 button("Ver todo el mapa", lambda: ui.navigate.to("/mapa"))
-            ui.element("span").classes("push")
-            text_field(go, 'placeholder="Ir a un lugar" aria-label="Ir a un lugar"').classes(
-                "short"
-            )
-        ui.element("div").props("id=map").classes("map").on(
-            "moved", moved, js_handler="(event) => emit(event.detail)"
-        )
         ui.run_javascript(f"startMap({json.dumps(points)})")
 
         @ui.refreshable
@@ -72,11 +74,12 @@ def map_page(lib: Library, search: Search) -> None:
                     "mute"
                 )
                 return
-            with ui.element("div").classes("row").style("margin-bottom:16px"):
+            with ui.element("div"):
                 html(area or "En esta zona", "h2")
-                html(count(len(in_view), "foto", "fotos"), "span").classes("mute")
+                text = count(len(in_view), "foto", "fotos")
                 if len(in_view) > SHOWN:
-                    html(f"Se ven las {SHOWN} primeras; acerca el mapa.", "span").classes("mute")
+                    text += f". Se ven las {SHOWN} primeras: acerca el mapa"
+                html(text, "p").classes("mute")
             tiles(
                 [("", [photo_tile(lib, p) for p in shown])],
                 "photos untitled",
@@ -88,4 +91,5 @@ def map_page(lib: Library, search: Search) -> None:
             if "open" in args:
                 await viewer.open(in_view[:SHOWN], args["open"])
 
-        listing()
+        with side:
+            listing()

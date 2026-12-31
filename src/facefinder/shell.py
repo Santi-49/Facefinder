@@ -429,15 +429,17 @@ def switch(options: dict[str, object], current: object, on_choose: Callable) -> 
                 html(escape(text), "span")
 
 
-def end_row(dialog: ui.dialog, text: str, on_click: Callable, read: str = "") -> None:
+def end_row(
+    dialog: ui.dialog, text: str, on_click: Callable, read: str = "", kind: str = "main"
+) -> None:
     """End a dialog that asks for something: with what was written, read by a script, or not."""
-    with ui.element("div").classes("row").style("margin-top:18px"):
+    with ui.element("div").classes("row end"):
+        button("Cancelar", dialog.close, "plain")
         if read:
-            done = button(text, lambda: None, "main")
+            done = button(text, lambda: None, kind)
             done.on("click", lambda e: on_click(e.args), js_handler=read)
         else:
-            button(text, on_click, "main")
-        button("Cancelar", dialog.close, "plain")
+            button(text, on_click, kind)
 
 
 def text_field(on_change: Callable, props: str, value: str = "") -> ui.element:
@@ -556,28 +558,30 @@ WINDOW = "".join(
         ("close", "Cerrar", "M2 2l8 8M10 2l-8 8"),
     )
 )
-GEAR = (  # eight teeth around a wheel, as the lines with dots are the filters
-    '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor"'
-    ' stroke-width="1.8" stroke-linecap="round" aria-hidden="true">'
-    '<circle cx="12" cy="12" r="6.4"/><circle cx="12" cy="12" r="2.4"/>'
-    '<path stroke-width="3" d="M12 3.4v1.4M12 19.2v1.4M3.4 12h1.4M19.2'
-    ' 12h1.4M5.9 5.9l1 1M17.1 17.1l1 1M5.9 18.1l1-1M17.1 6.9l1-1"/></svg>'
+TABS = (  # the name, the address and the icon. In a narrow window the last ones go in 'Más'
+    ("Fotos", "/", "photos"),
+    ("Personas", "/personas", "people"),
+    ("Viajes", "/viajes", "trip"),
+    ("Mapa", "/mapa", "map"),
+    ("Salvapantallas", "/salvapantallas", "tv"),
+    ("Dispositivos", "/dispositivos", "computer"),
+    ("Ajustes", "/ajustes", "gear"),
 )
-BACK = (
-    '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor"'
-    ' stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-    '<path d="M15 5l-7 7 7 7"/></svg>Volver'
-)
+IN_SIGHT = 4  # of them, in a narrow window
 
 
-TABS = (
-    ("Fotos", "/"),
-    ("Personas", "/personas"),
-    ("Viajes", "/viajes"),
-    ("Mapa", "/mapa"),
-    ("Salvapantallas", "/salvapantallas"),
-    ("Dispositivos", "/dispositivos"),
-)
+def _navigation(here: str) -> str:
+    """Return the markup of the pages there are."""
+    links = [
+        f'<a href="{target}"{" class=here aria-current=page" if name == here else ""}>'
+        f"{icon(image)}<span>{name}</span></a>"
+        for name, target, image in TABS
+    ]
+    more = (
+        f'<button type="button" class="more-tabs" aria-expanded="false">{icon("more")}Más</button>'
+    )
+    rest = f'<div class="rest-tabs">{"".join(links[IN_SIGHT:])}</div>'
+    return "".join(links[:IN_SIGHT]) + more + rest
 
 
 LIVE_IN = ("Fotos", "Personas", "Viajes", "Mapa")  # where photos are opened
@@ -641,36 +645,23 @@ def page(lib: Library, here: str) -> ui.element:
     )
     ui.add_head_html(f'<link rel="stylesheet" href="{style}"><script src="{script}"></script>')
     ui.colors(primary="#08734f")
-    with ui.element("header").classes("top own" if lib.own_bar else "top"):
-        if lib.own_bar:
-            html("<b>Facefinder</b>").classes("name")
-        html(f'<button class="back" title="Volver" aria-label="Volver">{BACK}</button>')
+    with ui.element("header").classes("top own" if lib.own_bar else "top") as bar:
+        back = f'<button class="back" title="Volver" aria-label="Volver">{icon("back")}</button>'
+        html(f"{back}<b>Facefinder</b>").classes("brand")
         new = not list_folders(lib.con)
         if new:  # everything would be empty: only the way to begin
-            if not lib.own_bar:
-                html("<b>Facefinder</b>")
+            bar.classes("empty")
         else:
-            html("".join(
-                f'<a href="{target}"{" class=here aria-current=page" if name == here else ""}>'
-                f"{name}</a>"
-                for name, target in TABS
-            ), "nav")  # fmt: skip
-        far = html("").classes("far-away")
-        status = html("").classes("status")
-        if not new and here in LIVE_IN:
-            live_button(lib)
-        mark = " here" if here == "Ajustes" else ""
-        html(f'<a href="/ajustes" class="gear{mark}" title="Ajustes" aria-label="Ajustes">'
-             f"{GEAR}</a>")  # fmt: skip
-        if lib.own_bar:
-            html(WINDOW).classes("window")
+            html(_navigation(here), "nav")
+        with ui.element("div").classes("foot"):
+            if not new and here in LIVE_IN:
+                live_button(lib)
+            far = html("").classes("far-away")
+            status = html("").classes("status")
+    if lib.own_bar:
+        html(WINDOW).classes("window")
     if lib.sharing and lib.sharing.pairs():  # some pictures come from there: see app.js
         ui.run_javascript("document.documentElement.dataset.house = 1")
-    ui.run_javascript(  # in a narrow window not all of them fit
-        "const here = document.querySelector('nav .here');"
-        "if (here) here.parentElement.scrollLeft ="
-        " here.offsetLeft - here.parentElement.offsetLeft - 60"
-    )
     runs = lib.work.finished_runs
     recognised = lib.work.recognitions
     update_seen: tuple = ()
@@ -691,7 +682,8 @@ def page(lib: Library, here: str) -> ui.element:
             tip = escape(f"{said}\n{why}", quote=True)
             far.set_content(
                 f'<button type="button" class="info" data-tip="{tip}"'
-                f' aria-label="{escape(f"{said}. {why}", quote=True)}">{image}</button>'
+                f' aria-label="{escape(f"{said}. {why}", quote=True)}">{image}'
+                f"<span>{escape(said)}</span></button>"
                 if said
                 else ""
             )
@@ -943,7 +935,7 @@ async def ask_person(
                         html(
                             f'<img src="{face_url(person.cover)}" alt="">{escape(person.name)}'
                             f"<small>{count(person.photos, 'foto', 'fotos')}</small>"
-                        ).style("display:contents")
+                        ).classes("bare")
                 if text and not exact and people.is_named(text):
                     with ui.element("button").classes("option") as o:
                         o.on("click", lambda: dialog.submit(text))
@@ -962,9 +954,9 @@ async def ask_person(
                 if matches or people.is_named(written):
                     dialog.submit(matches[0].name if matches else written)
 
-        with ui.element("div").classes("row").style("margin-top:14px"):
+        with ui.element("div").classes("row end"):
             if remove:
-                button(remove, lambda: dialog.submit(""))
+                button(remove, lambda: dialog.submit(""), "bad")
             button("Cancelar", dialog.close, "plain")
         field.on("input", write, js_handler="(event) => emit(event.target.value)")
         field.on("keydown.enter", enter)
@@ -973,12 +965,15 @@ async def ask_person(
     return name
 
 
-async def ask_sure(title: str, text: str, yes: str) -> bool:
-    """Ask before doing something that takes long to put back as it was."""
+async def ask_sure(title: str, text: str, yes: str, takes_out: bool = False) -> bool:
+    """Ask before doing something that takes long to put back as it was.
+
+    What takes something out is red, and never the button that stands out.
+    """
     with ui.dialog() as dialog, ui.element("div").classes("ask"):
         html(escape(title), "h2")
         html(escape(text), "p").classes("mute")
-        end_row(dialog, yes, lambda: dialog.submit(True))
+        end_row(dialog, yes, lambda: dialog.submit(True), kind="bad" if takes_out else "main")
     sure = await dialog
     drop(dialog)
     return bool(sure)
@@ -1036,9 +1031,9 @@ async def ask_who(lib: Library, folder: Folder) -> bool:
             choice.refresh()
 
         choice()
-        with ui.element("div").classes("row").style("margin-top:18px"):
-            button("Guardar", lambda: dialog.submit(True), "main")
+        with ui.element("div").classes("row end"):
             button("Cancelar", lambda: dialog.submit(False), "plain")
+            button("Guardar", lambda: dialog.submit(True), "main")
     done = bool(await dialog)
     drop(dialog)
     if done:
@@ -1083,11 +1078,12 @@ async def ask_shared(lib: Library, begins: bool = False) -> bool:
                 nonlocal named
                 named = text
 
-            html("Nombre de la casa", "p").style("margin:20px 0 6px")
-            text_field(name, 'aria-label="Nombre de la casa" maxlength=40', named)
-        with ui.element("div").classes("row").style("margin-top:18px"):
-            button("Compartir", lambda: dialog.submit(True), "main")
+            with ui.element("label").classes("named"):
+                html("Nombre de la casa", "span")
+                text_field(name, "maxlength=40", named)
+        with ui.element("div").classes("row end"):
             button("Cancelar", lambda: dialog.submit(False), "plain")
+            button("Compartir", lambda: dialog.submit(True), "main")
     done = bool(await dialog)
     drop(dialog)
     if done:

@@ -104,7 +104,7 @@ def library_page(lib: Library) -> None:
     turns, saving = 0, asyncio.Lock()
     told: dict[str, tuple] = {}  # what is said of each disk, and where
     seen: tuple = lib.is_copying(), is_soon(lib) or lib.paused
-    with page(lib, "Dispositivos"), ui.element("div").classes("work"):
+    with page(lib, "Dispositivos"):
 
         @ui.refreshable
         def places() -> None:
@@ -204,7 +204,7 @@ def library_page(lib: Library) -> None:
             by_id = {folder.id: folder for folder in folders.list_folders(lib.con)}
             for disk in lib.externals:
                 with ui.element("div").classes("place disk" + (" here" if disk.here else "")):
-                    html(icon("disk")).style("display:contents")
+                    html(icon("disk")).classes("bare")
                     told[disk.id] = disk, html(tell_disk(disk))
                     if copies.is_copying_in(lib, disk):
                         button("Ver", lambda: ui.navigate.to("/procesar#copy"))
@@ -237,7 +237,7 @@ def library_page(lib: Library) -> None:
                 if root in ours:  # it is used here too, and its row says it
                     continue
                 with ui.element("div").classes("place disk"):
-                    html(icon("disk")).style("display:contents")
+                    html(icon("disk")).classes("bare")
                     called = f"<b>{escape(name or 'Disco')}{info(STRANGER)}</b>"
                     html(f"{called}<small>Es de otra casa</small>")
                     with menu(f"Más de {name or 'este disco'}"):
@@ -267,6 +267,7 @@ def library_page(lib: Library) -> None:
                 "Deja de salir en todos los ordenadores de casa, y también las fotos que solo"
                 " estén en él. En el disco no se borra nada: si lo conectas, vuelve.",
                 "Quitarlo",
+                takes_out=True,
             ):
                 lib.disks.forget(lib.con, disk)
                 lib.externals = [one for one in lib.externals if one.id != disk.id]
@@ -451,7 +452,7 @@ def library_page(lib: Library) -> None:
             for computer, pair in pairs.items():
                 is_on = not lib.sharing.is_off(computer)
                 with ui.element("div").classes("place disk" + (" here" if is_on else "")):
-                    html(icon("computer")).style("display:contents")
+                    html(icon("computer")).classes("bare")
                     now = lib.sharing.said.get(computer, "Buscándolo…")
                     going = lib.sharing.going
                     if going and going.name == pair["name"]:
@@ -566,7 +567,7 @@ def library_page(lib: Library) -> None:
             name = lib.sharing.pairs()[computer]["name"]
             text = "No compartirá nada más con los demás. Lo que hay en cada uno se queda."
             text += " Cambia el enlace de la segunda pantalla: habrá que escanearlo otra vez."
-            if not await ask_sure(f"¿Quitar «{name}» de la casa?", text, "Quitar de la casa"):
+            if not await ask_sure(f"¿Quitar «{name}» de la casa?", text, "Quitar de la casa", True):
                 return
             lib.sharing.part(computer)
             others.refresh()
@@ -575,7 +576,7 @@ def library_page(lib: Library) -> None:
         async def leave() -> None:
             text = "No compartirá nada más. Para volver, habrá que emparejarlo otra vez."
             text += " Cambia el enlace de la segunda pantalla: habrá que escanearlo otra vez."
-            if not await ask_sure("¿Salir de esta casa?", text, "Salir de esta casa"):
+            if not await ask_sure("¿Salir de esta casa?", text, "Salir de esta casa", True):
                 return
             await run.io_bound(lib.sharing.leave_house)
             others.refresh()
@@ -599,18 +600,22 @@ def library_page(lib: Library) -> None:
         said: tuple = ()
         plugged = list_plugged()
         opened: set[tuple[int, str]] = set()  # the folders whose inside is seen
-        html("Dispositivos", "h1")
-        html("Los ordenadores, discos y teles de casa. Tus fotos pueden estar en varios.",
-             "p").classes("mute lead")  # fmt: skip
-        with ui.element("section").classes("devices").props("id=ordenador"):
-            places()
-        with ui.element("section").classes("devices").props("id=ordenadores"):
-            others()
-            others_photos()
-        with ui.element("section").classes("devices").props("id=discos"):
-            disks()
-            disk_section(lib)
-        televisions_section(lib)
+        with ui.element("div").classes("head"), ui.element("div").classes("stack tight"):
+            html("Dispositivos", "h1")
+            html("Los ordenadores, discos y teles de casa. Tus fotos pueden estar en varios.",
+                 "p").classes("mute")  # fmt: skip
+        with ui.element("div").classes("cards two"):
+            with ui.element("div").classes("column"):
+                with ui.element("section").classes("devices").props("id=ordenador"):
+                    places()
+                with ui.element("section").classes("devices").props("id=discos"):
+                    disks()
+                    disk_section(lib)
+            with ui.element("div").classes("column"):
+                with ui.element("section").classes("devices").props("id=ordenadores"):
+                    others()
+                    others_photos()
+                televisions_section(lib)
         ui.timer(0.1, search, once=True)
         ui.timer(0.1, count_theirs, once=True)
 
@@ -662,11 +667,11 @@ def bring_before(lib: Library) -> None:
             return
         restart(lib.leave)
 
-    with ui.element("div") as box:
-        html("Lo de antes", "h2").classes("gap")
+    with ui.element("section").classes("card stack") as box:
+        html("Lo de antes", "h2")
         html(f"Puedes traer los nombres, las caras y los ajustes de {escape(str(found))}.",
              "p").classes("mute")  # fmt: skip
-        button("Traerlo", bring).style("margin-top:14px")
+        button("Traerlo", bring)
 
 
 STRANGER = (
@@ -735,7 +740,7 @@ def advanced(lib: Library) -> None:
             making.props(remove="disabled")
         tell("Informe guardado en Imágenes, Facefinder.", "Ver dónde", lambda: show_file(path))
 
-    with ui.element("details").classes("tip gap"):
+    with ui.element("details").classes("tip stacked"):
         html("Avanzado", "summary")
         if text := say_start(starts.read(config.CACHE_DIR)):
             html(text, "p")
@@ -743,7 +748,7 @@ def advanced(lib: Library) -> None:
             "Lleva los errores y los tiempos. No lleva fotos, y se quitan los nombres, las carpetas"
             " y las claves."
         ), "p")  # fmt: skip
-        with ui.element("div").classes("row").style("margin-top:14px"):
+        with ui.element("div").classes("row"):
             making = button("Guardar el informe", save)
             licences = Path(getattr(sys, "_MEIPASS", "")) / "LICENCIAS.txt"
             if config.FROZEN and licences.is_file():
@@ -752,7 +757,7 @@ def advanced(lib: Library) -> None:
 
 def settings_page(lib: Library) -> None:
     """Show the settings that are not about the photos or the television."""
-    with page(lib, "Ajustes"), ui.element("div").classes("work setup"):
+    with page(lib, "Ajustes").classes("reading"), ui.element("div").classes("stack"):
 
         def choose(name: str, about: str, options: dict, current: object, on: Callable) -> None:
             """Show something that can be chosen, in a line."""
@@ -833,7 +838,7 @@ def settings_page(lib: Library) -> None:
             html(f"{here}. {updater.text}", "p").classes("mute").props("role=status")
             if updater.coming:
                 html(f'<i style="width:{updater.coming[1]:.1%}"></i>').classes("meter")
-            with ui.element("div").style("margin-top:14px"):
+            with ui.element("div").classes("row"):
                 if updater.coming:
 
                     def turn() -> None:
@@ -888,8 +893,8 @@ def settings_page(lib: Library) -> None:
             bring_before(lib)
         with ui.element("section").classes("card"):
             html("Versión", "h2")
-            updates()
-            ui.element("div").style("height:16px")
+            with ui.element("div").classes("stack"):
+                updates()
         if lib.updater:
             seen = lib.updater.text
 
@@ -904,15 +909,21 @@ def settings_page(lib: Library) -> None:
             ui.timer(1, tick)
         with ui.element("section").classes("card"):
             html("Ayuda", "h2")
-            html("¿Una duda? Copia el texto y pégalo en un asistente de IA." + info(
-                "Le explica qué es Facefinder para que te pueda ayudar. No lleva fotos ni nombres."
-            ), "p").classes("mute")  # fmt: skip
-            with ui.element("div").classes("row").style("margin-top:14px"):
-                button("Ver el tutorial", lambda: ui.navigate.to("/tutorial"), "main")
-                button("Cómo funciona", lambda: ui.navigate.to("/como-funciona"))
-                button("Copiar para un asistente", copy_question)
-                button("Guía en internet", lambda: ui.navigate.to(GUIDE, new_tab=True), "plain")
+            for name, text, image, go in (
+                ("Ver el tutorial", "Todos los botones, pantalla a pantalla", "play",
+                 lambda: ui.navigate.to("/tutorial")),
+                ("Cómo funciona", "Qué hace Facefinder y dónde están tus cosas", "help",
+                 lambda: ui.navigate.to("/como-funciona")),
+                ("Copiar para un asistente", "Pégalo en una IA y escribe tu duda. No lleva fotos"
+                 " ni nombres", "edit", copy_question),
+                ("Guía en internet", "La ayuda completa", "folder",
+                 lambda: ui.navigate.to(GUIDE, new_tab=True)),
+            ):  # fmt: skip
+                with ui.element("button").classes("place go-to").on("click", go):
+                    html(icon(image)).classes("bare")
+                    html(f"<b>{name}</b><small>{text}</small>")
+                    html(icon("right")).classes("bare")
             advanced(lib)
         html("La tele, los móviles y el PIN se cambian en"
              ' <a href="/salvapantallas">Salvapantallas</a>, y los discos y otros ordenadores en'
-             ' <a href="/dispositivos">Dispositivos</a>.', "p").classes("mute gap")  # fmt: skip
+             ' <a href="/dispositivos">Dispositivos</a>.', "p").classes("mute")  # fmt: skip

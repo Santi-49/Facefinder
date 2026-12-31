@@ -24,6 +24,10 @@
   const round = (action, name, text, more = '', kind = '') => `<button class="btn only ${kind}" data-do="${action}" title="${text}" aria-label="${text}" ${more}>${icon(name)}</button>`;
   const CROSS = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
   let state = null, emptied = [],  drawn = {}, undo, said = '', tv = null, pinned = '', unfolded = '', open = '', wanted = '', usual = '', unwelcome = '', sought = '', tag = '', plan = null, screens = '', copied = false, coded = false, unrolled = [], casting = '', journeys = null;
+  // The television, before there is any photo to show
+  const DRAWN = `<svg class="saver-drawn" viewBox="0 0 480 300" aria-hidden="true"><rect x="4" y="4" width="472" height="266" rx="12" fill="#101412"/><rect x="14" y="14" width="452" height="246" fill="#bfe0ea"/>
+    <circle cx="360" cy="78" r="24" fill="#f7e3a1"/><path d="M14 180l110-86 74 58 92-72 176 116v64H14z" fill="#5e8f7b"/><path d="M14 214q120-44 226-8t226-14v68H14z" fill="#e6cf9c"/>
+    <circle cx="196" cy="180" r="15" fill="#f1c9a5"/><path d="M170 260v-34a26 26 0 0 1 52 0v34z" fill="#c2513d"/><circle cx="252" cy="188" r="13" fill="#d9a27c"/><path d="M230 260v-30a22 22 0 0 1 44 0v30z" fill="#1f66c1"/><path d="M170 292h140" stroke="#7c8a82" stroke-width="6" stroke-linecap="round"/></svg>`;
   const START = [[5, '5 min'], [10, '10 min'], [15, '15 min'], [30, '30 min']];
   const OFF = [[60, '1 h'], [120, '2 h'], [240, '4 h'], [480, '8 h'], [0, 'Nunca']];
 
@@ -140,10 +144,10 @@
   function askUsual() {
     const known = state.families.find((family) => family.home);
     homely = known ? known.people.slice() : [];
-    $('first').innerHTML = `<dialog class="saver-plan" aria-label="Quiénes viven en casa"><h1>¿Quiénes vivís en casa?</h1>
+    $('first').innerHTML = `<dialog class="saver-plan" aria-label="Quiénes viven en casa"><h2>¿Quiénes vivís en casa?</h2>
       <p>Sin invitados, en la tele salen fotos vuestras. Se puede cambiar luego.</p>
       <div class="strip saver-people" data-part="homely"></div>
-      <div class="row saver-apply"><button class="btn push" data-do="usual-all">Que salga todo el mundo</button><button class="btn main" data-do="usual-done">Guardar</button></div></dialog>`;
+      <div class="row end saver-apply"><button class="btn" data-do="usual-all">Que salga todo el mundo</button><button class="btn main" data-do="usual-done">Guardar</button></div></dialog>`;
     const dialog = $('first').firstChild;
     dialog.addEventListener('close', () => { homely = null; $('first').innerHTML = ''; delete drawn.homely; });
     drawHomely();
@@ -171,15 +175,15 @@
     };
     wanted = unfolded = '';
     root.querySelectorAll('[data-find]').forEach((field) => { field.value = ''; });
-    $('plan').innerHTML = `<dialog class="saver-plan" aria-label="Invitados"><h1>Invitados</h1>
-      <h2>Quién viene</h2><div data-part="plan-find"></div><div class="folds" data-part="plan-people"></div>
-      <h2>Cuándo</h2><div data-part="plan-here"></div>
-      <div class="row"><label data-part="plan-from">Llegan a las <input class="field" type="time" data-plan="from" value="${plan.from}"></label>
+    $('plan').innerHTML = `<dialog class="saver-plan" aria-label="Invitados"><h2>Invitados</h2>
+      <h3>Quién viene</h3><div data-part="plan-find"></div><div class="folds" data-part="plan-people"></div>
+      <h3>Cuándo</h3><div data-part="plan-here"></div>
+      <div class="row times"><label data-part="plan-from">Llegan a las <input class="field" type="time" data-plan="from" value="${plan.from}"></label>
       <label>Se van a las <input class="field" type="time" data-plan="to" value="${plan.to}"></label></div>
       <p class="mute" data-part="plan-when" role="status"></p>
-      <h2>Mientras estén</h2><div data-part="plan-set"></div>
-      <div class="row saver-apply"><button class="btn plain steps-link" data-do="guide" data-value="visits">Ver los pasos</button><span data-part="plan-said" role="status"></span>
-      <button class="btn push" data-do="plan-close">Cancelar</button><button class="btn main" data-do="plan-apply">Guardar</button></div></dialog>`;
+      <h3>Mientras estén</h3><div data-part="plan-set"></div>
+      <div class="row end saver-apply"><button class="btn plain steps-link" data-do="guide" data-value="visits">Ver los pasos</button><span class="push mute" data-part="plan-said" role="status"></span>
+      <button class="btn" data-do="plan-close">Cancelar</button><button class="btn main" data-do="plan-apply">Guardar</button></div></dialog>`;
     const dialog = $('plan').firstChild;
     dialog.addEventListener('close', () => { plan = null; wanted = ''; $('plan').innerHTML = ''; draw(); });
     ['plan-find', 'plan-people', 'plan-here', 'plan-set', 'plan-said', 'plan-when'].forEach((name) => { delete drawn[name]; });
@@ -293,7 +297,7 @@
 
   function found(on) {
     return parts().map((part) => ({ ...part, here: part.here.filter((p) => called(p, wanted)) })).filter((part) => part.here.length)
-      .map((part) => `<section class="found"><h2>${safe(part.name)}</h2>${strip(part.here, on)}</section>`).join('') || NOBODY;
+      .map((part) => `<section class="named-like"><h3>${safe(part.name)}</h3>${strip(part.here, on)}</section>`).join('') || NOBODY;
   }
 
   // Each group is a button, and only one is open
@@ -321,10 +325,10 @@
 
   function draw() {
     if (!state.on) {
-      const off = `<div class="saver-off"><h1>Salvapantallas</h1>
+      const off = `<div class="saver-off"><div class="stack"><h1>Salvapantallas</h1>
         ${state.elsewhere ? `${other()}${mirror()}<div class="row"><button class="btn main" data-do="take">Tomar el control</button></div>`
     : `<p class="mute">Tus fotos en la tele cuando nadie la usa. Tú eliges quién sale.${state.tv_ip ? '' : ' La primera vez te decimos, paso a paso, cómo preparar la tele.'}</p>
-        <div class="row"><button class="btn main" data-do="begin">Poner mis fotos en la tele</button><button class="btn plain" data-do="on" data-value="true">Solo para los móviles</button></div>`}</div>`;
+        <div class="row"><button class="btn main" data-do="begin">Poner mis fotos en la tele</button><button class="btn plain" data-do="on" data-value="true">Solo para los móviles</button></div>`}</div>${state.elsewhere ? '' : DRAWN}</div>`;
       if (drawn.off !== off) root.innerHTML = off;  // else the screen of the other computer would begin again
       drawn = { off };
       wanted = '';
@@ -332,11 +336,11 @@
       return;
     }
     if (!$('now')) {
-      root.innerHTML = `<div class="saver-top"><section><div data-part="now"></div><div class="row" data-part="bar"></div></section>
-        <section><h2>A continuación</h2><div class="saver-next" data-part="next"></div></section></div>
-        <section class="saver-who"><h1>Quién sale</h1>
-        <div class="row" data-part="who"></div></section>
-        <div class="saver-more"><section><h1>Ajustes</h1><div data-part="set"></div></section><div data-part="phone"></div></div>
+      root.innerHTML = `<div class="head"><h1>Salvapantallas</h1><div class="push" data-part="off"></div></div>
+        <div class="saver"><section class="saver-live"><div data-part="now"></div><div data-part="bar"></div>
+        <h2>A continuación</h2><div class="saver-next" data-part="next"></div></section>
+        <div class="saver-side"><section class="card saver-who"><h2 class="only-read">Quién sale</h2><div data-part="who"></div></section>
+        <div data-part="set"></div><div data-part="phone"></div></div></div>
         <div data-part="note"></div><div data-part="plan"></div><div data-part="first"></div>`;
       drawn = {};
     }
@@ -350,7 +354,7 @@
     const saved = Boolean(current) && current.photos.every((p) => state.kept.includes(p.id));
     // The main button is what is missing: to put it on the television, or to go on
     const away = home && !state.watching && !state.coming;
-    put('bar', `<div><b>${current && !mirror() ? text || 'Sin fecha' : ''}</b><small class="${state.watching ? 'live' : ''}">${where}</small></div>
+    put('bar', `<div class="caption"><b>${current && !mirror() ? text || 'Sin fecha' : ''}</b><small class="${state.watching ? 'live' : ''}">${where}</small></div>
       ${state.elsewhere ? '<button class="btn main push" data-do="take">Tomar el control</button>' : state.alone ? '<button class="btn main push" data-do="now">Tomar el control</button>' : away && !current ? (state.tv_ip ? '<button class="btn main push" data-do="now">Poner en la tele</button>' : '<button class="btn main push" data-do="guide" data-value="television">Preparar la tele</button>')
     : `<div class="player push">${round('keep', saved ? 'saved' : 'save', saved ? 'Quitar de las guardadas' : 'Guardar para llevar', `aria-pressed="${saved}" ${current ? '' : 'disabled'}`)}
       ${round('previous', 'previous', 'Anterior')}${round('pause', state.paused ? 'play' : 'pause', state.paused ? 'Seguir' : 'Pausar', `data-value="${!state.paused}"`, away && current ? 'large' : 'main large')}
@@ -361,9 +365,9 @@
     put('who', who());
     put('set', settings());
     if (home) {
-      put('phone', `<section class="saver-phone"><img src="${api}/qr.svg" alt="Código para abrir los controles en el móvil">
-        <div><h2>Desde el móvil</h2><p>Escanea el código con el wifi de casa. ${state.pin && number ? `PIN: <b>${safe(number)}</b>` : ''}</p></div></section>
-        <button class="btn" data-do="on" data-value="false">${icon('power')}Apagar el salvapantallas</button>`);
+      put('phone', `<section class="card saver-phone"><img src="${api}/qr.svg" alt="Código para abrir los controles en el móvil">
+        <div><h2>Desde el móvil</h2><p>Escanea el código con el wifi de casa. ${state.pin && number ? `PIN: <b>${safe(number)}</b>` : ''}</p></div></section>`);
+      put('off', `<button class="btn" data-do="on" data-value="false" title="Apagar el salvapantallas">${icon('power')}Apagar</button>`);
     }
   }
 
@@ -406,7 +410,7 @@
   function settings() {
     const years = state.years;
     const folders = state.folders.filter((f) => !state.hidden.includes(f.id));
-    const year = (value, text, on) => `<button class="btn ${on ? 'main' : ''}" data-do="year" data-value="${value}" aria-pressed="${on}">${text}</button>`;
+    const year = (value, text, on) => `<button class="chip ${on ? 'on' : ''}" data-do="year" data-value="${value}" aria-pressed="${on}">${text}</button>`;
     const loud = state.videos ? state.volume : -1;
     const words = WORDS.filter(([key]) => state[key]).map(([, name]) => name);
     const pin = home ? line('pin', 'PIN para el móvil', state.pin ? 'Puesto' : 'No', () => `<div class="row"><input class="field" data-pin inputmode="numeric" autocomplete="off" maxlength="8" placeholder="${state.pin ? 'PIN nuevo' : 'De 4 a 8 números'}" aria-label="PIN">
@@ -428,13 +432,13 @@
         line('trips', 'Viajes', state.trips.length ? (state.trips.length > 1 ? `${state.trips.length} elegidos` : safe(state.trips[0].split('|')[2])) : 'Todas las fotos', journeyList),
       ], [
         home ? line('folders', 'Carpetas', folders.length === state.folders.length ? 'Todas' : folders.map((f) => safe(f.name)).join(', ') || 'Ninguna', () => `<div class="row">${
-        state.folders.map((f) => `<button class="btn ${folders.includes(f) ? 'main' : ''}" data-do="folder" data-value="${f.id}" aria-pressed="${folders.includes(f)}">${safe(f.name)}</button>`).join('')}</div>`, 'Solo cambia lo que sale en la tele.') : '',
+        state.folders.map((f) => `<button class="chip ${folders.includes(f) ? 'on' : ''}" data-do="folder" data-value="${f.id}" aria-pressed="${folders.includes(f)}">${safe(f.name)}</button>`).join('')}</div>`, 'Solo cambia lo que sale en la tele.') : '',
         state.unwanted.length ? line('unwanted', 'Fotos que quitaste', String(state.unwanted.length), () => `<p>No salen en la tele. Toca una para que pueda volver a salir.</p>
         <div class="saver-next">${state.unwanted.slice(0, 60).map((id) => `<button class="shot" data-do="accept" data-value="${id}" title="Que vuelva a salir" aria-label="Que vuelva a salir"><img src="${media}/thumb/${id}" alt="" loading="lazy"></button>`).join('')}</div>`) : '',
       ]],
       ['how', 'Cómo se ve', [
         line('seconds', 'Cada foto', state.seconds ? named(DURATIONS, state.seconds) || `${state.seconds} s` : `Auto, ${state.pace} s`, () => `${choices('seconds', automatic(!state.seconds && state.pace), state.seconds)}
-        <label class="row">Otro tiempo <input class="field" type="number" data-seconds inputmode="numeric" min="3" max="3600" value="${named(DURATIONS, state.seconds) ? '' : state.seconds}" placeholder="8" style="width: 96px"> segundos</label>
+        <label class="row">Otro tiempo <input class="field" type="number" data-seconds inputmode="numeric" min="3" max="3600" value="${named(DURATIONS, state.seconds) ? '' : state.seconds}" placeholder="8"> segundos</label>
         ${state.count && state.visitors ? `<p>${enough(state.count, state.pace, !state.seconds, Date.now() / 1000, state.until)}</p>` : ''}`,
         'En Auto, con invitados, sus fotos se reparten hasta que se vayan, sin repetir.'),
         line('calm', 'Orden', named(ORDER, state.calm), () => `${choices('calm', ORDER, state.calm)}`,
@@ -443,14 +447,14 @@
         ${state.films ? '' : '<p>Todavía no hay ninguno procesado.</p>'}`,
         'De vez en cuando salen 25 segundos de un vídeo vuestro. Sin sonido, se oye si subes el volumen con el mando.'),
         line('words', 'Texto en la foto', words.join(', ').toLowerCase().replace(/^./, (c) => c.toUpperCase()) || 'Nada', () => `<div class="row">${WORDS.map(([key, name]) =>
-        `<button class="btn ${state[key] ? 'main' : ''}" data-do="option" data-value="${key}" aria-pressed="${state[key]}">${name}</button>`).join('')}</div>`, 'El lugar solo sale si la foto guarda dónde se hizo.'),
+        `<button class="chip ${state[key] ? 'on' : ''}" data-do="option" data-value="${key}" aria-pressed="${state[key]}">${name}</button>`).join('')}</div>`, 'El lugar solo sale si la foto guarda dónde se hizo.'),
       ], [
         line('memory', 'Recordar las vistas', named(MEMORY, state.memory), () => `<div class="saver-count">${counters()}</div>${choices('memory', MEMORY, state.memory)}
         <div class="choice">Olvidar solo lo último<div class="row"><button class="btn" data-do="forget" data-value="1">Última hora</button><button class="btn" data-do="forget" data-value="24">Último día</button></div></div>
         <label class="row">Desde <input class="field" type="datetime-local" data-forget value="${local(opened)}"> hasta ahora <button class="btn" data-do="forget">Olvidar</button></label>
         <p role="status">${forgotten}</p>
-        ${sure ? '<p>Se olvidan todas las que han salido, y pueden volver desde el principio. No se puede deshacer.</p><div class="row"><button class="btn main" data-do="again">Olvidarlas todas</button><button class="btn" data-do="again-ask">No</button></div>'
-    : '<button class="btn" data-do="again-ask">Empezar de cero…</button>'}`,
+        ${sure ? '<p>Se olvidan todas las que han salido, y pueden volver desde el principio. No se puede deshacer.</p><div class="row"><button class="btn" data-do="again-ask">No</button><button class="btn bad" data-do="again">Olvidarlas todas</button></div>'
+    : '<button class="btn" data-do="again-ask">Empezar de cero</button>'}`,
         'Cuánto tiene que pasar para que una foto que ya ha salido pueda volver.'),
         line('pairs', 'Antes y ahora', every('pairs'), () => `${choices('pairs', EVERY, often('pairs'))}`,
         'Las mismas personas en dos fotos, con años de diferencia.'),
@@ -507,7 +511,7 @@
     const times = {};
     journeys.forEach((one) => one.labels.forEach((name) => { times[name] = (times[name] || 0) + 1; }));
     return Object.keys(times).sort((a, b) => times[b] - times[a]).slice(0, 10).map((name) =>
-      `<button class="btn ${name === tag ? 'main' : ''}" data-do="tag" data-value="${safe(name)}" aria-pressed="${name === tag}">${safe(name)}</button>`).join('');
+      `<button class="chip ${name === tag ? 'on' : ''}" data-do="tag" data-value="${safe(name)}" aria-pressed="${name === tag}">${safe(name)}</button>`).join('');
   }
 
   // As in the tab of the trips: by year, each one with its photo
@@ -580,7 +584,7 @@
     const ready = here();
     return `${(teles || []).map((one) => `<div class="place"><div><b>${nameOf(one)}</b><small class="${one.showing ? 'live' : ''}">${whereIs(one)}</small></div>
       ${one.here && !one.showing ? `<button class="btn" data-do="tele-start" data-value="${safe(one.ip)}" ${starting ? 'disabled' : ''}>${starting === one.ip ? 'Encendiendo…' : 'Poner fotos'}</button>` : ''}</div>`).join('')}
-      <div class="row" style="margin-top:14px">${ready.length > 1 && ready.some((one) => !one.showing) ? `<button class="btn" data-do="tele-all" ${starting ? 'disabled' : ''}>Poner en todas</button>` : ''}
+      <div class="row">${ready.length > 1 && ready.some((one) => !one.showing) ? `<button class="btn" data-do="tele-all" ${starting ? 'disabled' : ''}>Poner en todas</button>` : ''}
       ${home && state.watching && !state.alone && state.disk && state.disk.used && state.disk.version >= 20 ? '<button class="btn" data-do="alone">Dejar la tele sola</button><i class="info" data-tip="Sigue con las fotos de su disco aunque haya ordenadores encendidos, hasta que alguien pulse «Tomar el control».">' + INFO + '</i>' : ''}
       ${state.tv_ip ? '<a class="btn" href="/dispositivos#teles">Gestionar las teles</a>' : '<button class="btn main" data-do="guide" data-value="television">Añadir una tele</button>'}</div>
       <p class="saver-said" role="status">${safe(said) || (ready.length > 1 ? 'En todas salen las mismas fotos a la vez.' : '')}</p>`;

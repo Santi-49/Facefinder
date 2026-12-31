@@ -65,7 +65,7 @@ def televisions_section(lib: Library) -> None:
             )
         for one in known or ():
             with ui.element("div").classes("place disk" + (" here" if one["here"] else "")):
-                html(icon("tv")).style("display:contents")
+                html(icon("tv")).classes("bare")
                 text = describe(one, one["ip"] in showing and one["here"])
                 html(f"<b>{escape(name_of(one))}</b><small role=status>{escape(text)}</small>")
                 with menu(f"Más de {name_of(one)}"):
@@ -89,7 +89,7 @@ def televisions_section(lib: Library) -> None:
 
     async def forget(one: dict) -> None:
         text = "Las fotos dejan de salir desde los ordenadores de casa. La app se queda en la tele."
-        if await ask_sure(f"¿Quitar «{name_of(one)}»?", text, "Quitar"):
+        if await ask_sure(f"¿Quitar «{name_of(one)}»?", text, "Quitar", takes_out=True):
             televisions.forget(lib.con, one["id"])
             await look()
 
@@ -120,16 +120,16 @@ def televisions_section(lib: Library) -> None:
 
         @ui.refreshable
         def choices() -> None:
-            html("Las fotos empiezan sin tocar la tele", "h3").classes("group")
+            html("Las fotos empiezan sin tocar la tele", "h3")
             switch(START, now.get("start"), lambda value: change("start", value))
             why = info("Cuenta desde la última vez que se tocó el mando.")
-            html(f"Se apaga sola{why}", "h3").classes("group")
+            html(f"Se apaga sola{why}", "h3")
             switch(OFF, now.get("off"), lambda value: change("off", value))
 
-        with ui.dialog() as dialog, ui.element("div").classes("sheet"):
+        with ui.dialog() as dialog, ui.element("div").classes("ask"):
             html(escape(name_of(one)), "h2")
             choices()
-            with ui.element("div").classes("row").style("margin-top:22px"):
+            with ui.element("div").classes("row end"):
                 button("Listo", dialog.close, "main")
         dialog.open()
 
