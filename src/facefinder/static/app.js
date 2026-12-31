@@ -183,7 +183,7 @@ document.addEventListener('input', ({ target }) => {
   const found = faces.filter((face) => plain(face.querySelector('b').textContent).includes(text));
   // With no one, it is about something else: 'nieve'
   faces.forEach((face) => { face.hidden = found.length > 0 && !found.includes(face); });
-  document.querySelectorAll('.folds').forEach((folds) => {
+  document.querySelectorAll('.folds, .people-grid').forEach((folds) => {
     const looking = Boolean(text) && found.length > 0;
     folds.classList.toggle('looking', looking);  // the groups open to show who has been found
     folds.classList.toggle('nobody', !found.length && target.matches('[data-filter]'));
@@ -240,28 +240,27 @@ const heading = (text, size = 1) => `<h${size}>${text}</h${size}>`;
 const push = (text, kind = '') => `<button class="btn ${kind}"><span class="label">${text}</span></button>`;
 const either = (...texts) => `<div class="switch">${texts.map((text, i) => `<button aria-pressed="${!i}">${text}</button>`).join('')}</div>`;
 const finder = (text) => `<div class="finder"><input class="field" placeholder="${text}"></div>`;
-const END = '<u></u>', ROUND = bone(48, 48, 24);
-const GROUPS = bones(bone(162, 41), bone(130, 41), bone(156, 41));
-const PHOTOS = `<div class="bone-grid">${times(18, bone('100%', 200, 0))}</div>`;
-const HEIGHTS = [26, 8, 26, 40, 26, 26, 20, 30, 30, 14, 60, 48, 14, 70, 20, 14, 8, 8, 8];
-const line = (...end) => `<div class="bone-line"><span>${bone(230, 18)}${bone(120, 14)}</span>${END}${end.join('')}</div>`;
+const head = (...parts) => `<div class="head">${parts.join('')}</div>`;
+const END = '<u></u>', ROUND = bone(44, 44, 22);
+const GROUPS = bones(bone(140, 44, 22), bone(112, 44, 22), bone(88, 44, 22));
+const FACES = `<div class="strip">${times(6, bone(72, 72, 22))}</div>`;
+const PHOTOS = `<div class="bone-grid">${times(18, '<i class="bone-photo"></i>')}</div>`;
+const line = (...end) => `<div class="bone-line"><span>${bone(200, 16)}${bone(120, 12)}</span>${END}${end.join('')}</div>`;
+const card = (many, title = bone(160, 20)) => `<div class="card">${title}${times(many, line(bone(88, 16)))}</div>`;
 const OUTLINES = {
-  '/': () => finder('Busca: nieve, Nochebuena 2023, un nombre…') + bones(heading('¿A quién buscas?'), END, bone(205, 46, 23), ROUND) + GROUPS
-    + `<div class="bone-years">${HEIGHTS.map((height) => bone('100%', height, 3)).join('')}</div>` + bones(either('Con personas', 'Todas')) + PHOTOS,
-  '/personas': () => bones(heading('Personas'), END, ROUND) + bones('<input class="field saver-find" placeholder="Busca a alguien">') + GROUPS + bones(bone(240, 22))
-    + `<div class="bone-cards">${times(9, `<span>${bones(times(4, bone(88, 88, 26)))}${bone('100%', 40)}${bone(90, 14)}</span>`)}</div>`,
-  '/viajes': () => finder('Busca: nieve, Roma, 2019, un nombre…') + bones(heading('Viajes'), either('Por años', 'Los más importantes'), END, push('Crear un viaje'))
-    + bones(push('Quién fue'), bone(72, 40, 20), bone(68, 40, 20))
-    + bones(bone(60, 22)) + `<div class="bone-cards trips">${times(8, `<span>${bone('100%', 180, 0)}${bone('80%', 18)}${bone('55%', 14)}</span>`)}</div>`,
-  '/mapa': () => bones(heading('Mapa'), END, '<input class="field short" placeholder="Ir a un lugar">') + bones(bone('100%', 459, 18)) + bones(heading('En esta zona', 2), bone(60, 16)) + PHOTOS,
-  '/salvapantallas': () => `<div class="bone-saver"><span>${bone('100%', 413, 0)}${bones(bone(220, 22), END, bone(150, 48))}</span>
-    <span>${heading('A continuación', 2)}<div class="bone-next">${times(6, bone('100%', 120, 0))}</div></span></div>
-    ${heading('Quién sale')}${bones(bone(180, 20), bone(110, 48))}${heading('Ajustes')}<div class="work">${times(4, line(bone(110, 40)))}</div>`,
-  '/dispositivos': () => `<div class="work">${heading('Dispositivos')}<p class="mute lead">Los ordenadores, discos y teles de casa. Tus fotos pueden estar en varios.</p>${
-    [['Este ordenador', 'Añadir carpeta'], ['Otros ordenadores', 'Añadir ordenador'], ['Discos', 'Añadir disco'], ['Teles', 'Añadir tele']].map(([name, add]) =>
-      `<section class="devices"><div class="top-row">${heading(name, 2)}${push(add)}</div><div class="card"><div class="place">${line(ROUND)}</div></div></section>`).join('')}</div>`,
-  '/ajustes': () => `<div class="work">${heading('Ajustes')}<h2 class="gap">Nombre de este ordenador</h2><p class="mute">Así lo ven los otros ordenadores de casa.</p>
-    ${bones(bone(340, 41))}${times(2, bones(bone(180, 22)) + bones(bone(340, 41)))}</div>`,
+  '/': () => head(heading('Fotos'), finder('Busca: nieve, Nochebuena 2023, un nombre…')) + GROUPS + FACES
+    + `<div class="results-row">${either('Con personas', 'Todas')}${END}${bone(160, 44, 12)}${ROUND}</div>${PHOTOS}`,
+  '/personas': () => head(heading('Personas'), either('Con nombre', 'Por nombrar')) + times(2, bones(bone(140, 24)) + `<div class="known">${times(5, bone(128, 128, 38))}</div><br>`),
+  '/viajes': () => head(heading('Viajes'), finder('Busca: nieve, Roma, 2019, un nombre…'), END, push('Crear un viaje'))
+    + bones(push('Quién fue'), bone(72, 32, 16), bone(68, 32, 16), END, either('Por años', 'Los más importantes'))
+    + `<div class="bone-cards">${times(8, '<i class="bone-cover"></i>')}</div>`,
+  '/mapa': () => `<div class="places"><i class="map"></i><div class="places-side">${heading('Mapa')}${finder('Ir a un lugar')}${heading('En esta zona', 2)}${PHOTOS}</div></div>`,
+  '/salvapantallas': () => head(heading('Salvapantallas')) + `<div class="saver"><div class="saver-live"><i class="scene"></i>${bones(bone(220, 24), END, ROUND, bone(64, 64, 32), ROUND)}${heading('A continuación', 2)}
+    <div class="saver-next">${times(4, '<i class="scene"></i>')}</div></div><div class="saver-side">${card(1, '')}${card(5)}${card(4)}</div></div>`,
+  '/dispositivos': () => `<div class="stack tight">${heading('Dispositivos')}<p class="mute">Los ordenadores, discos y teles de casa. Tus fotos pueden estar en varios.</p></div><br><div class="cards two">${
+    [[['Este ordenador', 'Añadir carpeta'], ['Discos', 'Añadir disco']], [['Otros ordenadores', ''], ['Teles', 'Añadir tele']]].map((some) => `<div class="column">${some.map(([name, add]) =>
+      `<section><div class="top-row">${heading(name, 2)}${add && push(add)}</div>${card(1, '')}</section>`).join('')}</div>`).join('')}</div>`,
+  '/ajustes': () => head(heading('Ajustes')) + `<div class="stack wide">${card(2, heading('Este ordenador', 2))}${card(4, heading('Ayuda', 2))}</div>`,
 };
 
 const clear = () => document.querySelectorAll('.bones').forEach((one) => one.remove());
@@ -309,24 +308,13 @@ const trouble = (text) => { if (troubles++ < 5) fetch('/trouble', { method: 'POS
 addEventListener('error', (event) => { if (event.message) trouble(`${event.message} (${event.filename}:${event.lineno})\n${event.error?.stack || ''}`); });
 addEventListener('unhandledrejection', (event) => trouble(event.reason?.stack || event.reason));
 
-// The tabs come first: when they do not fit, what is beside them loses its text, from the least needed
-function fit(top, tabs) {
-  const steps = ['t1', 't2', 't3', 't4'];
-  top.classList.remove(...steps);
-  for (const step of steps) {
-    if (tabs.scrollWidth <= tabs.clientWidth + 1) break;
-    top.classList.add(step);
-  }
-}
-new MutationObserver((_, waiting) => {
-  const top = document.querySelector('.top'), tabs = top?.querySelector('nav');
-  if (!tabs) return;
-  waiting.disconnect();
-  const again = () => fit(top, tabs);
-  new ResizeObserver(again).observe(top);
-  new MutationObserver(again).observe(top, { childList: true, subtree: true });
-  document.fonts?.ready.then(again);
-}).observe(document, { childList: true, subtree: true });
+// In a narrow window, the pages that do not fit are behind 'Más'
+document.addEventListener('click', ({ target }) => {
+  const more = target.closest?.('.more-tabs');
+  const open = Boolean(more) && !document.documentElement.classList.contains('more-open');
+  document.documentElement.classList.toggle('more-open', open);
+  document.querySelector('.more-tabs')?.setAttribute('aria-expanded', open);
+});
 
 // The pictures that another computer of the house gives take longer. It is only said while they are
 // awaited, as the next time they are already here

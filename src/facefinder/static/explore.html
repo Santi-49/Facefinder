@@ -8,43 +8,45 @@
 <link rel="stylesheet" href="../static/leaflet.css">
 <link rel="stylesheet" href="../static/style.css">
 <style>
-.rest.on i { box-shadow: 0 0 0 3px var(--bg), 0 0 0 7px var(--accent); }
-.explore { padding-top: 0; } .explore .bar-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; margin: 0 -40px; padding: 14px 40px; background: var(--bg); } .explore .finder { flex: 1; margin: 0; max-width: 720px; }
-.bar-top .btn { background: none; color: inherit; text-decoration: none; } .bar-top .btn:hover { background: var(--soft); } .bar-top > a { margin-left: -12px; }
-#ways { margin: 4px 0 14px; } #ways[hidden] { display: none; } #ways button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; } #ways .icon { width: 18px; height: 18px; } .explore .strip { margin: 14px 0 22px; } .explore #head { min-height: 48px; margin: 12px 0 0; } .explore #photos { margin-top: 16px; transition: opacity .15s; } .looking { opacity: .35; } .explore .picking .check { opacity: 1; } .explore .tile { -webkit-touch-callout: none; user-select: none; } .explore .tile img { pointer-events: none; }
-.explore .tiles h2 { display: flex; align-items: center; gap: 6px; min-height: 40px; } .explore .tiles h2 .btn { display: none; min-height: 40px; padding: 0 5px; font-size: 16px; color: var(--accent); } .explore .picking h2 .btn { display: inline-flex; }
-#picked { left: 0; right: 0; bottom: 0; width: auto; transform: none; max-width: none; border-radius: 0; padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); justify-content: center; background: var(--soft); color: var(--ink); border-top: 1px solid var(--line); } #picked[hidden] { display: none; } #picked small { margin-left: 8px; font-size: 16px; font-weight: 400; color: var(--mute); } #picked .only { background: none; margin-left: -10px; }
-@media (max-width: 600px) { #picked { flex-wrap: wrap; } #picked .main { flex: 1 0 100%; justify-content: center; } .explore:has(.picking) { padding-bottom: 190px; } } #picked b { margin-right: auto; } #picked .btn { min-height: 48px; } #picked .btn.main { background: var(--accent); color: var(--on-accent); }
-.sheet { box-sizing: border-box; width: min(620px, 100%); max-width: none; max-height: 88dvh; margin: auto; padding: 24px; border: 0; border-radius: 22px; background: var(--bg); color: var(--ink); overflow: auto; overscroll-behavior: contain; }
-.sheet::backdrop { background: rgb(0 0 0 / .6); } .sheet .top-line { display: flex; align-items: center; justify-content: space-between; margin: -8px -8px 8px 0; } .sheet h2 { margin: 0; } .sheet .top-line .btn { background: none; }
-.sheet .part { margin-top: 22px; } .sheet .part > b { display: block; margin-bottom: 10px; } .sheet .switch { display: flex; } .sheet .switch button { flex: 1; min-height: 44px; } .sheet .years { margin: 0; } .sheet .option-box { display: block; min-height: 44px; } .sheet select { min-height: 48px; background: var(--soft); border-color: transparent; } .sheet select option { background: var(--bg); }
-.sheet .foot { position: sticky; bottom: -24px; display: flex; gap: 10px; margin: 26px -24px -24px; padding: 14px 24px calc(14px + env(safe-area-inset-bottom)); background: var(--bg); } .sheet .foot .btn { min-height: 48px; justify-content: center; } .sheet .foot .main { flex: 1; }
-.queued { display: flex; align-items: center; gap: 14px; padding: 8px 0; } .queued + .queued { border-top: 1px solid var(--line); } .queued img { width: 76px; height: 56px; object-fit: cover; } .queued span { flex: 1; } .queued small { display: block; color: var(--mute); } .queued .btn { background: none; }
-#large { box-sizing: border-box; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #000; color: #fff; }
+/* What is looked for above, and what is done with it in one group: beside it if there is room, or below, near the thumb */
+.explore { --dock: 0px; padding-top: 0; } .explore .bar-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: var(--space-2); margin: 0 calc(-1 * var(--margin)); padding: var(--space-3) var(--margin); background: var(--bg); } .bar-top > a { margin-left: calc(-1 * var(--space-3)); background: none; }
+.explore .finder { flex: 1; } .dock { display: flex; gap: var(--space-1); margin-left: auto; } .dock .btn { position: relative; background: none; } .dock .btn:hover { background: var(--soft); } .dock .btn[aria-pressed="true"] { background: var(--tint); } .dock .btn:disabled { opacity: .4; }
+.dock [data-amount]::after { content: attr(data-amount); position: absolute; top: 0; left: 28px; box-sizing: border-box; min-width: 20px; padding: var(--space-1); border-radius: 10px; background: var(--accent); color: var(--on-accent); font: 600 .8125rem/.75rem "Familjen Grotesk", sans-serif; text-align: center; }
+.above { display: grid; gap: var(--space-4); padding: var(--space-3) 0 var(--space-4); } .above > :empty { display: none; } #ways { justify-self: start; } #ways button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); } #ways .icon { width: 16px; height: 16px; } #head { min-height: var(--touch); } #map { margin-bottom: var(--space-4); }
+#photos { transition: opacity var(--quick); } .looking { opacity: .35; } .picking .check { opacity: 1; } .tile { -webkit-touch-callout: none; user-select: none; } .tile img { pointer-events: none; }
+.explore .tiles h2 { display: flex; align-items: center; gap: var(--space-1); } .explore .tiles h2 .btn { display: none; padding: 0 var(--space-2); color: var(--accent); } .explore .picking h2 .btn { display: inline-flex; }
+#picked .main { background: var(--bg); color: var(--ink); } #picked small { margin-left: var(--space-2); font-weight: 400; } #picked b { margin-right: var(--space-4); } #picked .only { margin-left: calc(-1 * var(--space-2)); background: none; }
+.queued { display: flex; align-items: center; gap: var(--space-3); min-height: 72px; border-top: 1px solid var(--line); } .queued img { width: 80px; height: 56px; object-fit: cover; } .queued span { flex: 1; } .queued small { display: block; color: var(--mute); } .queued .btn { background: none; }
+#large { box-sizing: border-box; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #101412; color: #fff; }
 #large[open] { display: flex; flex-direction: column; } #large .shown { flex: 1; min-height: 0; display: grid; place-items: center; touch-action: pan-y; }
 #large .shown > * { max-width: 100%; max-height: 100%; min-height: 0; } #large .shown > img { width: 100%; height: 100%; object-fit: contain; }
-#large .foot { display: flex; align-items: center; gap: 12px; padding: 12px 18px calc(14px + env(safe-area-inset-bottom)); } #large .foot span:first-child { flex: 1; }
-#large .btn { background: rgb(40 40 40 / .75); color: #fff; } #large .btn.main { min-height: 48px; padding-inline: 20px; background: #62d3a4; color: #10261c; } #large .main[aria-pressed="true"] { background: #24493a; color: #62d3a4; } #large .btn:disabled { visibility: hidden; }
-#large > .btn { position: absolute; z-index: 1; } #large .shut { top: 14px; right: 14px; } #large .left { left: 14px; top: calc(50% - 24px); } #large .right { right: 14px; top: calc(50% - 24px); }
+#large .foot { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--margin) calc(var(--space-3) + env(safe-area-inset-bottom)); } #large .foot span:first-child { flex: 1; }
+#large .btn { background: rgb(52 62 57 / .85); color: #fff; } #large .btn.main { background: #62d3a4; color: #10261c; } #large .main[aria-pressed="true"] { background: #24493a; color: #62d3a4; } #large .btn:disabled { visibility: hidden; }
+#large > .btn { position: absolute; z-index: 1; } #large .shut { top: 16px; right: 16px; } #large .left { left: 16px; top: calc(50% - 44px); } #large .right { right: 16px; top: calc(50% - 44px); }
 @media (hover: none) { #large .left, #large .right { display: none; } }
-@media (max-width: 800px) {
-  .explore .bar-top { margin: 0 -18px; padding: 10px 18px; } .explore .tiles { --size: 108px; }
-  .explore .strip { flex-wrap: nowrap; overflow-x: auto; margin: 6px -18px 14px; padding: 8px 18px; gap: 8px; scrollbar-width: none; } .explore .strip::-webkit-scrollbar { display: none; } .explore .who { flex: none; width: 78px; } .explore .who img { width: 62px; } .explore .rest i { width: 62px; height: 62px; } .explore .who b { font-size: 14px; }
-  .sheet { width: 100%; margin: auto 0 0; border-radius: 22px 22px 0 0; }
+@media (max-width: 1199px) { .dock .btn { width: var(--touch); padding: 0; } .dock .btn > span { display: none; } }
+@media (max-width: 599px) {
+  .explore { padding-bottom: 96px; } .explore .strip { display: flex; margin: 0 calc(-1 * var(--margin)); padding: var(--space-2) var(--margin); overflow-x: auto; scrollbar-width: none; } .explore .strip .who { flex: none; width: 80px; }
+  .dock { position: fixed; z-index: 20; inset: auto 0 0; justify-content: space-around; gap: 0; padding: var(--space-1) var(--space-2) calc(var(--space-1) + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
+  .dock .btn { flex: 1; flex-direction: column; gap: var(--space-1); width: auto; min-height: 56px; padding: var(--space-1) 0; font: var(--small) "Familjen Grotesk", sans-serif; } .dock .btn > span { display: block; } .dock [data-amount]::after { left: calc(50% + 4px); }
+  .explore:has(.picking) .dock { display: none; } #picked { flex-wrap: wrap; } #picked .main { flex: 1 0 100%; } #large .foot { flex-wrap: wrap; } #large .foot span:first-child { flex: 1 0 60%; } #large .btn.main { flex: 1 0 100%; }
 }
 </style>
 </head>
 <body>
 <main class="page explore">
+  <h1 class="only-read">Fotos</h1>
   <div class="bar-top"><a class="btn only" id="back" href="../" title="Volver a la tele" aria-label="Volver a la tele"><svg class="icon"><use href="../static/icons.svg#back"></use></svg></a>
-    <div class="finder"><svg class="icon"><use href="../static/icons.svg#search"></use></svg><input class="field" type="search" enterkeyhint="search" aria-label="Buscar en las fotos" placeholder="Busca: nieve…">
-      <button class="btn only inside" data-do="filters" title="Filtros" aria-label="Filtros"><svg class="icon"><use href="../static/icons.svg#filter"></use></svg></button></div>
-    <button class="btn only" data-do="queue" title="Cola de la tele" aria-label="Cola de la tele" hidden><svg class="icon"><use href="../static/icons.svg#queue"></use></svg></button>
-    <button class="btn only" id="full" title="Pantalla completa" aria-label="Pantalla completa" hidden><svg class="icon"><use href="../static/icons.svg#full"></use></svg></button></div>
-  <div class="switch" id="ways" hidden></div>
+    <div class="finder"><svg class="icon"><use href="../static/icons.svg#search"></use></svg><input class="field" type="search" enterkeyhint="search" aria-label="Buscar en las fotos" placeholder="Busca: nieve…"></div>
+    <div class="dock"><button class="btn" data-do="filters" title="Filtros" aria-label="Filtros"><svg class="icon"><use href="../static/icons.svg#filter"></use></svg><span>Filtros</span></button>
+      <button class="btn" data-do="map" title="Ver en el mapa" aria-label="Ver en el mapa" hidden><svg class="icon"><use href="../static/icons.svg#map"></use></svg><span>Mapa</span></button>
+      <button class="btn" data-do="pick" title="Elegir fotos para descargarlas" aria-label="Elegir fotos para descargarlas" hidden><svg class="icon"><use href="../static/icons.svg#select"></use></svg><span>Elegir</span></button>
+      <button class="btn" data-do="queue" title="Cola de la tele" aria-label="Cola de la tele" hidden><svg class="icon"><use href="../static/icons.svg#queue"></use></svg><span>Cola</span></button>
+      <button class="btn" id="full" title="Pantalla completa" aria-label="Pantalla completa" hidden><svg class="icon"><use href="../static/icons.svg#full"></use></svg><span>Ampliar</span></button></div></div>
+  <div class="above"><div class="switch" id="ways" hidden></div>
   <div class="strip" id="people"></div>
   <div class="chips" id="chips"></div>
-  <div class="row" id="head"></div>
+  <div class="row" id="head"></div></div>
   <div id="map" class="map" hidden></div>
   <div class="tiles photos" id="photos"></div>
 </main>
@@ -140,24 +142,27 @@ function draw() {
   const names = found.people.filter((person) => people.includes(person.id)).map((person) => safe(person.name));
   drawWays();
   if (found.way === 'guardadas' && !all().length && !query.has('p') && !query.has('q') && !FILTERS.some((name) => query.has(name))) {
-    document.querySelector('.finder').style.display = 'none';
+    document.querySelectorAll('.finder, .dock [data-do]').forEach((one) => { one.hidden = true; });
     $('head').innerHTML = '';
     $('map').hidden = true;
     $('people').innerHTML = $('chips').innerHTML = '';
     $('photos').innerHTML = '<p class="mute">Todavía no hay ninguna guardada. Con una foto en la tele, pulsa OK en el mando y aparecerá aquí.</p>';
     return;
   }
-  document.querySelector('.finder').style.display = '';
+  document.querySelectorAll('.finder, [data-do="filters"]').forEach((one) => { one.hidden = false; });
   $('people').className = found.open ? 'folds' : 'strip';
   $('people').innerHTML = found.open ? groups(people) : everybody() + found.people.map(face).join('');
   const many = all();
   const located = many.some((photo) => photo.at);
   if (!located) onMap = false;
   $('head').innerHTML = `${found.too_many ? '' : `<b>${amount(many.length)}</b>`}
-    ${['p', 'q', ...FILTERS].some((name) => query.has(name)) ? `<button class="btn plain" data-do="clean">${icon('close')}Limpiar</button>` : ''}<span class="push"></span>
-    ${people.length > 1 ? `<div class="switch"><button data-set="alguna" data-value="" aria-pressed="${!query.has('alguna')}">Juntos</button><button data-set="alguna" data-value="1" aria-pressed="${query.has('alguna')}">Cualquiera</button></div>` : ''}
-    ${located ? `<button class="btn only" data-do="map" aria-pressed="${onMap}" title="${onMap ? 'Quitar el mapa' : 'Ver en el mapa'}" aria-label="Mapa">${icon('map')}</button>` : ''}
-    ${many.length ? `<button class="btn only" data-do="pick" title="Elegir fotos para descargarlas" aria-label="Elegir fotos">${icon('select')}</button>` : ''}`;
+    ${['p', 'q', ...FILTERS].some((name) => query.has(name)) ? `<button class="btn plain quiet" data-do="clean">${icon('close')}Limpiar</button>` : ''}<span class="push"></span>
+    ${people.length > 1 ? `<div class="switch"><button data-set="alguna" data-value="" aria-pressed="${!query.has('alguna')}">Juntos</button><button data-set="alguna" data-value="1" aria-pressed="${query.has('alguna')}">Cualquiera</button></div>` : ''}`;
+  const [mapper, picker] = ['map', 'pick'].map((name) => document.querySelector(`.dock [data-do="${name}"]`));
+  mapper.hidden = !located;
+  mapper.setAttribute('aria-pressed', onMap);
+  mapper.title = onMap ? 'Quitar el mapa' : 'Ver en el mapa';
+  picker.hidden = !many.length;
   drawChips();
   if (open === 'filters') drawFilters(names, many.length);
   drawMap(many);
@@ -204,8 +209,8 @@ function change(way) {
 
 function drawPin(problem = '') {
   sheet.innerHTML = `${top('Buscar en todas las fotos')}<p class="mute" role="status">${problem || 'Escribe el PIN de los ajustes. Al cabo de una hora se vuelve a bloquear.'}</p>
-    <form class="part"><input class="field" type="password" inputmode="numeric" autocomplete="off" aria-label="PIN" maxlength="8" style="min-height: 56px; font-size: 24px; text-align: center; letter-spacing: .3em">
-    <label class="row" style="margin-top: 16px"><input type="checkbox" style="width: 22px; height: 22px; accent-color: var(--accent)">No volver a preguntar</label>
+    <form class="part"><input class="field number" type="password" inputmode="numeric" autocomplete="off" aria-label="PIN" maxlength="8">
+    <label class="row"><input type="checkbox">No volver a preguntar</label>
     <div class="foot"><button class="btn main">Desbloquear</button></div></form>`;
   sheet.querySelector('form').onsubmit = async (event) => {
     event.preventDefault();

@@ -61,7 +61,7 @@ async def ask_trip(trips: list[Trip], many: int, taken: str, inside: bool) -> tu
         def option(text: str, chosen: tuple[str, str]) -> None:
             with ui.element("button").classes("option") as item:
                 item.on("click", lambda: dialog.submit(chosen))
-                html(text).style("display:contents")
+                html(text).classes("bare")
 
         @ui.refreshable
         def options() -> None:
@@ -89,7 +89,8 @@ async def ask_trip(trips: list[Trip], many: int, taken: str, inside: bool) -> tu
             options.refresh()
 
         options()
-        button("Cancelar", dialog.close, "plain").style("margin-top:14px")
+        with ui.element("div").classes("row end"):
+            button("Cancelar", dialog.close, "plain")
         field.on("input", write, js_handler="(e) => emit(e.target.value)")
     chosen = await dialog
     drop(dialog)
@@ -161,7 +162,7 @@ async def ask_new_trip(lib: Library, trips: list[Trip]) -> str:
         html("Crear un viaje", "h2")
         hint = 'autofocus maxlength=40 placeholder="Cómo se llama" aria-label="Nombre"'
         text_field(lambda text: set_value("name", text), hint)
-        with ui.element("div").classes("row days"):
+        with ui.element("div").classes("days"):
             for name, label in (("first", "Desde"), ("last", "Hasta")):
                 with ui.element("label"):
                     html(label, "span")

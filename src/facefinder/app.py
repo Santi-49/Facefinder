@@ -206,11 +206,11 @@ def build(lib: Library) -> None:
         lookup_page(lib)
 
     @ui.page("/personas", title="Personas")
-    def everyone(hasta: int = pages.GROUPS_SHOWN) -> None:
+    def everyone(hasta: int = pages.GROUPS_SHOWN, nombrar: int | None = None) -> None:
         if not list_folders(lib.con):
             pages.welcome_page(lib, "Personas")
             return
-        pages.people_page(lib, hasta)
+        pages.people_page(lib, hasta, None if nombrar is None else bool(nombrar))
 
     @ui.page("/persona/{person}", title="Persona")
     def person(person: int) -> None:

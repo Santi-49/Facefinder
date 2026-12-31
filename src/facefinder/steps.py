@@ -25,7 +25,7 @@ def _list(lib: Library) -> list[tuple[bool, str, str, str]]:
             named >= ENOUGH,
             f"Poner nombre a {ENOUGH} personas",
             f"{min(named, ENOUGH)} de {ENOUGH}",
-            "/personas",
+            "/personas?nombrar=1",
         ),
         (bool(television and television[0]), "Ver las fotos en la tele", "", "/salvapantallas"),
     ]

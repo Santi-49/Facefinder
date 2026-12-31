@@ -156,16 +156,18 @@ def disk_section(lib: Library) -> None:
     def section() -> None:
         if wish != "on" and not filler.running and not filler.text:
             return
+        with ui.element("div").classes("card stack"):
+            shown()
+
+    def shown() -> None:
         html("Disco para la tele" + info(
             "Lleva copias pequeñas de tus fotos, con los nombres. Vale un disco o un USB que ya"
             " tenga cosas: no se tocan, y las fotos que ya estén en él no se copian otra vez."
             " Si lo dejas en la tele, recibe las fotos nuevas solo, y no"
             " hay que volver a desenchufarlo. Solo, no sirve como copia de seguridad, pero puede"
             " estar en el mismo disco: la tele usa las fotos de la copia, sin repetirlas."
-        ), "h2").classes("gap").props("id=disco-tele")  # fmt: skip
-        html("Para que la tele ponga fotos con el ordenador apagado.", "p").classes("mute").style(
-            "margin:4px 0 14px"
-        )
+        ), "h2").props("id=disco-tele")  # fmt: skip
+        html("Para que la tele ponga fotos con el ordenador apagado.", "p").classes("mute")
         if filler.running:
             meter(f"{filler.disk}", filler, in_bytes=False)
             return
@@ -173,7 +175,7 @@ def disk_section(lib: Library) -> None:
             in_television(now)
             return
         if filler.text:
-            html(escape(filler.text), "p").props("role=status").style("margin-bottom:14px")
+            html(escape(filler.text), "p").props("role=status")
         button("Vale", forget)
 
     def forget() -> None:
@@ -216,7 +218,7 @@ def disk_section(lib: Library) -> None:
             "La tele borra las copias que hizo Facefinder en él, y sin el ordenador no podrá"
             " poner fotos. Tus otros archivos no se tocan."
         )
-        if not await ask_sure("¿Dejar de usar el disco de la tele?", text, "Dejar de usarlo"):
+        if not await ask_sure("¿Dejar de usar el disco de la tele?", text, "Dejar de usarlo", True):
             return
 
         def undo() -> None:

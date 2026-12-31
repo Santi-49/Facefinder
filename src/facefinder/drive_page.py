@@ -214,7 +214,7 @@ def drive_page(
         section.refresh()
 
     def which() -> None:
-        html("Qué disco", "h2").classes("gap")
+        html("Qué disco", "h2")
         if place or in_television:
             with ui.element("div").classes("place"):
                 called = next((name for path, name in disks if path == place), "")
@@ -241,15 +241,14 @@ def drive_page(
                 button("Elegir", choose_television, "main")
         if not disks:
             html("Conecta un disco o un USB a este ordenador y saldrá aquí.", "p").classes("mute")
-        with ui.element("div").classes("row").style("margin-top:14px"):
-            button("Elegir una carpeta", pick, "plain")
+        button("Elegir una carpeta", pick, "", "folder")
 
     def purpose(what: str, on: bool, image: str, name: str, text: str, chooser: Chooser) -> None:
         """Show one of the two things that the disk can be for, with its own photos."""
         here = opened == what and on
         with ui.element("section").classes("purpose on" if on else "purpose"):
             with ui.element("div").classes("place"):
-                html(icon(image)).style("display:contents")
+                html(icon(image)).classes("bare")
                 with ui.element("div"):
                     html(f"<b>{name}</b><small>{text}</small>")
                 if not in_television:
@@ -259,15 +258,15 @@ def drive_page(
                     )
             if not on:
                 return
-            with ui.element("div").classes("row chosen"):
+            with ui.element("div").classes("chosen"):
                 many = weights.get(what)
                 said = "Calculando…" if not many else count(
                     many[0], "foto o vídeo", "fotos y vídeos")  # fmt: skip
                 less = chooser.tell()
                 html(f"<b>{'Todo' if not less else said}</b>"
                      f"<small>{escape(less) if less else said}</small>")  # fmt: skip
-                button("Listo" if here else "Elegir qué fotos", lambda: open_choice(what),
-                       "main" if here else "",
+                button("Cerrar" if here else "Elegir qué fotos", lambda: open_choice(what),
+                       "plain" if here else "",
                        ).props(f"aria-expanded={str(here).lower()}")  # fmt: skip
             if here:
                 with ui.element("div").classes("chooser"):
@@ -277,7 +276,7 @@ def drive_page(
                     chooser.draw()
                     if what == "tv":
                         for_television()
-                    button("Listo", lambda: open_choice(what), "main").style("margin-top:22px")
+                    button("Listo", lambda: open_choice(what), "main")
 
     def for_television() -> None:
         """What only matters in a television."""
@@ -332,7 +331,7 @@ def drive_page(
         html("Para qué" + info(
             "Con las dos cosas, la tele usa las fotos de la copia, sin repetirlas. Cada una se"
             " recuerda, y al volver a conectar el disco se ponen al día las dos."
-        ), "h2").classes("gap")  # fmt: skip
+        ), "h2")  # fmt: skip
         if not in_television:
             purpose("copy", keeps, "disk", "Copia de seguridad",
                     "Tus originales, por si se estropea el ordenador", copy)  # fmt: skip
@@ -367,7 +366,7 @@ def drive_page(
             html("Puede que tu tele no lea este disco." + info(
                 "Está en formato NTFS, que muchas teles no leen. Con exFAT sí, pero cambiarlo borra"
                 " todo lo que tenga."
-            ), "p").style("margin-top:10px")  # fmt: skip
+            ), "p")  # fmt: skip
         return True
 
     @ui.refreshable
@@ -384,16 +383,18 @@ def drive_page(
         said = [text for text in (copier.text, filler and filler.text) if text]
         if said:
             for text in said:
-                html(escape(text), "p").props("role=status").classes("gap")
-            with ui.element("div").classes("row").style("margin-top:14px"):
+                html(escape(text), "p").props("role=status")
+            with ui.element("div").classes("row"):
                 button("Vale", forget, "main")
                 if used := copier.place or (filler and filler.disk):
                     eject_button(lib, used, forget)
             return
-        which()
+        with ui.element("div").classes("card stack"):
+            which()
         if not (place or in_television):
             return
-        what_for()
+        with ui.element("div").classes("stack"):
+            what_for()
         if not (keeps or shows or in_television):
             return
         with ui.element("div").classes("go"):
@@ -432,9 +433,10 @@ def drive_page(
 
     copy = Chooser(lib, choice.read_copy(lib.con), changed, is_copy=True)
     television = Chooser(lib, saver.disk_choice, changed, is_copy=False) if saver else None
-    with page(lib, "Dispositivos"), ui.element("div").classes("work"):
-        html("Preparar un disco", "h1")
-        html("Sirve uno que ya tenga cosas: no se tocan.", "p").classes("mute lead")
+    with page(lib, "Dispositivos").classes("reading"), ui.element("div").classes("stack wide"):
+        with ui.element("div").classes("stack tight"):
+            html("Preparar un disco", "h1")
+            html("Sirve uno que ya tenga cosas: no se tocan.", "p").classes("mute")
         section()
         ui.timer(1, tick)
         if there_already:

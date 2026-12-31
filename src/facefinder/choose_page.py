@@ -95,14 +95,14 @@ class Chooser:
         )
 
     def _draw_now(self) -> None:
-        self._folders()
-        self._people()
-        self._years()
+        for part in (self._folders, self._people, self._years):
+            with ui.element("div").classes("choose-part"):
+                part()
 
     # The folders
 
     def _folders(self) -> None:
-        html("Carpetas", "h3").classes("group")
+        html("Carpetas", "h3").classes("part")
         folders = list_folders(self._lib.con)
         ours = self.choice.folders.get(self._me) or {"in": [one.id for one in folders], "out": []}
         for folder in folders:
@@ -180,7 +180,7 @@ class Chooser:
             html("Quién sale" + info(
                 "Una foto va si sale alguien marcado, aunque salga más gente. A quien pongas nombre"
                 " más adelante también va."
-            ), "h3").classes("group")  # fmt: skip
+            ), "h3").classes("part")  # fmt: skip
             if len(everyone) > 1:
                 none = set(everyone) <= set(choice.without)
                 button("Marcar a todos" if none else "Quitar a todos",
@@ -212,9 +212,7 @@ class Chooser:
                 one = ui.element("button").classes("who on" if on else "who none")
                 one.props(f"aria-pressed={str(on).lower()}")
                 with one.on("click", lambda _, i=person, on=on: self._turn([i], not on)):
-                    html(f'<img src="{face_url(face)}" alt=""><b>{escape(name)}</b>').style(
-                        "display:contents"
-                    )
+                    html(f'<img src="{face_url(face)}" alt=""><b>{escape(name)}</b>')
 
     def _turn(self, people: list[int], on: bool) -> None:
         self._change(without=self.choice.turn_people(people, on).without)
@@ -227,7 +225,7 @@ class Chooser:
         if len(years) < 2:
             return
         first, last = self.choice.years or (0, 9999)
-        html("Años", "h3").classes("group")
+        html("Años", "h3").classes("part")
         with ui.element("div").classes("row"):
             for text, chosen, none, change in (
                 ("Desde", first, 0, lambda y: self._set_years(y, last)),
@@ -238,7 +236,7 @@ class Chooser:
                     f'<option value="{y}"{" selected" if y == chosen else ""}>{text} {y}</option>'
                     for y in years
                 )
-                html(options, "select").classes("field").style("width:auto").props(
+                html(options, "select").classes("field short").props(
                     f'aria-label="{text}"'
                 ).on(
                     "change", lambda e, change=change: change(int(e.args)),

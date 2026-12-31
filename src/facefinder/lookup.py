@@ -12,7 +12,7 @@ from . import db, people
 from .engine import Face, decode
 from .identify import recognise, similar_photos
 from .media import face_crop, shrink, to_jpeg
-from .shell import Library, button, count, html, number, page, tell, tile, tiles
+from .shell import Library, button, count, html, icon, number, page, tell, tile, tiles
 from .viewer import Viewer
 
 log = logging.getLogger(__name__)
@@ -105,12 +105,14 @@ def lookup_page(lib: Library) -> None:
 
     with page(lib, "Fotos"):
         viewer = Viewer(lib)
-        html("Buscar con una foto", "h1")
+        with ui.element("div").classes("head"), ui.element("div").classes("stack tight"):
+            html("Buscar con una foto", "h1")
+            html("Encuentra a quien sale en ella. Tu foto no se guarda.", "p").classes("mute")
 
         @ui.refreshable
         def content() -> None:
             if busy:
-                html("Buscando caras…", "p").classes("mute").style("margin-top:20px")
+                html("Buscando caras…", "p").classes("mute").props("role=status")
                 return
             if query is None:
                 drop_area()
@@ -149,9 +151,9 @@ def lookup_page(lib: Library) -> None:
                     html(
                         f'<img src="{picture(face_crop(query.image, face.box))}" alt="">'
                         f"<b>{escape(text)}</b>"
-                    ).style("display:contents")
+                    ).classes("bare")
                     button("Buscar a esta persona", lambda i=i: look_for(i))
-            with ui.element("div").classes("row").style("margin-top:18px"):
+            with ui.element("div").classes("row"):
                 together = list(dict.fromkeys(p.id for p in named))
                 if len(together) > 1:
                     target = f"/?p={','.join(map(str, together))}"
@@ -164,11 +166,12 @@ def lookup_page(lib: Library) -> None:
             person = next((p for p in lib.people() if p.id == owner), None)
             sure = [p for p, likeness in found if likeness >= SURE]
             maybe = [p for p, likeness in found if likeness < SURE]
-            with ui.element("div").classes("row gap results"):
+            with ui.element("div").classes("results-row results"):
                 if person:
                     named = people.is_named(person.name)
-                    html(escape(person.name) if named else "Persona sin nombre", "h1")
-                    html(count(person.photos, "foto", "fotos"), "span").classes("mute")
+                    with ui.element("div"):
+                        html(escape(person.name) if named else "Persona sin nombre", "h2")
+                        html(count(person.photos, "foto", "fotos"), "p").classes("mute")
                     ui.element("span").classes("push")
                     if named:
                         button(f"Ver todas las de {person.name}",
@@ -177,11 +180,9 @@ def lookup_page(lib: Library) -> None:
                         button("Ponerle nombre",
                                lambda: ui.navigate.to(f"/persona/{person.id}"), "main")  # fmt: skip
                 else:
-                    html("Fotos en las que podría salir", "h1")
+                    html("Fotos en las que podría salir", "h2")
             if not found:
-                html("No aparece nadie que se le parezca en las fotos procesadas.", "p").style(
-                    "margin-top:12px"
-                )
+                html("No aparece nadie que se le parezca en las fotos procesadas.", "p")
                 return
             photos = [p.id for p, _ in found]
             sections = [("Se parece mucho", sure), ("Quizá sea", maybe)]
@@ -202,17 +203,16 @@ def lookup_page(lib: Library) -> None:
 
         def drop_area() -> None:
             pending = lib.work.counts[db.PENDING]
-            html(
-                "Encuentra a quien sale en ella. Tu foto no se guarda.", "p",
-            ).classes("mute").style("margin-top:10px")  # fmt: skip
             with ui.element("div").classes("drop"):
                 upload = ui.upload(on_upload=receive, auto_upload=True, max_files=1)
                 upload.props('accept="image/jpeg,image/png,image/webp,.heic,.heif"')
+                html(icon("camera")).classes("bare")
                 html("Arrastra aquí una foto", "h2")
                 choose = button("Elegir una foto", lambda: None, "main")
                 choose.on("click", js_handler=f"() => pickFile({upload.id})")
             if pending:
                 html(f"Solo busca en las fotos procesadas. Faltan {number(pending)}"
-                     " por procesar.", "p").classes("mute").style("margin-top:16px")  # fmt: skip
+                     " por procesar.", "p").classes("mute")  # fmt: skip
 
-        content()
+        with ui.element("div").classes("stack"):
+            content()
