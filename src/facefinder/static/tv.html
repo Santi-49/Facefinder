@@ -5,9 +5,9 @@
 <title>Salvapantallas</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
-@font-face { font-family: "Familjen Grotesk"; src: url("static/familjen.woff2") format("woff2"); font-weight: 400 700; }
+@font-face { font-family: "Figtree"; src: url("static/figtree.woff2") format("woff2"); font-weight: 300 900; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #fff; cursor: none; }
-body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
+body { font: 500 2.2vw/1.25 "Figtree", sans-serif; }
 .slide { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .9s ease; display: flex; }
 .slide.on { opacity: 1; }
 .half { position: relative; flex: 1 1 0; min-width: 0; height: 100%; overflow: hidden; }
@@ -17,76 +17,82 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 .half::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 24%; background: linear-gradient(transparent, rgba(0,0,0,.62)); }
 .half.bare::after { display: none; }
 /* Some televisions cut the edges: 5 % is what Google asks for */
-.text { position: absolute; left: 5vw; bottom: 3vw; right: 5vw; z-index: 1; text-shadow: 0 0 .5vw rgba(0,0,0,.5); }
+.text { position: absolute; left: 5vw; bottom: 3.4vw; right: 5vw; z-index: 1; text-shadow: 0 0 .5vw rgba(0,0,0,.5); }
 /* The old text goes before the new one comes, so that they are never seen together */
 .text { opacity: 0; transition: opacity .4s ease .5s; } .slide.on .text { opacity: 1; }
 .slide.off .text { opacity: 0; transition: opacity .15s; }
 /* What the buttons of the remote do does not cover the place and the date */
-.text, #clock { transition: opacity .4s ease .5s, transform .35s ease; } .helped .text, .helped #clock { transform: translateY(-4.4vw); }
-.text span { display: block; } .text b { display: block; font-size: 1.35em; font-weight: 600; letter-spacing: -.01em; }
+.text, #clock { transition: opacity .4s ease .5s, transform .35s ease; } .helped .text, .helped #clock { transform: translateY(-6vw); }
+.text span { display: block; } .text b { display: block; font-size: 1.55em; font-weight: 700; letter-spacing: -.015em; line-height: 1.15; }
 #clock { position: absolute; right: 5vw; bottom: 3vw; font-size: 1.5em; font-weight: 600; text-shadow: 0 0 .5vw rgba(0,0,0,.6); }
-#note { z-index: 6; position: absolute; top: 3vw; left: 50%; transform: translateX(-50%); background: rgba(14,18,16,.88); padding: 1vw 1.8vw; border-radius: 1vw; font-size: .85em; white-space: nowrap; }
-#panel { z-index: 5; position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 2.4vw 5vw; background: #141a17; font-size: 1.85vw; }
+#note { z-index: 6; position: absolute; top: 3vw; left: 50%; transform: translateX(-50%); background: rgba(14,18,28,.88); padding: 1vw 1.8vw; border-radius: 1vw; font-size: .85em; white-space: nowrap; }
+/* The settings open at the right, and the photo goes on beside them */
+#panel { z-index: 5; position: absolute; top: 0; left: 0; width: 100%; height: 100%; font-size: 1.9vw; background: linear-gradient(90deg, rgba(8,10,16,.25), rgba(8,10,16,.8) 50%); }
+#sheet { position: absolute; top: 0; right: 0; bottom: 0; width: 50vw; box-sizing: border-box; padding: 2.8vw 5vw 0 3vw; background: #12161f; border-radius: 2.4vw 0 0 2.4vw; animation: sheet .32s cubic-bezier(.32,.72,0,1); } @keyframes sheet { from { transform: translateX(8vw); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #sheet { animation: none; } }
 #panel h1 { font-size: 1.7em; font-weight: 600; letter-spacing: -.02em; margin: 0 0 .3em; }
-#keys { position: absolute; right: 5vw; top: 3.4vw; font-size: .9em; }
-#panel p { margin: 0; color: #a3b0a9; }
-#faces { display: flex; margin: .8vw -1vw .4vw; overflow: hidden; height: 13.6vw; }
-.face { flex: none; width: 10.4vw; margin: 0 .6vw; padding-top: .8vw; text-align: center; font-size: .82em; color: #b9c5bf; }
-.face img { display: block; width: 8vw; height: 8vw; margin: 0 auto .6vw; border-radius: 30%; object-fit: cover; border: .35vw solid transparent; padding: .25vw; }
-.many { box-sizing: border-box; width: 8vw; height: 8vw; margin: 0 auto .6vw; border-radius: 30%; background: #2f3b35 content-box; border: .35vw solid transparent; padding: .25vw; color: #fff; font-size: 3vw; font-weight: 600; line-height: 6.8vw; } .face.on .many { border-color: #62d3a4; }
-.face.on { color: #62d3a4; } .face.on img { border-color: #62d3a4; }
+#keys { position: absolute; left: 3vw; bottom: 2.6vw; font-size: .84em; }
+#panel p { margin: 0; color: #a9b3c7; }
+#who { min-height: 1.3em; font-size: .9em; }
+#faces { display: flex; margin: .8vw -.6vw .6vw; height: 12.4vw; }
+.face { flex: none; width: 8vw; margin: 0 .25vw; padding: .7vw 0; box-sizing: border-box; height: 12.2vw; overflow: hidden; text-align: center; line-height: 1.15; font-size: .8em; color: #c0c9da; }
+.face img { display: block; box-sizing: border-box; width: 6.6vw; height: 6.6vw; margin: 0 auto .5vw; border-radius: 50%; object-fit: cover; border: .35vw solid transparent; padding: .25vw; }
+.many { box-sizing: border-box; width: 6.6vw; height: 6.6vw; margin: 0 auto .5vw; border-radius: 50%; background: #2b3342 content-box; border: .35vw solid transparent; padding: .25vw; color: #fff; font-size: 2.6vw; font-weight: 600; line-height: 5.4vw; } .face.on .many { border-color: #8fb0ff; }
+.face.on { color: #8fb0ff; } .face.on img { border-color: #8fb0ff; }
 /* From the sofa, where one is has to be clear: it is the only thing with a light background */
-.face.here { background: #edf2ef; border-radius: 1vw; color: #18211d; } .face.here.on { color: #08734f; } .face.here .many { color: #fff; } .face.here img { border-color: #edf2ef; } .face.here.on img, .face.here.on .many { border-color: #08734f; }
-#rows { width: 52vw; }
-.option { display: flex; justify-content: space-between; padding: .55vw 1.2vw; margin: 0 -1.2vw; border-radius: .8vw; }
-.option span { color: #a3b0a9; } .option.here { background: #edf2ef; color: #18211d; } .option.here span { color: #08734f; }
+.face.here, .option.here { transform: scale(1.04); transition: transform .15s; } .face.here { background: #f3f6fc; border-radius: 1.4vw; color: #161b26; } .face.here.on { color: #2450c8; } .face.here .many { color: #fff; } .face.here img { border-color: #f3f6fc; } .face.here.on img, .face.here.on .many { border-color: #2450c8; }
+.option { display: flex; justify-content: space-between; align-items: center; min-height: 3.7vw; padding: 0 1.4vw; margin: 0 -1.4vw; border-radius: 1.2vw; }
+.option span { color: #a9b3c7; } .option.here { background: #f3f6fc; color: #161b26; } .option.here span { color: #2450c8; }
 .option.turns.here span::before { content: '\2039\00a0\00a0'; } .option.turns.here span::after { content: '\00a0\00a0\203a'; }
-#codes { position: absolute; right: 5vw; bottom: 3.4vw; width: 15vw; text-align: center; font-size: .9em; line-height: 1.25; }
-#codes div { width: 15vw; } #codes img { display: block; width: 15vw; height: 15vw; margin-bottom: .8vw; border-radius: .8vw; } #codes b { display: block; font-weight: 600; }
+#codes { position: absolute; left: 5vw; top: 2.8vw; padding: 1.2vw; border-radius: 1.6vw; background: rgba(14,18,28,.9); font-size: .9em; line-height: 1.25; }
+#codes div { display: flex; align-items: center; padding-right: 1.2vw; } #codes img { display: block; width: 11vw; height: 11vw; margin-right: 1.4vw; border-radius: .8vw; } #codes b { display: block; color: #fff; font-weight: 600; }
 /* How the remote is used, one thing at a time */
-#lesson { z-index: 7; position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 4vw 6vw; background: #141a17; font-size: 1.85vw; }
-#lesson h1 { margin: 2.4vw 0 .5vw; font-size: 1.9em; font-weight: 600; letter-spacing: -.02em; } #lesson p { width: 78vw; margin: 0; color: #c3cec8; font-size: 1.15em; line-height: 1.35; }
-#lesson .scene { display: flex; align-items: center; height: 27vw; } #lesson .foot { position: absolute; left: 6vw; right: 6vw; bottom: 3vw; display: flex; justify-content: space-between; color: #a3b0a9; }
-.remote { flex: none; width: 13vw; margin-right: 5vw; padding: 1.6vw 0 1.4vw; border-radius: 3vw; background: #252e29; text-align: center; }
-.remote div { display: flex; justify-content: center; } .remote i { display: block; box-sizing: border-box; width: 3.2vw; height: 3.2vw; margin: .2vw; border-radius: 1vw; background: #3a4741; color: #dfe7e2; font: 600 1.15vw/3.2vw "Familjen Grotesk", sans-serif; }
-.remote .wide { width: 6.6vw; margin: 1vw .3vw 0; } .remote i.on { background: #62d3a4; color: #10201a; animation: press 1.8s ease infinite; } .remote i.on.twice { animation: twice 2.2s ease infinite; }
+#lesson { z-index: 7; position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 4vw 6vw; background: #12161f; font-size: 1.85vw; }
+#lesson h1 { margin: 2.4vw 0 .5vw; font-size: 1.9em; font-weight: 600; letter-spacing: -.02em; } #lesson p { width: 78vw; margin: 0; color: #c9d1e0; font-size: 1.15em; line-height: 1.35; }
+#lesson .scene { display: flex; align-items: center; height: 27vw; } #lesson .foot { position: absolute; left: 6vw; right: 6vw; bottom: 3vw; display: flex; justify-content: space-between; color: #a9b3c7; }
+.remote { flex: none; width: 13vw; margin-right: 5vw; padding: 1.6vw 0 1.4vw; border-radius: 3vw; background: #222937; text-align: center; }
+.remote div { display: flex; justify-content: center; } .remote i { display: block; box-sizing: border-box; width: 3.2vw; height: 3.2vw; margin: .2vw; border-radius: 1vw; background: #3a4458; color: #e4e9f4; font: 600 1.15vw/3.2vw "Figtree", sans-serif; }
+.remote .wide { width: 6.6vw; margin: 1vw .3vw 0; } .remote i.on { background: #8fb0ff; color: #0c1a40; animation: press 1.8s ease infinite; } .remote i.on.twice { animation: twice 2.2s ease infinite; }
 @keyframes press { 0%, 45%, 100% { transform: none; } 20% { transform: scale(.82); } } @keyframes twice { 0%, 16%, 34%, 100% { transform: none; } 8%, 25% { transform: scale(.8); } }
-.set { position: relative; width: 46vw; height: 25.9vw; overflow: hidden; border-radius: 1vw; background: linear-gradient(#8fc1d8 0 46%, #3f7f9a 46% 62%, #d9c49a 62%); font-size: 1.5vw; box-shadow: 0 0 0 .5vw #050706; }
-.set.snow { background: linear-gradient(#a9c4dc 0 40%, #e9eff3 40%); } .set.sheet { background: #1b231f; padding: 1.8vw 2.2vw; box-sizing: border-box; }
+.set { position: relative; width: 46vw; height: 25.9vw; overflow: hidden; border-radius: 1vw; background: linear-gradient(#8fc1d8 0 46%, #3f7f9a 46% 62%, #d9c49a 62%); font-size: 1.5vw; box-shadow: 0 0 0 .5vw #05070c; }
+.set.snow { background: linear-gradient(#a9c4dc 0 40%, #e9eff3 40%); } .set.sheet { background: linear-gradient(90deg, transparent 32%, #12161f 32%), linear-gradient(#8fc1d8 0 46%, #3f7f9a 46% 62%, #d9c49a 62%); padding: 1.8vw 1.6vw 1.8vw 16.4vw; box-sizing: border-box; }
 .set .place { position: absolute; left: 0; right: 0; bottom: 0; padding: 3vw 1.6vw 1.4vw; background: linear-gradient(transparent, rgba(0,0,0,.6)); text-shadow: 0 0 .5vw rgba(0,0,0,.6); } .set .place b { display: block; font-size: 1.2em; font-weight: 600; }
-.set .says { position: absolute; top: 1.4vw; left: 50%; transform: translateX(-50%); padding: .6vw 1.2vw; border-radius: .7vw; background: rgba(14,18,16,.9); white-space: nowrap; }
-.set .card { position: absolute; top: 1.4vw; right: 1.4vw; display: flex; align-items: center; padding: 1vw; border-radius: .9vw; background: rgba(14,18,16,.9); } .set .card svg { width: 7vw; height: 7vw; margin-right: 1vw; background: #fff; border-radius: .4vw; }
-.set .people { display: flex; margin: 1vw 0; } .set .people div { width: 5.4vw; margin-right: 1vw; padding: .5vw; border-radius: .8vw; text-align: center; color: #a3b0a9; font-size: .8em; } .set .people span { display: block; height: 4.4vw; margin-bottom: .4vw; border: .25vw solid transparent; border-radius: 30%; background: #3a4741; }
-.set .people .on { color: #62d3a4; } .set .people .on span { border-color: #62d3a4; } .set .people .here { background: #edf2ef; color: #18211d; }
-.set .menu { padding: .5vw 1vw; border-radius: .6vw; display: flex; justify-content: space-between; } .set .menu.here { background: #edf2ef; color: #18211d; }
-#take { z-index: 4; position: absolute; right: 3.2vw; top: 3.2vw; display: flex; align-items: center; background: rgba(14,18,16,.9); border-radius: 1.2vw; padding: 1.5vw; }
-#take img { width: 17vw; height: 17vw; border-radius: .7vw; margin-right: 1.4vw; } #take p { width: 20vw; margin: 0; color: #a3b0a9; } #take b { display: block; color: #fff; font-size: 1.15em; font-weight: 600; margin-bottom: .3vw; }
+.set .says { position: absolute; top: 1.4vw; left: 50%; transform: translateX(-50%); padding: .6vw 1.2vw; border-radius: .7vw; background: rgba(14,18,28,.9); white-space: nowrap; }
+.set .card { position: absolute; top: 1.4vw; right: 1.4vw; display: flex; align-items: center; padding: 1vw; border-radius: .9vw; background: rgba(14,18,28,.9); } .set .card svg { width: 7vw; height: 7vw; margin-right: 1vw; background: #fff; border-radius: .4vw; }
+.set .people { display: flex; margin: 1vw 0; } .set .people div { width: 5vw; margin-right: .7vw; padding: .5vw; border-radius: .8vw; text-align: center; color: #a9b3c7; font-size: .8em; } .set .people span { display: block; height: 4.4vw; margin-bottom: .4vw; border: .25vw solid transparent; border-radius: 50%; background: #3a4458; }
+.set .people .on { color: #8fb0ff; } .set .people .on span { border-color: #8fb0ff; } .set .people .here { background: #f3f6fc; color: #161b26; }
+.set .menu { padding: .5vw 1vw; border-radius: .6vw; display: flex; justify-content: space-between; } .set .menu.here { background: #f3f6fc; color: #161b26; }
+#take { z-index: 4; position: absolute; right: 3.2vw; top: 3.2vw; display: flex; align-items: center; background: rgba(14,18,28,.9); border-radius: 1.2vw; padding: 1.5vw; }
+#take img { width: 17vw; height: 17vw; border-radius: .7vw; margin-right: 1.4vw; } #take p { width: 20vw; margin: 0; color: #a9b3c7; } #take b { display: block; color: #fff; font-size: 1.15em; font-weight: 600; margin-bottom: .3vw; }
 #take i { width: 5vw; font-style: normal; font-size: 2em; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
 .option svg { width: 1.15em; height: 1.15em; margin-right: .5em; vertical-align: -.2em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-#wait { position: absolute; top: 50%; left: 0; right: 0; transform: translateY(-50%); text-align: center; color: #a3b0a9; }
-#help { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; flex-wrap: wrap; padding: 1.4vw 2vw; background: rgba(14,18,16,.94); font-size: .7em; transform: translateY(100%); transition: transform .35s ease; } #help.on { transform: none; }
-#help div { display: flex; align-items: center; margin: .4vw .85vw; } #help i { box-sizing: border-box; min-width: 2.7vw; height: 2.7vw; padding: 0 .7vw; margin-right: .7vw; border-radius: 1.35vw; background: #2f3b35; color: #62d3a4; font: 600 .85em/2.7vw "Familjen Grotesk", sans-serif; text-align: center; }
+#wait { position: absolute; top: 50%; left: 0; right: 0; transform: translateY(-50%); text-align: center; color: #a9b3c7; }
+#help { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; flex-wrap: wrap; padding: 1.4vw 1vw 1.8vw; background: rgba(14,18,28,.94); font-size: .66em; transform: translateY(100%); transition: transform .35s ease; } #help.on { transform: none; }
+#help div { display: flex; align-items: center; margin: .4vw .5vw; } #help i { box-sizing: border-box; min-width: 2.7vw; height: 2.7vw; padding: 0 .6vw; margin-right: .5vw; border-radius: 1.35vw; background: #2b3342; color: #8fb0ff; font: 600 .85em/2.7vw "Figtree", sans-serif; text-align: center; }
 #line { z-index: 3; position: absolute; left: 0; bottom: 0; width: 0; height: .28vw; background: rgba(255,255,255,.55); }
 #film { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; padding: 5vw 4vw 2vw; background: linear-gradient(transparent, rgba(0,0,0,.8) 45%); font-size: .85em; opacity: 0; transition: opacity .3s; pointer-events: none; } #film.on { opacity: 1; }
-#film div { display: flex; align-items: center; } #film b { font-weight: 600; } #film b, #film span { min-width: 7vw; } #film span { text-align: right; } #film u { flex: 1; height: .6vw; border-radius: .3vw; background: rgba(255,255,255,.3); overflow: hidden; } #film i { display: block; width: 0; height: 100%; background: #62d3a4; } #film p { margin: .8vw 0 0; color: #c3cec8; font-size: .8em; text-align: center; }
+#film div { display: flex; align-items: center; } #film b { font-weight: 600; } #film b, #film span { min-width: 7vw; } #film span { text-align: right; } #film u { flex: 1; height: .6vw; border-radius: .3vw; background: rgba(255,255,255,.3); overflow: hidden; } #film i { display: block; width: 0; height: 100%; background: #8fb0ff; } #film p { margin: .8vw 0 0; color: #c9d1e0; font-size: .8em; text-align: center; }
 /* What says where and when it was does not stay for an hour */
 .film .text, .film .half::after { animation: leave 1s 8s forwards; } .moving .film .text { visibility: hidden; } @keyframes leave { to { opacity: 0; } } .screen #film { display: none; }
 #black { z-index: 5; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; opacity: 0; transition: opacity 2s; pointer-events: none; } #black.on { opacity: 1; }
 /* Below the words is the photo, for the menu of the phone to share it when it is held */
 .screen .text, .screen .half::after { pointer-events: none; }
 #low { z-index: 6; position: absolute; left: 0; right: 0; bottom: 24px; display: flex; flex-wrap: wrap; justify-content: center; pointer-events: none; transition: opacity .4s; }
-#low > * { pointer-events: auto; display: flex; align-items: center; box-sizing: border-box; margin: 5px; text-decoration: none; height: 48px; padding: 0 22px; border: 0; border-radius: 24px; background: #edf2ef; color: #18211d; font: 600 17px "Familjen Grotesk", sans-serif; white-space: nowrap; cursor: pointer; } #live { background: rgba(20, 26, 23, .8); color: #fff; }
+#low > * { pointer-events: auto; display: flex; align-items: center; box-sizing: border-box; margin: 5px; text-decoration: none; height: 48px; padding: 0 22px; border: 0; border-radius: 24px; background: #f3f6fc; color: #161b26; font: 600 17px "Figtree", sans-serif; white-space: nowrap; cursor: pointer; } #live { background: rgba(16, 20, 31, .8); color: #fff; }
 #tools { z-index: 6; position: absolute; top: 20px; right: 20px; display: flex; transition: opacity .4s; }
-#tools > *, .side { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; margin-left: 10px; padding: 0; border: 0; border-radius: 50%; background: rgba(20, 26, 23, .8); color: #fff; cursor: pointer; }
-#tools > *:hover, .side:hover { background: rgba(60, 70, 65, .9); } #tools svg, .side svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#tools > *, .side { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; margin-left: 10px; padding: 0; border: 0; border-radius: 50%; background: rgba(16, 20, 31, .8); color: #fff; cursor: pointer; }
+#tools > *:active, .side:active, #low > *:active { transform: scale(.96); } #tools > *:hover, .side:hover { background: rgba(58, 68, 90, .9); } #tools svg, .side svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .side { z-index: 6; position: absolute; top: 50%; left: 20px; width: 60px; height: 60px; margin: -30px 0 0; transition: opacity .4s; } #after { left: auto; right: 20px; }
 .screen.idle #tools, .screen.idle .side, .screen.idle #low { opacity: 0; } .screen.idle #low > * { pointer-events: none; } .screen, .screen body { cursor: default; touch-action: none; } .closer .slide.on .text { visibility: hidden; } .closer body { cursor: grab; } .screen.idle, .screen.idle body { cursor: none; }
-#search.shut { position: relative; } #search.shut::after { content: ""; position: absolute; left: 7px; bottom: 7px; width: 16px; height: 16px; border-radius: 50%; background: #62d3a4 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 7.5h6v4H5zM6.2 7.5V6a1.8 1.8 0 0 1 3.6 0v1.5' fill='none' stroke='%2310261c' stroke-width='1.4'/%3E%3C/svg%3E"); }
-@media (max-width: 420px) { #tools { top: 14px; right: 12px; } #tools > * { width: 48px; height: 48px; margin-left: 7px; } }
-@media (max-width: 900px) { .screen #take { display: none; } #wait { padding: 0 32px; } .screen body { font-size: 18px; } #low { bottom: 96px; } }
-#finder { z-index: 8; position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; background: #1b211e; }
+#search.shut { position: relative; } #search.shut::after { content: ""; position: absolute; left: 7px; bottom: 7px; width: 16px; height: 16px; border-radius: 50%; background: #8fb0ff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 7.5h6v4H5zM6.2 7.5V6a1.8 1.8 0 0 1 3.6 0v1.5' fill='none' stroke='%230c1a40' stroke-width='1.4'/%3E%3C/svg%3E"); }
+@media (max-width: 900px) { .screen #take { display: none; } #wait { padding: 0 32px; } .screen body { font-size: 18px; } #low { bottom: calc(96px + env(safe-area-inset-bottom)); }
+  /* In a phone, where the thumb is */
+  #tools > * { width: 52px; height: 52px; } .side { width: 48px; height: 48px; left: 12px; } #after { right: 12px; } }
+@media (max-width: 900px) and (orientation: portrait) { .screen #tools { top: auto; right: 0; left: -10px; bottom: calc(24px + env(safe-area-inset-bottom)); justify-content: center; } #tools > * { width: 56px; height: 56px; } .screen .text { bottom: calc(160px + env(safe-area-inset-bottom)); } }
+#finder { z-index: 8; position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; background: #ffffff; }
 #paused { z-index: 3; position: absolute; top: 3.2vw; left: 3.2vw; width: .7vw; height: 2.2vw; border: solid #fff; border-width: 0 .65vw; opacity: .85; filter: drop-shadow(0 0 .4vw rgba(0,0,0,.7)); }
-#hour { position: absolute; left: 3.2vw; bottom: 3vw; font-size: 2.2em; font-weight: 600; color: #6f7a74; }
+#hour { position: absolute; left: 3.2vw; bottom: 3vw; font-size: 2.2em; font-weight: 600; color: #727d93; }
+#help svg, .remote svg, #film svg { width: 1.7em; height: 1.7em; vertical-align: middle; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; } #film svg { width: 1.2em; height: 1.2em; }
 [hidden] { display: none !important; }
 </style>
 </head>
@@ -100,14 +106,13 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 <div id="tools" hidden><button id="stop" title="Pausa" aria-label="Pausa"><svg aria-hidden="true"><use href="static/icons.svg#pause"></use></svg></button><button id="download" title="Descargar" aria-label="Descargar"><svg aria-hidden="true"><use href="static/icons.svg#download"></use></svg></button><a id="search" href="fotos/" title="Buscar fotos" aria-label="Buscar fotos" hidden><svg aria-hidden="true"><use href="static/icons.svg#search"></use></svg></a><button id="full" title="Pantalla completa" aria-label="Pantalla completa" hidden><svg aria-hidden="true"><use href="static/icons.svg#full"></use></svg></button></div>
 <button id="before" class="side" title="Anterior" aria-label="Anterior" hidden><svg aria-hidden="true"><use href="static/icons.svg#left"></use></svg></button><button id="after" class="side" title="Siguiente" aria-label="Siguiente" hidden><svg aria-hidden="true"><use href="static/icons.svg#right"></use></svg></button>
 <div id="take" hidden><img alt=""><p><b>Ver y descargar las fotos</b>Escanéalo con el móvil, en el wifi de casa</p><i></i></div>
-<div id="help"><div><i>&#9650;</i>Ajustes</div><div><i>&#9668;</i>Anterior</div><div><i>&#9658;</i>Siguiente</div><div><i>&#9660;</i>No sacar más</div>
+<div id="help"><div><i><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></i>Ajustes</div><div><i><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></i>Anterior</div><div><i><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></i>Siguiente</div><div><i><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></i>No sacar más</div>
   <div><i>OK</i>Guardar</div><div><i>OK</i>Dos veces: ver el código</div><div><i>Atrás</i>Salir a la tele</div></div>
 <div id="line"></div>
-<div id="film"><div><b></b><u><i></i></u><span></span></div><p>&#9668; &#9658; 30 segundos&nbsp;&nbsp;&nbsp;&nbsp;OK pausa&nbsp;&nbsp;&nbsp;&nbsp;&#9660; Siguiente&nbsp;&nbsp;&nbsp;&nbsp;&#9650; Ajustes&nbsp;&nbsp;&nbsp;&nbsp;Atrás para salir</p></div>
+<div id="film"><div><b></b><u><i></i></u><span></span></div><p><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg> <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg> 30 segundos&nbsp;&nbsp;&nbsp;&nbsp;OK pausa&nbsp;&nbsp;&nbsp;&nbsp;<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg> Siguiente&nbsp;&nbsp;&nbsp;&nbsp;<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg> Ajustes&nbsp;&nbsp;&nbsp;&nbsp;Atrás para salir</p></div>
 <div id="panel" hidden>
-  <h1>Quién sale</h1><p id="keys">Flechas para moverte, OK para elegir, Atrás para salir</p><p id="who"></p><div id="faces"></div><div id="rows"></div>
-  <div id="codes"><div><img id="ours" alt=""><b>Ajustes en el móvil</b><p>Con el wifi de casa</p></div>
-  </div>
+  <div id="codes"><div><img id="ours" alt=""><p><b>Ajustes en el móvil</b>Con el wifi de casa</p></div></div>
+  <div id="sheet"><h1>Quién sale</h1><p id="who"></p><div id="faces"></div><div id="rows"></div><p id="keys">Flechas para moverte, OK para elegir</p></div>
 </div>
 <div id="lesson" hidden></div>
 <script>
@@ -804,12 +809,12 @@ function tiles() {
 function draw() {
   $('who').textContent = settings.visitors
     ? 'Quedan ' + left() + ' con invitados, hasta las ' + clock(settings.until)
-    : 'Abre un grupo con OK y elige a los invitados';
+    : 'Abre un grupo y elige a los invitados';
   $('faces').textContent = '';
-  // Eight fit: the list moves with the arrows
+  // Five fit: the list moves with the arrows
   const all = tiles();
-  const from = Math.max(0, Math.min(column - 4, all.length - 8));
-  all.slice(from, from + 8).forEach((tile, i) => {
+  const from = Math.max(0, Math.min(column - 2, all.length - 5));
+  all.slice(from, from + 5).forEach((tile, i) => {
     const some = tile.people.filter((id) => chosen.indexOf(id) >= 0).length;
     const on = some > 0 && some === tile.people.length;
     const box = element($('faces'), 'face' + (on ? ' on' : '') + (row === 0 && from + i === column ? ' here' : ''));
@@ -849,6 +854,8 @@ function open() {
     unfolded = '';
     $('ours').src = 'saver/qr.svg';
     $('note').hidden = true;
+    $('help').classList.remove('on');
+    document.body.classList.remove('helped');
     $('panel').hidden = false;
     draw();
   }).catch(() => note('El ordenador no está conectado.', 5));
@@ -876,7 +883,7 @@ function teach(number) {
   const [title, keys, kind, inside, text] = LESSONS[lesson];
   const pressed = keys.split(' ');
   const key = (name, sign, more) => '<i class="' + (more || '') + (pressed.indexOf(name) >= 0 ? ' on' : '') + (pressed.indexOf('twice') >= 0 ? ' twice' : '') + '">' + sign + '</i>';
-  $('lesson').innerHTML = '<div class="scene"><div class="remote"><div>' + key('up', '&#9650;') + '</div><div>' + key('left', '&#9668;') + key('ok', 'OK') + key('right', '&#9658;') + '</div><div>' + key('down', '&#9660;') + '</div><div>' + key('back', 'Atrás', 'wide') + '</div></div>'
+  $('lesson').innerHTML = '<div class="scene"><div class="remote"><div>' + key('up', '<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>') + '</div><div>' + key('left', '<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>') + key('ok', 'OK') + key('right', '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>') + '</div><div>' + key('down', '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>') + '</div><div>' + key('back', 'Atrás', 'wide') + '</div></div>'
     + '<div class="set ' + kind + '">' + inside + '</div></div><h1>' + title + '</h1><p>' + text + '</p>'
     + '<div class="foot"><span>' + (lesson + 1) + ' de ' + LESSONS.length + '</span><span>' + (lesson ? '\u2039 Anterior\u00a0\u00a0\u00a0\u00a0' : '') + (lesson === LESSONS.length - 1 ? 'OK para terminar' : 'Siguiente \u203a\u00a0\u00a0\u00a0\u00a0Atrás para salir') + '</span></div>';
   $('lesson').hidden = false;

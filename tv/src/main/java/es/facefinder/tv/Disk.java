@@ -38,7 +38,7 @@ import org.json.JSONObject;
  * the television to bring them all through the network.
  */
 public final class Disk implements Remote.Screen {
-    private static final String FONT = "familjen.woff2";
+    private static final String FONT = "figtree.woff2";
     static final String PAGE = "https://disk.facefinder/";
     private static final String TAG = "Facefinder";
     private static final String LIST = "list.json";
