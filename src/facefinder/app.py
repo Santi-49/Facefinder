@@ -576,6 +576,8 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
         try:
             if code:
                 Television(find_adb(config.CACHE_DIR), value.strip()).pair(code, port)
+            if not saver.settings.on:
+                network.set(True)  # or the television would find nobody here
             since = time.time()
             set_up(con, config.CACHE_DIR, value.strip(), television_address(saver))
             televisions.remember(con, value.strip())
