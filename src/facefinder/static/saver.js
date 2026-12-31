@@ -70,6 +70,16 @@
     return `<div class="shot${photo.video ? ' clip' : ''}"><img src="${media}/${photo.video ? 'thumb' : kind}/${photo.id}" alt="${safe(caption(photo))}">
       <button class="away" data-do="${action}" data-value="${photo.id}" title="${text}" aria-label="${text}">${CROSS}</button></div>`;
   };
+  // What comes next, in a list. A pair of photos keeps a cross in each one
+  const queued = (item) => {
+    const [one, other] = item.photos;
+    const [action, text] = item.asked ? ['unask', 'Quitar de la cola'] : ['reject', 'No sacar en la tele'];
+    const all = (read) => [...new Set(item.photos.map(read).filter(Boolean))].map(safe).join(' y ');
+    const about = all((photo) => photo.trip || photo.place), date = all((photo) => photo.date);
+    return `<div class="coming-up">${other ? slide(item, 'thumb') : `<div class="scene ${item.asked ? 'asked' : ''}"><div class="shot${one.video ? ' clip' : ''}"><img src="${media}/thumb/${one.id}" alt=""></div></div>`}
+      <div><b>${about || date || 'Sin fecha'}</b><small>${item.asked ? 'En la cola' : about ? date : ''}</small></div>${
+  other ? '' : `<button class="away" data-do="${action}" data-value="${one.id}" title="${text}" aria-label="${text}">${CROSS}</button>`}</div>`;
+  };
   const slide = (item, kind) => `<div class="scene ${item.asked && kind === 'thumb' ? 'asked' : ''}">${item.photos.map((p) => picture(p, kind, item.asked)).join('')}</div>`;
   // How long each photo stays if it is automatic, once it is known
   const automatic = (pace) => DURATIONS.map(([value, text]) => [value, value || !pace ? text : `${text} <small>(${Math.round(pace)} s)</small>`]);
@@ -287,7 +297,7 @@
     return some.map((p) => face(p, 'avoid', state.avoid)).join('') || NOBODY;
   }
 
-  const strip = (people, on, more = '') => `<div class="strip saver-people ${more}">${people.map((p) => face(p, 'person', on)).join('')}</div>`;
+  const strip = (people, on, more = '', last = '') => `<div class="strip saver-people ${more}">${people.map((p) => face(p, 'person', on)).join('')}${last}</div>`;
 
   function parts() {
     const some = state.families.map((family) => ({ ...family, here: state.people.filter((p) => family.everyone.includes(p.id)) }));
@@ -310,11 +320,11 @@
       const some = part.people.filter((id) => on.includes(id)).length;
       const whole = some > 0 && some === part.people.length;
       return `<button class="btn fold ${whole ? 'main' : some ? 'some' : ''}" data-do="fold" data-value="${safe(part.name)}" aria-expanded="${part === opened}"
-        data-amount="${some && !whole ? `${some} de ` : ''}${part.people.length}">${safe(part.name)}</button>`;
+        data-amount="${some && !whole ? `${some} de ` : ''}${part.people.length}"><span class="few">${part.here.slice(0, 3).map((p) => `<img src="${media}/face/${p.face}" alt="">`).join('')}</span>${safe(part.name)}</button>`;
     }).join('');
     const inside = opened ? `${opened.loose || !opened.people.length ? '' : `<button class="btn" data-do="family" data-value="${all.indexOf(opened)}">${
       opened.people.every((id) => on.includes(id)) ? 'Quitar a todos' : 'Elegir a todos'}</button>`}${strip(opened.here, on)}`
-      : chosen.length && chosen.length <= CHOSEN ? strip(chosen, on) : '';
+      : chosen.length && chosen.length <= CHOSEN ? strip(chosen, on, '', `<button class="who" data-do="fold" data-value="${safe(all[0].name)}"><span class="whole">${icon('plus')}</span><b>Añadir</b></button>`) : '';
     return `${pills}<div class="inside">${inside}</div>`;
   }
 
@@ -337,10 +347,10 @@
     }
     if (!$('now')) {
       root.innerHTML = `<div class="head"><h1>Salvapantallas</h1><div class="push" data-part="off"></div></div>
-        <div class="saver"><section class="saver-live"><div data-part="now"></div><div data-part="bar"></div>
-        <h2>A continuación</h2><div class="saver-next" data-part="next"></div></section>
-        <div class="saver-side"><section class="card saver-who"><h2 class="only-read">Quién sale</h2><div data-part="who"></div></section>
-        <div data-part="set"></div><div data-part="phone"></div></div></div>
+        <div class="saver"><div class="saver-live"><div><div data-part="now"></div><div data-part="bar"></div></div>
+        <section class="saver-queue"><h2>A continuación</h2><div class="saver-next" data-part="next"></div></section></div>
+        <section class="saver-who"><h2>Quién sale</h2><div data-part="who"></div></section>
+        <section class="saver-how"><h2>Ajustes</h2><div data-part="set"></div><div data-part="phone"></div></section></div>
         <div data-part="note"></div><div data-part="plan"></div><div data-part="first"></div>`;
       drawn = {};
     }
@@ -361,7 +371,7 @@
       ${round('next', 'next', 'Siguiente')}</div>`}
       ${away && current && !state.elsewhere && !state.alone ? `<button class="btn main saver-stop" ${state.tv_ip ? `data-do="now">Poner en la tele` : 'data-do="guide" data-value="television">Preparar la tele'}</button>` : ''}
       ${state.playing ? '<button class="btn saver-stop" data-do="stop">Vaciar la cola</button>' : ''}`);
-    put('next', mirror() ? `<p class="mute">Lo elige ${safe(state.elsewhere)}. Para elegirlo desde aquí, toma el control.</p>` : state.next.map((item) => slide(item, 'thumb')).join('') || `<p class="mute">${state.absent ? 'No se encuentran las fotos. ¿Está conectado su disco?' : state.nothing ? (state.starting ? 'Todavía se están mirando tus fotos. Irán saliendo aquí.' : 'No hay fotos con estos ajustes.') : 'Preparando las fotos…'}</p>`);
+    put('next', mirror() ? `<p class="mute">Lo elige ${safe(state.elsewhere)}. Para elegirlo desde aquí, toma el control.</p>` : state.next.map(queued).join('') || `<p class="mute">${state.absent ? 'No se encuentran las fotos. ¿Está conectado su disco?' : state.nothing ? (state.starting ? 'Todavía se están mirando tus fotos. Irán saliendo aquí.' : 'No hay fotos con estos ajustes.') : 'Preparando las fotos…'}</p>`);
     put('who', who());
     put('set', settings());
     if (home) {

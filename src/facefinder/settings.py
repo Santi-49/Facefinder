@@ -604,18 +604,16 @@ def library_page(lib: Library) -> None:
             html("Dispositivos", "h1")
             html("Los ordenadores, discos y teles de casa. Tus fotos pueden estar en varios.",
                  "p").classes("mute")  # fmt: skip
-        with ui.element("div").classes("cards two"):
-            with ui.element("div").classes("column"):
-                with ui.element("section").classes("devices").props("id=ordenador"):
-                    places()
-                with ui.element("section").classes("devices").props("id=discos"):
-                    disks()
-                    disk_section(lib)
-            with ui.element("div").classes("column"):
-                with ui.element("section").classes("devices").props("id=ordenadores"):
-                    others()
-                    others_photos()
-                televisions_section(lib)
+        with ui.element("div").classes("column"):
+            with ui.element("section").classes("devices").props("id=ordenador"):
+                places()
+            with ui.element("section").classes("devices").props("id=ordenadores"):
+                others()
+                others_photos()
+            with ui.element("section").classes("devices").props("id=discos"):
+                disks()
+                disk_section(lib)
+            televisions_section(lib)
         ui.timer(0.1, search, once=True)
         ui.timer(0.1, count_theirs, once=True)
 

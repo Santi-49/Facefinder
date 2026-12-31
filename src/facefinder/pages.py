@@ -516,21 +516,21 @@ def photos_page(lib: Library, search: Search) -> None:
                 ("vídeo", "vídeos") if search.kind in ("videos", "largos") else ("foto", "fotos")
             )
             with ui.element("div").classes("results-row"):
-                with ui.element("div"):
+                with ui.element("div").classes("titled"):
                     html(escape(names), "h2")
                     html(count(len(shown), *words), "p").classes("mute")
-                if len(search.people) > 1:
-                    switch(
-                        {"Juntos": False, "Cualquiera": True},
-                        search.match_any,
-                        lambda value: update(match_any=value),
-                    )
                 with ui.element("div").classes("row"):
-                    if shown and lib.live:
-                        queue_button(lambda: watch(shown))
+                    if len(search.people) > 1:
+                        switch(
+                            {"Juntos": False, "Cualquiera": True},
+                            search.match_any,
+                            lambda value: update(match_any=value),
+                        )
                     if not search.text:
                         order_menu()
                     filters_button()
+                    if shown and lib.live:
+                        queue_button(lambda: watch(shown))
                     if shown:
                         with menu("Más opciones"):
                             button("Copiar a una carpeta", lambda: copy_to(names, shown), "plain")
@@ -675,12 +675,12 @@ def photos_page(lib: Library, search: Search) -> None:
                     for person in some:
                         face_button(person)
 
-            def whole_button(ids: set[int], chosen: set[int]) -> None:
+            def whole_button(ids: list[int], chosen: set[int]) -> None:
                 """Choose everyone in a group at once, or nobody."""
-                on = ids <= chosen
+                on = set(ids) <= chosen
                 item = ui.element("button").classes("who on" if on else "who")
                 item.props(f"aria-pressed={str(on).lower()}")
-                item.on("click", lambda: toggle_family(list(ids)))
+                item.on("click", lambda: toggle_family(ids))
                 with item:
                     html(f'<span class="whole">{icon("select")}</span><b>Todos</b>')
 
@@ -720,7 +720,7 @@ def photos_page(lib: Library, search: Search) -> None:
                 chosen = set(search.people)
                 folds = Folds(lib, "Fotos")
                 for family, some in parts:
-                    ids = {person.id for person in some if person.id not in away}
+                    ids = [person.id for person in some if person.id not in away]
                     with folds.add(family.name if family else "Los demás", ids, chosen):
                         with ui.element("div").classes("strip"):
                             if family:
@@ -962,8 +962,8 @@ def people_page(lib: Library, limit: int, naming: bool | None = None) -> None:
             with ui.element("div").classes("head"):
                 html("Personas", "h1")
                 if any_named:
-                    some = f"Por nombrar ({number(waiting)})" if waiting else "Por nombrar"
-                    switch({"Con nombre": False, some: True}, naming, turn)
+                    some = number(waiting) if waiting else ""
+                    switch({"Con nombre": False, "Por nombrar": True}, naming, turn, some)
                 if any_named and not naming:
                     html(FILTER)
                     ui.element("span").classes("push")
@@ -1142,7 +1142,7 @@ def people_page(lib: Library, limit: int, naming: bool | None = None) -> None:
                 others = [person for person in some if person.id not in inside]
                 if others:
                     name = family.name if family else "Los demás"
-                    with folds.add(name, {person.id for person in others}):
+                    with folds.add(name, [person.id for person in others]):
                         choices(others)
 
         def cards(some: list[db.Person], away: list[int], menu: FamilyMenu) -> None:
@@ -1526,7 +1526,7 @@ def person_page(lib: Library, person: int) -> None:
             birthday.refresh()
 
         whole = ui.element("div").classes("person")
-        with whole, ui.element("aside").classes("about-one"):
+        with whole, ui.element("header").classes("about-one"):
             with (
                 ui.element("button").classes("portrait").props('title="Cambiar la portada"') as face
             ):

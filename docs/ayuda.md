@@ -71,7 +71,7 @@ ordenador: sigue donde lo dejó.
 | Volver a abrirlo o cerrarlo del todo | El icono junto al reloj, con el botón derecho |
 | Salir de la casa | «Dispositivos», «Otros ordenadores» |
 | Que salgan en la tele unas fotos concretas | Elígelas, o abre una, y pulsa «Poner en la cola de la tele». Salen cuando les toca. «Vaciar la cola», en «Salvapantallas», lo quita |
-| Enseñar fotos en la tele mientras las miras | «En directo», abajo en el menú. La foto que abres sale en la tele al momento, y no pasa sola. «Salir del directo» lo deja como estaba. Solo puede estar una persona a la vez |
+| Enseñar fotos en la tele mientras las miras | «En directo», arriba a la derecha en «Fotos», «Personas», «Viajes» y «Mapa». La foto que abres sale en la tele al momento, y no pasa sola. «Salir del directo» lo deja como estaba. Solo puede estar una persona a la vez |
 | Poner en la tele las fotos de este ordenador | «Salvapantallas», «Tomar el control» |
 | Saber qué está haciendo | Abajo en el menú hay una rueda por cada cosa: verde si procesa, azul si sincroniza y naranja si copia. Al señalarla dice qué hace, cuánto lleva y cuánto falta. Al pulsarla se abre «Actividad» |
 | Saber qué hay en cada disco externo | «Dispositivos», «Discos». Salen los de toda la casa, y dónde está o se vio cada uno. En los tres puntos, «Cambiar el nombre»: cambia en todos los ordenadores |

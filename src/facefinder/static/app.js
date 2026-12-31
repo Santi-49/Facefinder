@@ -249,17 +249,17 @@ const line = (...end) => `<div class="bone-line"><span>${bone(200, 16)}${bone(12
 const card = (many, title = bone(160, 20)) => `<div class="card">${title}${times(many, line(bone(88, 16)))}</div>`;
 const OUTLINES = {
   '/': () => head(heading('Fotos'), finder('Busca: nieve, Nochebuena 2023, un nombre…')) + GROUPS + FACES
-    + `<div class="results-row">${either('Con personas', 'Todas')}${END}${bone(160, 44, 12)}${ROUND}</div>${PHOTOS}`,
+    + `<div class="results-row">${either('Con personas', 'Todas')}${END}${bone(160, 44, 22)}${ROUND}</div>${PHOTOS}`,
   '/personas': () => head(heading('Personas'), either('Con nombre', 'Por nombrar')) + times(2, bones(bone(140, 24)) + `<div class="known">${times(5, bone(128, 128, 38))}</div><br>`),
   '/viajes': () => head(heading('Viajes'), finder('Busca: nieve, Roma, 2019, un nombre…'), END, push('Crear un viaje'))
     + bones(push('Quién fue'), bone(72, 32, 16), bone(68, 32, 16), END, either('Por años', 'Los más importantes'))
     + `<div class="bone-cards">${times(8, '<i class="bone-cover"></i>')}</div>`,
   '/mapa': () => `<div class="places"><i class="map"></i><div class="places-side">${heading('Mapa')}${finder('Ir a un lugar')}${heading('En esta zona', 2)}${PHOTOS}</div></div>`,
-  '/salvapantallas': () => head(heading('Salvapantallas')) + `<div class="saver"><div class="saver-live"><i class="scene"></i>${bones(bone(220, 24), END, ROUND, bone(64, 64, 32), ROUND)}${heading('A continuación', 2)}
-    <div class="saver-next">${times(4, '<i class="scene"></i>')}</div></div><div class="saver-side">${card(1, '')}${card(5)}${card(4)}</div></div>`,
-  '/dispositivos': () => `<div class="stack tight">${heading('Dispositivos')}<p class="mute">Los ordenadores, discos y teles de casa. Tus fotos pueden estar en varios.</p></div><br><div class="cards two">${
-    [[['Este ordenador', 'Añadir carpeta'], ['Discos', 'Añadir disco']], [['Otros ordenadores', ''], ['Teles', 'Añadir tele']]].map((some) => `<div class="column">${some.map(([name, add]) =>
-      `<section><div class="top-row">${heading(name, 2)}${add && push(add)}</div>${card(1, '')}</section>`).join('')}</div>`).join('')}</div>`,
+  '/salvapantallas': () => head(heading('Salvapantallas')) + `<div class="saver"><div class="saver-live"><div><i class="scene"></i>${bones(bone(220, 24), END, ROUND, bone(64, 64, 32), ROUND)}</div><div class="saver-queue">${heading('A continuación', 2)}${times(5, bones(bone(112, 63, 0), bone(120, 16)))}</div></div>
+    <div class="saver-who">${heading('Quién sale', 2)}</div><div class="saver-how">${heading('Ajustes', 2)}<div class="stack">${card(5)}${card(4)}</div></div></div>`,
+  '/dispositivos': () => `<div class="stack tight">${heading('Dispositivos')}<p class="mute">Los ordenadores, discos y teles de casa. Tus fotos pueden estar en varios.</p></div><br><div class="column">${
+    [['Este ordenador', 'Añadir carpeta'], ['Otros ordenadores', ''], ['Discos', 'Añadir disco'], ['Teles', 'Añadir tele']].map(([name, add]) =>
+      `<section><div class="top-row">${heading(name, 2)}${add && push(add)}</div>${card(1, '')}</section>`).join('')}</div>`,
   '/ajustes': () => head(heading('Ajustes')) + `<div class="stack wide">${card(2, heading('Este ordenador', 2))}${card(4, heading('Ayuda', 2))}</div>`,
 };
 
