@@ -3208,6 +3208,21 @@ def test_a_visit_counts_from_a_while_before(saver) -> None:
     assert saver.has_visit(3600) and not saver.has_visit()
 
 
+def test_it_does_not_update_by_itself_with_guests_nor_before_they_come(saver) -> None:
+    now = time.time()
+    assert not saver.is_wanted
+    saver.settings.guests, saver.settings.since = [1], now + 20 * 3600
+    saver.settings.until = now + 23 * 3600
+    assert saver.is_wanted  # they come tomorrow
+    saver.settings.since = now - 60
+    assert saver.is_wanted  # they are here
+    saver.settings.until = now - 1
+    assert not saver.is_wanted  # they have gone
+    saver.hear("a")
+    saver.watch(television="a")
+    assert saver.is_wanted
+
+
 def test_reads_dates_with_the_name_of_the_month():
     assert dates.parse("5 de mayo de 1980") == "1980-05-05"
     assert dates.parse("Mayo de 1980") == "1980-05" and dates.parse("de mayo") is None

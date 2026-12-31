@@ -154,7 +154,7 @@ ordenador la usa otra vez solo.
 
 Una versión nueva nunca corta una copia, el disco de la tele, el procesado, un vídeo que se prepara ni las
 fotos que se envían a otro ordenador: espera a que acaben, aunque pulses «Actualizar». Si nadie la pide, tampoco se instala con
-la tele sacando fotos ni con invitados.
+la tele sacando fotos ni con invitados, tampoco si están apuntados y aún no han llegado: espera a que se vayan.
 
 Mientras se descarga una versión nueva puedes pulsar «Actualizar al terminar». Si se corta la descarga,
 sigue por donde iba.
