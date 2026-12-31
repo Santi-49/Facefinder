@@ -32,7 +32,6 @@ from nicegui.native import find_open_port
 from PIL import Image
 
 from . import (
-    awake,
     config,
     db,
     drives,
@@ -1034,7 +1033,7 @@ def _launch(native: bool, hidden: bool) -> None:
         def update_alone() -> None:
             doing = bool(lib.doing())
             asked = lib.updater.at_end and bool(lib.updater.ready) and not doing
-            seen = lib.saver.is_watched or lib.saver.has_visit(awake.BEFORE)
+            seen = lib.saver.is_wanted
             if lib.updater.may_install(doing or seen) or asked:
                 log.info("It updates: %s", "as it was asked" if asked else "nobody is using it")
                 lib.updater.install(lib.leave, hidden=not lib.has_window())

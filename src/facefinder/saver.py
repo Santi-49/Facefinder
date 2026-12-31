@@ -1853,6 +1853,14 @@ class Saver:
         show, now = self.settings, time.time()
         return show.on and bool(show.guests) and show.since - before <= now < show.until
 
+    @property
+    def is_wanted(self) -> bool:
+        """Whether it is seen now, or there are guests, or they are still to come, however late.
+
+        The program does not close to update by itself meanwhile.
+        """
+        return self.is_watched or self.has_visit(math.inf)
+
     def _visiting(self) -> list[int]:
         """Return who has come: of those chosen, the ones who do not live here."""
         if not self._guests():
