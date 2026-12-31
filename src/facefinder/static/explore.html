@@ -189,8 +189,8 @@ function groups(people) {
     const on = some.filter((person) => people.includes(person.id)).length;
     const open = name === unfolded;
     return `<section class="${open ? 'unfolded' : ''}"><button class="btn fold ${on === some.length ? 'main' : on ? 'some' : ''}" data-fold="${safe(name)}" aria-expanded="${open}"
-      data-amount="${on && on < some.length ? `${on} de ` : ''}${some.length}">${safe(name)}</button><div class="inside">${ofGroup(name).length > 1 ? `<button class="btn" data-group="${safe(name)}">${areAll(name) ? 'Quitar a todos' : 'Elegir a todos'}</button>` : ''}<div class="strip">${some.map(face).join('')}</div></div></section>`;
-  }).join('') + (here.length && here.length <= 8 ? `<div class="strip chosen">${here.map(face).join('')}</div>` : '');
+      data-amount="${on && on < some.length ? `${on} de ` : ''}${some.length}"><span class="few">${some.slice(0, 3).map((person) => `<img src="media/face/${person.id}" alt="">`).join('')}</span>${safe(name)}</button><div class="inside">${ofGroup(name).length > 1 ? `<button class="btn" data-group="${safe(name)}">${areAll(name) ? 'Quitar a todos' : 'Elegir a todos'}</button>` : ''}<div class="strip">${some.map(face).join('')}</div></div></section>`;
+  }).join('') + (here.length && here.length <= 8 ? `<div class="strip chosen">${here.map(face).join('')}<button class="who" data-fold="${safe(names[0])}"><span class="whole"><svg class="icon"><use href="../static/icons.svg#plus"/></svg></span><b>Añadir</b></button></div>` : '');
 }
 
 // Whose photos are these: those kept, those of the guests or, with the PIN, all of them for an hour

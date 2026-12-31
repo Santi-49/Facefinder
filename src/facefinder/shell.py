@@ -419,14 +419,18 @@ def menu(text: str) -> Iterator[None]:
         yield
 
 
-def switch(options: dict[str, object], current: object, on_choose: Callable) -> None:
-    """Let the user choose one of a few options."""
+def switch(
+    options: dict[str, object], current: object, on_choose: Callable, waiting: str = ""
+) -> None:
+    """Let the user choose one of a few options. The last one can say how much waits in it."""
     with ui.element("div").classes("switch"):
         for text, value in options.items():
             option = ui.element("button").props(f"aria-pressed={str(value == current).lower()}")
             option.on("click", lambda _, value=value: on_choose(value))
             with option:
                 html(escape(text), "span")
+        if waiting:
+            option.props(f'data-waiting="{waiting}"')
 
 
 def end_row(
@@ -651,13 +655,15 @@ def page(lib: Library, here: str) -> ui.element:
         new = not list_folders(lib.con)
         if new:  # everything would be empty: only the way to begin
             bar.classes("empty")
+            html(f'<a href="/ajustes" class="btn only" title="Ajustes" aria-label="Ajustes">'
+                 f"{icon('gear')}</a>").classes("push")  # fmt: skip
         else:
             html(_navigation(here), "nav")
         with ui.element("div").classes("foot"):
-            if not new and here in LIVE_IN:
-                live_button(lib)
             far = html("").classes("far-away")
             status = html("").classes("status")
+    if not new and here in LIVE_IN:  # always at the top right, where photos are opened
+        live_button(lib, kind="page-live")
     if lib.own_bar:
         html(WINDOW).classes("window")
     if lib.sharing and lib.sharing.pairs():  # some pictures come from there: see app.js
