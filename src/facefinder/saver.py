@@ -790,13 +790,15 @@ class Chooser:
         return sorted(items, key=lambda i: self.shown.get(i, 0))[:most]
 
     def _single(self) -> Slide | None:
-        if not any(self._of.values()):
-            return None
         if self._for_guests and not any(self._of.get(p) for p in self.guests):
             self._for_guests = False
+        self._set_limit()
+        # With few photos all may have just been seen, also those with nobody known: they repeat
+        seen = not any(map(self._can_come, self.photos))
+        if not any(self._of.values()) or seen and self._everyone and not self._for_guests:
+            return self._again()
         there = self.guests if self._for_guests else self.people
         every = [photo for photo in self.photos.values() if not photo.who.isdisjoint(there)]
-        self._set_limit()
         # The turn of whoever has been seen the least, in the best company
         pool = [photo for photo in every if self._can_come(photo.id)] or every
         turn = self._turn(pool)
@@ -810,6 +812,12 @@ class Chooser:
             return len(photo.who) * again * random.uniform(0.7, 1)
 
         return Slide((self.photos[max(some, key=worth)],))
+
+    def _again(self) -> Slide | None:
+        """Return one of the photos not seen for longest, whoever is in it."""
+        # Those almost equal are marked at once: without luck it would be always the first ones
+        oldest = self._oldest(random.sample(list(self.photos), len(self.photos)))
+        return Slide((self.photos[random.choice(oldest)],)) if oldest else None
 
     def _pair(self) -> Slide | None:
         """Return the same people in two photos years apart, without anyone else if possible."""

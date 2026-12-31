@@ -13,6 +13,7 @@ import threading
 import time
 import zipfile
 from collections import Counter, deque
+from dataclasses import replace
 from datetime import date
 from itertools import pairwise
 from pathlib import Path
@@ -970,6 +971,18 @@ def test_the_screensaver_is_fair_and_does_not_repeat():
     assert len({p.id for p in shown}) == 150
     times = [sum(person in p.who for p in shown) for person in (1, 2, 3)]
     assert max(times) < 1.5 * min(times)
+
+
+@pytest.mark.parametrize("known", [0, 1])
+@pytest.mark.parametrize("calm", [True, False])
+def test_few_photos_with_nobody_known_repeat_instead_of_stopping(known, calm):
+    random.seed(1)
+    photos = {i: replace(p, nobody=True) for i, p in saver_photos([((), 12)]).items()}
+    for i in range(known):
+        photos[i] = replace(photos[i], who=frozenset({1}), nobody=False)
+    chooser = Chooser(photos, {1}, dict.fromkeys(photos, time.time() - 60), everyone=True)
+    came = Counter(chooser.choose(calm=calm).photos[0].id for _ in range(48))
+    assert came.keys() == photos.keys() and max(came.values()) <= 8
 
 
 def test_then_and_now_shows_the_same_people_years_apart():
