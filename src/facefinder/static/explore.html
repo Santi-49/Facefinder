@@ -8,49 +8,61 @@
 <link rel="stylesheet" href="../static/leaflet.css">
 <link rel="stylesheet" href="../static/style.css">
 <style>
-.rest.on i { box-shadow: 0 0 0 3px var(--bg), 0 0 0 7px var(--accent); }
-.explore { padding-top: 0; } .explore .bar-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; margin: 0 -40px; padding: 14px 40px; background: var(--bg); } .explore .finder { flex: 1; margin: 0; max-width: 720px; }
-.bar-top .btn { background: none; color: inherit; text-decoration: none; } .bar-top .btn:hover { background: var(--soft); } .bar-top > a { margin-left: -12px; }
-#ways { margin: 4px 0 14px; } #ways[hidden] { display: none; } #ways button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; } #ways .icon { width: 18px; height: 18px; } .explore .strip { margin: 14px 0 22px; } .explore #head { min-height: 48px; margin: 12px 0 0; } .explore #photos { margin-top: 16px; transition: opacity .15s; } .looking { opacity: .35; } .explore .picking .check { opacity: 1; } .explore .tile { -webkit-touch-callout: none; user-select: none; } .explore .tile img { pointer-events: none; }
-.explore .tiles h2 { display: flex; align-items: center; gap: 6px; min-height: 40px; } .explore .tiles h2 .btn { display: none; min-height: 40px; padding: 0 5px; font-size: 16px; color: var(--accent); } .explore .picking h2 .btn { display: inline-flex; }
-#picked { left: 0; right: 0; bottom: 0; width: auto; transform: none; max-width: none; border-radius: 0; padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); justify-content: center; background: var(--soft); color: var(--ink); border-top: 1px solid var(--line); } #picked[hidden] { display: none; } #picked small { margin-left: 8px; font-size: 16px; font-weight: 400; color: var(--mute); } #picked .only { background: none; margin-left: -10px; }
-@media (max-width: 600px) { #picked { flex-wrap: wrap; } #picked .main { flex: 1 0 100%; justify-content: center; } .explore:has(.picking) { padding-bottom: 190px; } } #picked b { margin-right: auto; } #picked .btn { min-height: 48px; } #picked .btn.main { background: var(--accent); color: var(--on-accent); }
-.sheet { box-sizing: border-box; width: min(620px, 100%); max-width: none; max-height: 88dvh; margin: auto; padding: 24px; border: 0; border-radius: 22px; background: var(--bg); color: var(--ink); overflow: auto; overscroll-behavior: contain; }
-.sheet::backdrop { background: rgb(0 0 0 / .6); } .sheet .top-line { display: flex; align-items: center; justify-content: space-between; margin: -8px -8px 8px 0; } .sheet h2 { margin: 0; } .sheet .top-line .btn { background: none; }
-.sheet .part { margin-top: 22px; } .sheet .part > b { display: block; margin-bottom: 10px; } .sheet .switch { display: flex; } .sheet .switch button { flex: 1; min-height: 44px; } .sheet .years { margin: 0; } .sheet .option-box { display: block; min-height: 44px; } .sheet select { min-height: 48px; background: var(--soft); border-color: transparent; } .sheet select option { background: var(--bg); }
-.sheet .foot { position: sticky; bottom: -24px; display: flex; gap: 10px; margin: 26px -24px -24px; padding: 14px 24px calc(14px + env(safe-area-inset-bottom)); background: var(--bg); } .sheet .foot .btn { min-height: 48px; justify-content: center; } .sheet .foot .main { flex: 1; }
+/* As in the program: the photos from the top edge, and everything else at their foot */
+body { --nav: 0px; } .caption { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+.explore .finder { flex: 1; } .explore .bar-top { flex: 1 1 340px; display: flex; align-items: center; gap: 8px; } .bar-top .btn { background: none; color: inherit; text-decoration: none; } .bar-top .btn:hover { background: var(--soft); } .bar-top > a { margin-left: -10px; }
+#ways[hidden] { display: none; } #ways button { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; } #ways .icon { width: 18px; height: 18px; }
+#head { flex: 1 1 auto; gap: 8px; } #head b { font-size: 18px; } #head .btn.plain { padding-inline: 4px 8px; } #does { flex: none; gap: 8px; margin-left: auto; }
+#people:empty { display: none; } #people.strip { flex: 0 0 calc(100% + 48px); box-sizing: border-box; flex-wrap: nowrap; gap: 6px; overflow-x: auto; margin: 0 -24px; padding: 5px 24px 0; scrollbar-width: none; } #people .who { flex: none; width: 74px; } #people .who img { width: 52px; margin-bottom: 5px; } #people .who b { font-size: 14px; -webkit-line-clamp: 1; } #people .who small { display: none; }
+.rest i { width: 52px; height: 52px; margin: 0 auto 5px; } .rest.on i { box-shadow: 0 0 0 2px var(--bg), 0 0 0 5px var(--accent); }
+#people.folds { display: block; flex: 0 0 100%; margin: 0; } .line-up { display: flex; gap: 6px; overflow-x: auto; margin: 0 -24px; padding: 3px 24px; scrollbar-width: none; } .line-up .btn { flex: none; min-height: 44px; } .line-up + .line-up { margin-top: 6px; padding-top: 5px; }
+#photos { transition: opacity .15s; } .looking { opacity: .35; } .picking .check { opacity: 1; } .tile { -webkit-touch-callout: none; user-select: none; } .tile img { pointer-events: none; }
+#photos h2 { padding: 28px 24px 12px; } #photos .btn { display: none; min-height: 28px; padding: 0 8px; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; } .picking .btn { display: inline-flex !important; }
+.explore .map { height: min(46dvh, 460px); }
+/* To choose, more photos are seen: the search comes back with its button */
+.choosing .caption { bottom: var(--picked, 0px); } .choosing:not(.seeking) .caption { visibility: hidden; }
+#picked { min-height: 0; padding-bottom: calc(14px + env(safe-area-inset-bottom)); } #picked[hidden] { display: none; } #picked .only { background: none; margin: 0 0 0 -10px; } #picked b { font-size: 18px; margin-right: auto; } #picked small { margin-left: 8px; font-size: 16px; font-weight: 400; opacity: .75; } #picked .btn { min-height: 48px; }
+.sheet { box-sizing: border-box; width: min(620px, 100%); max-width: none; max-height: 88dvh; margin: auto auto 0; padding: 22px 24px; border: 0; border-radius: var(--round) var(--round) 0 0; background: var(--bg); color: var(--ink); overflow: auto; overscroll-behavior: contain; }
+.sheet::backdrop { background: rgb(0 0 0 / .5); } .sheet .top-line { display: flex; align-items: center; justify-content: space-between; margin: -8px -8px 8px 0; } .sheet h2 { margin: 0; } .sheet .top-line .btn { background: none; }
+.sheet .part { margin-top: 22px; } .sheet .part > b { display: block; margin-bottom: 10px; } .sheet .switch { display: flex; } .sheet .switch button { flex: 1; min-height: 44px; } .sheet .years { height: 64px; margin: 0; } .sheet .option-box { display: block; min-height: 44px; } .sheet select { min-height: 48px; background: var(--soft); border-color: transparent; } .sheet select option { background: var(--bg); }
+.sheet .foot { position: sticky; bottom: -22px; display: flex; gap: 10px; margin: 26px -24px -22px; padding: 14px 24px calc(14px + env(safe-area-inset-bottom)); background: var(--bg); } .sheet .foot .btn { min-height: 48px; justify-content: center; } .sheet .foot .main { flex: 1; }
 .queued { display: flex; align-items: center; gap: 14px; padding: 8px 0; } .queued + .queued { border-top: 1px solid var(--line); } .queued img { width: 76px; height: 56px; object-fit: cover; } .queued span { flex: 1; } .queued small { display: block; color: var(--mute); } .queued .btn { background: none; }
-#large { box-sizing: border-box; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #000; color: #fff; }
-#large[open] { display: flex; flex-direction: column; } #large .shown { flex: 1; min-height: 0; display: grid; place-items: center; touch-action: pan-y; }
+#large { box-sizing: border-box; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; }
+#large[open] { display: flex; } #large .shown { flex: 1; min-height: 0; display: grid; place-items: center; touch-action: pan-y; }
 #large .shown > * { max-width: 100%; max-height: 100%; min-height: 0; } #large .shown > img { width: 100%; height: 100%; object-fit: contain; }
-#large .foot { display: flex; align-items: center; gap: 12px; padding: 12px 18px calc(14px + env(safe-area-inset-bottom)); } #large .foot span:first-child { flex: 1; }
-#large .btn { background: rgb(40 40 40 / .75); color: #fff; } #large .btn.main { min-height: 48px; padding-inline: 20px; background: #62d3a4; color: #10261c; } #large .main[aria-pressed="true"] { background: #24493a; color: #62d3a4; } #large .btn:disabled { visibility: hidden; }
-#large > .btn { position: absolute; z-index: 1; } #large .shut { top: 14px; right: 14px; } #large .left { left: 14px; top: calc(50% - 24px); } #large .right { right: 14px; top: calc(50% - 24px); }
+#large .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px 24px calc(16px + env(safe-area-inset-bottom)); } #large .foot span:first-child { flex: 1; font-size: 18px; font-weight: 600; } #large .foot span::first-letter { text-transform: uppercase; }
+#large .btn.main { min-height: 48px; padding-inline: 20px; } #large .main[aria-pressed="true"] { background: var(--soft); color: var(--ink); } #large .btn:disabled { visibility: hidden; }
+#large > .btn { position: absolute; z-index: 1; background: rgb(14 15 16 / .7); } #large .shut { top: 14px; right: 14px; } #large .left { left: 14px; top: calc(50% - 24px); } #large .right { right: 14px; top: calc(50% - 24px); }
 @media (hover: none) { #large .left, #large .right { display: none; } }
 @media (max-width: 800px) {
-  .explore .bar-top { margin: 0 -18px; padding: 10px 18px; } .explore .tiles { --size: 108px; }
-  .explore .strip { flex-wrap: nowrap; overflow-x: auto; margin: 6px -18px 14px; padding: 8px 18px; gap: 8px; scrollbar-width: none; } .explore .strip::-webkit-scrollbar { display: none; } .explore .who { flex: none; width: 78px; } .explore .who img { width: 62px; } .explore .rest i { width: 62px; height: 62px; } .explore .who b { font-size: 14px; }
-  .sheet { width: 100%; margin: auto 0 0; border-radius: 22px 22px 0 0; }
+  .caption:has(#ways:not([hidden])) #head { flex-basis: 100%; }
+  .explore .caption { padding-bottom: calc(10px + env(safe-area-inset-bottom)); } #photos h2 { padding-inline: 14px; }
+  .line-up { margin-inline: -14px; padding-inline: 14px; }
+  #picked .main { flex: 1 0 100%; justify-content: center; } .sheet { width: 100%; }
+  #large .foot { padding-inline: 14px; } #large .btn.main { order: 1; flex: 1 0 100%; justify-content: center; }
 }
 </style>
 </head>
 <body>
 <main class="page explore">
-  <div class="bar-top"><a class="btn only" id="back" href="../" title="Volver a la tele" aria-label="Volver a la tele"><svg class="icon"><use href="../static/icons.svg#back"></use></svg></a>
-    <div class="finder"><svg class="icon"><use href="../static/icons.svg#search"></use></svg><input class="field" type="search" enterkeyhint="search" aria-label="Buscar en las fotos" placeholder="Busca: nieve…">
-      <button class="btn only inside" data-do="filters" title="Filtros" aria-label="Filtros"><svg class="icon"><use href="../static/icons.svg#filter"></use></svg></button></div>
-    <button class="btn only" data-do="queue" title="Cola de la tele" aria-label="Cola de la tele" hidden><svg class="icon"><use href="../static/icons.svg#queue"></use></svg></button>
-    <button class="btn only" id="full" title="Pantalla completa" aria-label="Pantalla completa" hidden><svg class="icon"><use href="../static/icons.svg#full"></use></svg></button></div>
-  <div class="switch" id="ways" hidden></div>
-  <div class="strip" id="people"></div>
-  <div class="chips" id="chips"></div>
-  <div class="row" id="head"></div>
   <div id="map" class="map" hidden></div>
   <div class="tiles photos" id="photos"></div>
+  <div class="caption">
+    <div class="chips" id="chips"></div>
+    <div class="row" id="head"></div>
+    <div class="switch" id="ways" hidden></div>
+    <div class="row" id="does"></div>
+    <div id="people"></div>
+    <div class="bar-top"><a class="btn only" id="back" href="../" title="Volver a la tele" aria-label="Volver a la tele"><svg class="icon"><use href="../static/icons.svg#back"></use></svg></a>
+      <div class="finder"><svg class="icon"><use href="../static/icons.svg#search"></use></svg><input class="field" type="search" enterkeyhint="search" aria-label="Buscar en las fotos" placeholder="Busca: nieve…">
+        <button class="btn only inside" data-do="filters" title="Filtros" aria-label="Filtros"><svg class="icon"><use href="../static/icons.svg#filter"></use></svg></button></div>
+      <button class="btn only" data-do="queue" title="Cola de la tele" aria-label="Cola de la tele" hidden><svg class="icon"><use href="../static/icons.svg#queue"></use></svg></button>
+      <button class="btn only" id="full" title="Pantalla completa" aria-label="Pantalla completa" hidden><svg class="icon"><use href="../static/icons.svg#full"></use></svg></button></div>
+  </div>
 </main>
 <div id="picked" class="bar" hidden></div>
 <dialog id="sheet" class="sheet"></dialog>
-<dialog id="large"><button class="btn only shut" data-step="0" title="Cerrar" aria-label="Cerrar"><svg class="icon"><use href="../static/icons.svg#close"></use></svg></button>
+<dialog id="large" class="viewer"><button class="btn only shut" data-step="0" title="Cerrar" aria-label="Cerrar"><svg class="icon"><use href="../static/icons.svg#close"></use></svg></button>
   <button class="btn only left" data-step="-1" title="Anterior" aria-label="Anterior"><svg class="icon"><use href="../static/icons.svg#left"></use></svg></button><button class="btn only right" data-step="1" title="Siguiente" aria-label="Siguiente"><svg class="icon"><use href="../static/icons.svg#right"></use></svg></button>
   <div class="shown"></div><div class="foot"><span></span><a class="btn only" id="file" download title="Descargar" aria-label="Descargar"><svg class="icon"><use href="../static/icons.svg#download"></use></svg></a><button class="btn main" data-do="ask"></button></div></dialog>
 <script src="../static/app.js"></script>
@@ -120,7 +132,7 @@ async function look(changes = {}) {
   if (turn !== asked) return;  // something else has been asked for meanwhile
   $('photos').classList.remove('looking');
   if (!answer) {
-    $('photos').innerHTML = '<p class="mute">El ordenador no está conectado. Enciéndelo y abre Facefinder.</p>';
+    $('photos').innerHTML = '<p class="nothing">El ordenador no está conectado. Enciéndelo y abre Facefinder.</p>';
     return;
   }
   found = answer;
@@ -143,8 +155,8 @@ function draw() {
     document.querySelector('.finder').style.display = 'none';
     $('head').innerHTML = '';
     $('map').hidden = true;
-    $('people').innerHTML = $('chips').innerHTML = '';
-    $('photos').innerHTML = '<p class="mute">Todavía no hay ninguna guardada. Con una foto en la tele, pulsa OK en el mando y aparecerá aquí.</p>';
+    $('people').innerHTML = $('does').innerHTML = $('chips').innerHTML = '';
+    $('photos').innerHTML = '<p class="nothing">Todavía no hay ninguna guardada. Con una foto en la tele, pulsa OK en el mando y aparecerá aquí.</p>';
     return;
   }
   document.querySelector('.finder').style.display = '';
@@ -154,9 +166,9 @@ function draw() {
   const located = many.some((photo) => photo.at);
   if (!located) onMap = false;
   $('head').innerHTML = `${found.too_many ? '' : `<b>${amount(many.length)}</b>`}
-    ${['p', 'q', ...FILTERS].some((name) => query.has(name)) ? `<button class="btn plain" data-do="clean">${icon('close')}Limpiar</button>` : ''}<span class="push"></span>
-    ${people.length > 1 ? `<div class="switch"><button data-set="alguna" data-value="" aria-pressed="${!query.has('alguna')}">Juntos</button><button data-set="alguna" data-value="1" aria-pressed="${query.has('alguna')}">Cualquiera</button></div>` : ''}
-    ${located ? `<button class="btn only" data-do="map" aria-pressed="${onMap}" title="${onMap ? 'Quitar el mapa' : 'Ver en el mapa'}" aria-label="Mapa">${icon('map')}</button>` : ''}
+    ${['p', 'q', ...FILTERS].some((name) => query.has(name)) ? `<button class="btn plain" data-do="clean">${icon('close')}Limpiar</button>` : ''}
+    ${people.length > 1 ? `<div class="switch"><button data-set="alguna" data-value="" aria-pressed="${!query.has('alguna')}">Juntos</button><button data-set="alguna" data-value="1" aria-pressed="${query.has('alguna')}">Cualquiera</button></div>` : ''}`;
+  $('does').innerHTML = `${located ? `<button class="btn only" data-do="map" aria-pressed="${onMap}" title="${onMap ? 'Quitar el mapa' : 'Ver en el mapa'}" aria-label="Mapa">${icon('map')}</button>` : ''}
     ${many.length ? `<button class="btn only" data-do="pick" title="Elegir fotos para descargarlas" aria-label="Elegir fotos">${icon('select')}</button>` : ''}`;
   drawChips();
   if (open === 'filters') drawFilters(names, many.length);
@@ -179,13 +191,16 @@ const everybody = () => (found.people.length < 2 ? '' : `<button class="who rest
 function groups(people) {
   const names = [...new Set(found.people.map((person) => person.group))];
   const here = found.people.filter((person) => people.includes(person.id));
-  return names.map((name) => {
-    const some = found.people.filter((person) => person.group === name);
+  const inside = (name) => found.people.filter((person) => person.group === name);
+  const buttons = names.map((name) => {
+    const some = inside(name);
     const on = some.filter((person) => people.includes(person.id)).length;
-    const open = name === unfolded;
-    return `<section class="${open ? 'unfolded' : ''}"><button class="btn fold ${on === some.length ? 'main' : on ? 'some' : ''}" data-fold="${safe(name)}" aria-expanded="${open}"
-      data-amount="${on && on < some.length ? `${on} de ` : ''}${some.length}">${safe(name)}</button><div class="inside">${ofGroup(name).length > 1 ? `<button class="btn" data-group="${safe(name)}">${areAll(name) ? 'Quitar a todos' : 'Elegir a todos'}</button>` : ''}<div class="strip">${some.map(face).join('')}</div></div></section>`;
-  }).join('') + (here.length && here.length <= 8 ? `<div class="strip chosen">${here.map(face).join('')}</div>` : '');
+    return `<button class="btn fold ${on === some.length ? 'main' : on ? 'some' : ''}" data-fold="${safe(name)}" aria-expanded="${name === unfolded}"
+      data-amount="${on && on < some.length ? `${on} de ` : ''}${some.length}">${safe(name)}</button>`;
+  }).join('');
+  const all = ofGroup(unfolded).length > 1 ? `<button class="who rest ${areAll(unfolded) ? 'on' : ''}" data-group="${safe(unfolded)}" aria-pressed="${areAll(unfolded)}"><i>${inside(unfolded).length}</i><b>Todos</b></button>` : '';
+  const shown = names.includes(unfolded) ? inside(unfolded) : here.length <= 8 ? here : [];
+  return `<div class="line-up">${buttons}</div>${shown.length ? `<div class="line-up">${names.includes(unfolded) ? all : ''}${shown.map(face).join('')}</div>` : ''}`;
 }
 
 // Whose photos are these: those kept, those of the guests or, with the PIN, all of them for an hour
@@ -333,7 +348,8 @@ function drawMap(photos) {
   if (onMap) startMap(photos.filter((photo) => photo.at).map((photo) => [...photo.at, photo.id]), 'media');
 }
 
-let sections = [];
+const WALL = 120;  // a multiple of all the numbers of columns
+let sections = [], walls = [], seeking = false;
 function drawPhotos() {
   sections = [];
   found.groups.forEach(({ reason, photos }) => photos.forEach((photo) => {
@@ -343,12 +359,25 @@ function drawPhotos() {
     sections.at(-1).photos.push(photo);
   }));
   shown = sections.flatMap((section) => section.photos);
-  // Drawn by app.js when it is about to be seen
+  // One wall, without holes between the years: each one is told under its first photo. Only the
+  // reasons of a search have a line of their own. Drawn by app.js when it is about to be seen
   $('photos').classList.toggle('picking', picking);
-  $('photos').innerHTML = sections.map(({ title, photos }, i) => `<section style="--count:${photos.length}"><h2>${title}<button class="btn plain" data-all="${i}">Elegir</button></h2><div class="grid" data-cells="${safe(photos.map(tile).join(''))}"></div></section>`).join('')
-    || `<p class="mute">${inView ? 'No hay fotos en esta zona. Aleja el mapa para encontrarlas.' : found.too_many ? 'Elige a alguien, escribe algo o pon un filtro.' : 'No se ha encontrado ninguna foto. Prueba a quitar algo de la búsqueda.'}</p>`;
+  walls = [];
+  sections.forEach(({ title, photos }, i) => {
+    const said = !/^(\d+|Sin fecha)$/.test(title);
+    photos.forEach((photo, j) => {
+      if ((!j && said) || !walls.length || walls.at(-1).cells.length === WALL) walls.push({ title: said && !j ? title : '', section: i, cells: [] });
+      walls.at(-1).cells.push([photo, said || j ? -1 : i]);
+    });
+  });
+  $('photos').innerHTML = walls.map(({ title, section, cells }) => `${title ? `<h2>${safe(title)} ${chooser(section)}</h2>` : ''}<div class="grid" style="--count:${cells.length}" data-cells="${safe(drawn(cells))}"></div>`).join('')
+    || `<p class="nothing">${inView ? 'No hay fotos en esta zona. Aleja el mapa para encontrarlas.' : found.too_many ? 'Elige a alguien, escribe algo o pon un filtro.' : 'No se ha encontrado ninguna foto. Prueba a quitar algo de la búsqueda.'}</p>`;
   drawPicked();
 }
+
+const isWhole = (i) => sections[i].photos.every((photo) => picked.has(photo.id));
+const chooser = (i) => `<button class="btn plain" data-all="${i}">${isWhole(i) ? 'Quitar' : 'Elegir'}</button>`;
+const drawn = (cells) => cells.map(([photo, section]) => `<figure>${tile(photo)}<figcaption>${section < 0 ? '' : `${sections[section].title} ${chooser(section)}`}</figcaption></figure>`).join('');
 
 const tile = (photo) => `<button class="tile ${photo.copies > 1 ? 'pile' : ''} ${picked.has(photo.id) ? 'on' : ''}" data-id="${photo.id}" title="${safe(photo.text)}"><img src="media/thumb/${photo.id}" loading="lazy" alt="${safe(photo.text)}">${
   photo.video ? `<span class="length">${photo.video}</span>` : ''}${photo.copies > 1 ? `<span class="copies">${photo.copies}</span>` : ''}<span class="check"></span></button>`;
@@ -369,24 +398,27 @@ function drawPicked() {
   });
   // Those that have not been drawn yet, as they are far below, also have to know
   document.querySelectorAll('#photos .grid').forEach((grid, i) => {
-    if (grid.dataset.cells) grid.dataset.cells = sections[i].photos.map(tile).join('');
+    if (grid.dataset.cells) grid.dataset.cells = drawn(walls[i].cells);
   });
   document.querySelectorAll('[data-all]').forEach((one) => {
-    one.textContent = sections[one.dataset.all].photos.every((photo) => picked.has(photo.id)) ? 'Quitar' : 'Elegir';
+    one.textContent = isWhole(one.dataset.all) ? 'Quitar' : 'Elegir';
   });
   const box = $('picked');
   box.hidden = !picking;
+  document.body.classList.toggle('choosing', picking);
+  document.body.classList.toggle('seeking', picking && seeking);
   if (!picking) return;
   const size = [...picked.values()].reduce((sum, photo) => sum + photo.size, 0) / 1e6;
   const weight = size > 1000 ? `${(size / 1000).toFixed(1).replace('.', ',')} GB` : `${Math.max(1, Math.round(size))} MB`;
   const every = shown.length > 0 && shown.every((photo) => picked.has(photo.id));
   box.innerHTML = `<button class="btn only" data-do="unpick" title="Cancelar" aria-label="Cancelar">${icon('close')}</button><b role="status">${picked.size ? `${picked.size.toLocaleString('es')} ${picked.size === 1 ? 'elegida' : 'elegidas'}<small>${weight}</small>` : 'Elige fotos'}</b>
-    <button class="btn" data-do="every" ${shown.length ? '' : 'disabled'}>${every ? 'Ninguna' : 'Todas'}</button>
+    <button class="btn only" data-do="seek" title="Buscar otras" aria-label="Buscar otras" aria-pressed="${seeking}">${icon('search')}</button><button class="btn" data-do="every" ${shown.length ? '' : 'disabled'}>${every ? 'Ninguna' : 'Todas'}</button>
     <button class="btn main" data-do="download" ${picked.size ? '' : 'disabled'}>${icon('download')}Descargar</button>`;
+  document.body.style.setProperty('--picked', `${box.offsetHeight}px`);
 }
 
 function unpick() {
-  picking = false;
+  picking = seeking = false;
   picked.clear();
   drawPicked();
 }
@@ -493,6 +525,7 @@ document.addEventListener('click', ({ target }) => {
   else if (by) Number(by) ? step(Number(by)) : large.close();
   else if (button.dataset.do === 'pick') pick([], true);
   else if (button.dataset.do === 'unpick') unpick();
+  else if (button.dataset.do === 'seek') { seeking = !seeking; drawPicked(); }
   else if (button.dataset.do === 'every') pick(shown, !shown.every((photo) => picked.has(photo.id)));
   else if (button.dataset.do === 'download') download(button);
   else if (button.dataset.all) {

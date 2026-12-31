@@ -7,15 +7,17 @@
 <link rel="icon" href="static/facefinder.ico">
 <link rel="stylesheet" href="static/style.css">
 <style>
-form { max-width: 340px; margin: 18vh auto 0; padding: 0 20px; } form p { margin: 8px 0 22px; color: var(--mute); }
-form .field { box-sizing: border-box; width: 100%; min-height: 56px; font-size: 24px; letter-spacing: .3em; text-align: center; }
-form .btn { width: 100%; min-height: 52px; margin-top: 12px; justify-content: center; }
+form { position: fixed; inset: auto 0 0; box-sizing: border-box; padding: 28px 24px calc(24px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); } form > * { max-width: 380px; margin-inline: auto; } form h1 { font-size: 26px; } form p { margin-block: 8px 20px; color: var(--mute); }
+form .field { display: block; box-sizing: border-box; min-height: 56px; font-size: 24px; letter-spacing: .3em; text-align: center; }
+form .btn { display: flex; width: 100%; min-height: 52px; margin-top: 12px; justify-content: center; }
+body { min-height: 100dvh; background: var(--soft); } .view { display: grid; place-items: center; height: calc(100dvh - 300px); } .view svg { width: min(92%, 560px); }
 </style>
 </head>
 <body>
-<form><h1>Ajustes del salvapantallas</h1><p role="status">Escribe el PIN. Está en el ordenador, en Salvapantallas, junto al código. Este móvil lo recordará.</p>
+<div class="view" aria-hidden="true"></div><form><h1>Ajustes del salvapantallas</h1><p role="status">Escribe el PIN. Está en el ordenador, en Salvapantallas, junto al código. Este móvil lo recordará.</p>
 <input class="field" type="password" inputmode="numeric" autocomplete="off" aria-label="PIN" autofocus><button class="btn main">Entrar</button></form>
 <script>
+fetch('static/welcome.svg').then((answer) => answer.text()).then((drawing) => { document.querySelector('.view').innerHTML = drawing; }).catch(() => {});
 const dark = matchMedia('(prefers-color-scheme: dark)');
 const paint = () => document.body.classList.toggle('body--dark', dark.matches);
 dark.addEventListener('change', paint);
