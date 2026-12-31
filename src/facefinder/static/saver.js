@@ -130,15 +130,21 @@
       <progress max="${photos}" value="${photos - fresh}" aria-label="Fotos ya vistas"></progress><p><b>${many(fresh)}</b> por ver</p>`;
   }
 
+  let renewing = '';  // the photos of the guests: 'ask' before they come again, and 'done'
   function who() {
+    if (!state.visitors) renewing = '';
     const some = state.trips.length;
     if (state.expected) {
       return `<p>A ${at(state.since)} empiezan las fotos de ${fewNames(state.guests)}, hasta ${at(state.until)}.</p>
         <button class="btn" data-do="arrived">Ya están aquí</button><button class="btn" data-do="plan">Cambiar</button><button class="btn plain" data-do="back">Cancelar</button>`;
     }
+    if (renewing === 'ask') {
+      return `<p>Las fotos de los invitados que ya han salido podrán salir otra vez. Las demás siguen como vistas.</p>
+        <button class="btn" data-do="renew-ask">No</button><button class="btn main" data-do="renew">Volver a empezar</button>`;
+    }
     if (state.visitors) {
-      return `<p>Con ${fewNames(state.guests)} hasta ${at(state.until)}. Quedan ${left()}.</p>
-        <button class="btn" data-do="plan">Cambiar</button><button class="btn" data-do="back">Ya se han ido</button>`;
+      return `<p>Con ${fewNames(state.guests)} hasta ${at(state.until)}. Quedan ${left()}.${renewing ? ' <span role="status">Sus fotos empiezan otra vez.</span>' : ''}</p>
+        <button class="btn" data-do="plan">Cambiar</button><button class="btn" data-do="renew-ask">Volver a empezar</button><button class="btn" data-do="back">Ya se han ido</button>`;
     }
     return `<p>${some ? `Solo salen fotos de ${some > 1 ? `${some} viajes` : safe(state.trips[0].split('|')[2])}.` : state.everything ? 'Salen todas las fotos.' : state.family.length ? `Salen fotos de ${fewNames(state.family)}.` : 'Salen fotos de todo el mundo.'}</p>
       ${some ? '<button class="btn" data-do="trip" data-value="">Que salgan todas</button>' : ''}<button class="btn main" data-do="plan">Invitados</button>`;
@@ -816,7 +822,12 @@
     else if (action === 'forget') forget(Number(value));
     else if (action === 'again-ask') { sure = !sure; draw(); }
     else if (action === 'again') { sure = false; forgotten = 'Hecho. Pueden volver a salir todas.'; call('again'); }
-    else if (action === 'avoid') avoid(Number(value));
+    else if (action === 'renew-ask') { renewing = renewing === 'ask' ? '' : 'ask'; draw(); }
+    else if (action === 'renew') {
+      renewing = 'done';
+      call('again-guests');
+      setTimeout(() => { if (renewing === 'done') { renewing = ''; draw(); } }, 10000);
+    } else if (action === 'avoid') avoid(Number(value));
     else if (action === 'unask') call('unask', Number(value));
     else if (action === 'accept') { call('accept', Number(value)); put('note', ''); }
     else if (action === 'take') call('take');

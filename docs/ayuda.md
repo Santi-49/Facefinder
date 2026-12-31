@@ -65,6 +65,7 @@ ordenador: sigue donde lo dejó.
 | Ver la tele o descargar fotos desde el móvil | «Salvapantallas», «Móviles y otras pantallas» |
 | Que salgan solo fotos con personas, también paisajes, o todas | «Salvapantallas», «Qué sale». Se elige aparte para cuando hay invitados, y también en «Invitados» |
 | Que vuelvan a salir las fotos vistas hace poco | «Salvapantallas», «Cómo se ve», «Más opciones», «Recordar las vistas» |
+| Que vuelvan a salir solo las fotos de los invitados | Mientras están: «Salvapantallas», «Volver a empezar», junto a sus nombres. Las demás siguen como vistas |
 | Poner, cambiar o quitar el PIN del móvil | «Salvapantallas», «La tele y los móviles», «PIN para el móvil». En una instalación nueva ya hay uno: sale junto al código, y cada móvil lo escribe una vez |
 | Añadir, quitar o mover una carpeta | «Dispositivos» |
 | Ver las fotos de otro ordenador de casa | «Dispositivos», «Otros ordenadores» |
