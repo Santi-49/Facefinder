@@ -4,6 +4,7 @@ import io
 import json
 
 import pytest
+from conftest import wait_for_photos
 
 from facefinder import television, televisions
 from facefinder.television import NotPairedError, Television, TelevisionError
@@ -242,3 +243,30 @@ def test_the_television_of_another_home_is_offered_once(con, monkeypatch):
     assert (found["ip"], found["name"]) == ("192.168.1.48", "Salón")
     televisions.turn_down(con, found["id"])
     assert televisions.find_new(con, "192.168.1.2") is None
+
+
+def test_a_television_shows_only_the_time_until_the_photos_are_put_again(saver, con):
+    con.execute("INSERT INTO settings VALUES ('tv_ip', ?)", (IP,))
+    known = [{"id": "living", "ip": IP, "name": "Salón", "network": ""}]
+    con.execute("INSERT INTO settings VALUES ('televisions', ?)", (json.dumps(known),))
+    con.commit()
+    wait_for_photos(saver)
+    assert saver.hear(IP) and saver.watch(television=IP)["slide"]
+    assert saver.rest(IP, True)  # it has the page open
+    assert not saver.is_watched and not saver.list_showing()
+    assert not saver.hear(IP)
+    before = saver.watch(television=IP)
+    assert before["hush"] and before["rests"] and not before["slide"] and not before["next"]
+    assert saver._paused  # no photo is lost meanwhile
+    assert [one["rests"] for one in saver.state()["teles"]] == [True]
+
+    # Another one goes on with the photos, and the router gives the first one another address
+    assert saver.hear("other") and saver.watch(television="other")["slide"]
+    assert list(saver.list_showing()) == ["other"]
+    televisions._note(con, "192.168.1.60", "living", "Salón")
+    assert saver.rests("192.168.1.60")
+
+    assert not saver.rest("192.168.1.60", False)  # that one has not asked for anything yet
+    assert not saver.rests("192.168.1.60") and saver.watch(television="192.168.1.60")["slide"]
+    with pytest.raises(ValueError):
+        saver.rest("192.168.1.99", True)

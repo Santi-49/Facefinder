@@ -346,7 +346,7 @@
       return;
     }
     if (!$('now')) {
-      root.innerHTML = `<div class="head"><h1>Salvapantallas</h1><div class="push" data-part="off"></div></div>
+      root.innerHTML = `<div class="head"><h1>Salvapantallas</h1><div class="row push" data-part="off"></div></div>
         <div class="saver"><div class="saver-live"><div><div data-part="now"></div><div data-part="bar"></div></div>
         <section class="saver-queue"><h2>A continuación</h2><div class="saver-next" data-part="next"></div></section></div>
         <section class="saver-who"><h2>Quién sale</h2><div data-part="who"></div></section>
@@ -360,7 +360,7 @@
     const current = state.current;
     put('now', mirror() || (current ? slide(current, 'preview') : '<div class="scene empty"><p>Las fotos aparecerán aquí al abrir el salvapantallas en la tele.</p></div>'));
     const text = current ? current.photos.map(caption).filter(Boolean).map(safe).join(' y ') : '';
-    const where = state.coming ? 'Cambiando la tele a este ordenador…' : state.alone ? (state.watching ? 'Dejando la tele con su disco…' : 'La tele va sola, con las fotos de su disco') : state.elsewhere ? `${safe(state.elsewhere)} está poniendo sus fotos en la tele` : !state.watching ? state.tv_ip || !home ? 'Ahora la tele no las está mostrando' : 'Falta preparar la tele, solo la primera vez' : state.live ? `En directo: ${safe(state.live)}` : state.preparing ? 'Preparando la foto de la cola, sale enseguida' : state.paused ? 'En pausa' : state.playing ? `${onTele()}, ${state.playing.at} de ${state.playing.of}` : onTele();
+    const where = state.coming ? 'Cambiando la tele a este ordenador…' : state.alone ? (state.watching ? 'Dejando la tele con su disco…' : 'La tele va sola, con las fotos de su disco') : state.elsewhere ? `${safe(state.elsewhere)} está poniendo sus fotos en la tele` : !state.watching && resting().length ? 'La tele solo muestra el reloj' : !state.watching ? state.tv_ip || !home ? 'Ahora la tele no las está mostrando' : 'Falta preparar la tele, solo la primera vez' : state.live ? `En directo: ${safe(state.live)}` : state.preparing ? 'Preparando la foto de la cola, sale enseguida' : state.paused ? 'En pausa' : state.playing ? `${onTele()}, ${state.playing.at} de ${state.playing.of}` : onTele();
     const saved = Boolean(current) && current.photos.every((p) => state.kept.includes(p.id));
     // The main button is what is missing: to put it on the television, or to go on
     const away = home && !state.watching && !state.coming;
@@ -371,13 +371,16 @@
       ${round('next', 'next', 'Siguiente')}</div>`}
       ${away && current && !state.elsewhere && !state.alone ? `<button class="btn main saver-stop" ${state.tv_ip ? `data-do="now">Poner en la tele` : 'data-do="guide" data-value="television">Preparar la tele'}</button>` : ''}
       ${state.playing ? '<button class="btn saver-stop" data-do="stop">Vaciar la cola</button>' : ''}`);
+    // Those of the phones cannot turn it on, but they can put the photos back
+    const quiet = !home && !state.watching && !state.elsewhere && resting().length > 0;
+    put('off', `${quiet ? '<button class="btn main" data-do="unrest">Poner fotos</button>' : state.teles.length && !state.alone && (state.watching || state.elsewhere) ? `<button class="btn" data-do="rest" title="Quitar las fotos de la tele y dejar solo el reloj">${icon('clock')}Solo el reloj</button>` : ''}${
+      home ? `<button class="btn" data-do="on" data-value="false" title="Apagar el salvapantallas">${icon('power')}Apagar</button>` : ''}`);
     put('next', mirror() ? `<p class="mute">Lo elige ${safe(state.elsewhere)}. Para elegirlo desde aquí, toma el control.</p>` : state.next.map(queued).join('') || `<p class="mute">${state.absent ? 'No se encuentran las fotos. ¿Está conectado su disco?' : state.nothing ? (state.starting ? 'Todavía se están mirando tus fotos. Irán saliendo aquí.' : 'No hay fotos con estos ajustes.') : 'Preparando las fotos…'}</p>`);
     put('who', who());
     put('set', settings());
     if (home) {
       put('phone', `<section class="card saver-phone"><img src="${api}/qr.svg" alt="Código para abrir los controles en el móvil">
         <div><h2>Desde el móvil</h2><p>Escanea el código con el wifi de casa. ${state.pin && number ? `PIN: <b>${safe(number)}</b>` : ''}</p></div></section>`);
-      put('off', `<button class="btn" data-do="on" data-value="false" title="Apagar el salvapantallas">${icon('power')}Apagar</button>`);
     }
   }
 
@@ -426,7 +429,8 @@
     const pin = home ? line('pin', 'PIN para el móvil', state.pin ? 'Puesto' : 'No', () => `<div class="row"><input class="field" data-pin inputmode="numeric" autocomplete="off" maxlength="8" placeholder="${state.pin ? 'PIN nuevo' : 'De 4 a 8 números'}" aria-label="PIN">
         <button class="btn main" data-do="pin">Guardar</button>${state.pin ? '<button class="btn" data-do="pin" data-value="none">Quitar</button>' : ''}</div>
         <p role="status">${pinned}</p>`, 'Cada móvil lo escribe una vez, y ya lo recuerda. Sin él no se pueden cambiar los ajustes.') : '';
-    const television = home ? line('tv', 'En qué tele', brief(), screensList) : '';
+    const television = home ? line('tv', 'En qué tele', brief(), screensList)
+      : state.teles.length ? line('tv', 'Las teles', resting().length ? `${resting().length === state.teles.length ? 'Solo' : `${resting().length} solo`} con el reloj` : 'Con fotos', phoneTeles) : '';
     const sets = [
       ['who', 'Quién y qué sale', [
         line('what', 'Qué sale', named(WHAT, what()), () => `${choices('what', WHAT, what())}
@@ -480,7 +484,7 @@
           <button class="away" data-do="unkeep" data-value="${id}" title="Quitar" aria-label="Quitar">${CROSS}</button></div>`).join('')}</div>
         <button class="btn" data-do="unkeep-all">Vaciar las guardadas</button>`) : '',
       ], []],
-      ['screens', home ? 'La tele y los móviles' : 'Los móviles', [
+      ['screens', home || state.teles.length ? 'La tele y los móviles' : 'Los móviles', [
         television,
         line('screens', 'Móviles y otras pantallas', named(SCREENS, state.screens_control), () => `<div class="row"><button class="btn" data-do="code">${coded ? 'Ya está en la tele' : 'Mostrar el código en la tele'}</button>${
   home && screens ? `<a class="btn" href="${safe(screens)}" target="_blank" rel="noopener">Abrir la segunda pantalla</a>` : ''}${
@@ -573,6 +577,10 @@
 
   // The televisions of the house. Each one is asked for its times only when it is opened
   let teles = null, tele = '', starting = '', around = null, lookedAt = 0;
+  const lit = () => state.teles.filter((one) => one.showing);
+  const resting = () => state.teles.filter((one) => one.rests);
+  // Only the time in a television, until the photos are put there again
+  const rest = (ip, on) => call('rest', { ip, on }).then(() => { if (home) askTeles(); });
   const nameOf = (one) => safe(one.name || `Tele ${one.ip}`);
   const here = () => (teles || []).filter((one) => one.here);
 
@@ -588,16 +596,31 @@
     return on.length === 1 ? `Fotos en ${nameOf(on[0])}` : on.length ? `Fotos en ${on.length}` : teles.length === 1 ? nameOf(teles[0]) : `${teles.length} teles`;
   }
 
-  const whereIs = (one) => (one.showing ? 'Mostrando las fotos' : one.here ? 'En este wifi' : one.network ? `No está conectada. Es del wifi ${safe(one.network)}` : 'No está conectada');
+  const whereIs = (one) => (one.rests ? 'Solo con el reloj' : one.showing ? 'Mostrando las fotos' : one.here ? 'En este wifi' : one.network ? `No está conectada. Es del wifi ${safe(one.network)}` : 'No está conectada');
 
   function screensList() {
     const ready = here();
-    return `${(teles || []).map((one) => `<div class="place"><div><b>${nameOf(one)}</b><small class="${one.showing ? 'live' : ''}">${whereIs(one)}</small></div>
-      ${one.here && !one.showing ? `<button class="btn" data-do="tele-start" data-value="${safe(one.ip)}" ${starting ? 'disabled' : ''}>${starting === one.ip ? 'Encendiendo…' : 'Poner fotos'}</button>` : ''}</div>`).join('')}
+    const rests = (one) => resting().some(({ ip }) => ip === one.ip);
+    return `${(teles || []).map((one) => ({ ...one, rests: rests(one) })).map((one) => `<div class="place"><div><b>${nameOf(one)}</b><small class="${one.showing && !one.rests ? 'live' : ''}">${whereIs(one)}</small></div>
+      ${one.rests ? '' : `<button class="btn plain" data-do="rest" data-value="${safe(one.ip)}">Solo el reloj</button>`}
+      ${one.here && (!one.showing || one.rests) ? `<button class="btn" data-do="tele-start" data-value="${safe(one.ip)}" ${starting ? 'disabled' : ''}>${starting === one.ip ? 'Encendiendo…' : 'Poner fotos'}</button>` : ''}</div>`).join('')}
       <div class="row">${ready.length > 1 && ready.some((one) => !one.showing) ? `<button class="btn" data-do="tele-all" ${starting ? 'disabled' : ''}>Poner en todas</button>` : ''}
       ${home && state.watching && !state.alone && state.disk && state.disk.used && state.disk.version >= 20 ? '<button class="btn" data-do="alone">Dejar la tele sola</button><i class="info" data-tip="Sigue con las fotos de su disco aunque haya ordenadores encendidos, hasta que alguien pulse «Tomar el control».">' + INFO + '</i>' : ''}
       ${state.tv_ip ? '<a class="btn" href="/dispositivos#teles">Gestionar las teles</a>' : '<button class="btn main" data-do="guide" data-value="television">Añadir una tele</button>'}</div>
       <p class="saver-said" role="status">${safe(said) || (ready.length > 1 ? 'En todas salen las mismas fotos a la vez.' : '')}</p>`;
+  }
+
+  // In the phones, what the computer knows of them without asking each one
+  const phoneTeles = () => state.teles.map((one) => `<div class="place"><div><b>${nameOf(one)}</b><small class="${one.showing ? 'live' : ''}">${one.rests ? 'Solo con el reloj' : one.showing ? 'Mostrando las fotos' : 'Ahora no muestra las fotos'}</small></div>
+      <button class="btn" data-do="${one.rests ? 'unrest' : 'rest'}" data-value="${safe(one.ip)}">${one.rests ? 'Poner fotos' : 'Solo el reloj'}</button></div>`).join('');
+
+  function restOne() {
+    const some = lit().length ? lit() : state.teles;
+    if (some.length === 1) { rest(some[0].ip, true); return; }
+    open = 'tv';
+    draw();
+    if (home) askTeles();
+    root.querySelector('[data-value="tv"]').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
   async function askTeles() {
@@ -732,6 +755,8 @@
       drawPlan();
     }
     else if (action === 'tele-start') startTeles([value]);
+    else if (action === 'rest') { if (value) rest(value, true); else restOne(); }
+    else if (action === 'unrest') (value ? [value] : resting().map((one) => one.ip)).forEach((ip) => rest(ip, false));
     else if (action === 'tele-add') addTele(value);
     else if (action === 'tele-all') startTeles(here().filter((one) => !one.showing).map((one) => one.ip));
     else if (action === 'homely') {
