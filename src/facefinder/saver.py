@@ -10,7 +10,7 @@ import sqlite3
 import threading
 import time
 from collections import Counter, deque
-from collections.abc import Callable, Container, Iterable
+from collections.abc import Callable, Container, Iterable, Iterator
 from dataclasses import asdict, dataclass, field, replace
 from datetime import date
 from functools import cached_property
@@ -103,6 +103,7 @@ AGAIN = {
 OF_THE_GUESTS = ("guests", "since", "until", "later")  # they change together
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS shown (photo_id INTEGER PRIMARY KEY, at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS again (photo_id INTEGER PRIMARY KEY, at REAL NOT NULL);  -- see seen.py
 CREATE TABLE IF NOT EXISTS unwanted (photo_id INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS birthdays (day TEXT, person_id INTEGER, year INTEGER);
 """
@@ -491,16 +492,29 @@ class Chooser:
 
         They may be a copy in another folder that has been processed, or recognised, afterwards.
         """
-        seen = [i for i in self.shown if i in looks]
-        for start in range(0, len(seen) if self._ids else 0, 256):
-            some = seen[start : start + 256]
-            days = np.array([self.photos[i].day if i in self.photos else 0 for i in some])
-            likeness = np.array([looks[i] for i in some], np.float32) @ self._looks.T
-            near = np.abs(days[:, None] - self._days) <= NEAR
+        for one, photo in self._find_alike(looks, [i for i in self.shown if i in looks]):
+            self.shown[photo] = max(self.shown[one], self.shown.get(photo, 0))
+
+    def _find_alike(
+        self, looks: dict[int, np.ndarray], some: list[int], rows: slice | list[int] = slice(None)
+    ) -> Iterator[tuple[int, int]]:
+        """Compare some photos with those of here, or a few of them. Return each pair alike."""
+        if not self._ids or not some:
+            return
+        ours, vectors = np.array(self._ids)[rows], self._looks[rows].astype(np.float32, copy=False)
+        for start in range(0, len(some), 256):
+            part = some[start : start + 256]
+            days = np.array([self.photos[i].day if i in self.photos else 0 for i in part])
+            likeness = np.array([looks[i] for i in part], np.float32) @ vectors.T
+            near = np.abs(days[:, None] - self._days[rows]) <= NEAR
             same = (likeness >= SAME_PHOTO) | near & (likeness >= SAME_SCENE)
             for one, other in zip(*np.nonzero(same), strict=True):
-                photo, when = self._ids[other], self.shown[some[one]]
-                self.shown[photo] = max(when, self.shown.get(photo, 0))
+                yield part[one], int(ours[other])
+
+    def find_like(self, photos: set[int], looks: dict[int, np.ndarray]) -> set[int]:
+        """Return which of the photos of those looks are almost equal to some of these."""
+        rows = [self._row[photo] for photo in photos if photo in self._row]
+        return {one for one, _ in self._find_alike(looks, list(looks), rows)} if rows else set()
 
     def _spread(self, left: float, seconds: int) -> None:
         """Decide how long each photo stays and, if not all of them fit, which are the best."""
@@ -1286,6 +1300,36 @@ class Saver:
                 self._con.execute("DELETE FROM birthdays")
             if self._guests():
                 self.settings.since = time.time()
+            self._save()
+            self._start_again()
+
+    def start_over_for_guests(self) -> None:
+        """Forget which photos of the guests have been shown, and nothing else."""
+        with self._lock:
+            if not self._guests():
+                raise ValueError("there are no guests")
+            if not self._chooser or self._for != self._wanted():  # they have just come
+                self._for = self._wanted()
+                self._look_again()
+            guests = json.dumps(self._visiting() or self.settings.guests)
+            rows = self._con.execute(  # with the copies, as if one was seen all of them were
+                """SELECT id FROM photos WHERE COALESCE(stack, id) IN (
+                     SELECT COALESCE(p.stack, p.id) FROM photos p JOIN faces f ON f.photo_id = p.id
+                     WHERE f.person_id IN (SELECT value FROM json_each(?)))""",
+                (guests,),
+            )
+            photos = {photo for (photo,) in rows}
+            # Also those of the same moments: otherwise these would still count as seen
+            looks = load_looks(self._con, _read_shown(self._con).keys() - photos)
+            photos |= self._chooser.find_like(photos, looks)
+            with self._con:
+                seen.forget_photos(self._con, photos)
+                self._con.execute(
+                    "DELETE FROM birthdays WHERE person_id IN (SELECT value FROM json_each(?))",
+                    (guests,),
+                )
+            self._seen = set(_read_shown(self._con, self.settings.memory))
+            self.settings.since = time.time()
             self._save()
             self._start_again()
 

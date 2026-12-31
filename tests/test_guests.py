@@ -3,6 +3,7 @@
 import json
 import time
 
+import numpy as np
 import pytest
 from conftest import wait_for_photos
 from test_resume import wait
@@ -61,6 +62,42 @@ def test_what_the_house_sent_does_not_wait_for_the_guests(saver, con, two):
 
 def seen_now(saver) -> set[int]:
     return {p.id for p in saver._current.photos} if saver._current else set()
+
+
+def test_only_the_photos_of_the_guests_start_over(saver, con, two):
+    ana, ben = two
+    house, theirs = set(of(con, ana)), set(of(con, ben))
+    con.execute("INSERT INTO photos(year) VALUES (2012)")
+    copy = con.execute("SELECT MAX(id) FROM photos").fetchone()[0]
+    con.execute("UPDATE photos SET stack = ? WHERE id = ?", (min(theirs), copy))
+    con.commit()
+    with pytest.raises(ValueError):
+        saver.start_over_for_guests()
+    comes(saver, ana, ben)
+    with con:
+        con.executemany(
+            "INSERT OR REPLACE INTO shown VALUES (?, ?)",
+            [(photo, time.time() - 60) for photo in house | theirs | {copy}],
+        )
+    saver.start_over_for_guests()
+    left = {photo for (photo,) in con.execute("SELECT photo_id FROM shown")}
+    assert left == house and saver._seen == house
+    assert saver.state()["visitors"]
+
+
+def test_a_photo_of_the_same_moment_does_not_leave_one_of_the_guests_as_seen(saver, con, two):
+    ana, ben = two
+    same, other, theirs = *of(con, ana)[:2], of(con, ben)[0]
+    looks = np.eye(3, 768, dtype=np.float16)
+    with con:
+        con.execute("DELETE FROM looks")
+        for photo, look in ((same, looks[0]), (theirs, looks[0]), (other, looks[1])):
+            con.execute("INSERT INTO looks VALUES (?, NULL, ?)", (photo, look.tobytes()))
+            con.execute("INSERT OR REPLACE INTO shown VALUES (?, ?)", (photo, time.time() - 60))
+    comes(saver, ben)
+    saver.start_over_for_guests()
+    left = {photo for (photo,) in con.execute("SELECT photo_id FROM shown")}
+    assert other in left and not left & {same, theirs}
 
 
 def test_the_settings_of_a_visit_go_with_it(saver, two):

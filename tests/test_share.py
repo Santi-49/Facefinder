@@ -662,6 +662,17 @@ def test_what_was_seen_is_the_same_in_both_until_it_is_forgotten(house):
     show(two, "b.png", time.time())  # and from then on, as always
     two.sharing.round()
     assert shown(one) == shown(two) and len(shown(one)) == 2
+    photo = "SELECT photo_id FROM files WHERE path LIKE '%a.png'"
+    with one.con as con:
+        seen.forget_photos(con, con.execute(photo).fetchone())  # only one of them
+    old = {"seen": seen.write(two.con, 0, set())["seen"], "forgotten": []}
+    seen.read(one.con, old)  # one with an older version has not heard it
+    assert list(shown(one)) == ["2012/b.png"]
+    two.sharing.round()
+    assert shown(one) == shown(two) and list(shown(two)) == ["2012/b.png"]
+    show(two, "a.png", time.time())
+    two.sharing.round()
+    assert shown(one) == shown(two) and len(shown(one)) == 2
 
 
 def test_who_gives_what_it_processed_says_so_only_meanwhile(house, monkeypatch):
