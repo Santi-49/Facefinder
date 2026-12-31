@@ -166,7 +166,7 @@ final class Remote {
             send(out, "405 Method Not Allowed", "text/plain", null, "");
         } else if (name.isEmpty()) {
             send(out, "200 OK", "text/html; charset=utf-8", screen.file("remote.html"), "");
-        } else if (name.equals("familjen.woff2")) {
+        } else if (name.equals("sofia.woff2")) {
             send(out, "200 OK", "font/woff2", screen.file(name), "");
         } else if (name.equals("state")) {
             send(out, "200 OK", "application/json; charset=utf-8", text(screen.state(who)), "");

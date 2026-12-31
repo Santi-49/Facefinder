@@ -6,7 +6,7 @@ tools="$1/build-tools/34.0.0"; platform="$1/platforms/android-34/android.jar"; l
 cd "$(dirname "$0")"
 rm -rf out && mkdir -p out/classes out/java out/res out/jars out/aar
 "$tools/aapt2" compile --dir src/main/res -o out/res.zip
-mkdir -p out/assets && cp src/main/assets/* ../src/facefinder/static/familjen.woff2 out/assets/
+mkdir -p out/assets && cp src/main/assets/* ../src/facefinder/static/sofia.woff2 out/assets/
 
 # Each library has its classes, its pictures and what must not be renamed
 packages=""

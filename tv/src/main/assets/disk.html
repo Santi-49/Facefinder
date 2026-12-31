@@ -4,30 +4,33 @@
 <title>Facefinder</title>
 <style>
 /* As the one with the computer on: see tv.html */
-@font-face { font-family: "Familjen Grotesk"; src: url("familjen.woff2") format("woff2"); font-weight: 400 700; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #fff; }
-body, button { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
-.slide { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .9s ease; } .slide.on { opacity: 1; }
+@font-face { font-family: "Sofia Sans"; src: url("sofia.woff2") format("woff2"); font-weight: 1 1000; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #edeeef; }
+body, button { font: 500 2.2vw/1.2 "Sofia Sans", sans-serif; }
+.slide { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .9s ease; background: #000; } .slide.on { opacity: 1; }
 .slide img, .slide video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; }
-.slide .back { top: -8%; left: -8%; width: 116%; height: 116%; object-fit: cover; filter: blur(28px) brightness(.45); }
-.slide::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 24%; background: linear-gradient(transparent, rgba(0,0,0,.62)); }
-.slide p { position: absolute; z-index: 1; left: 5vw; bottom: 3vw; margin: 0; font-size: 1.35em; font-weight: 600; letter-spacing: -.01em; text-shadow: 0 0 .5vw rgba(0,0,0,.5); transition: transform .35s ease; }
-.slide small { display: block; font-size: .74em; font-weight: 500; letter-spacing: 0; } .helped .slide p { transform: translateY(-4.4vw); }
-#paused { z-index: 3; position: absolute; top: 3.2vw; left: 3.2vw; width: .7vw; height: 2.2vw; border: solid #fff; border-width: 0 .65vw; opacity: .85; } [hidden] { display: none !important; }
-#help { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; padding: 1.4vw 2vw; background: rgba(14,18,16,.94); font-size: .7em; transform: translateY(100%); transition: transform .35s ease; } .helped #help { transform: none; }
-#help div { display: flex; align-items: center; margin: .4vw .85vw; } #help i { box-sizing: border-box; min-width: 2.7vw; height: 2.7vw; padding: 0 .7vw; margin-right: .7vw; border-radius: 1.35vw; background: #2f3b35; color: #62d3a4; font: 600 .85em/2.7vw "Familjen Grotesk", sans-serif; text-align: center; }
-#who { position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; z-index: 5; padding: 2.4vw 5vw; background: #141a17; overflow: hidden; }
-#who h1 { margin: 0 0 .3em; font-size: 1.5em; font-weight: 600; letter-spacing: -.02em; } #who > p { margin: 0 0 1.2vw; color: #a3b0a9; font-size: .88em; }
-#who h2 { margin: 1.4vw 0 .4vw; font-size: 1em; font-weight: 600; } #who .row { display: flex; flex-wrap: wrap; margin: 0 -.6vw; }
-#who button { border: 0; background: none; color: inherit; outline: none; }
-.face { width: 10.4vw; margin: 0 .6vw .4vw; padding: .8vw 0 .6vw; border-radius: 1vw; text-align: center; font-size: .82em !important; color: #b9c5bf !important; }
-.face img { display: block; width: 8vw; height: 8vw; box-sizing: border-box; margin: 0 auto .6vw; object-fit: cover; border: .35vw solid transparent; padding: .25vw; border-radius: 30%; }
-.face.on { color: #62d3a4 !important; } .face.on img { border-color: #62d3a4; }
+.slide::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 26%; background: linear-gradient(transparent, rgba(0,0,0,.72)); }
+.slide p { position: absolute; z-index: 1; left: 5vw; right: 5vw; bottom: 3vw; margin: 0; font-size: 1.5em; font-weight: 650; line-height: 1.08; letter-spacing: -.01em; overflow-wrap: break-word; text-shadow: 0 0 .5vw rgba(0,0,0,.6); transition: transform .35s ease; }
+.slide small { display: block; margin-top: .2em; font-size: .67em; font-weight: 500; letter-spacing: 0; } .helped .slide p { transform: translateY(-4.8vw); }
+/* What is said of a photo that is not as wide as the screen goes beside it, in the black */
+.aside img, .aside video { object-position: right; } .aside::after { display: none; } .aside p { bottom: 5vw; text-shadow: none; }
+#paused { z-index: 3; position: absolute; top: 3.2vw; left: 5vw; width: .7vw; height: 2.2vw; border: solid #fff; border-width: 0 .65vw; opacity: .85; } [hidden] { display: none !important; }
+#help { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; padding: 1vw 2vw 1.6vw; background: #000; font-size: 1.45vw; transform: translateY(100%); transition: transform .35s ease; } .helped #help { transform: none; }
+#help div { display: flex; align-items: center; margin: .4vw .85vw; } #help i { box-sizing: border-box; min-width: 2.7vw; height: 2.7vw; padding: 0 .7vw; margin-right: .6vw; border-radius: 1.35vw; background: #edeeef; color: #000; font: 700 .95em/2.7vw "Sofia Sans", sans-serif; text-align: center; }
+#who { position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; z-index: 5; padding: 2.8vw 5vw; background: #000; overflow: hidden; font-size: 1.9vw; }
+#who h1 { margin: 0 0 .2em; font-size: 2em; line-height: 1.1; font-weight: 650; letter-spacing: -.01em; } #who > p { margin: 0 0 1.4vw; color: #a6abaf; }
+#who .row { display: flex; flex-wrap: wrap; margin: 0 -.6vw; } #who .groups { display: flex; flex-wrap: wrap; margin-top: 1.4vw; } #who section { margin: 0 2.4vw 1vw 0; }
+#who h2 { margin: 0 0 .3vw; font-size: 1em; font-weight: 500; color: #a6abaf; }
+#who button { border: 0; background: none; color: inherit; outline: none; font-size: 1.9vw; }
+#who .face { position: relative; width: 10.4vw; margin: 0 .6vw .2vw; padding: .9vw 0 .7vw; border-radius: .4vw; text-align: center; font-size: 1.62vw; line-height: 1.1; color: #c5c9cc; }
+.face img { display: block; width: 7.6vw; height: 7.6vw; margin: 0 auto .8vw; object-fit: cover; border-radius: 50%; }
+.face.on::after { content: ""; position: absolute; left: 50%; top: .3vw; width: 8.8vw; height: 8.8vw; margin-left: -4.4vw; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none' fill='none' stroke='%23ff5a43' stroke-width='4.5' stroke-linecap='round'%3E%3Cpath d='M63 6C33-1 5 17 4 48c-1 30 22 49 49 48 28-1 44-23 43-49C95 20 74 3 42 9'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
+#who .face.on { color: #fff; font-weight: 700; }
 /* From the sofa, where one is has to be clear: it is the only thing with a light background */
-.face:focus { background: #edf2ef !important; color: #18211d !important; } .face.on:focus { color: #08734f !important; } .face.on:focus img { border-color: #08734f; }
-.action { margin: 0 .6vw; padding: .8vw 1.6vw; border-radius: .8vw; background: #2f3b35 !important; } .action:focus { background: #edf2ef !important; color: #18211d !important; }
-.phone { float: right; width: 15vw; margin: 0 0 1vw 3vw; font-size: .82em; } .phone svg { display: block; width: 15vw; height: 15vw; border-radius: 1vw; background: #fff; shape-rendering: crispEdges; } .phone b { display: block; margin: .8vw 0 .2vw; font-weight: 600; } .phone span { color: #a3b0a9; }
-#said { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #a3b0a9; }
+#who .face:focus, #who .action:focus { background: #edeeef; color: #000; font-weight: 700; }
+#who .action { margin: 0 .6vw; padding: .7vw 1.6vw; border-radius: .4vw; background: #26282b; font-weight: 600; }
+.phone { float: right; width: 14vw; margin: 0 0 1vw 3vw; font-size: .9em; } .phone svg { display: block; width: 14vw; height: 14vw; background: #fff; shape-rendering: crispEdges; } .phone b { display: block; margin: .8vw 0 .2vw; font-weight: 600; } .phone span { color: #a6abaf; }
+#said { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #a6abaf; }
 </style>
 <div id="said" hidden>No hay fotos en el disco.</div>
 <div id="paused" hidden></div>
@@ -117,7 +120,7 @@ function openWho() {
   box.textContent = '';
   const add = (parent, tag, text, kind) => { const one = document.createElement(tag); if (text) one.textContent = text; if (kind) one.className = kind; parent.appendChild(one); return one; };
   add(box, 'h1', people.length ? '¿Quién ha venido?' : 'Desde el móvil');
-  if (people.length) add(box, 'p', 'Flechas para moverte, OK para elegir, Atrás para salir. Solo salen fotos de quien elijas, durante ' + HOURS + ' horas.');
+  if (people.length) add(box, 'p', 'Elige con OK. Solo salen fotos de quien elijas, durante ' + HOURS + ' horas.');
   const place = window.Disk && window.Disk.phones ? window.Disk.phones() : '';
   if (place) {
     const phone = add(box, 'div', '', 'phone');
@@ -129,9 +132,11 @@ function openWho() {
   const done = add(actions, 'button', 'Ver las fotos', 'action');
   done.onclick = () => { closeWho(); setGuests([...chosen]); choose(); };
   if (people.length) add(actions, 'button', 'Se han ido todos', 'action').onclick = () => { closeWho(); setGuests([]); choose(); };
+  const all = add(box, 'div', '', 'groups');
   Object.keys(groups).sort((a, b) => !a - !b).forEach((name) => {
-    add(box, 'h2', name || 'Los demás');
-    const row = add(box, 'div', '', 'row');
+    const part = add(all, 'section');
+    add(part, 'h2', name || 'Los demás');
+    const row = add(part, 'div', '', 'row');
     groups[name].forEach((person) => {
       const one = add(row, 'button', '', 'face' + (chosen.has(person.name) ? ' on' : ''));
       const image = add(one, 'img');
@@ -186,6 +191,15 @@ function walk(key) {
   if (box.top < innerHeight * .08) who.scrollTop -= innerHeight * .4 - box.top;
 }
 
+// If the photo leaves enough black beside it, what is said of it goes there: see tv.html
+function arrange(slide, media) {
+  const ratio = (media.naturalWidth || media.videoWidth || 2) / (media.naturalHeight || media.videoHeight || 1);
+  const free = 100 * (1 - ratio * innerHeight / innerWidth);
+  if (free <= 24) return;
+  slide.classList.add('aside');
+  slide.querySelector('p').style.right = 101.5 - free + 'vw';
+}
+
 // Its copy or, if the photo of the user is already in the disk, that one
 const where = (photo) => (photo.original ? 'original/' + photo.original.split('/').map(encodeURIComponent).join('/') : photo.file);
 
@@ -199,6 +213,7 @@ function show() {
     if (order[at] !== mine || slide.parentNode) return;
     failed = 0;
     document.body.appendChild(slide);
+    arrange(slide, media);
     tell(photo);
     slide.offsetWidth;
     slide.classList.add('on');
@@ -211,10 +226,6 @@ function show() {
   media.onerror = () => { if (order[at] === mine) timer = setTimeout(() => go(1), failed++ < 5 ? 300 : 20000); };
   if (film) { media.muted = true; media.oncanplay = ready; media.onended = () => go(1); } else {
     media.onload = ready;
-    const back = document.createElement('img');
-    back.className = 'back';
-    back.src = where(photo);
-    slide.appendChild(back);
   }
   media.src = where(photo);
   slide.appendChild(media);

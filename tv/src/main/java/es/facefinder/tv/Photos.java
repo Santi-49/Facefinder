@@ -224,9 +224,9 @@ final class Photos {
         // It moves a little each minute, so as not to mark the screen
         String page = "<title>" + CLOCK + "</title><meta charset=utf-8>"
                 + "<body style='margin:0;height:100vh;overflow:hidden;background:#000'>"
-                + "<div id=c style='position:absolute;left:4vw;bottom:3.4vw;color:#d5dbd8;"
+                + "<div id=c style='position:absolute;left:4vw;bottom:3.4vw;color:#c5c9cc;"
                 + "font:600 5vw sans-serif'></div><div id=t style='position:absolute;right:4vw;"
-                + "bottom:4.4vw;color:#a3b0a9;font:1.7vw sans-serif' hidden>"
+                + "bottom:4.4vw;color:#a6abaf;font:1.7vw sans-serif' hidden>"
                 + "No encuentro el ordenador. ¿Está encendido, con Facefinder abierto?</div>"
                 + "<script>var h;function k(){var d=new Date(),m=d.getMinutes();"
                 + "c.textContent=d.getHours()+':'+(m<10?'0':'')+m;"
@@ -238,7 +238,7 @@ final class Photos {
 
     private static void say(WebView view, String text) {
         String page = "<body style='margin:0;height:100vh;display:flex;align-items:center;"
-                + "justify-content:center;background:#000;color:#a3b0a9;font:2.2vw sans-serif'>" + text;
+                + "justify-content:center;background:#000;color:#a6abaf;font:2.2vw sans-serif'>" + text;
         view.loadDataWithBaseURL(null, page, "text/html", "utf-8", null);
     }
 
