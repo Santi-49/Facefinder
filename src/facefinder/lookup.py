@@ -12,7 +12,7 @@ from . import db, people
 from .engine import Face, decode
 from .identify import recognise, similar_photos
 from .media import face_crop, shrink, to_jpeg
-from .shell import Library, button, count, html, number, page, tell, tile, tiles
+from .shell import Library, button, count, html, number, page, photo_tile, tell, tiles
 from .viewer import Viewer
 
 log = logging.getLogger(__name__)
@@ -187,7 +187,7 @@ def lookup_page(lib: Library) -> None:
             sections = [("Se parece mucho", sure), ("Quizá sea", maybe)]
             tiles(
                 [
-                    (title, [tile(p.id, f"/media/thumb/{p.id}", p.path) for p in group])
+                    (title, [photo_tile(lib, p) for p in group])
                     for title, group in sections
                     if group
                 ],

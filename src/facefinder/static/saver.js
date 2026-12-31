@@ -332,11 +332,10 @@
       return;
     }
     if (!$('now')) {
-      root.innerHTML = `<div class="saver-top"><section><div data-part="now"></div><div class="row" data-part="bar"></div></section>
-        <section><h2>A continuación</h2><div class="saver-next" data-part="next"></div></section></div>
-        <section class="saver-who"><h1>Quién sale</h1>
-        <div class="row" data-part="who"></div></section>
-        <div class="saver-more"><section><h1>Ajustes</h1><div data-part="set"></div></section><div data-part="phone"></div></div>
+      root.innerHTML = `<div class="saver-top"><div data-part="now"></div>
+        <section class="saver-reel"><h2>A continuación</h2><div class="saver-next" data-part="next"></div></section></div>
+        <div class="caption saver-foot"><div class="row" data-part="bar"></div><div class="row" data-part="who"></div></div>
+        <div class="saver-more"><div data-part="phone"></div><section><h1>Ajustes</h1><div data-part="set"></div></section></div>
         <div data-part="note"></div><div data-part="plan"></div><div data-part="first"></div>`;
       drawn = {};
     }

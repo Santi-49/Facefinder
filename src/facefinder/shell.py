@@ -459,6 +459,31 @@ def html(content: str, tag: str = "div") -> ui.html:
     return ui.html(content, sanitize=False, tag=tag)
 
 
+WALL = 120  # photos drawn at once: it fills whole rows with 2, 3, 4, 5, 6, 8 or 10 in each
+
+
+def _list_parts(items: Iterable[tuple[object, list[str]]]) -> str:
+    """Return a part for each name, with its cells below."""
+    return "".join(
+        f'<section id="y{name}" style="--count:{len(cells)}"><h2>{name or "Sin fecha"}</h2>'
+        f'<div class="grid" data-cells="{escape(" ".join(cells))}"></div></section>'
+        for name, cells in items
+    )
+
+
+def _build_wall(items: Iterable[tuple[object, list[str]]]) -> str:
+    """Return one wall without holes. The name of each part goes at the foot of its first photo."""
+    cells: list[str] = []
+    for name, some in items:
+        mark = f"~{name}".replace(" ", "\u00a0") if name else ""
+        cells += [f"{some[0]}{mark}", *some[1:]] if some else []
+    return "".join(
+        f'<div class="grid" style="--count:{len(some)}" data-cells="{escape(" ".join(some))}">'
+        "</div>"
+        for some in (cells[i : i + WALL] for i in range(0, len(cells), WALL))
+    )
+
+
 def tiles(
     items: Iterable[tuple[object, list[str]]],
     kind: str,
@@ -466,17 +491,13 @@ def tiles(
     always: bool,
     keys: dict[str, Callable[[list[int]], object]] | None = None,
 ) -> None:
-    """Show tiles in sections, usually one per year. app.js draws those near the view.
+    """Show photos in a wall, or faces in one part per year. app.js draws those near the view.
 
     The keys do something with the photos chosen or, if there are none, the one pointed at.
     """
-    sections = "".join(
-        f'<section id="y{name}" style="--count:{len(cells)}"><h2>{name or "Sin fecha"}</h2>'
-        f'<div class="grid" data-cells="{escape(" ".join(cells))}"></div></section>'
-        for name, cells in items
-    )
+    content = _build_wall(items) if kind.startswith("photos") else _list_parts(items)
     select = "always" if always else "check"
-    shown = html(sections).classes(f"tiles {kind}").props(f"data-select={select}")
+    shown = html(content).classes(f"tiles {kind}").props(f"data-select={select}")
     shown.on("click", handler, js_handler="(event) => tileClick(event, emit)")
     for key, action in (keys or {}).items():
         shown.on(f"key-{key}", lambda e, action=action: action(e.args),
@@ -635,15 +656,17 @@ def damaged_card(lib: Library) -> None:
 
 
 def page(lib: Library, here: str) -> ui.element:
-    """Create the header and return the container for the page."""
+    """Create the foot, with the way to the other pages, and return the container for this one."""
     style, script = (  # with the date, so that the window never keeps an old version
         f"/static/{name}?{(STATIC / name).stat().st_mtime_ns}" for name in ("style.css", "app.js")
     )
     ui.add_head_html(f'<link rel="stylesheet" href="{style}"><script src="{script}"></script>')
-    ui.colors(primary="#08734f")
-    with ui.element("header").classes("top own" if lib.own_bar else "top"):
-        if lib.own_bar:
+    ui.colors(primary="#17191b")
+    if lib.own_bar:
+        with ui.element("div").classes("title-bar"):
             html("<b>Facefinder</b>").classes("name")
+            html(WINDOW).classes("window")
+    with ui.element("header").classes("top"):
         html(f'<button class="back" title="Volver" aria-label="Volver">{BACK}</button>')
         new = not list_folders(lib.con)
         if new:  # everything would be empty: only the way to begin
@@ -662,8 +685,6 @@ def page(lib: Library, here: str) -> ui.element:
         mark = " here" if here == "Ajustes" else ""
         html(f'<a href="/ajustes" class="gear{mark}" title="Ajustes" aria-label="Ajustes">'
              f"{GEAR}</a>")  # fmt: skip
-        if lib.own_bar:
-            html(WINDOW).classes("window")
     if lib.sharing and lib.sharing.pairs():  # some pictures come from there: see app.js
         ui.run_javascript("document.documentElement.dataset.house = 1")
     ui.run_javascript(  # in a narrow window not all of them fit

@@ -20,7 +20,7 @@ from . import dates, db, families, feasts, folders, off_television, people, star
 from .absorb import Candidate, candidates
 from .cloud import list_house_folders
 from .family_menu import FamilyMenu
-from .folds import FEW, Folds
+from .folds import Folds
 from .gallery import copy_photos
 from .nearby import Computer, local_address
 from .pairing import pair_with
@@ -72,6 +72,7 @@ PLACES = {"aqui": "En este ordenador", "casa": "En los otros"}
 ORDERS = {"": "Más recientes", "antiguas": "Más antiguas", "nuevas": "Añadidas hace poco"}
 LONGEST = {"duracion": "Más largos"}  # only for videos
 NAMES_SHOWN = 4  # in the title of a search
+MOST_AT_HAND = 9  # faces at the foot of the photos
 BETWEEN = 6  # photos with people between two landscapes, at least
 
 
@@ -375,7 +376,10 @@ def photos_page(lib: Library, search: Search) -> None:
     known = {p.id: p for p in lib.people()}
     picked: list[int] = []
     doubts: list[db.Photo] = []  # those that may be of the feast
-    show_filters = False
+    opened = ""  # what is open above the foot: 'people' or 'filters'
+    groups: list[Found] = []
+    photos: list[db.Photo] = []  # all those of the search
+    shown: list[db.Photo] = []  # and those of the chosen years
 
     def show_text() -> None:
         # Not as a property: the page would write it again over what is being typed
@@ -388,8 +392,21 @@ def photos_page(lib: Library, search: Search) -> None:
             setattr(search, name, value)
         ui.run_javascript(f"history.replaceState(null, '', {json.dumps(search.address())})")
         show_text()
+        refresh()
+
+    def search_again() -> None:
+        nonlocal groups, photos, shown
         picked.clear()
-        content.refresh()
+        groups = find()
+        photos = [p for group in groups for p in group.photos]
+        shown = [p for p in photos if in_years(p)]
+
+    def refresh() -> None:
+        """Search again, and draw the photos and what is said at their foot."""
+        search_again()
+        wall.refresh()
+        about.refresh()
+        selection.refresh()
 
     def toggle(person: int) -> None:
         search.toggle(person)
@@ -403,10 +420,10 @@ def photos_page(lib: Library, search: Search) -> None:
                 search.toggle(person)
         update(match_any=not all_in or search.match_any)  # hardly ever are all of them together
 
-    def toggle_filters() -> None:
-        nonlocal show_filters
-        show_filters = not show_filters
-        content.refresh()
+    def open_panel(name: str) -> None:
+        nonlocal opened
+        opened = "" if opened == name else name
+        about.refresh()
 
     def find() -> list[Found]:
         """Return the photos of the search, in one group or in one for each reason."""
@@ -460,92 +477,36 @@ def photos_page(lib: Library, search: Search) -> None:
         update(text=text, people=who, **changes)
 
     with page(lib, "Fotos"):
-        viewer = Viewer(lib, lambda: content.refresh())
-        first_steps(lib)
-        with ui.element("div").classes("finder"):
-            html(icon("search")).style("display:contents")
-            ui.element("input").classes("field").props(
-                'type=search aria-label="Buscar con palabras"'
-                ' placeholder="Busca: nieve, Nochebuena 2023, un nombre…"'
-            ).on("search", lambda e: look_for(e.args), js_handler="(e) => emit(e.target.value)")
-            button("Buscar con una foto", lambda: ui.navigate.to("/foto"), "only inside", "camera")
-        if search.text:
-            show_text()
+        viewer = Viewer(lib, lambda: refresh())
 
         @ui.refreshable
-        def content() -> None:
-            groups = find()
-            photos = [p for group in groups for p in group.photos]
-            shown = [p for p in photos if in_years(p)]
-            if not searching_now():
-                with ui.element("div").classes("row").style("margin-bottom:28px"):
-                    title = "Tus fotos" if photos else "Todavía no hay fotos"
-                    html("¿A quién buscas?" if everyone else title, "h1")
-                    ui.element("span").classes("push")
-                    order_menu()
-                    filters_button()
-                if show_filters:
-                    filters("")
-            if everyone or search.people:
-                choose_people(photos)
-            if not searching_now():
-                if not everyone:
-                    there = '<a href="/personas">Personas</a>'
-                    text = f"Para buscar a alguien, pon nombre a su cara en {there}."
-                    if not photos:
-                        text = "Saldrán aquí en cuanto se encuentren en tus carpetas."
-                    elif lib.is_starting():
-                        text = f"Ya puedes verlas. Las caras irán saliendo en {there}, para que"
-                        text += " les pongas nombre."
-                    html(text, "p").classes("mute")
-                choose_years(Counter(p.year for p in photos if p.year))
-                best = choose_best(lib, photos)
-                if len(best) < len(photos):
-                    with ui.element("div").classes("row").style("margin:20px 0"):
-                        switch(
-                            {"Con personas": False, "Todas": True},
-                            search.every,
-                            lambda value: update(every=value),
-                        )
-                show(groups if search.every else [Found("", best)])
-                selection(search.title(lib), shown)
+        def wall() -> None:
+            """Show the photos, or say why there are none."""
+            if searching_now() and not shown:
+                with ui.element("div").classes("nothing"):
+                    explain_nothing()
                 return
-            who = search.names(lib) if search.people else ""
-            names = search.title(lib)
-            words = (
-                ("vídeo", "vídeos") if search.kind in ("videos", "largos") else ("foto", "fotos")
-            )
-            with ui.element("div").classes("row"):
-                html(escape(names), "h1")
-                html(count(len(shown), *words), "span").classes("mute").style("font-size:20px")
-                ui.element("span").classes("push")
-                if len(search.people) > 1:
-                    switch(
-                        {"Juntos": False, "Cualquiera": True},
-                        search.match_any,
-                        lambda value: update(match_any=value),
-                    )
-                if not search.text:
-                    order_menu()
-                filters_button()
-                if shown:
-                    if lib.live:
-                        queue_button(lambda: watch(shown))
-                    with menu("Más opciones"):
-                        button("Copiar a una carpeta", lambda: copy_to(names, shown), "plain")
-                        button("Copia de seguridad", lambda: back_up(lib, names, shown), "plain")
-                        if any(p.lat is not None for p in shown) and not search.text:
-                            there = search.address("/mapa")
-                            button("Ver en el mapa", lambda: ui.navigate.to(there), "plain")
-            chips()
-            if show_filters:
-                filters(who)
-            choose_years(Counter(p.year for p in photos if p.year))
-            if shown:
-                show(groups)
-                if some := in_doubt():
+            if not everyone and not searching_now():
+                there = '<a href="/personas">Personas</a>'
+                text = f"Para buscar a alguien, pon nombre a su cara en {there}."
+                if not photos:
+                    text = "Saldrán aquí en cuanto se encuentren en tus carpetas."
+                elif lib.is_starting():
+                    text = f"Ya puedes verlas. Las caras irán saliendo en {there}, para que"
+                    text += " les pongas nombre."
+                with ui.element("div").classes("nothing" if not photos else "above"):
+                    if not photos:
+                        html("Todavía no hay fotos", "h1")
+                    html(text, "p").classes("mute")
+            best = [] if searching_now() or search.every else choose_best(lib, photos)
+            show([Found("", best)] if best else groups)
+            if searching_now() and (some := in_doubt()):
+                with ui.element("div").classes("above"):
                     ask_feast(some)
-            elif search.text and not lib.con.execute("SELECT 1 FROM looks LIMIT 1").fetchone():
+
+        def explain_nothing() -> None:
+            looked = lib.con.execute("SELECT 1 FROM looks LIMIT 1").fetchone()
+            if search.text and not looked:
                 html("Todavía no se puede buscar por lo que se ve", "h2")
                 html(
                     "Estará cuando acabe de mirar las fotos. Mientras, busca por nombre o por"
@@ -564,7 +525,43 @@ def photos_page(lib: Library, search: Search) -> None:
                 html("Prueba con Cualquiera, o quita a alguien de la búsqueda.", "p").classes(
                     "mute"
                 )
-            selection(names, shown)
+
+        @ui.refreshable
+        def about() -> None:
+            """Say whose photos they are, and offer to change it."""
+            searching = searching_now()
+            choose_years(Counter(p.year for p in photos if p.year))
+            if everyone or search.people:
+                choose_people()
+            chips()
+            with ui.element("div").classes("panel" + (" up" if opened == "filters" else "")):
+                filters(search.names(lib) if search.people else "")
+            if not searching:
+                filters_button()
+                return
+            names = search.title(lib)
+            words = (
+                ("vídeo", "vídeos") if search.kind in ("videos", "largos") else ("foto", "fotos")
+            )
+            with ui.element("div").classes("said"):
+                html(escape(names), "h1")
+                html(count(len(shown), *words), "span").classes("mute")
+            if len(search.people) > 1:
+                switch(
+                    {"Juntos": False, "Cualquiera": True},
+                    search.match_any,
+                    lambda value: update(match_any=value),
+                )
+            filters_button()
+            if shown:
+                if lib.live:
+                    queue_button(lambda: watch(shown))
+                with menu("Más opciones"):
+                    button("Copiar a una carpeta", lambda: copy_to(names, shown), "plain")
+                    button("Copia de seguridad", lambda: back_up(lib, names, shown), "plain")
+                    if any(p.lat is not None for p in shown) and not search.text:
+                        there = search.address("/mapa")
+                        button("Ver en el mapa", lambda: ui.navigate.to(there), "plain")
 
         def ask_feast(some: list[db.Photo]) -> None:
             """Ask about what arrived just after, as its date is not that of the photo."""
@@ -581,7 +578,7 @@ def photos_page(lib: Library, search: Search) -> None:
             nonlocal empty
             if empty and db.has_photos(lib.con):
                 empty = False
-                content.refresh()
+                refresh()
 
         def searching_now() -> bool:
             return not search.is_empty
@@ -600,8 +597,8 @@ def photos_page(lib: Library, search: Search) -> None:
                 )
 
         def filters_button() -> None:
-            item = button("Filtros", toggle_filters, "only", "filter")
-            item.props(f"aria-expanded={str(show_filters).lower()}")
+            item = button("Filtros", lambda: open_panel("filters"), "only", "filter")
+            item.props(f"aria-expanded={str(opened == 'filters').lower()}")
             if search.filters:
                 item.props(f"data-amount={search.filters}")
 
@@ -627,7 +624,7 @@ def photos_page(lib: Library, search: Search) -> None:
                 used.append((f"{label(known[person].name)}, {years} años", {"ages": left}))
             if not used:
                 return
-            with ui.element("div").classes("chips").style("margin-top:14px"):
+            with ui.element("div").classes("chips"):
                 for text, change in used:
                     chip = (
                         ui.element("button")
@@ -643,12 +640,14 @@ def photos_page(lib: Library, search: Search) -> None:
         def clear_filters() -> None:
             update(alone=False, piles=True, ages={}, kind="", month=0)
 
-        def choose_people(photos: list[db.Photo]) -> None:
+        def choose_people() -> None:
+            """Show some faces at hand, and everyone in a panel that opens above."""
             # With someone chosen, each count says how many photos would be left
             left = None
             if (search.people or search.text) and not search.match_any:
                 left = db.together(lib.con, [p.id for p in photos])
             unnamed = [known[i] for i in search.people if not people.is_named(known[i].name)]
+            chosen = set(search.people)
 
             def face_buttons(some: list[db.Person], kind: str) -> None:
                 with ui.element("div").classes(kind):
@@ -673,30 +672,35 @@ def photos_page(lib: Library, search: Search) -> None:
             def move_done() -> None:
                 nonlocal parts
                 parts = lib.families()
-                content.refresh()
+                about.refresh()
 
-            kind = "strip" if searching_now() else "strip big"
-            with ui.element("div"):
+            with ui.element("div").classes("who-line"):
                 menu = FamilyMenu(lib, move_done)
-                if unnamed:
-                    face_buttons(unnamed, "strip")
-                if not any(family for family, _ in parts):
-                    face_buttons(everyone, kind)
-                    return
-                chosen = set(search.people)
-                folds = Folds(lib, "Fotos")
-                for family, some in parts:
-                    ids = {person.id for person in some if person.id not in away}
-                    with folds.add(family.name if family else "Los demás", ids, chosen):
-                        if family:
-                            text = "Quitar a todos" if ids <= chosen else "Elegir a todos"
-                            button(text, lambda ids=ids: toggle_family(list(ids)))
-                        face_buttons(some, kind)
-                picked_out = [person for person in everyone if person.id in chosen]
-                if 0 < len(picked_out) <= FEW:
-                    with folds.chosen():
-                        for person in picked_out:
-                            face_button(person)
+                if not searching_now():
+                    html("¿A quién buscas?", "h1")
+                at_hand = [known[i] for i in search.people] if searching_now() else everyone
+                kind = "strip quick few" if searching_now() else "strip quick"
+                face_buttons(at_hand[:MOST_AT_HAND], kind)
+                text = "Ver a todos" if not searching_now() else "Añadir a alguien"
+                more = button(text, lambda: open_panel("people"), "fold")
+                more.props(f"aria-expanded={str(opened == 'people').lower()}")
+                with ui.element("div").classes(
+                    "panel people" + (" up" if opened == "people" else "")
+                ):
+                    if unnamed:
+                        face_buttons(unnamed, "strip")
+                    if not any(family for family, _ in parts):
+                        face_buttons(everyone, "strip")
+                        return
+                    for family, some in parts:
+                        ids = {person.id for person in some if person.id not in away}
+                        with ui.element("section").classes("part"):
+                            with ui.element("div").classes("row"):
+                                html(escape(family.name if family else "Los demás"), "h2")
+                                if family:
+                                    text = "Quitar a todos" if ids <= chosen else "Elegir a todos"
+                                    button(text, lambda ids=ids: toggle_family(list(ids)), "plain")
+                            face_buttons(some, "strip")
 
         def filters(names: str) -> None:
             def option(text: str, value: bool, on_click: Callable) -> None:
@@ -717,6 +721,10 @@ def photos_page(lib: Library, search: Search) -> None:
                     update(ages={p: a for p, a in search.ages.items() if p != person})
 
             with ui.element("div").classes("filters"):
+                order_menu()
+                if not searching_now():
+                    switch({"Con personas": False, "Todas": True},
+                           search.every, lambda value: update(every=value))  # fmt: skip
                 switch({"Todo": "", **{text: key for key, text in KINDS.items()}},
                        search.kind, lambda value: update(kind=value))  # fmt: skip
                 months = "".join(
@@ -765,7 +773,6 @@ def photos_page(lib: Library, search: Search) -> None:
 
         def choose_years(totals: Counter[int]) -> None:
             if len(totals) < 2:
-                ui.element("div").style("height:34px")
                 return
             most = max(totals.values())
             first, last = search.years or (0, 0)
@@ -794,7 +801,9 @@ def photos_page(lib: Library, search: Search) -> None:
                     sections += [(search.orders.get(search.order, ""), photos)]
                 else:
                     key = month_of if search.is_empty else lambda p: p.year
-                    sections += [(name, list(some)) for name, some in groupby(photos, key=key)]
+                    sections += [
+                        (name or "Sin fecha", list(some)) for name, some in groupby(photos, key=key)
+                    ]
             shown = [p.id for _, photos in sections for p in photos]
             moments = {i: second for group in groups for i, second in group.moments.items()}
             off = off_television.find(lib.con)
@@ -820,8 +829,9 @@ def photos_page(lib: Library, search: Search) -> None:
             return {f[1]: f[5] for f in db.faces_of(lib.con, person) if f[5] is not None}
 
         @ui.refreshable
-        def selection(names: str, shown: list[db.Photo]) -> None:
+        def selection() -> None:
             if picked:
+                names = search.title(lib)
                 chosen = [p for p in shown if p.id in set(picked)]
                 with ui.element("div").classes("bar"):
                     html(count(len(picked), "foto elegida", "fotos elegidas"), "span")
@@ -855,7 +865,26 @@ def photos_page(lib: Library, search: Search) -> None:
             await copy_out(lib, title, photos)
             unselect()
 
-        content()
+        search_again()
+        wall()
+        with ui.element("div").classes("caption"):
+            with ui.element("div").classes("finder"):
+                html(icon("search")).style("display:contents")
+                ui.element("input").classes("field").props(
+                    'type=search aria-label="Buscar con palabras"'
+                    ' placeholder="Nieve, Nochebuena, un nombre…"'
+                ).on(
+                    "search",
+                    lambda e: look_for(e.args),
+                    js_handler="(e) => emit(e.target.value)",
+                )
+                button("Buscar con una foto", lambda: ui.navigate.to("/foto"), "only inside",
+                       "camera")  # fmt: skip
+            about()
+            first_steps(lib)
+        selection()
+        if search.text:
+            show_text()
         empty = search.is_empty and not db.has_photos(lib.con)
         if empty:
             ui.timer(2, follow)
@@ -880,6 +909,7 @@ MISSING = (
 
 
 NOT_A_NAME = "Así se llaman los que aún no tienen nombre. Escribe otro."
+IN_SIGHT = 24  # faces of a group, until all of them are asked for
 ENOUGH_NOES = 6  # after these in a row, the rest will not be either
 
 
@@ -925,8 +955,9 @@ def people_page(lib: Library, limit: int) -> None:
                 edit_family([part for part in parts
                              if editing.home or not (part[0] and part[0].home)])  # fmt: skip
                 return
-            with ui.element("div").classes("row"):
+            with ui.element("div").classes("caption"):
                 html("Personas", "h1")
+                html(FILTER)
                 ui.element("span").classes("push")
                 if waiting := len(find_unnamed()[0]):
                     text = f"Poner nombres ({number(waiting)})"
@@ -946,17 +977,24 @@ def people_page(lib: Library, limit: int) -> None:
                 family_menu = FamilyMenu(
                     lib, known.refresh, lambda i: change_family(families.Family("", [i]))
                 )
-                if not any(family for family, _ in parts):
-                    cards(parts[0][1], [], family_menu)
-                    return
-                html(FILTER)
-                folds = Folds(lib, "Personas")
-                for family, some in parts:
-                    name = family.name if family else "Los demás"
-                    with folds.add(name, {person.id for person in some}):
-                        if family:
-                            button("Cambiar el grupo", lambda family=family: change_family(family))
-                        cards(some, family.away if family else [], family_menu)
+                with ui.element("div").classes("crowd"):
+                    for family, some in parts:
+                        crowd(family, some, family_menu)
+
+        def crowd(family: families.Family | None, some: list[db.Person], menu: FamilyMenu) -> None:
+            """Show a group with its faces, or the first of them if they are many."""
+            others = "Los demás" if families.list_families(lib.con) else "Tu gente"
+            name = family.name if family else others
+            wide = min(len(some), IN_SIGHT)
+            with ui.element("section").style(f"--count:{wide}") as section:
+                with ui.element("div").classes("row"):
+                    html(escape(name), "h2")
+                    if family:
+                        button("Cambiar el grupo", lambda: change_family(family), "plain quiet")
+                cards(some, family.away if family else [], menu)
+                if len(some) > IN_SIGHT:
+                    text = f"Ver a los {number(len(some))}"
+                    rest = button(text, lambda: (section.classes("whole"), rest.delete()))
 
         def order_families() -> None:
             """Choose which groups are shown before. Those of the house are always the first."""
@@ -1459,13 +1497,13 @@ def person_page(lib: Library, person: int) -> None:
             who.born = born
             birthday.refresh()
 
-        with ui.element("div").classes("row").style("gap:24px"):
+        with ui.element("div").classes("caption"):
             with (
                 ui.element("button").classes("portrait").props('title="Cambiar la portada"') as face
             ):
                 face.on("click", choose_cover)
                 html(f'<img src="{face_url(who.cover)}" alt="Portada"><span>Cambiar</span>')
-            with ui.element("div").style("flex:1; min-width:260px"):
+            with ui.element("div").classes("title"):
                 text_field(
                     rename,
                     'placeholder="¿Quién es?" aria-label="Nombre" maxlength=60',
@@ -1490,8 +1528,6 @@ def person_page(lib: Library, person: int) -> None:
                         for y in sorted(y for y in best if y)
                     )
                 ).classes("life")
-            else:
-                ui.element("div").style("height:32px")
 
         def set_doubtful(value: bool) -> None:
             nonlocal doubtful

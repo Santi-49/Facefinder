@@ -1,7 +1,7 @@
 """Put the bar of the window inside the page, so that both are one piece.
 
 It keeps the frame of Windows, with which everybody knows how to move, resize and snap it: only its
-bar is taken away, and the page does the same (see .top.own in style.css). Where that cannot be
+bar is taken away, and the page does the same (see .title-bar in style.css). Where that cannot be
 done, the bar of Windows stays, with the colours of the page.
 """
 
@@ -20,7 +20,7 @@ from . import polite
 log = logging.getLogger(__name__)
 
 # Background and text, as --bg and --ink in style.css
-LIGHT, DARK = ("#ffffff", "#18211d"), ("#1b211e", "#edf2ef")
+LIGHT, DARK = ("#fbfcfc", "#17191b"), ("#151718", "#eceeef")
 DARK_MODE, CAPTION, TEXT = 20, 35, 36  # what DwmSetWindowAttribute calls them
 
 

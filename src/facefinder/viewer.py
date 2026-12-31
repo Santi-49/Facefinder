@@ -25,6 +25,7 @@ from .shell import (
     icon,
     label,
     live_button,
+    menu,
     tell,
     tell_change,
 )
@@ -125,9 +126,8 @@ class Viewer:
         self._away, index = away, self._index
         if away and away[1] and not video and not lib.media.path("preview", photo).exists():
             self._content.clear()  # it may take some seconds
-            with self._content, ui.element("aside").classes("side"):
+            with self._content, ui.element("div").classes("stage"):
                 button("Cerrar", self._dialog.close, "only", "close").classes("shut")
-            with self._content, ui.element("div").classes("stage").style("order:-1"):
                 self._say_where(photo, away, coming=True)
                 share = html("", "p").classes("share")
                 ui.timer(0.3, lambda: share.set_content(self._tell_share(photo)))
@@ -170,57 +170,65 @@ class Viewer:
                 if len(copies) > 1:
                     self._choose_copy(photo, copies)
                 live_button(self._lib, self._begin, "over")
+                button("Cerrar", self._dialog.close, "only", "close").classes("shut")
                 if self._index:
                     self._arrow("chevron_left", "left:12px", "Foto anterior", -1)
                 if self._index < len(self._photos) - 1:
                     self._arrow("chevron_right", "right:12px", "Foto siguiente", 1)
             with ui.element("aside").classes("side"):
-                button("Cerrar", self._dialog.close, "only", "close").classes("shut")
-                html("Quién sale" if faces else "No se ha encontrado ninguna cara", "h2")
-                if faces:
-                    html("Pulsa una cara para decir quién es.", "p").classes("mute")
-                for face, *_, seconds, born, name in faces:
-                    age = write_age(born, taken) if born and taken else ""
-                    with ui.element("button").classes("face").props(f"data-face={face}") as item:
-                        item.on("click", lambda _, face=face: self._correct(face))
-                        html(
-                            f'<img src="{face_url(face)}" alt="">'
-                            f"<span>{escape(label(name))}<small>{age}</small></span>"
-                        ).style("display:contents")
-                    if seconds:
-                        self._list_moments(json.loads(seconds))
-                if taken or place:
-                    html("Cuándo y dónde", "h2")
-                    when = write(taken).removeprefix("el ").removeprefix("en ") if taken else ""
-                    html("<br>".join(escape(t) for t in (when, place) if t), "p").classes("mute")
-                html("Este vídeo" if video else "Esta foto", "h2")
-                if video and not away:
-                    button("Abrir con el reproductor", lambda: open_file(files[0]), "", "play")
-                if self._lib.live:
-                    button("Poner en la cola de la tele", self._queue, "", "queue")
-                if self._lib.saver:
-                    text = off_television.text(self._lib, [photo])
-                    button(text, self._take_off, "", "eye-off").props('title="Tecla T"')
-                text = "Pasar a otro viaje" if self._trip else "Pasar a un viaje"
-                button(text, self._move, "", "trip").props('title="Tecla V"')
-                if self._trip:
-                    button("Quitar del viaje", self._leave_trip, "", "close")
-                if self._on_cover:
-                    button("Usar de portada", self._use_as_cover, "", "check")
+                when = write(taken).removeprefix("el ").removeprefix("en ") if taken else ""
+                with ui.element("div").classes("said"):
+                    html(escape(when or "Sin fecha"), "h2")
+                    html(escape(place or ""), "p").classes("mute")
+                with ui.element("div").classes("there"):
+                    if not faces:
+                        html("No se ha encontrado ninguna cara", "p").classes("mute")
+                    for face, *_, seconds, born, name in faces:
+                        self._show_face(
+                            face, name, write_age(born, taken) if born and taken else ""
+                        )
+                        if seconds:
+                            self._list_moments(json.loads(seconds))
+                with ui.element("div").classes("row"):
+                    if self._lib.live:
+                        button("Poner en la cola de la tele", self._queue, "main", "queue")
+                    if self._lib.saver:
+                        text = off_television.text(self._lib, [photo])
+                        button(text, self._take_off, "", "eye-off").props('title="Tecla T"')
+                    text = "Pasar a otro viaje" if self._trip else "Pasar a un viaje"
+                    button(text, self._move, "", "trip").props('title="Tecla V"')
+                    with menu("Más opciones"):
+                        if video and not away:
+                            button("Abrir con el reproductor", lambda: open_file(files[0]), "plain")
+                        if self._trip:
+                            button("Quitar del viaje", self._leave_trip, "plain")
+                        if self._on_cover:
+                            button("Usar de portada", self._use_as_cover, "plain")
+                        if not away:
+                            button("Mostrar en la carpeta", lambda: show_file(files[0]), "plain")
+                            html("<br>".join(escape(str(file)) for file in files), "p").classes(
+                                "mute"
+                            )
                 if away:
-                    html("Dónde está", "h2")
-                    for name, on in self._list_places(photo) or [away]:
-                        state = "" if on else ". No está conectado"
-                        html(f"{icon('cloud' if on else 'cloud-off')}<span>{escape(name)}{state}"
-                             "</span>", "p").classes("mute where")  # fmt: skip
-                    if away[1]:
-                        button("Guardar una copia aquí", self._save_here, "", "download")
-                else:
-                    html("Archivo", "h2")
-                    html("<br>".join(escape(str(file)) for file in files), "p").classes("mute")
-                    button("Mostrar en la carpeta", lambda: show_file(files[0]), "", "folder")
+                    with ui.element("div").classes("row"):
+                        for name, on in self._list_places(photo) or [away]:
+                            state = "" if on else ". No está conectado"
+                            html(f"{icon('cloud' if on else 'cloud-off')}<span>{escape(name)}"
+                                 f"{state}</span>", "p").classes("mute where")  # fmt: skip
+                        if away[1]:
+                            button("Guardar una copia aquí", self._save_here, "", "download")
             for item in self._photos[self._index + 1 : self._index + 2]:  # ready for the next step
                 html(f'<link rel="prefetch" as="image" href="/media/preview/{item}">')
+
+    def _show_face(self, face: int, name: str | None, age: str) -> None:
+        """Show who somebody is. Pressing it corrects it."""
+        with ui.element("button").classes("face").props(f"data-face={face}") as item:
+            item.props('title="Pulsa para decir quién es"')
+            item.on("click", lambda: self._correct(face))
+            html(
+                f'<img src="{face_url(face)}" alt="">'
+                f"<span>{escape(label(name))}<small>{age}</small></span>"
+            ).style("display:contents")
 
     def _say_where(self, photo: int, away: tuple[str, bool] | None, coming: bool = False) -> None:
         """Explain why a photo is not seen, and what to do. Usually nothing is wrong with it."""

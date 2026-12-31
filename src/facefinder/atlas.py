@@ -14,7 +14,7 @@ SHOWN = 300
 
 
 def map_page(lib: Library, search: Search) -> None:
-    """Show photos on a map. Below it, those of the area in view."""
+    """Show photos on a map. At its foot, those of the area in view."""
     everything = {p.id: p for p in find_with(lib, search) if p.lat is not None}
     points = [[p.lat, p.lon, p.id] for p in everything.values()]
     in_view: list[int] = []
@@ -50,15 +50,6 @@ def map_page(lib: Library, search: Search) -> None:
             '<link rel="stylesheet" href="/static/leaflet.css">'
             '<script src="/static/leaflet.js"></script><script src="/static/map.js"></script>'
         )
-        with ui.element("div").classes("row").style("margin-bottom:18px"):
-            title = f"Mapa de {escape(search.names(lib))}" if search.people else "Mapa"
-            html(title, "h1")
-            if search.people or search.text:
-                button("Ver todo el mapa", lambda: ui.navigate.to("/mapa"))
-            ui.element("span").classes("push")
-            text_field(go, 'placeholder="Ir a un lugar" aria-label="Ir a un lugar"').classes(
-                "short"
-            )
         ui.element("div").props("id=map").classes("map").on(
             "moved", moved, js_handler="(event) => emit(event.detail)"
         )
@@ -68,24 +59,34 @@ def map_page(lib: Library, search: Search) -> None:
         def listing() -> None:
             shown = [everything[i] for i in in_view[:SHOWN]]
             if not shown:
-                html("No hay fotos en esta zona. Aleja el mapa para encontrarlas.", "p").classes(
-                    "mute"
-                )
+                heading("Sin fotos en esta zona", "Aleja el mapa para encontrarlas")
                 return
-            with ui.element("div").classes("row").style("margin-bottom:16px"):
-                html(area or "En esta zona", "h2")
-                html(count(len(in_view), "foto", "fotos"), "span").classes("mute")
-                if len(in_view) > SHOWN:
-                    html(f"Se ven las {SHOWN} primeras; acerca el mapa.", "span").classes("mute")
+            amount = count(len(in_view), "foto", "fotos")
+            if len(in_view) > SHOWN:
+                amount += f". Se ven las {SHOWN} primeras: acerca el mapa"
+            heading(area or "En esta zona", amount)
             tiles(
                 [("", [photo_tile(lib, p) for p in shown])],
-                "photos untitled",
+                "photos reel",
                 lambda e: opened(e.args),
                 always=False,
             )
+
+        def heading(title: str, text: str) -> None:
+            with ui.element("div").classes("said"):
+                html(escape(title), "h2")
+                html(text, "span").classes("mute")
 
         async def opened(args: dict) -> None:
             if "open" in args:
                 await viewer.open(in_view[:SHOWN], args["open"])
 
-        listing()
+        with ui.element("div").classes("caption"):
+            title = f"Mapa de {escape(search.names(lib))}" if search.people else "Mapa"
+            html(title, "h1")
+            text_field(go, 'placeholder="Ir a un lugar" aria-label="Ir a un lugar"').classes(
+                "short"
+            )
+            if search.people or search.text:
+                button("Ver todo el mapa", lambda: ui.navigate.to("/mapa"))
+            listing()

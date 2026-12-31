@@ -35,11 +35,10 @@ function clearTiles() {
 function dropTiles(ids) {
   document.querySelectorAll('.photos [data-cells]').forEach(draw);
   ids.forEach((id) => document.querySelectorAll(`.photos [data-id="${id}"]`).forEach((tile) => {
-    const section = tile.closest('section');
-    tile.remove();
-    const left = section.querySelectorAll('[data-id]').length;
-    if (left) section.style.setProperty('--count', left);
-    else section.remove();
+    const cell = tile.closest('figure'), name = cell.querySelector('figcaption').textContent;
+    const next = cell.nextElementSibling?.querySelector('figcaption');
+    if (name && next && !next.textContent) next.textContent = name;  // it goes with the first that is left
+    cell.remove();
   }));
 }
 
@@ -141,13 +140,16 @@ window.closePlaces = (some) => {
   });
 };
 
+const escaped = (text) => text.replace(/[&<>"]/g, (one) => `&#${one.charCodeAt(0)};`);
+
 // A photo or a video, from the little that is sent of each one: see photo_tile
-function tile(text) {
-  const [, off, places, id, copies, length] = text.match(/^(-?)(?:c(\d+)_)?(\d+)(?:x(\d+))?(?:v(.+))?$/);
+function tile(all) {
+  const [text, name = ''] = all.split(/~(.*)/s);
+  const [, off, places, id, copies, length] = text.match(/^(-?)(?:c(\d+)_)?(\d+)(?:x(\d+))?(?:v([\d:]+))?$/);
   const cloud = places && cloudOf(places);
-  return `<button class="tile${copies ? ' pile' : ''}${off ? ' off' : ''}${cloud && cloud[0] === 'cloud-off' ? ' far' : ''}" data-id="${id}"${places ? ` data-places="${places}"` : ''} aria-label="${length ? 'Vídeo' : 'Foto'}">
+  return `<figure><button class="tile${copies ? ' pile' : ''}${off ? ' off' : ''}${cloud && cloud[0] === 'cloud-off' ? ' far' : ''}" data-id="${id}"${places ? ` data-places="${places}"` : ''} aria-label="${length ? 'Vídeo' : 'Foto'}">
     <img src="/media/thumb/${id}" loading="lazy" alt="">${cloud ? `<svg class="icon cloud" role="img" aria-label="${cloud[1]}"><title>${cloud[1]}</title><use href="/static/icons.svg#${cloud[0]}"></use></svg>` : ''}${length ? `<span class="length">${length}</span>` : ''}
-    ${copies ? `<span class="copies" title="${copies} casi iguales">${copies}</span>` : ''}<span class="check" data-check></span></button>`;
+    ${copies ? `<span class="copies" title="${copies} casi iguales">${copies}</span>` : ''}<span class="check" data-check></span></button><figcaption>${escaped(name)}</figcaption></figure>`;
 }
 
 // The photos that are not shown on the television have a small mark
@@ -183,7 +185,7 @@ document.addEventListener('input', ({ target }) => {
   const found = faces.filter((face) => plain(face.querySelector('b').textContent).includes(text));
   // With no one, it is about something else: 'nieve'
   faces.forEach((face) => { face.hidden = found.length > 0 && !found.includes(face); });
-  document.querySelectorAll('.folds').forEach((folds) => {
+  document.querySelectorAll('.folds, .crowd, .panel.people').forEach((folds) => {
     const looking = Boolean(text) && found.length > 0;
     folds.classList.toggle('looking', looking);  // the groups open to show who has been found
     folds.classList.toggle('nobody', !found.length && target.matches('[data-filter]'));
@@ -233,35 +235,21 @@ function scrollBackTo(height) {
 
 // Each page until it comes: what is always the same is already written, and what is not known, like
 // the photos and the numbers, is only a shape in its place
-const bone = (width, height, round = 10) => `<i style="width:${typeof width === 'number' ? `${width}px` : width};height:${height}px;border-radius:${round}px"></i>`;
+const bone = (width, height, round = 8) => `<i style="width:${typeof width === 'number' ? `${width}px` : width};height:${height}px;border-radius:${round}px"></i>`;
 const times = (many, what) => Array(many).fill(what).join('');
-const bones = (...parts) => `<div class="bone-row">${parts.join('')}</div>`;
-const heading = (text, size = 1) => `<h${size}>${text}</h${size}>`;
-const push = (text, kind = '') => `<button class="btn ${kind}"><span class="label">${text}</span></button>`;
-const either = (...texts) => `<div class="switch">${texts.map((text, i) => `<button aria-pressed="${!i}">${text}</button>`).join('')}</div>`;
-const finder = (text) => `<div class="finder"><input class="field" placeholder="${text}"></div>`;
-const END = '<u></u>', ROUND = bone(48, 48, 24);
-const GROUPS = bones(bone(162, 41), bone(130, 41), bone(156, 41));
-const PHOTOS = `<div class="bone-grid">${times(18, bone('100%', 200, 0))}</div>`;
-const HEIGHTS = [26, 8, 26, 40, 26, 26, 20, 30, 30, 14, 60, 48, 14, 70, 20, 14, 8, 8, 8];
-const line = (...end) => `<div class="bone-line"><span>${bone(230, 18)}${bone(120, 14)}</span>${END}${end.join('')}</div>`;
+const PHOTOS = `<div class="bone-grid">${times(20, bone('100%', 0, 0))}</div>`;
+const FACES = `<div class="bone-row">${times(9, bone(132, 132, 66))}</div>`;
+const ALL = bone('100%', innerHeight, 0);
+const line = `<div class="bone-line"><span>${bone(230, 18)}${bone(120, 14)}</span></div>`;
+const words = (title) => `<div class="work"><h1>${title}</h1>${times(6, line)}</div>`;
 const OUTLINES = {
-  '/': () => finder('Busca: nieve, Nochebuena 2023, un nombre…') + bones(heading('¿A quién buscas?'), END, bone(205, 46, 23), ROUND) + GROUPS
-    + `<div class="bone-years">${HEIGHTS.map((height) => bone('100%', height, 3)).join('')}</div>` + bones(either('Con personas', 'Todas')) + PHOTOS,
-  '/personas': () => bones(heading('Personas'), END, ROUND) + bones('<input class="field saver-find" placeholder="Busca a alguien">') + GROUPS + bones(bone(240, 22))
-    + `<div class="bone-cards">${times(9, `<span>${bones(times(4, bone(88, 88, 26)))}${bone('100%', 40)}${bone(90, 14)}</span>`)}</div>`,
-  '/viajes': () => finder('Busca: nieve, Roma, 2019, un nombre…') + bones(heading('Viajes'), either('Por años', 'Los más importantes'), END, push('Crear un viaje'))
-    + bones(push('Quién fue'), bone(72, 40, 20), bone(68, 40, 20))
-    + bones(bone(60, 22)) + `<div class="bone-cards trips">${times(8, `<span>${bone('100%', 180, 0)}${bone('80%', 18)}${bone('55%', 14)}</span>`)}</div>`,
-  '/mapa': () => bones(heading('Mapa'), END, '<input class="field short" placeholder="Ir a un lugar">') + bones(bone('100%', 459, 18)) + bones(heading('En esta zona', 2), bone(60, 16)) + PHOTOS,
-  '/salvapantallas': () => `<div class="bone-saver"><span>${bone('100%', 413, 0)}${bones(bone(220, 22), END, bone(150, 48))}</span>
-    <span>${heading('A continuación', 2)}<div class="bone-next">${times(6, bone('100%', 120, 0))}</div></span></div>
-    ${heading('Quién sale')}${bones(bone(180, 20), bone(110, 48))}${heading('Ajustes')}<div class="work">${times(4, line(bone(110, 40)))}</div>`,
-  '/dispositivos': () => `<div class="work">${heading('Dispositivos')}<p class="mute lead">Los ordenadores, discos y teles de casa. Tus fotos pueden estar en varios.</p>${
-    [['Este ordenador', 'Añadir carpeta'], ['Otros ordenadores', 'Añadir ordenador'], ['Discos', 'Añadir disco'], ['Teles', 'Añadir tele']].map(([name, add]) =>
-      `<section class="devices"><div class="top-row">${heading(name, 2)}${push(add)}</div><div class="card"><div class="place">${line(ROUND)}</div></div></section>`).join('')}</div>`,
-  '/ajustes': () => `<div class="work">${heading('Ajustes')}<h2 class="gap">Nombre de este ordenador</h2><p class="mute">Así lo ven los otros ordenadores de casa.</p>
-    ${bones(bone(340, 41))}${times(2, bones(bone(180, 22)) + bones(bone(340, 41)))}</div>`,
+  '/': () => PHOTOS,
+  '/personas': () => FACES,
+  '/viajes': () => `<div class="bone-grid trips">${times(9, bone('100%', 0, 0))}</div>`,
+  '/mapa': () => ALL,
+  '/salvapantallas': () => ALL,
+  '/dispositivos': () => words('Dispositivos'),
+  '/ajustes': () => words('Ajustes'),
 };
 
 const clear = () => document.querySelectorAll('.bones').forEach((one) => one.remove());
@@ -327,6 +315,46 @@ new MutationObserver((_, waiting) => {
   new MutationObserver(again).observe(top, { childList: true, subtree: true });
   document.fonts?.ready.then(again);
 }).observe(document, { childList: true, subtree: true });
+
+// How high the foot is, as what is above it has to end there, and the year that is being seen
+{
+  const size = new ResizeObserver((all) => all.forEach(({ target }) => {
+    if (target.isConnected) document.body.style.setProperty(target.matches('.side') ? '--under' : '--foot', `${target.offsetHeight}px`);
+  }));
+  let foot = null, side = null;
+  new MutationObserver(() => {
+    const [now, under] = [document.querySelector('.caption'), document.querySelector('.viewer .side')];
+    if (now !== foot) { foot = now; if (foot) size.observe(foot); else document.body?.style.removeProperty('--foot'); }
+    if (under !== side) { side = under; if (side) size.observe(side); }
+  }).observe(document, { childList: true, subtree: true });
+  let told = null;
+  const follow = () => {
+    const bars = [...document.querySelectorAll('.years [data-year]')];
+    if (!bars.length) return;
+    // The last name above the middle: those of the wall go in order
+    const names = [...document.querySelectorAll('.photos figcaption:not(:empty)')].filter((one) => one.getBoundingClientRect().top < innerHeight / 2);
+    const year = names.at(-1)?.textContent.match(/\d{4}$/)?.[0];
+    if (year === told && bars.some((bar) => bar.classList.contains('now'))) return;
+    told = year;
+    bars.forEach((bar) => bar.classList.toggle('now', bar.dataset.year === year));
+  };
+  let waits = false;
+  const soon = () => { if (!waits) { waits = true; setTimeout(() => { waits = false; follow(); }, 120); } };
+  addEventListener('scroll', soon, { passive: true });
+  addEventListener('load', () => setTimeout(soon, 400));
+}
+
+// What is open above the foot is closed as a menu: with Esc, or by touching the photos
+{
+  const close = () => document.querySelector('.panel.up') && document.querySelector('.caption button[aria-expanded="true"]')?.click();
+  addEventListener('keydown', (event) => { if (event.key === 'Escape' && !document.querySelector('.q-dialog, .q-menu')) close(); });
+  document.addEventListener('click', (event) => {
+    if (!document.querySelector('.panel.up') || !event.target.closest('.page') || event.target.closest('.caption')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    close();
+  }, true);
+}
 
 // The pictures that another computer of the house gives take longer. It is only said while they are
 // awaited, as the next time they are already here
