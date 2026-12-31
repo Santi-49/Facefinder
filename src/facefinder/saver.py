@@ -2022,6 +2022,11 @@ class Saver:
             self._leader = television
             return True
 
+    def has_asked(self, television: str, since: float) -> bool:
+        """Tell whether a television has asked for the photos from a moment on."""
+        with self._lock:
+            return self._televisions.get(television, (0, 0))[0] >= since
+
     def list_showing(self) -> dict[str, int]:
         """Return the addresses of the televisions that show the photos now, and their version."""
         with self._lock:

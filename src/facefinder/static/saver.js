@@ -642,7 +642,7 @@
     }).then((answer) => answer.json()).catch(() => ({ problem: 'No se ha podido. Vuelve a intentarlo.' }));
     starting = '';
     said = told.problem ? '' : 'Añadida. Las fotos tienen que aparecer ahora en la tele.';
-    if (told.problem) guide('television', { ip, pair: Boolean(told.pair), from: 2, old: Boolean(((around || []).find((one) => one.ip === ip) || {}).old) });
+    if (told.allow) { shut = [ip]; sayTele(told.problem, ALLOW); } else if (told.problem) guide('television', { ip, pair: Boolean(told.pair), from: 2, old: Boolean(((around || []).find((one) => one.ip === ip) || {}).old) });
     askTeles();
     draw();
   }
@@ -664,22 +664,41 @@
     root.querySelector('[data-value="tv"]').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
+  // What goes on with the televisions, also for who does not have their list open
+  function sayTele(text, more = '') {
+    said = text;
+    clearTimeout(undo);  // that of another message would take this one away
+    put('note', text ? `<div class="bar note" role="status"><span>${safe(text)}</span>${more}</div>` : '');
+    draw();
+  }
+
   async function startTeles(ips) {
     starting = ips.length > 1 ? 'all' : ips[0];
-    said = 'Conectando. Mira la tele, que puede preguntar.';
-    draw();
+    sayTele('Conectando. Mira la tele, que puede preguntar.');
     const told = await fetch(`${api}/tv/start`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: ips }),
     }).then((answer) => answer.json()).catch(() => ({}));
     starting = '';
     const bad = Object.entries(told).filter(([, one]) => one.problem);
     const called = (ip) => ((teles || []).find((one) => one.ip === ip) || {}).name || ip;
-    said = !Object.keys(told).length ? 'No se ha podido. Mira que la tele esté encendida y vuelve a probar.' : bad.map(([ip, one]) => `${called(ip)}: ${one.problem}`).join(' ');
-    if (said) put('note', `<div class="bar note" role="status"><span>${safe(said)}</span></div>`);
+    shut = bad.filter(([, one]) => one.allow).map(([ip]) => ip);
+    sayTele(!Object.keys(told).length ? 'No se ha podido. Mira que la tele esté encendida y vuelve a probar.' : bad.map(([ip, one]) => `${called(ip)}: ${one.problem}`).join(' '), shut.length ? ALLOW : '');
     const pair = bad.find(([, one]) => one.pair);
     if (pair) guide('television', { ip: pair[0], pair: true });
-    draw();
     setTimeout(askTeles, 3000);
+  }
+
+  // Windows may keep the televisions out: it asks, and then they are tried again
+  let shut = [];
+  const ALLOW = '<button class="btn main" data-do="allow">Dar permiso</button>';
+  async function allow() {
+    if (starting) return;
+    starting = 'all';
+    sayTele('Windows va a preguntar. Pulsa «Sí».');
+    const told = await fetch(`${api}/tv/allow`, { method: 'POST' }).then((answer) => answer.json()).catch(() => ({ problem: 'No se ha podido. Vuelve a intentarlo.' }));
+    starting = '';
+    if (told.problem) sayTele(told.problem, ALLOW);
+    else startTeles(shut);
   }
 
   async function setPin(value) {
@@ -784,6 +803,7 @@
       call('family', state.family);
     }
     else if (action === 'now') chooseTele();
+    else if (action === 'allow') allow();
     else if (action === 'start' || action === 'off') { tv[action] = Number(value); draw(); television({ [action]: Number(value) }); }
     else if (action === 'keep') call('keep', state.current.photos.map((p) => p.id));
     else if (action === 'unkeep') call('keep', [Number(value)]);

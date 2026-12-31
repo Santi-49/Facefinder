@@ -195,7 +195,7 @@ export function openGuide(name, { api = '', ip = '', cast = '', pair = false, fr
   const steps = { television: TELEVISION, cast: CAST }[name] || VISITS;
   const box = document.body.appendChild(document.createElement('dialog'));
   box.className = 'guide';
-  let at = 0, address = ip, found = null, busy = false, said = '', installed = false, serial = null, copied = '';
+  let at = 0, address = ip, found = null, busy = false, said = '', installed = false, shut = false, serial = null, copied = '';
   let pairing = pair, code = '', port = '';
   if (pair) at = steps.findIndex((step) => step.install);
   else at = from;
@@ -279,7 +279,7 @@ export function openGuide(name, { api = '', ip = '', cast = '', pair = false, fr
     box.innerHTML = `<header><span>${at + 1} de ${steps.length}</span><span class="g-steps">${steps.map((_, i) => `<i class="${i <= at ? 'on' : ''}"></i>`).join('')}</span><button class="btn plain" data-go="close">Cerrar</button></header>
       <div class="g-body">${step.find ? '' : `<div class="g-scene"><div class="g-tv"><div class="g-screen">${step.screen}</div></div>${step.key ? REMOTE : ''}</div>`}
       <h2 tabindex="-1">${step.title}</h2>${step.text ? `<p>${step.text}</p>` : ''}${step.find ? finder() : ''}${step.pair ? pairer() : ''}${steps === CAST ? casting(step) : ''}
-      ${step.install ? `<div class="row"><button class="btn ${installed ? '' : 'main'}" data-go="install" ${busy ? 'disabled' : ''}>${installed ? 'Volver a instalar' : 'Instalar'}</button><p role="status">${safe(said)}</p></div>` : ''}</div>
+      ${step.install ? `<div class="row"><button class="btn ${installed || shut ? '' : 'main'}" data-go="install" ${busy ? 'disabled' : ''}>${installed ? 'Volver a instalar' : 'Instalar'}</button>${shut ? `<button class="btn main" data-go="allow" ${busy ? 'disabled' : ''}>Dar permiso</button>` : ''}<p role="status">${safe(said)}</p></div>` : ''}</div>
       <footer>${at ? '<button class="btn" data-go="back">Atrás</button>' : ''}
       ${waits ? '' : `<button class="btn main push" data-go="${last ? 'close' : 'next'}">${last ? 'Entendido' : 'Siguiente'}</button>`}</footer>`;
     box.querySelectorAll(`[data-key="${step.key}"]`).forEach((key) => key.classList.add('press', ...(step.often ? ['often'] : step.twice ? ['twice'] : [])));
@@ -312,11 +312,20 @@ export function openGuide(name, { api = '', ip = '', cast = '', pair = false, fr
     const answer = await post('tv', address, more).catch(() => ({ problem: 'No se ha podido. Vuelve a intentarlo.' }));
     busy = false;
     installed = !answer.problem;
+    shut = Boolean(answer.allow);
     said = answer.pair && !more.code ? '' : answer.problem || '';
     pairing = Boolean(answer.pair);
     if (!box.isConnected) return;
     if (installed) go(at + 1);
     else draw();
+  }
+
+  // Windows may keep the television out: it asks, and then it is tried again
+  async function allow() {
+    const answer = await ask('tv/allow', '', 'Windows va a preguntar. Pulsa «Sí».');
+    if (!box.isConnected) return;
+    if (answer.problem) draw();
+    else install();
   }
 
   function enter() {
@@ -338,6 +347,7 @@ export function openGuide(name, { api = '', ip = '', cast = '', pair = false, fr
     else if (action === 'back') go(at - 1);
     else if (action === 'find') find();
     else if (action === 'install') install();
+    else if (action === 'allow') allow();
     else if (action === 'pair') enter();
     else if (action === 'code') saveCode();
     else if (action === 'serial') readSerial();

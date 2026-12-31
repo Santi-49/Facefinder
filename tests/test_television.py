@@ -7,7 +7,7 @@ import pytest
 from conftest import wait_for_photos
 
 from facefinder import television, televisions
-from facefinder.television import NotPairedError, Television, TelevisionError
+from facefinder.television import NotArrivingError, NotPairedError, Television, TelevisionError
 
 IP = "192.168.1.35"
 TOLD = f"""List of discovered mdns services
@@ -270,3 +270,59 @@ def test_a_television_shows_only_the_time_until_the_photos_are_put_again(saver, 
     assert not saver.rests("192.168.1.60") and saver.watch(television="192.168.1.60")["slide"]
     with pytest.raises(ValueError):
         saver.rest("192.168.1.99", True)
+
+
+class Told:
+    """A television that goes to a computer, and only knows another one if it is told."""
+
+    def __init__(self, goes_to: str, reaches: bool = True) -> None:
+        self.goes_to, self.reaches, self.started = goes_to, reaches, []
+
+    def start(self, address: str = "") -> None:
+        self.started.append(address)
+        self.goes_to = address or self.goes_to
+
+    def asked(self, since: float) -> bool:
+        return self.reaches and self.goes_to == "here"
+
+
+def test_a_television_is_told_where_the_photos_are_if_it_goes_elsewhere(monkeypatch):
+    monkeypatch.setattr(televisions, "ARRIVES", 0)
+    ours = Told("here")
+    televisions.put_photos(ours, "here", ours.asked)
+    assert ours.started == [""]  # it does not forget the other computers
+    lost = Told("the one that prepared it, which is off")
+    televisions.put_photos(lost, "here", lost.asked)
+    assert lost.started == ["", "here"]
+    shut = Told("here", reaches=False)
+    with pytest.raises(NotArrivingError, match="no consigue conectar"):
+        televisions.put_photos(shut, "here", shut.asked)
+
+
+def test_the_app_is_told_the_address_before_the_screensaver_starts(monkeypatch):
+    said, has = [], {"app": True, "saver": television.DREAM}
+
+    def shell(self, command: str) -> str:
+        said.append(command)
+        if "screensaver_components" in command:
+            return has["saver"]
+        return "" if has["app"] else "Error type 3"
+
+    monkeypatch.setattr(Television, "_shell", shell)
+    Television("adb", IP).start("http://192.168.1.2:8123/key/tv")
+    assert "--es address 'http://192.168.1.2:8123/key/tv'" in said[1]
+    assert "Somnambulator" in said[-1]
+    has["saver"] = television.BACKDROP  # it would cover the photos
+    Television("adb", IP).start("http://192.168.1.2:8123/key/tv")
+    assert "Somnambulator" not in said[-1]
+    has["app"] = False
+    with pytest.raises(TelevisionError, match="le falta Facefinder"):
+        Television("adb", IP).start("http://192.168.1.2:8123/key/tv")
+
+
+def test_a_television_has_asked_only_if_it_was_since_then(saver, monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr("facefinder.saver.time.time", lambda: clock[0])
+    saver.hear(IP)
+    assert saver.has_asked(IP, 999) and not saver.has_asked(IP, 1001)
+    assert not saver.has_asked("192.168.1.99", 999)
