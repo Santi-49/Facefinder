@@ -6,87 +6,96 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 @font-face { font-family: "Familjen Grotesk"; src: url("static/familjen.woff2") format("woff2"); font-weight: 400 700; }
+/* The scale of the rest of the program, twice as large, as it is seen from the sofa: every space is
+   .4, .8, 1.2, 1.6, 2.4, 3.2 or 4.8vw, and the text 1.3, 1.6, 2, 2.8 or 4vw. Here gap does not work */
 html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #fff; cursor: none; }
-body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
+body { font: 400 2vw/1.25 "Familjen Grotesk", sans-serif; } b, h1 { font-weight: 600; }
 .slide { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .9s ease; display: flex; }
 .slide.on { opacity: 1; }
 .half { position: relative; flex: 1 1 0; min-width: 0; height: 100%; overflow: hidden; }
-.half + .half { margin-left: .5vw; }
+.half + .half { margin-left: .4vw; }
 .back { position: absolute; top: -8%; left: -8%; width: 116%; height: 116%; object-fit: cover; filter: blur(28px) brightness(.45); }
 .photo { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; }
-.half::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 24%; background: linear-gradient(transparent, rgba(0,0,0,.62)); }
+.half::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 24%; background: linear-gradient(transparent, rgba(0,0,0,.64)); }
 .half.bare::after { display: none; }
 /* Some televisions cut the edges: 5 % is what Google asks for */
-.text { position: absolute; left: 5vw; bottom: 3vw; right: 5vw; z-index: 1; text-shadow: 0 0 .5vw rgba(0,0,0,.5); }
+.text { position: absolute; left: 4.8vw; bottom: 3.2vw; right: 4.8vw; z-index: 1; text-shadow: 0 0 .4vw rgba(0,0,0,.6); }
 /* The old text goes before the new one comes, so that they are never seen together */
 .text { opacity: 0; transition: opacity .4s ease .5s; } .slide.on .text { opacity: 1; }
 .slide.off .text { opacity: 0; transition: opacity .15s; }
 /* What the buttons of the remote do does not cover the place and the date */
-.text, #clock { transition: opacity .4s ease .5s, transform .35s ease; } .helped .text, .helped #clock { transform: translateY(-4.4vw); }
-.text span { display: block; } .text b { display: block; font-size: 1.35em; font-weight: 600; letter-spacing: -.01em; }
-#clock { position: absolute; right: 5vw; bottom: 3vw; font-size: 1.5em; font-weight: 600; text-shadow: 0 0 .5vw rgba(0,0,0,.6); }
-#note { z-index: 6; position: absolute; top: 3vw; left: 50%; transform: translateX(-50%); background: rgba(14,18,16,.88); padding: 1vw 1.8vw; border-radius: 1vw; font-size: .85em; white-space: nowrap; }
-#panel { z-index: 5; position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 2.4vw 5vw; background: #141a17; font-size: 1.85vw; }
-#panel h1 { font-size: 1.7em; font-weight: 600; letter-spacing: -.02em; margin: 0 0 .3em; }
-#keys { position: absolute; right: 5vw; top: 3.4vw; font-size: .9em; }
-#panel p { margin: 0; color: #a3b0a9; }
-#faces { display: flex; margin: .8vw -1vw .4vw; overflow: hidden; height: 13.6vw; }
-.face { flex: none; width: 10.4vw; margin: 0 .6vw; padding-top: .8vw; text-align: center; font-size: .82em; color: #b9c5bf; }
-.face img { display: block; width: 8vw; height: 8vw; margin: 0 auto .6vw; border-radius: 30%; object-fit: cover; border: .35vw solid transparent; padding: .25vw; }
-.many { box-sizing: border-box; width: 8vw; height: 8vw; margin: 0 auto .6vw; border-radius: 30%; background: #2f3b35 content-box; border: .35vw solid transparent; padding: .25vw; color: #fff; font-size: 3vw; font-weight: 600; line-height: 6.8vw; } .face.on .many { border-color: #62d3a4; }
-.face.on { color: #62d3a4; } .face.on img { border-color: #62d3a4; }
+.text, #clock { transition: opacity .4s ease .5s, transform .3s ease; } .helped .text, .helped #clock { transform: translateY(-4.8vw); }
+.text span { display: block; } .text b { display: block; font-size: 1.4em; letter-spacing: -.01em; }
+#clock { position: absolute; right: 4.8vw; bottom: 3.2vw; font-size: 1.4em; font-weight: 600; text-shadow: 0 0 .4vw rgba(0,0,0,.6); }
+/* While choosing, the place and the date leave their corner to the code of the phone */
+.asking .text, .asking #clock, .asking #help { visibility: hidden; }
+#note { z-index: 6; position: absolute; top: 3.2vw; left: 50%; transform: translateX(-50%); padding: 1.2vw 2.4vw; border-radius: 1.6vw; background: rgba(20,26,23,.94); font-size: 1.6vw; white-space: nowrap; }
+/* The settings, at the right: the photo is still seen, and what is changed is seen in it */
+#panel { z-index: 5; position: absolute; top: 0; right: 0; bottom: 0; width: 46vw; box-sizing: border-box; padding: 3.2vw; background: #141a17; font-size: 1.6vw; }
+#panel h1 { margin: 0 0 .4vw; font-size: 2.8vw; line-height: 3.2vw; letter-spacing: -.02em; } #panel p { margin: 0; color: #a3b0a9; }
+#faces { display: flex; height: 13.6vw; margin: 1.6vw -3.2vw 1.6vw -.8vw; overflow: hidden; }
+.face { flex: none; box-sizing: border-box; width: 9.2vw; height: 13.2vw; margin-right: .4vw; padding: .8vw .4vw 0; border-radius: 1.2vw; color: #c3cec8; font-size: 1.3vw; line-height: 1.6vw; text-align: center; overflow: hidden; }
+.face img, .many { display: block; box-sizing: border-box; width: 7.6vw; height: 7.6vw; margin: 0 auto .8vw; padding: .2vw; border: .4vw solid transparent; border-radius: 30%; object-fit: cover; }
+.many { background: #343e39 content-box; background-clip: padding-box; color: #fff; font-size: 2.8vw; font-weight: 600; line-height: 6.4vw; }
+.face.on { color: #62d3a4; font-weight: 600; } .face.on img, .face.on .many { border-color: #62d3a4; }
 /* From the sofa, where one is has to be clear: it is the only thing with a light background */
-.face.here { background: #edf2ef; border-radius: 1vw; color: #18211d; } .face.here.on { color: #08734f; } .face.here .many { color: #fff; } .face.here img { border-color: #edf2ef; } .face.here.on img, .face.here.on .many { border-color: #08734f; }
-#rows { width: 52vw; }
-.option { display: flex; justify-content: space-between; padding: .55vw 1.2vw; margin: 0 -1.2vw; border-radius: .8vw; }
-.option span { color: #a3b0a9; } .option.here { background: #edf2ef; color: #18211d; } .option.here span { color: #08734f; }
+.face.here { background: #edf2ef; color: #18211d; } .face.here.on { color: #08734f; } .face.here .many { color: #fff; } .face.here.on img, .face.here.on .many { border-color: #08734f; }
+#rows { margin: 0 -1.6vw; }
+.option { display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; height: 4vw; padding: 0 1.6vw; border-radius: 1.2vw; }
+.option span { color: #a3b0a9; } .option.here { background: #edf2ef; color: #18211d; font-weight: 600; } .option.here span { color: #08734f; }
 .option.turns.here span::before { content: '\2039\00a0\00a0'; } .option.turns.here span::after { content: '\00a0\00a0\203a'; }
-#codes { position: absolute; right: 5vw; bottom: 3.4vw; width: 15vw; text-align: center; font-size: .9em; line-height: 1.25; }
-#codes div { width: 15vw; } #codes img { display: block; width: 15vw; height: 15vw; margin-bottom: .8vw; border-radius: .8vw; } #codes b { display: block; font-weight: 600; }
+.option svg { width: 1.6vw; height: 1.6vw; margin-right: .8vw; vertical-align: -.2vw; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#codes { position: fixed; left: 4.8vw; bottom: 3.2vw; display: flex; align-items: center; box-sizing: border-box; width: 40vw; padding: 1.6vw; border-radius: 1.6vw; background: rgba(20,26,23,.94); }
+#codes img { flex: none; width: 11.2vw; height: 11.2vw; margin-right: 1.6vw; border-radius: .8vw; } #codes b { display: block; font-size: 2vw; } #codes #keys { margin-top: 1.2vw; font-size: 1.3vw; line-height: 1.6vw; }
 /* How the remote is used, one thing at a time */
-#lesson { z-index: 7; position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 4vw 6vw; background: #141a17; font-size: 1.85vw; }
-#lesson h1 { margin: 2.4vw 0 .5vw; font-size: 1.9em; font-weight: 600; letter-spacing: -.02em; } #lesson p { width: 78vw; margin: 0; color: #c3cec8; font-size: 1.15em; line-height: 1.35; }
-#lesson .scene { display: flex; align-items: center; height: 27vw; } #lesson .foot { position: absolute; left: 6vw; right: 6vw; bottom: 3vw; display: flex; justify-content: space-between; color: #a3b0a9; }
-.remote { flex: none; width: 13vw; margin-right: 5vw; padding: 1.6vw 0 1.4vw; border-radius: 3vw; background: #252e29; text-align: center; }
-.remote div { display: flex; justify-content: center; } .remote i { display: block; box-sizing: border-box; width: 3.2vw; height: 3.2vw; margin: .2vw; border-radius: 1vw; background: #3a4741; color: #dfe7e2; font: 600 1.15vw/3.2vw "Familjen Grotesk", sans-serif; }
-.remote .wide { width: 6.6vw; margin: 1vw .3vw 0; } .remote i.on { background: #62d3a4; color: #10201a; animation: press 1.8s ease infinite; } .remote i.on.twice { animation: twice 2.2s ease infinite; }
+#lesson { z-index: 7; position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 3.2vw 4.8vw; background: #141a17; }
+#lesson h1 { margin: 2.4vw 0 .8vw; font-size: 4vw; line-height: 4.8vw; letter-spacing: -.02em; } #lesson p { width: 80vw; margin: 0; color: #c3cec8; line-height: 2.8vw; }
+#lesson .scene { display: flex; align-items: center; height: 28vw; } #lesson .foot { position: absolute; left: 4.8vw; right: 4.8vw; bottom: 3.2vw; display: flex; justify-content: space-between; color: #a3b0a9; font-size: 1.6vw; }
+.remote { flex: none; width: 14.4vw; margin-right: 4.8vw; padding: 1.6vw 0; border-radius: 3.2vw; background: #28302c; text-align: center; }
+.remote div { display: flex; justify-content: center; } .remote i { display: block; box-sizing: border-box; width: 3.6vw; height: 3.6vw; margin: .2vw; border-radius: 1.2vw; background: #404b46; color: #edf2ef; font: 600 1.3vw/3.6vw "Familjen Grotesk", sans-serif; }
+.remote .wide { width: 7.2vw; margin: 1.2vw .4vw 0; } .remote i.on { background: #62d3a4; color: #10261c; animation: press 1.8s ease infinite; } .remote i.on.twice { animation: twice 2.2s ease infinite; }
 @keyframes press { 0%, 45%, 100% { transform: none; } 20% { transform: scale(.82); } } @keyframes twice { 0%, 16%, 34%, 100% { transform: none; } 8%, 25% { transform: scale(.8); } }
-.set { position: relative; width: 46vw; height: 25.9vw; overflow: hidden; border-radius: 1vw; background: linear-gradient(#8fc1d8 0 46%, #3f7f9a 46% 62%, #d9c49a 62%); font-size: 1.5vw; box-shadow: 0 0 0 .5vw #050706; }
-.set.snow { background: linear-gradient(#a9c4dc 0 40%, #e9eff3 40%); } .set.sheet { background: #1b231f; padding: 1.8vw 2.2vw; box-sizing: border-box; }
-.set .place { position: absolute; left: 0; right: 0; bottom: 0; padding: 3vw 1.6vw 1.4vw; background: linear-gradient(transparent, rgba(0,0,0,.6)); text-shadow: 0 0 .5vw rgba(0,0,0,.6); } .set .place b { display: block; font-size: 1.2em; font-weight: 600; }
-.set .says { position: absolute; top: 1.4vw; left: 50%; transform: translateX(-50%); padding: .6vw 1.2vw; border-radius: .7vw; background: rgba(14,18,16,.9); white-space: nowrap; }
-.set .card { position: absolute; top: 1.4vw; right: 1.4vw; display: flex; align-items: center; padding: 1vw; border-radius: .9vw; background: rgba(14,18,16,.9); } .set .card svg { width: 7vw; height: 7vw; margin-right: 1vw; background: #fff; border-radius: .4vw; }
-.set .people { display: flex; margin: 1vw 0; } .set .people div { width: 5.4vw; margin-right: 1vw; padding: .5vw; border-radius: .8vw; text-align: center; color: #a3b0a9; font-size: .8em; } .set .people span { display: block; height: 4.4vw; margin-bottom: .4vw; border: .25vw solid transparent; border-radius: 30%; background: #3a4741; }
+.set { position: relative; box-sizing: border-box; width: 48vw; height: 27vw; overflow: hidden; border-radius: 1.2vw; background: linear-gradient(#8fc1d8 0 46%, #3f7f9a 46% 62%, #d9c49a 62%); font-size: 1.6vw; box-shadow: 0 0 0 .4vw #050706; }
+.set.snow { background: linear-gradient(#a9c4dc 0 40%, #e9eff3 40%); } .set.sheet { padding: 2.4vw 1.6vw 0 20.8vw; background: linear-gradient(90deg, transparent 40%, #1b211e 40%), linear-gradient(#8fc1d8 0 46%, #3f7f9a 46% 62%, #d9c49a 62%); }
+.set .place { position: absolute; left: 0; right: 0; bottom: 0; padding: 3.2vw 1.6vw 1.6vw; background: linear-gradient(transparent, rgba(0,0,0,.64)); text-shadow: 0 0 .4vw rgba(0,0,0,.6); } .set .place b { display: block; font-size: 2vw; }
+.set .says { position: absolute; top: 1.6vw; left: 50%; transform: translateX(-50%); padding: .8vw 1.6vw; border-radius: 1.2vw; background: rgba(20,26,23,.94); white-space: nowrap; }
+.set .card { position: absolute; top: 1.6vw; right: 1.6vw; display: flex; align-items: center; padding: 1.2vw; border-radius: 1.2vw; background: rgba(20,26,23,.94); } .set .card svg { width: 7.2vw; height: 7.2vw; margin-right: 1.2vw; background: #fff; border-radius: .4vw; }
+.set .people { display: flex; margin: 1.2vw -.4vw; } .set .people div { box-sizing: border-box; width: 6.4vw; padding: .4vw; border-radius: 1.2vw; text-align: center; color: #a3b0a9; font-size: 1.3vw; } .set .people span { display: block; box-sizing: border-box; width: 5.2vw; height: 5.2vw; margin: 0 auto .4vw; border: .4vw solid transparent; border-radius: 30%; background: #404b46; }
 .set .people .on { color: #62d3a4; } .set .people .on span { border-color: #62d3a4; } .set .people .here { background: #edf2ef; color: #18211d; }
-.set .menu { padding: .5vw 1vw; border-radius: .6vw; display: flex; justify-content: space-between; } .set .menu.here { background: #edf2ef; color: #18211d; }
-#take { z-index: 4; position: absolute; right: 3.2vw; top: 3.2vw; display: flex; align-items: center; background: rgba(14,18,16,.9); border-radius: 1.2vw; padding: 1.5vw; }
-#take img { width: 17vw; height: 17vw; border-radius: .7vw; margin-right: 1.4vw; } #take p { width: 20vw; margin: 0; color: #a3b0a9; } #take b { display: block; color: #fff; font-size: 1.15em; font-weight: 600; margin-bottom: .3vw; }
-#take i { width: 5vw; font-style: normal; font-size: 2em; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
-.option svg { width: 1.15em; height: 1.15em; margin-right: .5em; vertical-align: -.2em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-#wait { position: absolute; top: 50%; left: 0; right: 0; transform: translateY(-50%); text-align: center; color: #a3b0a9; }
-#help { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; flex-wrap: wrap; padding: 1.4vw 2vw; background: rgba(14,18,16,.94); font-size: .7em; transform: translateY(100%); transition: transform .35s ease; } #help.on { transform: none; }
-#help div { display: flex; align-items: center; margin: .4vw .85vw; } #help i { box-sizing: border-box; min-width: 2.7vw; height: 2.7vw; padding: 0 .7vw; margin-right: .7vw; border-radius: 1.35vw; background: #2f3b35; color: #62d3a4; font: 600 .85em/2.7vw "Familjen Grotesk", sans-serif; text-align: center; }
-#line { z-index: 3; position: absolute; left: 0; bottom: 0; width: 0; height: .28vw; background: rgba(255,255,255,.55); }
-#film { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; padding: 5vw 4vw 2vw; background: linear-gradient(transparent, rgba(0,0,0,.8) 45%); font-size: .85em; opacity: 0; transition: opacity .3s; pointer-events: none; } #film.on { opacity: 1; }
-#film div { display: flex; align-items: center; } #film b { font-weight: 600; } #film b, #film span { min-width: 7vw; } #film span { text-align: right; } #film u { flex: 1; height: .6vw; border-radius: .3vw; background: rgba(255,255,255,.3); overflow: hidden; } #film i { display: block; width: 0; height: 100%; background: #62d3a4; } #film p { margin: .8vw 0 0; color: #c3cec8; font-size: .8em; text-align: center; }
+.set .menu { height: 3.2vw; font-size: 1.3vw; margin: 0 -.8vw; padding: 0 .8vw; border-radius: .8vw; display: flex; align-items: center; justify-content: space-between; } .set .menu span { color: #a3b0a9; } .set .menu.here { background: #edf2ef; color: #18211d; } .set .menu.here span { color: #08734f; }
+#take { z-index: 4; position: absolute; right: 4.8vw; top: 3.2vw; display: flex; align-items: center; padding: 1.6vw; border-radius: 1.6vw; background: rgba(20,26,23,.94); font-size: 1.6vw; }
+#take img { width: 17.6vw; height: 17.6vw; border-radius: .8vw; margin-right: 1.6vw; } #take p { width: 20vw; margin: 0; color: #a3b0a9; } #take b { display: block; margin-bottom: .4vw; color: #fff; font-size: 2vw; }
+#take i { width: 6.4vw; font-style: normal; font-size: 4vw; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+#wait { position: absolute; top: 50%; left: 4.8vw; right: 4.8vw; transform: translateY(-50%); text-align: center; color: #a3b0a9; }
+#help { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; padding: 1.2vw 1.6vw; background: rgba(20,26,23,.94); font-size: 1.3vw; white-space: nowrap; transform: translateY(100%); transition: transform .3s ease; } #help.on { transform: none; }
+#help div { display: flex; align-items: center; margin: 0 .8vw; } #help i { box-sizing: border-box; min-width: 3.2vw; height: 3.2vw; padding: 0 .8vw; margin-right: .8vw; border-radius: 1.6vw; background: #343e39; color: #62d3a4; font: 600 1.3vw/3.2vw "Familjen Grotesk", sans-serif; text-align: center; }
+#line { z-index: 3; position: absolute; left: 0; bottom: 0; width: 0; height: .4vw; background: rgba(255,255,255,.55); }
+#film { z-index: 4; position: absolute; left: 0; right: 0; bottom: 0; padding: 6.4vw 4.8vw 3.2vw; background: linear-gradient(transparent, rgba(0,0,0,.8) 45%); font-size: 1.6vw; opacity: 0; transition: opacity .3s; pointer-events: none; } #film.on { opacity: 1; }
+#film div { display: flex; align-items: center; } #film b, #film span { min-width: 8vw; font-variant-numeric: tabular-nums; } #film span { text-align: right; } #film u { flex: 1; height: .8vw; border-radius: .4vw; background: rgba(255,255,255,.3); overflow: hidden; } #film i { display: block; width: 0; height: 100%; background: #62d3a4; } #film p { margin: 1.2vw 0 0; color: #c3cec8; font-size: 1.3vw; text-align: center; }
 /* What says where and when it was does not stay for an hour */
 .film .text, .film .half::after { animation: leave 1s 8s forwards; } .moving .film .text { visibility: hidden; } @keyframes leave { to { opacity: 0; } } .screen #film { display: none; }
 #black { z-index: 5; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; opacity: 0; transition: opacity 2s; pointer-events: none; } #black.on { opacity: 1; }
-/* Below the words is the photo, for the menu of the phone to share it when it is held */
+#paused { z-index: 3; position: absolute; top: 3.2vw; left: 4.8vw; width: .8vw; height: 2.4vw; border: solid #fff; border-width: 0 .8vw; opacity: .85; filter: drop-shadow(0 0 .4vw rgba(0,0,0,.7)); }
+#hour { position: absolute; left: 4.8vw; bottom: 3.2vw; font-size: 4vw; font-weight: 600; color: #6f7a74; }
+
+/* ---- The phones and other screens. Below the words is the photo, for the menu of the phone to share it when it is held ---- */
 .screen .text, .screen .half::after { pointer-events: none; }
-#low { z-index: 6; position: absolute; left: 0; right: 0; bottom: 24px; display: flex; flex-wrap: wrap; justify-content: center; pointer-events: none; transition: opacity .4s; }
-#low > * { pointer-events: auto; display: flex; align-items: center; box-sizing: border-box; margin: 5px; text-decoration: none; height: 48px; padding: 0 22px; border: 0; border-radius: 24px; background: #edf2ef; color: #18211d; font: 600 17px "Familjen Grotesk", sans-serif; white-space: nowrap; cursor: pointer; } #live { background: rgba(20, 26, 23, .8); color: #fff; }
-#tools { z-index: 6; position: absolute; top: 20px; right: 20px; display: flex; transition: opacity .4s; }
-#tools > *, .side { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; margin-left: 10px; padding: 0; border: 0; border-radius: 50%; background: rgba(20, 26, 23, .8); color: #fff; cursor: pointer; }
-#tools > *:hover, .side:hover { background: rgba(60, 70, 65, .9); } #tools svg, .side svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.side { z-index: 6; position: absolute; top: 50%; left: 20px; width: 60px; height: 60px; margin: -30px 0 0; transition: opacity .4s; } #after { left: auto; right: 20px; }
-.screen.idle #tools, .screen.idle .side, .screen.idle #low { opacity: 0; } .screen.idle #low > * { pointer-events: none; } .screen, .screen body { cursor: default; touch-action: none; } .closer .slide.on .text { visibility: hidden; } .closer body { cursor: grab; } .screen.idle, .screen.idle body { cursor: none; }
-#search.shut { position: relative; } #search.shut::after { content: ""; position: absolute; left: 7px; bottom: 7px; width: 16px; height: 16px; border-radius: 50%; background: #62d3a4 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 7.5h6v4H5zM6.2 7.5V6a1.8 1.8 0 0 1 3.6 0v1.5' fill='none' stroke='%2310261c' stroke-width='1.4'/%3E%3C/svg%3E"); }
-@media (max-width: 420px) { #tools { top: 14px; right: 12px; } #tools > * { width: 48px; height: 48px; margin-left: 7px; } }
-@media (max-width: 900px) { .screen #take { display: none; } #wait { padding: 0 32px; } .screen body { font-size: 18px; } #low { bottom: 96px; } }
+#dock { z-index: 6; position: absolute; left: 50%; bottom: 24px; display: flex; align-items: center; box-sizing: border-box; max-width: calc(100% - 32px); padding: 8px; border-radius: 16px; background: rgba(20,26,23,.88); font: 400 15px/20px "Familjen Grotesk", sans-serif; transform: translateX(-50%); transition: opacity .3s; }
+#dock div { display: flex; align-items: center; } #dock a, #dock button { position: relative; display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 48px; height: 48px; margin: 0 2px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: #fff; font: inherit; text-decoration: none; white-space: nowrap; cursor: pointer; }
+#dock a:hover, #dock button:hover { background: #343e39; } #dock svg { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } #dock i { display: none; font-style: normal; }
+#dock #saved { background: #62d3a4; color: #10261c; font-weight: 600; font-size: 17px; } #dock #saved:hover { background: #79dcb3; } #dock #live { font-weight: 600; font-size: 17px; }
+#before[hidden], #after[hidden] { display: flex !important; opacity: .35; pointer-events: none; }
+#dock :focus-visible { outline: 3px solid #62d3a4; outline-offset: 2px; }
+.screen:not(.idle) .text { transform: translateY(calc(3.2vw - 104px)); }
+.screen.idle #dock { opacity: 0; } .screen.idle #dock * { pointer-events: none; } .screen, .screen body { cursor: default; touch-action: none; } .closer .slide.on .text { visibility: hidden; } .closer body { cursor: grab; } .screen.idle, .screen.idle body { cursor: none; }
+#search.shut::after { content: ""; position: absolute; left: 50%; top: 4px; width: 16px; height: 16px; border-radius: 50%; background: #62d3a4 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 7.5h6v4H5zM6.2 7.5V6a1.8 1.8 0 0 1 3.6 0v1.5' fill='none' stroke='%2310261c' stroke-width='1.4'/%3E%3C/svg%3E"); }
+@media (max-width: 899px) { .screen #take { display: none; } .screen body { font-size: 17px; } .screen .text { left: 16px; right: 16px; } .screen #note { max-width: calc(100% - 32px); padding: 12px 16px; border-radius: 12px; font-size: 17px; white-space: normal; } #paused { top: 16px; left: 16px; width: 4px; height: 16px; border-width: 0 5px; } }
+@media (max-width: 599px) {
+  #dock { left: 0; right: 0; bottom: 0; display: block; max-width: none; padding: 12px 8px calc(4px + env(safe-area-inset-bottom)); border-radius: 0; font: 400 13px/16px "Familjen Grotesk", sans-serif; transform: none; }
+  #dock .words { padding: 0 8px; } #dock .words > * { flex: 1; margin: 0 4px 8px; font-size: 15px; } #dock .keys > * { flex: 1 1 0; flex-direction: column; min-width: 0; height: 56px; margin: 0; padding: 0; } #dock .keys i { display: block; margin-top: 4px; }
+  .screen:not(.idle) .text { transform: translateY(-152px); }
+}
 #finder { z-index: 8; position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; background: #1b211e; }
-#paused { z-index: 3; position: absolute; top: 3.2vw; left: 3.2vw; width: .7vw; height: 2.2vw; border: solid #fff; border-width: 0 .65vw; opacity: .85; filter: drop-shadow(0 0 .4vw rgba(0,0,0,.7)); }
-#hour { position: absolute; left: 3.2vw; bottom: 3vw; font-size: 2.2em; font-weight: 600; color: #6f7a74; }
 [hidden] { display: none !important; }
 </style>
 </head>
@@ -96,18 +105,21 @@ body { font: 500 2.1vw/1.25 "Familjen Grotesk", sans-serif; }
 <div id="black"><div id="hour"></div></div>
 <div id="note" hidden></div>
 <div id="paused" hidden></div>
-<div id="low"><a id="saved" href="fotos/?ver=guardadas" hidden>Ver y descargar fotos</a><button id="live" hidden>Volver a la tele</button></div>
-<div id="tools" hidden><button id="stop" title="Pausa" aria-label="Pausa"><svg aria-hidden="true"><use href="static/icons.svg#pause"></use></svg></button><button id="download" title="Descargar" aria-label="Descargar"><svg aria-hidden="true"><use href="static/icons.svg#download"></use></svg></button><a id="search" href="fotos/" title="Buscar fotos" aria-label="Buscar fotos" hidden><svg aria-hidden="true"><use href="static/icons.svg#search"></use></svg></a><button id="full" title="Pantalla completa" aria-label="Pantalla completa" hidden><svg aria-hidden="true"><use href="static/icons.svg#full"></use></svg></button></div>
-<button id="before" class="side" title="Anterior" aria-label="Anterior" hidden><svg aria-hidden="true"><use href="static/icons.svg#left"></use></svg></button><button id="after" class="side" title="Siguiente" aria-label="Siguiente" hidden><svg aria-hidden="true"><use href="static/icons.svg#right"></use></svg></button>
+<div id="dock" hidden><div class="words"><button id="live" hidden>Volver a la tele</button><a id="saved" href="fotos/?ver=guardadas">Ver y descargar fotos</a></div>
+  <div class="keys"><button id="before" title="Anterior" aria-label="Anterior" hidden><svg aria-hidden="true"><use href="static/icons.svg#left"></use></svg><i>Anterior</i></button>
+    <button id="stop" title="Pausa" aria-label="Pausa"><svg aria-hidden="true"><use href="static/icons.svg#pause"></use></svg><i>Pausa</i></button>
+    <button id="after" title="Siguiente" aria-label="Siguiente" hidden><svg aria-hidden="true"><use href="static/icons.svg#right"></use></svg><i>Siguiente</i></button>
+    <button id="download" title="Descargar" aria-label="Descargar"><svg aria-hidden="true"><use href="static/icons.svg#download"></use></svg><i>Descargar</i></button>
+    <a id="search" href="fotos/" title="Buscar fotos" aria-label="Buscar fotos" hidden><svg aria-hidden="true"><use href="static/icons.svg#search"></use></svg><i>Buscar</i></a>
+    <button id="full" title="Pantalla completa" aria-label="Pantalla completa" hidden><svg aria-hidden="true"><use href="static/icons.svg#full"></use></svg><i>Ampliar</i></button></div></div>
 <div id="take" hidden><img alt=""><p><b>Ver y descargar las fotos</b>Escanéalo con el móvil, en el wifi de casa</p><i></i></div>
 <div id="help"><div><i>&#9650;</i>Ajustes</div><div><i>&#9668;</i>Anterior</div><div><i>&#9658;</i>Siguiente</div><div><i>&#9660;</i>No sacar más</div>
   <div><i>OK</i>Guardar</div><div><i>OK</i>Dos veces: ver el código</div><div><i>Atrás</i>Salir a la tele</div></div>
 <div id="line"></div>
 <div id="film"><div><b></b><u><i></i></u><span></span></div><p>&#9668; &#9658; 30 segundos&nbsp;&nbsp;&nbsp;&nbsp;OK pausa&nbsp;&nbsp;&nbsp;&nbsp;&#9660; Siguiente&nbsp;&nbsp;&nbsp;&nbsp;&#9650; Ajustes&nbsp;&nbsp;&nbsp;&nbsp;Atrás para salir</p></div>
 <div id="panel" hidden>
-  <h1>Quién sale</h1><p id="keys">Flechas para moverte, OK para elegir, Atrás para salir</p><p id="who"></p><div id="faces"></div><div id="rows"></div>
-  <div id="codes"><div><img id="ours" alt=""><b>Ajustes en el móvil</b><p>Con el wifi de casa</p></div>
-  </div>
+  <h1>Quién sale</h1><p id="who"></p><div id="faces"></div><div id="rows"></div>
+  <div id="codes"><img id="ours" alt=""><div><b>Ajustes en el móvil</b><p>Escanéalo con el wifi de casa</p><p id="keys">Flechas para moverte, OK para elegir, Atrás para salir</p></div></div>
 </div>
 <div id="lesson" hidden></div>
 <script>
@@ -565,6 +577,7 @@ function drawOwn() {
 function drawStop() {
   $('stop').title = paused ? 'Seguir' : 'Pausa';
   $('stop').setAttribute('aria-label', $('stop').title);
+  $('stop').querySelector('i').textContent = $('stop').title;
   $('stop').querySelector('use').setAttribute('href', 'static/icons.svg#' + (paused ? 'play' : 'pause'));
 }
 
@@ -806,10 +819,10 @@ function draw() {
     ? 'Quedan ' + left() + ' con invitados, hasta las ' + clock(settings.until)
     : 'Abre un grupo con OK y elige a los invitados';
   $('faces').textContent = '';
-  // Eight fit: the list moves with the arrows
+  // Four fit, and part of the next: the list moves with the arrows
   const all = tiles();
-  const from = Math.max(0, Math.min(column - 4, all.length - 8));
-  all.slice(from, from + 8).forEach((tile, i) => {
+  const from = Math.max(0, Math.min(column - 2, all.length - 4));
+  all.slice(from, from + 5).forEach((tile, i) => {
     const some = tile.people.filter((id) => chosen.indexOf(id) >= 0).length;
     const on = some > 0 && some === tile.people.length;
     const box = element($('faces'), 'face' + (on ? ' on' : '') + (row === 0 && from + i === column ? ' here' : ''));
@@ -841,6 +854,8 @@ function years() {
   return some.length > 3 ? some.slice(0, 3).join(', ') + ' y ' + (some.length - 3) + ' más' : some.join(', ');
 }
 
+const showPanel = (on) => { $('panel').hidden = !on; document.body.classList.toggle('asking', on); };
+
 function open() {
   get('saver/state').then((state) => {
     settings = state;
@@ -849,7 +864,7 @@ function open() {
     unfolded = '';
     $('ours').src = 'saver/qr.svg';
     $('note').hidden = true;
-    $('panel').hidden = false;
+    showPanel(true);
     draw();
   }).catch(() => note('El ordenador no está conectado.', 5));
 }
@@ -885,7 +900,7 @@ function teach(number) {
 // The app calls this with the Back button: it tells whether there was something to close
 window.goBack = () => {
   if (!$('lesson').hidden) $('lesson').hidden = true;
-  else if (!$('panel').hidden) $('panel').hidden = true;
+  else if (!$('panel').hidden) showPanel(false);
   else if (code) showCode(false);
   else return false;
   return true;
@@ -894,7 +909,7 @@ window.goBack = () => {
 function change(step) {
   const [key, , values, more] = rows[row - 1];
   if (key === 'code') {
-    $('panel').hidden = true;
+    showPanel(false);
     showCode(!code);
     return;
   }
@@ -1005,7 +1020,7 @@ if (mirror) {
   const switchFull = () => (isFull() ? (document.exitFullscreen || document.webkitExitFullscreen).call(document) : enter.call(page));
   page.classList.add('screen');
   $('help').hidden = true;
-  $('tools').hidden = $('saved').hidden = false;
+  $('dock').hidden = false;
   // Inside this page, as to go to another one would leave the full screen
   ['search', 'saved'].forEach((name) => $(name).addEventListener('click', (event) => {
     event.preventDefault();
