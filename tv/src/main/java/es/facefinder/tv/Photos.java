@@ -224,13 +224,13 @@ final class Photos {
         // It moves a little each minute, so as not to mark the screen
         String page = "<title>" + CLOCK + "</title><meta charset=utf-8>"
                 + "<body style='margin:0;height:100vh;overflow:hidden;background:#000'>"
-                + "<div id=c style='position:absolute;left:4vw;bottom:3.4vw;color:#d5dbd8;"
-                + "font:600 5vw sans-serif'></div><div id=t style='position:absolute;right:4vw;"
-                + "bottom:4.4vw;color:#a3b0a9;font:1.7vw sans-serif' hidden>"
+                + "<div id=c style='position:absolute;left:4.8vw;bottom:3.2vw;color:#6f7a74;"
+                + "font:600 4vw sans-serif'></div><div id=t style='position:absolute;right:4.8vw;"
+                + "bottom:3.2vw;color:#a3b0a9;font:1.6vw sans-serif' hidden>"
                 + "No encuentro el ordenador. ¿Está encendido, con Facefinder abierto?</div>"
                 + "<script>var h;function k(){var d=new Date(),m=d.getMinutes();"
                 + "c.textContent=d.getHours()+':'+(m<10?'0':'')+m;"
-                + "c.style.transform='translate('+(m%7)*.4+'vw,-'+(m%5)*.4+'vw)'}"
+                + "c.style.transform='translate('+m%8+'vw,-'+m%5+'vw)'}"
                 + "k();setInterval(k,1000);onkeydown=function(){t.hidden=false;clearTimeout(h);"
                 + "h=setTimeout(function(){t.hidden=true},8000)}</script>";
         view.loadDataWithBaseURL(null, page, "text/html", "utf-8", null);

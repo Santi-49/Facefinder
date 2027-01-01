@@ -253,6 +253,11 @@ function goAlone() {
 
 // Without the computer, each photo ends its time and those kept come. Then, only the time
 function watchOver() {
+  // The page of the disk shows the time as well, and lets the phones put the photos without the computer
+  if (rests && Date.now() - heard > 20000 && window.Disk && window.Disk.resting) {
+    heard = Date.now();
+    if (window.Disk.open()) return;
+  }
   if (own || Date.now() - heard < 6000 || Date.now() < due + 2000 || $('black').classList.contains('on')) return;
   // What was stopped stays, but not for hours: it would mark the screen
   if (!(paused ? Date.now() - heard > 600000 : !goAlone())) return;
@@ -436,7 +441,7 @@ async function ask() {
       store(state.next);
     }
     if (!state.slide && !showing) $('wait').textContent = state.absent ? 'No se encuentran las fotos. Conecta su disco al ordenador.' : 'Preparando las fotos…';
-    if (before === steps) {
+    if (before === steps && !agree(Boolean(state.rests))) {
       rests = Boolean(state.rests);
       if ($('black').classList.contains('on') !== Boolean(state.hush)) dark(Boolean(state.hush));
     }
@@ -510,13 +515,38 @@ function go(action) {
 // Only the time, until somebody wants the photos again here or from any other device
 let rests = false;
 function rest(on) {
-  get('tv/rest', {
+  return get('tv/rest', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: on }),
   }).then(() => {
     steps += 1;  // what was asked for before does not count
     rests = on;
+    if (window.Disk && window.Disk.rest) window.Disk.rest(on, false);
     if (on) { dark(true); note(WAKE, 8); } else { $('note').hidden = true; dark(false); ask1(); }
-  }).catch(() => note('El ordenador no está conectado.', 5));
+  }).catch(() => {
+    if (window.Disk && window.Disk.rest) {  // it goes on with its disk, and the computer will know
+      window.Disk.rest(on, true);
+      if (window.Disk.open()) return;
+      window.Disk.rest(rests, false);
+    }
+    note('El ordenador no está conectado.', 5);
+  });
+}
+// The app remembers it for when the computer does not answer. What was said in the television
+// meanwhile goes first, unless somebody has just asked for the photos in the computer
+let agreeing = false;
+function agree(on) {
+  if (mirror || !window.Disk || !window.Disk.resting) return false;
+  if (agreeing) return true;
+  const told = JSON.parse(window.Disk.resting()) || {};
+  if (!told.here || told.on === on) {
+    if (told.here || Boolean(told.on) !== on) window.Disk.rest(on, false);
+    return false;
+  }
+  agreeing = true;
+  (told.on ? get('tv/wants') : Promise.resolve(false))
+    .then((wanted) => (wanted ? window.Disk.rest(false, false) : rest(told.on)))
+    .catch(() => {}).then(() => { agreeing = false; });
+  return true;
 }
 const WAKE = 'Pulsa OK para volver a poner las fotos.';
 
@@ -1096,6 +1126,7 @@ function tick() {
 }
 tick();
 setInterval(tick, 5000);
+if (!mirror && window.Disk && window.Disk.resting && (JSON.parse(window.Disk.resting()) || {}).on) { rests = true; dark(true); }
 ask();
 </script>
 </body>
