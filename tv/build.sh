@@ -33,7 +33,7 @@ java -cp "$tools/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 24 --li
     --pg-conf rules.txt --pg-conf out/rules.txt --pg-conf out/kept.txt --output out out/jars/*.jar
 (cd out && zip -q raw.apk classes*.dex)
 "$tools/zipalign" -f 4 out/raw.apk out/aligned.apk
-[ -f key.jks ] || keytool -genkeypair -keystore key.jks -storepass facefinder -alias app \
-    -keyalg RSA -keysize 2048 -validity 20000 -dname "CN=Facefinder"
+# With another key, the televisions would refuse the new version
+[ -f key.jks ] || { echo "Put here the key.jks that signed the other versions" >&2; exit 1; }
 "$tools/apksigner" sign --ks key.jks --ks-pass pass:facefinder --out ../src/facefinder/static/fotos.apk out/aligned.apk
 "$tools/apksigner" verify ../src/facefinder/static/fotos.apk
