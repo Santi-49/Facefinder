@@ -1,0 +1,44 @@
+name: Television
+
+# Builds and signs the app of the television. Its result goes in src/facefinder/static/fotos.apk
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths: [tv/**, .github/workflows/tv.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+      - name: Bring the tools and the libraries
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;34.0.0" "platforms;android-34" > /dev/null
+          python3 tv/libraries.py "$RUNNER_TEMP/libraries"
+          cp src/facefinder/static/fotos.apk "$RUNNER_TEMP/before.apk"
+      - name: Build it and sign it
+        env:
+          TV_KEY: ${{ secrets.TV_KEY }}  # key.jks in base64
+        run: |
+          trap 'rm -f tv/key.jks' EXIT
+          if [ -n "$TV_KEY" ]; then printf %s "$TV_KEY" | base64 -di > tv/key.jks; fi
+          sh tv/build.sh "$ANDROID_HOME" "$RUNNER_TEMP/libraries"
+      - name: Check that the televisions will take it
+        run: |
+          signer() { "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$1" | grep "certificate SHA-256"; }
+          before="$(signer "$RUNNER_TEMP/before.apk")"
+          after="$(signer src/facefinder/static/fotos.apk)"
+          echo "$after"
+          [ -n "$after" ] && [ "$before" = "$after" ] || { echo "It is signed with another key" >&2; exit 1; }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: fotos
+          path: src/facefinder/static/fotos.apk
+          if-no-files-found: error
