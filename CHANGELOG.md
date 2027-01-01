@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.64.1](https://github.com/Santi-49/Facefinder/compare/v1.64.0...v1.64.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* OK alone does not put the photos again in a television with only the time ([71ee02a](https://github.com/Santi-49/Facefinder/commit/71ee02ab0319cd9170ea5db0d3b15dfac82d2c23))
+
+
+### Documentation
+
+* how to put the photos again with the remote ([1c395bf](https://github.com/Santi-49/Facefinder/commit/1c395bfcbc6f7da9278674642140d5883e2d95fa))
+
 ## [1.64.0](https://github.com/Santi-49/Facefinder/compare/v1.63.0...v1.64.0) (2027-01-01)
 
 
