@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.64.0](https://github.com/Santi-49/Facefinder/compare/v1.63.0...v1.64.0) (2027-01-01)
+
+
+### Features
+
+* the television only shows the time without the computer too ([dff8a72](https://github.com/Santi-49/Facefinder/commit/dff8a72bfaf609fb5ad16622677579c60fe09c7a))
+
+
+### Documentation
+
+* how the app of the television is signed ([d02fec8](https://github.com/Santi-49/Facefinder/commit/d02fec8308411c80bbf14a486b3e8b0569b458a4))
+
 ## [1.63.0](https://github.com/Santi-49/Facefinder/compare/v1.62.0...v1.63.0) (2027-01-01)
 
 
