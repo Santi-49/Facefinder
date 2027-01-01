@@ -45,5 +45,9 @@ update.
 | The app for the television | `python tv/libraries.py libs`, and `sh tv/build.sh path/to/android/sdk libs` |
 | Install that app without the interface | `uv run --no-sync faces tv 192.168.1.20`, and `--remove` to go back |
 
+A change in `tv/` needs a higher version in `tv/build.sh` and in `television.py`. When it is pushed to
+a branch, GitHub builds the app, signs it with the secret `TV_KEY` and leaves it there as
+`src/facefinder/static/fotos.apk`. Televisions only take an update with the same signature.
+
 Still to be tried with real devices: [a disk for the television](docs/disco.md), [the notice of Google
 Cast](docs/cast.md) and [several computers](docs/ordenadores.md).

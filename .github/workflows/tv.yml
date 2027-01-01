@@ -1,12 +1,12 @@
 name: Television
 
 # Builds and signs the app of the television, and leaves it in the branch: pull before going on.
-# GitHub does not test that commit by itself: open the pull request afterwards
+# GitHub does not test that commit by itself: the one that goes after it is tested
 on:
   workflow_dispatch:
   push:
     branches-ignore: [main]
-    paths: [tv/**, .github/workflows/tv.yml]
+    paths: [tv/**]
 
 permissions:
   contents: read
