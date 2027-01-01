@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.63.0](https://github.com/Santi-49/Facefinder/compare/v1.62.0...v1.63.0) (2027-01-01)
+
+
+### Features
+
+* a button lets the televisions in when Windows keeps them out ([1936d08](https://github.com/Santi-49/Facefinder/commit/1936d089eadf4ec203001e39bb30174d1771d2a9))
+* the photos of the guests can start over without forgetting the rest ([ca7dda4](https://github.com/Santi-49/Facefinder/commit/ca7dda414381257dbccf30124b72c915bf4a8eed))
+
+
+### Bug Fixes
+
+* a television finds the photos of whichever computer puts them there ([fcbdf67](https://github.com/Santi-49/Facefinder/commit/fcbdf67bcff9c683ff53ff783892e2f9a52ec856))
+* adding a television turns the screensaver on, so that it finds the computer ([7e99a3d](https://github.com/Santi-49/Facefinder/commit/7e99a3dd9e964afa4f033cef1f1b0576eab94b12))
+* it does not update by itself while guests are expected ([82c673b](https://github.com/Santi-49/Facefinder/commit/82c673bb481000a166df480f12268d8a41309a12))
+
 ## [1.62.0](https://github.com/Santi-49/Facefinder/compare/v1.61.0...v1.62.0) (2026-12-31)
 
 
