@@ -1418,10 +1418,17 @@ def test_guests_take_the_photos_kept_for_them(con, saver, tmp_path, monkeypatch)
     (tmp_path / "copy.jpg").write_bytes(b"small")
     (tmp_path / "original.jpg").write_bytes(b"large")
     saver._media.original = lambda photo: tmp_path / "original.jpg"
+
+    def is_large(path: Path) -> bool:
+        try:
+            return path.read_bytes() == b"large"
+        except PermissionError:  # Windows, at the very moment when it is being replaced
+            return False
+
     first, second = sorted(load_photos(con, saver.people()))[:2]
     saver.keep([first])
     end = time.monotonic() + 5
-    while saver.kept()[first].read_bytes() != b"large" and time.monotonic() < end:
+    while not is_large(saver.kept()[first]) and time.monotonic() < end:
         time.sleep(0.02)
     saver.settings.key = "secret"
     client = TestClient(network_app(saver, saver._media, TextSearch(Path())))
@@ -1441,7 +1448,7 @@ def test_guests_take_the_photos_kept_for_them(con, saver, tmp_path, monkeypatch)
     assert not saver.kept()
     saver.keep([first, second])
     end = time.monotonic() + 10
-    while any(p.read_bytes() != b"large" for p in saver.kept().values()):
+    while not all(map(is_large, saver.kept().values())):
         assert time.monotonic() < end
         time.sleep(0.02)
     path = saver.kept()[first]
@@ -3199,6 +3206,21 @@ def test_a_visit_counts_from_a_while_before(saver) -> None:
     saver.settings.guests, saver.settings.since = [1], now + 1800
     saver.settings.until = now + 7200
     assert saver.has_visit(3600) and not saver.has_visit()
+
+
+def test_it_does_not_update_by_itself_with_guests_nor_before_they_come(saver) -> None:
+    now = time.time()
+    assert not saver.is_wanted
+    saver.settings.guests, saver.settings.since = [1], now + 20 * 3600
+    saver.settings.until = now + 23 * 3600
+    assert saver.is_wanted  # they come tomorrow
+    saver.settings.since = now - 60
+    assert saver.is_wanted  # they are here
+    saver.settings.until = now - 1
+    assert not saver.is_wanted  # they have gone
+    saver.hear("a")
+    saver.watch(television="a")
+    assert saver.is_wanted
 
 
 def test_reads_dates_with_the_name_of_the_month():

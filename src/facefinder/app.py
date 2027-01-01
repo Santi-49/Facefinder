@@ -18,6 +18,7 @@ import time
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from functools import partial
 from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated, Literal
@@ -31,13 +32,13 @@ from nicegui.native import find_open_port
 from PIL import Image
 
 from . import (
-    awake,
     config,
     db,
     drives,
     externals,
     faraway,
     feasts,
+    firewall,
     guard,
     idle,
     journal,
@@ -85,6 +86,7 @@ from .settings import library_page, settings_page
 from .share import ShareError, Sharing
 from .shell import STATIC, Library, html, page
 from .television import (
+    NotArrivingError,
     NotPairedError,
     Television,
     TelevisionError,
@@ -573,12 +575,17 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
         try:
             if code:
                 Television(find_adb(config.CACHE_DIR), value.strip()).pair(code, port)
+            if not saver.settings.on:
+                network.set(True)  # or the television would find nobody here
+            since = time.time()
             set_up(con, config.CACHE_DIR, value.strip(), television_address(saver))
             televisions.remember(con, value.strip())
             televisions.note_let(con, value.strip())
             saver.was_let_in()
             saver.rest(value.strip(), False)
             take_back()
+            if not televisions.arrives(since, partial(saver.has_asked, value.strip())):
+                return explain_not_arriving()
         except NotPairedError as error:
             return {"problem": str(error), "pair": True}
         except TelevisionError as error:
@@ -603,6 +610,26 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
         finally:
             con.close()
         return television
+
+    def put_photos(ip: str) -> None:
+        """Have a television show the photos of this computer, wherever it looked for them."""
+        asked = partial(saver.has_asked, ip)
+        televisions.put_photos(connect(ip), television_address(saver), asked)
+
+    def explain_not_arriving() -> dict:
+        """Say what to do if a television does not get here, and if a permission may be missing."""
+        if firewall.may_ask():
+            hint = "Puede que Windows no la deje entrar."
+            return {"problem": f"{televisions.NOT_ARRIVING} {hint}", "allow": True}
+        hint = "Mira que los dos estén en el mismo wifi, y no en el de invitados."
+        return {"problem": f"{televisions.NOT_ARRIVING} {hint}"}
+
+    @app.post("/saver/tv/allow")
+    def allow_televisions() -> dict:
+        """Have Windows let the televisions in. It asks the user."""
+        if firewall.allow():
+            return {"problem": ""}
+        return {"problem": "Windows no ha dado el permiso. Cuando pregunte, pulsa «Sí»."}
 
     @app.post("/saver/tv/find")
     def search_television() -> list[dict]:
@@ -650,10 +677,12 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
             if ip in ready:
                 return {"problem": ""}
             try:
-                connect(ip).start()
+                put_photos(ip)
                 return {"problem": ""}
             except NotPairedError as error:
                 return {"problem": str(error), "pair": True}
+            except NotArrivingError:
+                return explain_not_arriving()
             except TelevisionError as error:
                 return {"problem": str(error)}
             except Exception:
@@ -684,7 +713,7 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
             if now:
                 saver.rest(ip, False)
                 take_back()
-                television.start()
+                put_photos(ip)
             return television.look()
         except TelevisionError as error:
             return {"problem": str(error)}
@@ -751,7 +780,9 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
             return ""  # it is open, only with the time
         take_back([ip])
         try:
-            connect(ip).start()
+            put_photos(ip)
+        except NotArrivingError as error:
+            return f"{error} En «Salvapantallas», pulsa «Poner en la tele» para arreglarlo."
         except TelevisionError as error:
             return str(error)
         except Exception:
@@ -1002,7 +1033,7 @@ def _launch(native: bool, hidden: bool) -> None:
         def update_alone() -> None:
             doing = bool(lib.doing())
             asked = lib.updater.at_end and bool(lib.updater.ready) and not doing
-            seen = lib.saver.is_watched or lib.saver.has_visit(awake.BEFORE)
+            seen = lib.saver.is_wanted
             if lib.updater.may_install(doing or seen) or asked:
                 log.info("It updates: %s", "as it was asked" if asked else "nobody is using it")
                 lib.updater.install(lib.leave, hidden=not lib.has_window())

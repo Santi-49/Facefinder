@@ -131,8 +131,15 @@ LOST = (
 )
 
 
+MISSING = "A esta tele le falta Facefinder. En «Dispositivos», «Teles», pulsa «Añadir tele»."
+
+
 class TelevisionError(Exception):
     """What went wrong, told to the user."""
+
+
+class NotArrivingError(TelevisionError):
+    """The television obeys, but it does not get to this computer."""
 
 
 class NotPairedError(TelevisionError):
@@ -262,9 +269,16 @@ class Television:
         text = self._shell(f"settings get {setting}")
         return int(text) if re.fullmatch(r"-?\d+", text) else None
 
-    def start(self) -> None:
-        """Start the screensaver now, without waiting."""
+    def start(self, address: str = "") -> None:
+        """Start the screensaver now, telling it before where the computer is, if it is given."""
         self._shell("input keyevent KEYCODE_WAKEUP")
+        if address:
+            told = self._shell(f"am start -W -n {APP}/.MainActivity --es address '{address}'")
+            if "Error" in told:
+                log.info("The television lacks the app: %s", told)
+                raise TelevisionError(MISSING)
+            if APP not in self.screensaver():
+                return  # the photos are already there, and its screensaver would cover them
         answer = self._shell("am start -n com.android.systemui/.Somnambulator")
         if "Error" in answer or "Exception" in answer:  # this television lacks it
             log.info("The app is opened instead of the screensaver: %s", answer)
