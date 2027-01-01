@@ -43,6 +43,7 @@ public final class Disk implements Remote.Screen {
     private static final String TAG = "Facefinder";
     private static final String LIST = "list.json";
     private static final String GUESTS = "guests.json";
+    private static final String RESTING = "resting";
     private static final String HOME_KEY = "home_key";
     private static final String GUEST_KEY = "guest_key";
     private static final String MARK = "facefinder.json";
@@ -291,6 +292,19 @@ public final class Disk implements Remote.Screen {
             Photos.preferences(context).edit().remove(GUEST_KEY).apply(); // the others see no more
         }
         now = new JSONObject(); // until the page shows one of theirs
+    }
+
+    /** Whether only the time is shown, and if it was said here while the computer was off, or null. */
+    @JavascriptInterface
+    public String resting() {
+        return Photos.preferences(context).getString(RESTING, "null");
+    }
+
+    /** Remember to show only the time, or the photos again, until somebody changes it. */
+    @JavascriptInterface
+    public void rest(boolean on, boolean here) {
+        String told = "{\"on\":" + on + ",\"here\":" + here + "}";
+        Photos.preferences(context).edit().putString(RESTING, told).apply();
     }
 
     /** What the computer tells the user about the disk. */

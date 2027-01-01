@@ -3,17 +3,17 @@
 <style>
 @font-face { font-family: "Familjen Grotesk"; src: url("familjen.woff2") format("woff2"); font-weight: 400 700; }
 * { box-sizing: border-box; } html, body { margin: 0; height: 100%; background: #141a17; color: #edf2ef; } [hidden] { display: none !important; }
-body, button { font: 500 17px/1.35 "Familjen Grotesk", system-ui, sans-serif; } button, a.btn { border: 0; color: inherit; background: #28302c; border-radius: 12px; min-height: 52px; padding: 0 20px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+body, button { font: 500 17px/1.35 "Familjen Grotesk", system-ui, sans-serif; } button, a.btn { border: 0; color: inherit; background: #28302c; border-radius: 999px; min-height: 48px; padding: 0 24px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
 main { max-width: 620px; margin: 0 auto; padding: 0 0 calc(24px + env(safe-area-inset-bottom)); } #media { display: grid; place-items: center; height: 56vh; background: #000; } #media img, #media video { max-width: 100%; max-height: 56vh; }
-#text { min-height: 3.6em; padding: 16px 20px 0; } #text b { display: block; font-size: 1.25em; font-weight: 600; } #text span { color: #a3b0a9; }
-.keys { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; padding: 12px 20px; } .keys button { min-height: 64px; } .keys svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.row { display: grid; gap: 10px; padding: 0 20px; } .main { background: #62d3a4; color: #10261c; font-weight: 600; } h1 { margin: 24px 20px 4px; font-size: 26px; font-weight: 600; } h2 { margin: 22px 20px 8px; font-size: 18px; font-weight: 600; } .mute { margin: 0 20px; color: #a3b0a9; }
-.faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px; padding: 0 14px; } .faces button { display: grid; justify-items: center; align-content: start; gap: 6px; padding: 6px 2px; background: none; font-size: 15px; } .faces img { width: 68px; height: 68px; object-fit: cover; border-radius: 30%; border: 3px solid transparent; padding: 2px; } .faces .on img { border-color: #62d3a4; } .faces .on { color: #62d3a4; }
-.foot { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; padding: 14px 20px calc(14px + env(safe-area-inset-bottom)); background: #141a17; } :focus-visible { outline: 3px solid #62d3a4; outline-offset: 2px; }
+#text { min-height: 3.6em; padding: 16px 16px 0; } #text b { display: block; font-size: 20px; font-weight: 600; } #text span { color: #a3b0a9; }
+.keys { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; padding: 12px 16px 24px; } .keys button { min-height: 64px; } .keys svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.row { display: grid; gap: 8px; padding: 0 16px; } .main { background: #62d3a4; color: #10261c; font-weight: 600; } h1 { margin: 24px 16px 4px; font-size: 28px; line-height: 1.2; letter-spacing: -.02em; font-weight: 600; } h2 { margin: 24px 16px 8px; font-size: 20px; font-weight: 600; } .mute { margin: 0 16px; color: #a3b0a9; }
+.faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; padding: 0 12px; } .faces button { display: grid; justify-items: center; align-content: start; gap: 4px; padding: 8px 4px; border-radius: 16px; background: none; font-size: 15px; } .faces img { width: 68px; height: 68px; object-fit: cover; border-radius: 30%; border: 3px solid transparent; padding: 2px; } .faces .on img { border-color: #62d3a4; } .faces .on { color: #62d3a4; }
+.foot { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 24px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: #141a17; } :focus-visible { outline: 3px solid #62d3a4; outline-offset: 2px; }
 </style></head><body>
 <main id="now"><div id="media"></div><div id="text" role="status"></div>
-<div class="keys"><button data-do="previous" aria-label="Anterior"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button data-do="toggle" aria-label="Pausa" id="stop"></button><button data-do="next" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
-<div class="row"><a class="btn" id="save" href="photo?guardar" download>Descargar esta foto</a><button id="open" hidden>Invitados</button></div></main>
+<div class="keys" id="keys"><button data-do="previous" aria-label="Anterior"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button data-do="toggle" aria-label="Pausa" id="stop"></button><button data-do="next" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
+<div class="row"><a class="btn" id="save" href="photo?guardar" download>Descargar esta foto</a><button id="open" hidden>Invitados</button><button id="rest" hidden>Solo el reloj</button></div></main>
 <main id="who" hidden><h1>¿Quién ha venido?</h1><p class="mute">Solo salen fotos de quien elijas, durante 8 horas.</p><div id="groups"></div>
 <div class="foot"><button id="none">Se han ido todos</button><button id="done" class="main">Ver las fotos</button></div></main>
 <script>
@@ -26,13 +26,17 @@ const say = (text) => { $('text').textContent = text; };
 function paint() {
   $('stop').innerHTML = state.paused ? PLAY : PAUSE;
   $('stop').setAttribute('aria-label', state.paused ? 'Seguir' : 'Pausa');
-  $('open').hidden = !(state.people || []).length;
+  $('keys').hidden = Boolean(state.rests);
+  $('rest').hidden = !state.people;  // it is only for those of the house
+  $('rest').textContent = state.rests ? 'Poner fotos' : 'Solo el reloj';
+  $('rest').className = state.rests ? 'main' : '';
+  $('open').hidden = Boolean(state.rests) || !(state.people || []).length;
   $('open').textContent = (state.guests || []).length ? 'Cambiar los invitados' : 'Invitados';
   $('save').hidden = !state.photo;
-  if (state.photo === shown) return;
-  shown = state.photo;
+  if ((state.photo || state.said) === shown) return;
+  shown = state.photo || state.said;
   $('media').textContent = '';
-  if (!shown) { say(state.said || ''); return; }
+  if (!state.photo) { say(state.said || ''); return; }
   const one = $('media').appendChild(document.createElement(state.video ? 'video' : 'img'));
   if (state.video) { one.muted = one.autoplay = one.playsInline = one.controls = true; }
   one.src = 'photo?' + state.photo;
@@ -56,6 +60,7 @@ async function look() {
 const ask = (asked) => fetch('do', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(asked) }).then(() => setTimeout(look, 350)).catch(() => say('La tele no contesta.'));
 
 document.querySelectorAll('[data-do]').forEach((one) => { one.onclick = () => ask({ what: one.dataset.do }); });
+$('rest').onclick = () => ask({ what: 'rest', on: !state.rests });
 $('open').onclick = () => {
   chosen = new Set(state.guests);
   const groups = {};

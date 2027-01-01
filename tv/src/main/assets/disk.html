@@ -28,13 +28,18 @@ body, button { font: 400 2vw/1.25 "Familjen Grotesk", sans-serif; } b, h1, h2 { 
 #who .face.on { color: #62d3a4; font-weight: 600; } .face.on img { border-color: #62d3a4; }
 /* From the sofa, where one is has to be clear: it is the only thing with a light background */
 #who .face:focus { background: #edf2ef; color: #18211d; } #who .face.on:focus { color: #08734f; } .face.on:focus img { border-color: #08734f; }
-#who .action { height: 4vw; margin: 0 .8vw; padding: 0 1.6vw; border-radius: 1.2vw; background: #343e39; font-size: 1.6vw; font-weight: 600; } #who .action:focus { background: #edf2ef; color: #18211d; }
+#who .action { height: 4vw; margin: 0 0 0 .8vw; padding: 0 1.2vw; border-radius: 2vw; background: #343e39; font-size: 1.6vw; font-weight: 600; } #who .action:focus { background: #edf2ef; color: #18211d; }
 .phone { position: fixed; left: 4.8vw; bottom: 3.2vw; box-sizing: border-box; width: 40vw; min-height: 14.4vw; padding: 1.6vw 1.6vw 1.6vw 14.4vw; border-radius: 1.6vw; background: rgba(20,26,23,.94); } .phone svg { position: absolute; left: 1.6vw; top: 1.6vw; width: 11.2vw; height: 11.2vw; border-radius: .8vw; background: #fff; shape-rendering: crispEdges; } .phone b { display: block; margin-bottom: .4vw; font-size: 2vw; } .phone span { color: #a3b0a9; }
 #said { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #a3b0a9; }
+#black { z-index: 5; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; opacity: 0; transition: opacity 2s; } #black.on { opacity: 1; }
+#hour { position: absolute; left: 4.8vw; bottom: 3.2vw; font-size: 4vw; font-weight: 600; color: #6f7a74; }
+#note { z-index: 6; position: absolute; top: 3.2vw; left: 50%; transform: translateX(-50%); padding: 1.2vw 2.4vw; border-radius: 1.6vw; background: rgba(20,26,23,.94); font-size: 1.6vw; white-space: nowrap; }
 </style>
 <div id="said" hidden>No hay fotos en el disco.</div>
 <div id="paused" hidden></div>
 <div id="who" hidden></div>
+<div id="black"><div id="hour"></div></div>
+<div id="note" hidden></div>
 <div id="help"><div><i>&#9650;</i>Invitados y móvil</div><div><i>&#9668;</i>Anterior</div><div><i>&#9658;</i>Siguiente</div><div><i>OK</i>Pausa</div><div><i>Atrás</i>Salir a la tele</div></div>
 <script>
 // What is seen with the computer off: the photos that it left in a disk. See disk.py
@@ -74,12 +79,16 @@ async function start() {
   // The last one who said it: the computer, or somebody here with the remote
   guests = await fetch('guests.json').then((answer) => answer.json()).catch(() => null);
   if (guests && (guests.until < Date.now() || !guests.names.length)) guests = null;
+  const told = window.Disk && window.Disk.resting ? JSON.parse(window.Disk.resting()) : null;
+  rests = Boolean(told && told.on);
+  $('black').classList.toggle('on', rests);
   choose();
 }
 
 function choose() {
   document.querySelectorAll('.slide').forEach((old) => old.remove());
   clearTimeout(timer);
+  if (rests) { order = []; $('said').hidden = true; tell(); return; }
   const photos = list.photos.filter(suits), there = {};
   photos.forEach((photo) => { there[photo.file] = photo; });
   $('said').hidden = photos.length > 0;
@@ -98,6 +107,33 @@ function choose() {
   at = 0;
   remember();
   show();
+}
+
+// Only the time, until somebody wants the photos again here or from any other device
+let rests = false;
+const WAKE = 'Pulsa OK para volver a poner las fotos.';
+function rest(on) {
+  rests = on;
+  paused = false;
+  $('paused').hidden = true;
+  if (window.Disk && window.Disk.rest) window.Disk.rest(on, true);  // the computer will know
+  document.body.classList.remove('helped');
+  $('black').classList.toggle('on', on);
+  if (on) note(WAKE, 8); else $('note').hidden = true;
+  choose();
+}
+let noting = 0;
+function note(text, seconds) {
+  $('note').textContent = text;
+  $('note').hidden = false;
+  clearTimeout(noting);
+  noting = setTimeout(() => { $('note').hidden = true; }, seconds * 1000);
+}
+function tick() {
+  const now = new Date(), minutes = now.getMinutes();
+  $('hour').textContent = now.getHours() + ':' + String(minutes).padStart(2, '0');
+  // It moves a little each minute, so as not to mark the screen
+  $('hour').style.transform = 'translate(' + minutes % 8 + 'vw, -' + minutes % 5 + 'vw)';
 }
 
 const remember = () => { if (!guests) keep('disk', { order, at }); };
@@ -132,6 +168,7 @@ function openWho() {
   const done = add(actions, 'button', 'Ver las fotos', 'action');
   done.onclick = () => { closeWho(); setGuests([...chosen]); choose(); };
   if (people.length) add(actions, 'button', 'Se han ido todos', 'action').onclick = () => { closeWho(); setGuests([]); choose(); };
+  add(actions, 'button', 'Solo el reloj', 'action').onclick = () => { closeWho(); rest(true); };
   Object.keys(groups).sort((a, b) => !a - !b).forEach((name) => {
     add(box, 'h2', name || 'Los demás');
     const row = add(box, 'div', '', 'row');
@@ -157,13 +194,15 @@ function tell(photo = null) {
   if (!window.Disk || !window.Disk.showing) return;
   const seen = new Set([].concat(...list.photos.map((one) => one.who || [])));
   window.Disk.showing(JSON.stringify({
-    photo: photo ? photo.file : '', source: photo ? where(photo) : '', video: Boolean(photo) && /mp4$/.test(photo.file), paused,
-    trip: photo && photo.trip, place: photo && photo.place, date: photo && photo.date, said: $('said').hidden ? '' : $('said').textContent,
+    photo: photo ? photo.file : '', source: photo ? where(photo) : '', video: Boolean(photo) && /mp4$/.test(photo.file), paused, rests,
+    trip: photo && photo.trip, place: photo && photo.place, date: photo && photo.date, said: rests ? 'La tele solo muestra el reloj.' : $('said').hidden ? '' : $('said').textContent,
     guests: guests ? guests.names : [], people: list.people.filter((person, i) => seen.has(i)),
   }));
 }
 window.asked = (text) => {
-  const { what, names } = JSON.parse(text);
+  const { what, names, on } = JSON.parse(text);
+  if (what === 'rest') { closeWho(); if (Boolean(on) !== rests) rest(Boolean(on)); return; }
+  if (rests && what !== 'guests') return;
   if (what === 'next' || what === 'previous') { closeWho(); window.media(what); } else if (what === 'toggle') window.media('toggle');
   else if (what === 'guests' && Array.isArray(names)) { closeWho(); setGuests(names.filter((name) => list.people.some((person) => person.name === name))); choose(); }
 };
@@ -241,6 +280,7 @@ function go(way) {
 }
 
 window.media = (button) => {
+  if (rests) { if (button === 'toggle' || button === 'play') rest(false); return; }
   if (button === 'next' || button === 'previous') { go(button === 'next' ? 1 : -1); return; }
   paused = button === 'toggle' ? !paused : button === 'pause';
   document.getElementById('paused').hidden = !paused;
@@ -257,6 +297,12 @@ function help() {
 }
 
 document.onkeydown = (event) => {
+  if (rests) {
+    if (event.key === 'Enter' && !event.repeat) rest(false);
+    else if (/^Arrow/.test(event.key)) note(WAKE, 5);
+    event.preventDefault();
+    return;
+  }
   if (!$('who').hidden) {
     if (/^Arrow/.test(event.key)) { walk(event.key); event.preventDefault(); }
     return;  // OK presses the button by itself
@@ -315,6 +361,8 @@ function drawCode(text) {
 }
 
 setInterval(() => { if (guests && guests.until < Date.now()) { guests = null; choose(); } }, 60000);
+tick();
+setInterval(tick, 5000);
 start();
 </script>
 </html>
