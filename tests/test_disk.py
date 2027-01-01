@@ -412,12 +412,19 @@ def test_what_was_squeezed_in_the_disk_is_copied_again(ready, monkeypatch):
 
 
 def test_the_program_knows_which_app_it_brings():
+    import struct
+    import zipfile
     from pathlib import Path
 
+    from facefinder import television
     from facefinder.television import VERSION
 
     build = (Path(__file__).parents[1] / "tv" / "build.sh").read_text("utf-8")
     assert f"--version-code {VERSION} " in build
+    # If not, the televisions would try to update again and again
+    app = Path(television.__file__).parent / "static" / "fotos.apk"
+    manifest = zipfile.ZipFile(app).read("AndroidManifest.xml")
+    assert struct.pack("<IHBBI", 0xFFFFFFFF, 8, 0, 16, VERSION) in manifest
 
 
 def test_what_is_only_for_this_computer_does_not_go_to_the_disk(ready, con):
