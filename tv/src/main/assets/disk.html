@@ -33,6 +33,9 @@ body, button { font: 400 2vw/1.25 "Familjen Grotesk", sans-serif; } b, h1, h2 { 
 #said { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #a3b0a9; }
 #black { z-index: 5; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; opacity: 0; transition: opacity 2s; } #black.on { opacity: 1; }
 #hour { position: absolute; left: 4.8vw; bottom: 3.2vw; font-size: 4vw; font-weight: 600; color: #6f7a74; }
+/* With only the time, the photos are put again in two steps: one button alone could be pressed by mistake */
+#wake { z-index: 6; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 3.2vw; border-radius: 1.6vw; background: #141a17; text-align: center; font-size: 1.6vw; white-space: nowrap; color: #a3b0a9; }
+#wake b { display: block; margin: 2.4vw 0; padding: 1.2vw 3.2vw; border-radius: 3.2vw; background: #edf2ef; color: #18211d; font-size: 2vw; }
 #note { z-index: 6; position: absolute; top: 3.2vw; left: 50%; transform: translateX(-50%); padding: 1.2vw 2.4vw; border-radius: 1.6vw; background: rgba(20,26,23,.94); font-size: 1.6vw; white-space: nowrap; }
 </style>
 <div id="said" hidden>No hay fotos en el disco.</div>
@@ -40,6 +43,7 @@ body, button { font: 400 2vw/1.25 "Familjen Grotesk", sans-serif; } b, h1, h2 { 
 <div id="who" hidden></div>
 <div id="black"><div id="hour"></div></div>
 <div id="note" hidden></div>
+<div id="wake" hidden>La tele solo muestra el reloj<b>Poner las fotos</b>OK para ponerlas, Atrás para dejar el reloj</div>
 <div id="help"><div><i>&#9650;</i>Invitados y móvil</div><div><i>&#9668;</i>Anterior</div><div><i>&#9658;</i>Siguiente</div><div><i>OK</i>Pausa</div><div><i>Atrás</i>Salir a la tele</div></div>
 <script>
 // What is seen with the computer off: the photos that it left in a disk. See disk.py
@@ -111,7 +115,19 @@ function choose() {
 
 // Only the time, until somebody wants the photos again here or from any other device
 let rests = false;
-const WAKE = 'Pulsa OK para volver a poner las fotos.';
+const WAKE = 'Para volver a poner las fotos, pulsa la flecha arriba.';
+let offering = 0;
+function offer(on) {
+  $('note').hidden = true;
+  $('wake').hidden = !on;
+  clearTimeout(offering);
+  if (on) offering = setTimeout(() => offer(false), 20000);
+}
+function keyResting(key) {
+  if (key === 'ArrowUp') offer(true);
+  else if ($('wake').hidden) note(WAKE, 5);
+  else if (key === 'Enter') { offer(false); rest(false); }
+}
 function rest(on) {
   rests = on;
   paused = false;
@@ -119,7 +135,8 @@ function rest(on) {
   if (window.Disk && window.Disk.rest) window.Disk.rest(on, true);  // the computer will know
   document.body.classList.remove('helped');
   $('black').classList.toggle('on', on);
-  if (on) note(WAKE, 8); else $('note').hidden = true;
+  offer(false);
+  if (on) note(WAKE, 8);
   choose();
 }
 let noting = 0;
@@ -208,7 +225,7 @@ window.asked = (text) => {
 };
 
 function closeWho() { $('who').hidden = true; document.body.classList.remove('asking'); }
-window.goBack = () => { const open = !$('who').hidden; if (open) { closeWho(); wait(); } return open; };
+window.goBack = () => { if (!$('wake').hidden) { offer(false); return true; } const open = !$('who').hidden; if (open) { closeWho(); wait(); } return open; };
 
 // To the nearest one in that direction
 function walk(key) {
@@ -280,7 +297,7 @@ function go(way) {
 }
 
 window.media = (button) => {
-  if (rests) { if (button === 'toggle' || button === 'play') rest(false); return; }
+  if (rests) { note(WAKE, 5); return; }
   if (button === 'next' || button === 'previous') { go(button === 'next' ? 1 : -1); return; }
   paused = button === 'toggle' ? !paused : button === 'pause';
   document.getElementById('paused').hidden = !paused;
@@ -298,8 +315,7 @@ function help() {
 
 document.onkeydown = (event) => {
   if (rests) {
-    if (event.key === 'Enter' && !event.repeat) rest(false);
-    else if (/^Arrow/.test(event.key)) note(WAKE, 5);
+    if (!event.repeat) keyResting(event.key);
     event.preventDefault();
     return;
   }
