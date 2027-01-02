@@ -15,18 +15,22 @@ import pytest
 from facefinder import db
 
 PAGES = [
-    "/", "/mapa", "/foto", "/personas", "/persona/1", "/viajes", "/procesar", "/biblioteca",
-    "/dispositivos", "/copia", "/disco", "/tutorial", "/como-funciona", "/ajustes",
+    "/", "/mapa", "/foto", "/personas", "/persona/1", "/viajes", "/viaje", "/procesar",
+    "/biblioteca", "/dispositivos", "/copia", "/disco", "/tutorial", "/como-funciona", "/ajustes",
     "/salvapantallas",
 ]  # fmt: skip
 OPEN = """
 import sys
+import time
 from pathlib import Path
-from facefinder import app, config, fetch, nearby, saver_web
+from facefinder import app, config, fetch, nearby, saver_web, trips_page
 home, port = Path(sys.argv[1]), int(sys.argv[2])
 config.DATA_DIR, config.CACHE_DIR = home, home / "cache"
 config.DB_PATH, config.MODELS_DIR = home / "faces.db", home / "models"
 fetch.Fetcher.start = lambda self: None  # nothing is downloaded
+def slowly(read):  # NiceGUI gives an error if a page takes 3 seconds to begin
+    return lambda lib: (time.sleep(4), read(lib))[1]
+trips_page._read, trips_page._read_all = slowly(trips_page._read), slowly(trips_page._read_all)
 app.PORT = saver_web.PORT = port + 1
 app.HOUSE_PORT = saver_web.HOUSE_PORT = port + 2
 run = app.ui.run
@@ -86,4 +90,4 @@ def test_each_page_opens(program, page):
 def test_all_the_pages_are_looked_at():
     text = Path("src/facefinder/app.py").read_text("utf-8")
     left = set(re.findall(r'@ui\.page\("([^"]+)"', text)) - set(PAGES)
-    assert left == {"/persona/{person}", "/viaje"}
+    assert left == {"/persona/{person}"}

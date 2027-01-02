@@ -65,6 +65,7 @@ from .disks import Disks
 from .drive_page import drive_page
 from .fetch import Fetcher
 from .folders import find_absent, find_moved, list_folders
+from .labels import Labels
 from .live import Live
 from .lookup import lookup_page
 from .media import Media
@@ -930,11 +931,11 @@ def _leave() -> None:
     end.start()
 
 
-def _find_trips(trips: Trips) -> None:
-    """Have the trips ready, so that nobody waits for them the first time."""
+def _find_trips(trips: Trips, labels: Labels) -> None:
+    """Have the trips and their labels ready, so that nobody waits for them the first time."""
     con = db.connect(config.DB_PATH)
     try:
-        trips.list(con)
+        labels.of(con, trips.list(con))
     finally:
         con.close()
 
@@ -1040,7 +1041,7 @@ def _launch(native: bool, hidden: bool) -> None:
 
         app.timer(5, update_alone)
     lib.trips.calm = True
-    threading.Thread(target=_find_trips, args=(lib.trips,), daemon=True).start()
+    threading.Thread(target=_find_trips, args=(lib.trips, lib.labels), daemon=True).start()
     saver = Saver(config.DB_PATH, media, lib.trips)
     lib.saver, saver.labels = saver, lib.labels
     work.give_way = lambda: saver.hungry
