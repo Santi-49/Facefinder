@@ -966,7 +966,9 @@ def list_copied(place: Path) -> list[tuple[bytes, str, int]]:
 def find_copied(con: sqlite3.Connection, place: Path) -> dict[int, Path]:
     """Return where each photo of this computer is in the copy that there is in a place.
 
-    They are told by their contents, so the original may be in a disk that is not connected.
+    They are told by their contents, so the original may be in a disk that is not connected, and if
+    not by their name. A photo may be known by what identifies it in another computer, where it has
+    other labels inside, and a video by only some pieces of it.
     """
     folder = find_copy(place)
     if not folder:
@@ -979,13 +981,18 @@ def find_copied(con: sqlite3.Connection, place: Path) -> dict[int, Path]:
         for path, entry in listed["files"].items()
         if entry[2] in photos and path not in listed["ignored"]
     }
-    if listed["outside"]:  # those that were already in the disk only have their name
-        for photo, root, path in con.execute(
-            "SELECT f.photo_id, d.path, f.path FROM files f JOIN folders d ON d.id = f.folder_id"
-        ):
-            name = listed["roots"].get(root)
-            if photo not in found and name and (there := listed["outside"].get(f"{name}/{path}")):
-                found[photo] = folder.parent / there
+    for photo, root, path, size, mtime in con.execute(
+        "SELECT f.photo_id, d.path, f.path, f.size, f.mtime"
+        " FROM files f JOIN folders d ON d.id = f.folder_id"
+    ):
+        if photo in found or not (name := listed["roots"].get(root)):
+            continue
+        target = f"{name}/{path}"
+        entry = listed["files"].get(target)
+        if entry and entry[:2] == [size, mtime] and target not in listed["ignored"]:
+            found[photo] = folder / PHOTOS / target
+        elif there := listed["outside"].get(target):
+            found[photo] = folder.parent / there
     return found
 
 
