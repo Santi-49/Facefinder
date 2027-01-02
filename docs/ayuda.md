@@ -64,6 +64,7 @@ ordenador: sigue donde lo dejó.
 | Que una foto no salga en la tele | «Fotos» o «Viajes»: apúntala con el ratón y pulsa la tecla T. O elige varias, «No sacar en la tele». Lleva un ojo tachado. Con T otra vez, vuelve a salir |
 | Recuperar una foto que quitaste de la tele | «Salvapantallas», «Quién y qué sale», «Más opciones», «Fotos que quitaste» |
 | Ver la tele o descargar fotos desde el móvil | «Salvapantallas», «Móviles y otras pantallas» |
+| Que los invitados busquen y descarguen sus fotos | «Salvapantallas», «Qué pueden buscar en el móvil», «Todas las suyas». Con el código «Segunda pantalla» pueden desde que los apuntas hasta una hora después de irse. Luego quedan las guardadas, hasta la mañana siguiente |
 | Ver lo que sale en la tele en una tableta u otra pantalla | «Salvapantallas», escanea el código «Segunda pantalla», debajo de «Desde el móvil» |
 | Que salgan solo fotos con personas, también paisajes, o todas | «Salvapantallas», «Qué sale». Se elige aparte para cuando hay invitados, y también en «Invitados» |
 | Que vuelvan a salir las fotos vistas hace poco | «Salvapantallas», «Cómo se ve», «Más opciones», «Recordar las vistas» |

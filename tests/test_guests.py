@@ -2,14 +2,18 @@
 
 import json
 import time
+from pathlib import Path
 
 import numpy as np
 import pytest
 from conftest import wait_for_photos
+from fastapi.testclient import TestClient
 from test_resume import wait
 
 from facefinder import db
 from facefinder.families import Family, list_families, save_family
+from facefinder.saver_web import network_app
+from facefinder.search import TextSearch
 
 
 @pytest.fixture
@@ -200,3 +204,40 @@ def test_a_visit_can_be_changed_while_they_are_here(saver, con, two):
     saver.show_people([])
     saver.watch()
     assert saver.settings.seconds == 60
+
+
+def test_what_can_be_searched_once_they_have_gone_and_before_others_come(saver, con, two):
+    ana, ben = two
+    eva = db.person_id(con, "Eva", create=True)
+    con.execute("UPDATE faces SET person_id = ? WHERE photo_id = ?", (eva, of(con, ben)[0]))
+    con.commit()
+    saver._media.get = lambda kind, item, hurry=False: None
+    saver.settings.key = "secret"
+    saver.change(all_photos=True)
+    client = TestClient(network_app(saver, saver._media, TextSearch(Path())))
+    kept = {of(con, ana)[0]: Path("a.jpg")}
+    saver.kept = lambda: kept
+
+    def look(key: str, way: str = "") -> tuple[list[str], list[int], int]:
+        found = client.get(f"/pantalla/{key}/fotos/find?ver={way}").json()
+        people = [person["id"] for person in found["people"]]
+        return found["ways"], people, sum(len(group["photos"]) for group in found["groups"])
+
+    saver.empty()
+    comes(saver, ben)
+    screen, link = saver.settings.screen_key, saver.settings.guest_key
+    assert saver.settings.visited
+    saver.show_people([])
+    assert look(screen)[:2] == look(link)[:2] == (["guardadas", "invitados"], [ben])
+    saver.settings.until -= 3601
+    saver._save()
+    for key in (screen, link):
+        assert look(key) == (["guardadas"], [ana], 1)  # all those kept, whoever is in them
+    now = time.time()
+    saver.expect_guests([eva], now + 600, now + 3600)
+    assert look(screen)[:2] == (["guardadas", "invitados"], [eva])
+    assert look(screen, "guardadas")[2] == 1
+    assert look(link) == (["guardadas"], [ana], 1)  # who has gone does not see who comes
+    saver.expect_guests([ben], now + 600, now + 3600)
+    assert look(screen)[1] == [ben] and look(link)[1] == [ana]
+    assert look(screen, "guardadas")[1:] == ([ana], 1)
