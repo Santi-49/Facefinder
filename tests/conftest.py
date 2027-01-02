@@ -47,6 +47,19 @@ class FakeEngine:
         return vectors, np.full(len(vectors), 20.0)
 
 
+class FakeJudge:
+    """Likes every face the same."""
+
+    def rate(self, image):
+        return 0.5
+
+
+@pytest.fixture(autouse=True)
+def judge(monkeypatch):
+    """No test downloads what tells whether somebody smiles."""
+    monkeypatch.setattr("facefinder.processing.Judge", lambda models: FakeJudge())
+
+
 @pytest.fixture
 def con(tmp_path):
     connection = db.connect(tmp_path / "faces.db")

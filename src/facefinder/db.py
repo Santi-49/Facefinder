@@ -109,6 +109,11 @@ CREATE TABLE IF NOT EXISTS faces (
     second REAL,                    -- in a video, when it is seen best
     seconds TEXT                    -- in a video, all the moments, as a JSON list
 );
+CREATE TABLE IF NOT EXISTS ratings (  -- how good a portrait a face is: see portraits.py
+    face_id INTEGER PRIMARY KEY REFERENCES faces(id) ON DELETE CASCADE,
+    cut REAL NOT NULL,              -- how much of it is beyond the edge of the photo, from 0 to 1
+    charm REAL NOT NULL             -- smiling, with the eyes open and sharp, from 0 to 1
+);
 CREATE TABLE IF NOT EXISTS looks (  -- what is seen, to find it with words
     photo_id INTEGER NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
     second REAL,                    -- in a video, when
@@ -549,10 +554,41 @@ def list_people(con: sqlite3.Connection) -> list[Person]:
 
 
 RECENT = 3  # years, counting back from the last photo of a person
+BEST = 40  # faces of each person among which the portrait is chosen
+IS_CUT = "COALESCE(r.cut, 0) > 0.03"  # a face that reaches the edge of its photo
+# The quality goes from about 18 to 26, so a smile can win, but not with a face that is not clear
+APPEAL = "COALESCE(f.quality, 0) + 8 * COALESCE(r.charm, 0)"
+# Every face of somebody with its place, from the best portrait to the worst
+RANKED = f"""WITH candidates AS (
+      SELECT f.id, f.person_id, f.w, f.score, {APPEAL} AS appeal, {IS_CUT} AS cut, p.year,
+             r.face_id IS NOT NULL AS rated, p.folder LIKE 'casa:%' AS away,
+             MAX(CASE WHEN f.w >= 90 AND NOT {IS_CUT} THEN p.year END)
+                 OVER (PARTITION BY f.person_id) AS last
+      FROM faces f JOIN house p ON p.id = f.photo_id LEFT JOIN ratings r ON r.face_id = f.id
+      WHERE f.person_id IS NOT NULL),
+    ranked AS (
+      SELECT id, person_id, rated, ROW_NUMBER() OVER (PARTITION BY person_id ORDER BY
+          away, w < 50, cut, w < 90, COALESCE(year, 0) <= last - {RECENT}, appeal DESC,
+          score DESC) AS place
+      FROM candidates)"""
+
+
+def unrated_faces(con: sqlite3.Connection) -> list[int]:
+    """Return the best faces of everyone that nobody has rated yet."""
+    rows = con.execute(f"{RANKED} SELECT id FROM ranked WHERE place <= ? AND NOT rated", (BEST,))
+    return [face for (face,) in rows]
+
+
+def save_ratings(con: sqlite3.Connection, ratings: Sequence[tuple[int, float, float]]) -> None:
+    """Save how much of each face is cut, and its charm."""
+    with con:
+        con.executemany(  # the face may have gone while it was being rated
+            "INSERT OR REPLACE INTO ratings SELECT id, ?2, ?3 FROM faces WHERE id = ?1", ratings
+        )
 
 
 def choose_covers(con: sqlite3.Connection) -> None:
-    """Give everyone a portrait: a clear one among their most recent faces.
+    """Give everyone a portrait: a whole face, clear and smiling, among their most recent ones.
 
     The one chosen by the user stays for as long as it is still theirs.
     """
@@ -563,19 +599,8 @@ def choose_covers(con: sqlite3.Connection) -> None:
         )
     # It looks at every face, so it is not done while nobody else can write
     best = con.execute(
-        """WITH candidates AS (
-             SELECT f.id, f.person_id, f.w, f.score, f.quality, p.year,
-                    p.folder LIKE 'casa:%' AS away,
-                    MAX(CASE WHEN f.w >= 90 THEN p.year END) OVER (PARTITION BY f.person_id)
-                        AS last
-             FROM faces f JOIN house p ON p.id = f.photo_id WHERE f.person_id IS NOT NULL),
-           best AS (
-             SELECT id, person_id, ROW_NUMBER() OVER (PARTITION BY person_id ORDER BY
-                 away, w < 90, COALESCE(year, 0) <= last - ?, quality DESC, score DESC) AS place
-             FROM candidates)
-           SELECT best.id, person_id FROM best JOIN people n ON n.id = person_id
-           WHERE place = 1 AND NOT cover_fixed AND cover_id IS NOT best.id""",
-        (RECENT,),
+        f"""{RANKED} SELECT ranked.id, person_id FROM ranked JOIN people n ON n.id = person_id
+            WHERE place = 1 AND NOT cover_fixed AND cover_id IS NOT ranked.id"""
     ).fetchall()
     if not best:
         return
@@ -590,11 +615,12 @@ def choose_covers(con: sqlite3.Connection) -> None:
 def portraits(con: sqlite3.Connection, person: int, limit: int) -> list[int]:
     """Return the clearest faces of a person, at most a few per year, the latest first."""
     rows = con.execute(
-        """SELECT id FROM (
+        f"""SELECT id FROM (
              SELECT f.id, p.year, ROW_NUMBER() OVER (
-                 PARTITION BY p.year ORDER BY p.folder LIKE 'casa:%', f.w < 90, f.quality DESC,
-                     f.score DESC) AS place
-             FROM faces f JOIN house p ON p.id = f.photo_id WHERE f.person_id = ?)
+                 PARTITION BY p.year ORDER BY p.folder LIKE 'casa:%', {IS_CUT}, f.w < 90,
+                     {APPEAL} DESC, f.score DESC) AS place
+             FROM faces f JOIN house p ON p.id = f.photo_id
+             LEFT JOIN ratings r ON r.face_id = f.id WHERE f.person_id = ?)
            WHERE place <= 6 ORDER BY year DESC, place LIMIT ?""",
         (person, limit),
     )
@@ -604,11 +630,12 @@ def portraits(con: sqlite3.Connection, person: int, limit: int) -> list[int]:
 def ages_of(con: sqlite3.Connection, person: int, limit: int = 4) -> list[int]:
     """Return a few clear faces of a person from different years, the latest first."""
     rows = con.execute(
-        """SELECT id, year, clear, ROW_NUMBER() OVER (
-               PARTITION BY year ORDER BY NOT clear, quality DESC, score DESC) AS place
-           FROM (SELECT f.id, COALESCE(p.year, 0) AS year, f.quality, f.score,
-                        f.w >= 60 AND COALESCE(f.score, 1) >= 0.6 AS clear
-                 FROM faces f JOIN house p ON p.id = f.photo_id WHERE f.person_id = ?)
+        f"""SELECT id, year, clear, ROW_NUMBER() OVER (
+               PARTITION BY year ORDER BY NOT clear, appeal DESC, score DESC) AS place
+           FROM (SELECT f.id, COALESCE(p.year, 0) AS year, {APPEAL} AS appeal, f.score,
+                        f.w >= 60 AND COALESCE(f.score, 1) >= 0.6 AND NOT {IS_CUT} AS clear
+                 FROM faces f JOIN house p ON p.id = f.photo_id
+                 LEFT JOIN ratings r ON r.face_id = f.id WHERE f.person_id = ?)
            ORDER BY NOT clear, place, year DESC""",
         (person,),
     ).fetchall()

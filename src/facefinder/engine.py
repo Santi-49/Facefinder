@@ -80,15 +80,13 @@ def _download_models(folder: Path) -> None:
         archive.unlink()
 
 
-class Engine:
-    """Finds the faces in a photo and turns them into comparable vectors."""
+class Detector:
+    """Finds the faces in a photo."""
 
     def __init__(self, models: Path) -> None:
-        download_models(models)
+        download(DETECTOR_URL, models / DETECTOR, DIGESTS[DETECTOR])
         self._detector_path = str(models / DETECTOR)
         self._local = threading.local()
-        sample = np.random.default_rng(0).uniform(-1, 1, (3, 112, 112)).astype(np.float32)
-        self.model = Model(models / RECOGNISER, {"None": 1}, sample)
 
     def detect(self, image: np.ndarray) -> list[Face]:
         """Detect the faces in a photo. Safe to call from several threads."""
@@ -112,6 +110,16 @@ class Engine:
             x, y, w, h = (int(round(float(v) / scale)) for v in row[:4])
             faces.append(Face((x, y, w, h), cv2.warpAffine(small, matrix, (112, 112))))
         return faces
+
+
+class Engine(Detector):
+    """Finds the faces in a photo and turns them into comparable vectors."""
+
+    def __init__(self, models: Path) -> None:
+        download_models(models)
+        super().__init__(models)
+        sample = np.random.default_rng(0).uniform(-1, 1, (3, 112, 112)).astype(np.float32)
+        self.model = Model(models / RECOGNISER, {"None": 1}, sample)
 
     def embed(self, crops: Iterable[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
         """Turn aligned crops into normalised vectors, one row per face, and their quality.

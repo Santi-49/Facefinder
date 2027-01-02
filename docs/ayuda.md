@@ -35,6 +35,7 @@ ordenador: sigue donde lo dejó.
 | Poner los grupos en otro orden | «Personas», botón de los tres puntos, «Ordenar los grupos» |
 | Cambiar a alguien de grupo | «Personas», ábrelo, botón de los tres puntos. O botón derecho en su cara |
 | Quitar caras que no son de alguien | «Personas», ábrelo y toca esas caras |
+| Cambiar la cara de portada de alguien | «Personas», ábrelo y toca su cara. Si no la cambias, el programa elige una reciente, entera y en la que salga bien |
 | Poner el cumpleaños de alguien | «Personas», ábrelo, «Añadir fecha de nacimiento» |
 | Recuperar a alguien oculto | «Personas», abajo, «Ver los ocultos» |
 | Copiar fotos a una carpeta, o verlas en el mapa | «Fotos», busca, botón de los tres puntos de los resultados |

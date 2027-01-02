@@ -488,6 +488,9 @@ def store_photo(
          name_place(*item.position) if item.position else None, mark, mark, photo),
     )  # fmt: skip
     con.execute("DELETE FROM looks WHERE photo_id = ?", (photo,))
+    con.execute(
+        "DELETE FROM ratings WHERE face_id IN (SELECT id FROM faces WHERE photo_id = ?)", (photo,)
+    )
     con.executemany(
         "INSERT INTO looks VALUES (?, ?, ?)",
         [(photo, second, to_blob(vector)) for second, vector in seen.looks],

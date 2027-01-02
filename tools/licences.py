@@ -10,6 +10,8 @@ Facefinder usa el trabajo de otras personas. Aquí están sus licencias.
 
 MODELOS, que se descargan la primera vez
 - YuNet, de OpenCV Zoo, encuentra las caras: licencia MIT.
+- MobileFaceNet de Progressive Teacher, de OpenCV Zoo, ve quién sonríe: licencia Apache 2.0.
+- OCEC, de Katsuya Hyodo, ve si los ojos están abiertos: licencia MIT.
 - SigLIP 2, de Google, describe lo que se ve: licencia Apache 2.0.
 - buffalo_l, de InsightFace, distingue a las personas: sus autores solo lo dejan usar para
   investigación, sin fines comerciales.

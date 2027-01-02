@@ -24,6 +24,7 @@ THUMB_SIDE = 320  # shortest side of a thumbnail
 FACE_SIDE = 200
 PREVIEW_SIDE = 2000  # longest side of an enlarged photo
 MARGIN = 0.35
+GREY = 128  # beyond the edge of the photo
 MOST_FILMS = 100  # copies of videos that the window cannot play
 
 
@@ -49,7 +50,7 @@ def face_crop(image: np.ndarray, box: tuple[int, int, int, int]) -> bytes:
     x, y, w, h = box
     side = max(2, int(max(w, h) * (1 + 2 * MARGIN)))
     left, top = x + w // 2 - side // 2, y + h // 2 - side // 2
-    square = np.full((side, side, 3), 128, np.uint8)
+    square = np.full((side, side, 3), GREY, np.uint8)
     y1, y2 = max(0, top), min(image.shape[0], top + side)
     x1, x2 = max(0, left), min(image.shape[1], left + side)
     if y2 > y1 and x2 > x1:

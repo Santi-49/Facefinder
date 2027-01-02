@@ -23,6 +23,7 @@ from .look import Looker
 from .media import Media
 from .model import explain
 from .people import apply_corrections
+from .portraits import Judge, rate_faces
 from .recall import recall
 from .share import Progress
 from .suggest import suggest
@@ -30,7 +31,7 @@ from .sync import is_on, name_faces
 
 log = logging.getLogger(__name__)
 
-METHOD = 4  # raised when the way to recognise the faces gets better, to do it again
+METHOD = 5  # raised when the way to recognise the faces gets better, to do it again
 AFTER = 20  # seconds from when the first page is seen until the faces are recognised
 MOST_REST = 2.0  # seconds, of each time that it leaves the computer to who uses it
 MOST_WAIT = 15  # seconds left to the screensaver between two batches
@@ -349,6 +350,10 @@ class Processor:
         group_unnamed(con, part(0.8, 0.95))
         part(0.95, 1)(0)
         suggest(con)
+        try:
+            rate_faces(con, self._media, lambda: Judge(self._models), self._stop, part(0.95, 1))
+        except OSError as error:  # without internet it is tried again the next time
+            log.warning("The portraits could not be rated: %s", error)
         db.choose_covers(con)
         self._remember(con, unrecognised=0, method=METHOD)
         self._recognised = time.monotonic()
