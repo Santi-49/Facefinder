@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.65.2](https://github.com/Santi-49/Facefinder/compare/v1.65.1...v1.65.2) (2027-01-02)
+
+
+### Bug Fixes
+
+* a backup with renamed photos does not stop at the first try ([250362b](https://github.com/Santi-49/Facefinder/commit/250362ba79f4725581cbb17c4ad01b3029a0fba4))
+* then and now leaves out the photos with nobody known ([368480b](https://github.com/Santi-49/Facefinder/commit/368480b3fec0c2193a460f6b181066da16e7c511))
+
 ## [1.65.1](https://github.com/Santi-49/Facefinder/compare/v1.65.0...v1.65.1) (2027-01-02)
 
 
