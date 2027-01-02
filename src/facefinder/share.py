@@ -373,6 +373,8 @@ class Sharing:
         self._disks_at: dict[str, tuple[float, str]] = {}  # which other computer has each one
         self._disks_shown: object = None
         self._stocked: dict[str, tuple[int, float]] = {}  # how many each one had, and when
+        self._chosen: dict[str, str] = {}  # what each one had chosen to share
+        self._gave: dict[str, tuple[str, str, float]] = {}  # the same of this one, told to each one
         self._waited = 0  # how many were pending the last time that nobody answered
         self.is_alone = False  # whether nobody answered the last time that it asked for that
 
@@ -864,6 +866,8 @@ class Sharing:
                     "stock": True,
                     # If it changes, there may be others to see, although there are as many
                     "shares": self._mark_shares(con, done),
+                    "chosen": self._mark_chosen(con),
+                    "hears_stock": True,
                     "meets": True,
                     "keeps": True,
                     "session": self._news.session + sync.identity(con),
@@ -1101,6 +1105,20 @@ class Sharing:
             finally:
                 con.close()
 
+        @router.post("/stock")
+        def hear_stock(
+            listed: Annotated[dict, Body(embed=True)], computer: str = Depends(check)
+        ) -> dict:
+            """Know what a computer that cannot be asked has now."""
+            con = self._open()
+            try:
+                self._take_stock(con, computer, self.pairs()[computer]["name"], listed)
+                return {}
+            except (KeyError, TypeError, ValueError):
+                raise HTTPException(400) from None
+            finally:
+                con.close()
+
         @router.post("/stocked")
         def give_stock(
             hashes: Annotated[list, Body(embed=True, max_length=stock.AT_ONCE)],
@@ -1292,6 +1310,12 @@ class Sharing:
             self._show_house(con, disk.id)
             whole = whole and not self.busy()
         self._disks_shown = mark if whole else None
+
+    def _mark_chosen(self, con: sqlite3.Connection) -> str:
+        """Return something that changes when the user shares other folders, or uses others."""
+        private, some = db.read_setting(con, sync.PRIVATE, []), db.read_setting(con, sync.SOME, {})
+        used = con.execute("SELECT id FROM folders WHERE active ORDER BY id").fetchall()
+        return sha256(repr((private, some, used)).encode()).hexdigest()[:16]
 
     def _mark_shares(self, con: sqlite3.Connection, done: int) -> str:
         some = [str(db.read_setting(con, name, usual)) for name, usual in
@@ -1854,6 +1878,43 @@ class Sharing:
             step(con)
         return brought
 
+    def _hide_unshared(self, con: sqlite3.Connection, computer: str, pair: dict) -> None:
+        """Stop seeing here what another one does not share any more.
+
+        It does not wait for its turn nor for the work of this computer, as what is new does.
+        """
+        chosen = pair.get("chosen")
+        if not chosen or chosen == self._chosen.get(computer) or not pair.get("stock"):
+            return
+        pair["listed"] = listed = self._ask(pair, "stock")
+        self._take_stock(con, computer, pair["name"], listed)
+        self._chosen[computer] = chosen
+        self._stocked.pop(computer, None)  # there may be new ones too
+
+    def _take_stock(self, con: sqlite3.Connection, computer: str, name: str, listed: dict) -> None:
+        """See here only what another one says that it has, of what is already known of it."""
+        theirs = {bytes.fromhex(one) for one in listed["photos"]}
+        if self.stock.exists and self.stock.held_by(computer).keys() != theirs:
+            self.keep_stock(con, computer, name, listed)
+            self._disks_shown = None  # some may be in a disk of the house too
+            self.show_disks(con)
+
+    def _give_stock(self, con: sqlite3.Connection, computer: str, pair: dict) -> None:
+        """Say what is shared now to a computer that cannot ask for it."""
+        if not pair.get("deaf") or not pair.get("hears_stock"):
+            return
+        done = con.execute(
+            "SELECT COUNT(DISTINCT photo_id) FROM files WHERE state = ?", (db.DONE,)
+        ).fetchone()[0]
+        chosen, shares = self._mark_chosen(con), self._mark_shares(con, done)
+        *before, at = self._gave.get(computer, ("", "", 0.0))
+        is_recent = time.monotonic() - at < STOCK_EVERY
+        if before == [chosen, shares] or before[0] == chosen and is_recent:
+            return
+        shared = stock.list_shared(con, self._private(con, computer)[0])
+        self._ask(pair, "stock", {"listed": self._tell_folders(con, computer, shared)})
+        self._gave[computer] = chosen, shares, time.monotonic()
+
     def _stock_up(self, con: sqlite3.Connection, computer: str, pair: dict) -> None:
         """Keep what another one has processed, for when its photos come here."""
         before, at = self._stocked.get(computer, (-1, 0.0))
@@ -1862,7 +1923,7 @@ class Sharing:
             return
         if at and time.monotonic() - at < STOCK_EVERY:
             return
-        listed = self._ask(pair, "stock")
+        listed = pair.pop("listed", None) or self._ask(pair, "stock")
         theirs = listed["photos"]
         here = [row[0].hex() for row in con.execute(
             "SELECT p.hash FROM photos p WHERE p.hash NOTNULL AND EXISTS ("
@@ -2148,6 +2209,7 @@ class Sharing:
                         continue
                     self._off.discard(computer)
                     self.said[computer] = "Al día"
+                    self._hide_unshared(con, computer, pair)
                     if list_pending(con) and self._has_news(con, computer, pair):
                         self.share()
                     else:
@@ -2161,6 +2223,8 @@ class Sharing:
                     self.said[computer] = FAR
                     continue
                 self._off.discard(computer)
+                self._hide_unshared(con, computer, pair)
+                self._give_stock(con, computer, pair)
                 if pair.get("meets"):
                     self._meets.add(computer)
                     told = self._ask(pair, "house", self._tell_house(computer))

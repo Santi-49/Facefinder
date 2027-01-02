@@ -76,6 +76,59 @@ def test_it_goes_when_it_is_not_there_any_more(house):  # noqa: F811
     assert db.all_photos(con) == [] and con.execute("SELECT COUNT(*) FROM faces").fetchone() == (0,)
 
 
+def test_what_is_not_shared_any_more_goes_at_once(house):  # noqa: F811
+    people.move(house.one.con, [face(house.one, "a.png")], "Ana")
+    go_without(house)
+    one, two, con = house.one.sharing, house.two.sharing, house.two.con
+    assert names(db.all_photos(con)) == {"a.png", "b.png"}
+    folder = list_folders(house.one.con)[0].id
+    two.busy = lambda: True  # it does not wait for the work of this one
+    one.share_with(folder, [])
+    two.round()
+    assert db.all_photos(con) == [] and two.list_held() == set()
+    one.round()
+    two.round()
+    # Nothing is lost where the photos are
+    assert names(db.all_photos(house.one.con)) == {"a.png", "b.png"}
+    assert house.who(house.one) == {("2012/a.png", "Ana")}
+    assert all(path.exists() for path in (house.one.folder / "2012").iterdir())
+    two.busy = lambda: False
+    one.share_with(folder, None)
+    two.round()
+    assert names(db.all_photos(con)) == {"a.png", "b.png"}
+    assert ("2012/a.png", "Ana") in house.who(house.two)
+
+
+def test_who_cannot_ask_is_told_what_is_not_shared_any_more(house):  # noqa: F811
+    """Windows lets the second computer call the first one, and not the other way round."""
+    assert house.bring() == 2
+    one, two = house.one.sharing, house.two.sharing
+    listed = two.tell_stock(house.two.con)
+
+    def ask(hashes):
+        found = [stock.list_files(house.two.con, digest) for digest in hashes]
+        return [share.pack(house.two.con, photo) | {"files": files} for photo, files in found]
+
+    with house.one.con as con:
+        con.execute("DELETE FROM files")
+        con.execute("DELETE FROM photos")
+    one.stock.fill([], listed["photos"], ask, lambda: True)
+    one.keep_stock(house.one.con, "two", "Portatil", listed)
+    assert names(db.all_photos(house.one.con)) == {"a.png", "b.png"}
+    one._deaf.add("two")
+    folder = list_folders(house.two.con)[0].id
+    two.share_with(folder, [])
+    two.round()
+    assert db.all_photos(house.one.con) == []
+    assert names(db.all_photos(house.two.con)) >= {"a.png", "b.png"}
+    house.asked.clear()
+    two.round()
+    assert "stock" not in house.asked  # it is told once
+    two.share_with(folder, None)
+    two.round()
+    assert names(db.all_photos(house.one.con)) == {"a.png", "b.png"}
+
+
 def test_the_user_may_not_want_it(house):  # noqa: F811
     with house.two.con as con:
         con.execute("INSERT INTO settings VALUES (?, 'false')", (share.HOUSE_PHOTOS,))

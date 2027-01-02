@@ -106,7 +106,7 @@ ordenador: sigue donde lo dejó.
 | Ver si la copia sigue bien, y arreglarla | «Dispositivos», los tres puntos del disco, «Revisar la copia» |
 | Copiar solo a alguien, unos años o un viaje | Búscalo en «Fotos» o ábrelo en «Viajes», botón de los tres puntos, «Copia de seguridad» |
 | Recuperar las fotos de una copia | En la primera pantalla, «Recuperar una copia de seguridad». O en «Dispositivos», los tres puntos de «Discos» |
-| Elegir con quién se comparte una carpeta | «Dispositivos», botón de los tres puntos de la carpeta, «Compartir»: toda la casa, algunos ordenadores o nadie |
+| Elegir con quién se comparte una carpeta | «Dispositivos», botón de los tres puntos de la carpeta, «Compartir»: toda la casa, algunos ordenadores o nadie. Si dejas de compartirla, sus fotos se quitan de los otros en cuanto los dos están encendidos con Facefinder abierto. Las originales no se tocan |
 | Compartirlo todo con otro ordenador | «Dispositivos», «Otros ordenadores», «Emparejar» |
 | Leer cómo funciona todo | «Ajustes», «Cómo funciona» |
 | Preguntar una duda a un asistente de IA | «Ajustes», «Copiar para un asistente», y pégalo allí |
