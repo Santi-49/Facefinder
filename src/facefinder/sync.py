@@ -1244,6 +1244,28 @@ def _look_alike(con: sqlite3.Connection, one: str, other: str) -> bool:
 # The faces that teach the other computers who somebody is
 
 
+def find_settled(con: sqlite3.Connection) -> tuple[set[int], set[int]]:
+    """Return the faces that another computer named, and the photos that are only in others."""
+    if not is_on(con):
+        return set(), set()  # nobody says whose they are, so it has to be seen here
+    away = {
+        photo
+        for (photo,) in con.execute(
+            "SELECT photo_id FROM files WHERE photo_id NOTNULL GROUP BY photo_id"
+            " HAVING MIN(state = ?)", (HOUSE,),
+        )
+    }  # fmt: skip
+    named = con.execute(
+        """SELECT f.id, f.photo_id FROM faces f JOIN photos p ON p.id = f.photo_id
+           CROSS JOIN sync_records r ON r.kind = 'face' AND r.key = LOWER(HEX(p.hash))
+                || ':' || f.x || ',' || f.y || ',' || f.w || ',' || f.h
+           WHERE p.hash NOTNULL AND p.duration IS NULL AND f.person_id NOTNULL
+             AND r.value != 'null' AND r.origin != ?""",
+        (_get(con, "sync_id", ""),),
+    )
+    return {face for face, photo in named if photo in away}, away
+
+
 def read_heard(con: sqlite3.Connection) -> list[tuple[int, bytes, int]]:
     """Return some faces that another computer recognised: person, embedding and year.
 
