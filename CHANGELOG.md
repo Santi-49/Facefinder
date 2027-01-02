@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.65.4](https://github.com/Santi-49/Facefinder/compare/v1.65.3...v1.65.4) (2027-01-02)
+
+
+### Bug Fixes
+
+* the faces that another computer named are not compared again ([#132](https://github.com/Santi-49/Facefinder/issues/132)) ([b483762](https://github.com/Santi-49/Facefinder/commit/b4837620fa79036473de230224e7547fa91bc778))
+
 ## [1.65.3](https://github.com/Santi-49/Facefinder/compare/v1.65.2...v1.65.3) (2027-01-02)
 
 
