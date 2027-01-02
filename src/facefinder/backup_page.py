@@ -13,6 +13,7 @@ from nicegui import run, ui
 from . import backup, choice, db, externals, folders, idle, remind, vault
 from .backup import BackupError
 from .choose_page import Chooser
+from .disk import follow_moves
 from .disk_page import list_disks
 from .drives import is_there
 from .pace import Pace, meter, write_size
@@ -204,7 +205,7 @@ class Copier:
         place = plan.folder.parent
         failed = backup.fill(
             plan, con, self._going, self.bring, self._tell,
-            lambda moves: disk.follow_moves(place, moves),
+            lambda moves: follow_moves(place, moves),
         )  # fmt: skip
         self.whole_disk = plan.folder.parent.is_mount()
         self._tell("Comprobando la copia")
