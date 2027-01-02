@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.66.0](https://github.com/Santi-49/Facefinder/compare/v1.65.4...v1.66.0) (2027-01-02)
+
+
+### Features
+
+* the televisions pass on the settings of the house among the computers ([#137](https://github.com/Santi-49/Facefinder/issues/137)) ([7924cd3](https://github.com/Santi-49/Facefinder/commit/7924cd31197c7673f550e8bd0604a6b6c39229d3))
+
+
+### Bug Fixes
+
+* the code for the guests is shown for twenty seconds ([#135](https://github.com/Santi-49/Facefinder/issues/135)) ([a007dfe](https://github.com/Santi-49/Facefinder/commit/a007dfe94e597781e4400dc51a5c627fe6e198d2))
+* the televisions of the house are the same in all the computers ([#134](https://github.com/Santi-49/Facefinder/issues/134)) ([0f71b08](https://github.com/Santi-49/Facefinder/commit/0f71b0803d7335b48123454680fb3c2078d9d5bd))
+
 ## [1.65.4](https://github.com/Santi-49/Facefinder/compare/v1.65.3...v1.65.4) (2027-01-02)
 
 
