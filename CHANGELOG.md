@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.66.1](https://github.com/Santi-49/Facefinder/compare/v1.66.0...v1.66.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* the television uses the photos of the backup also if another computer has them with other labels ([31ecd38](https://github.com/Santi-49/Facefinder/commit/31ecd380e5063f10cfc99d1f3744dcb9a0d72183))
+
+
+### Performance Improvements
+
+* the disk of the television is prepared several photos at once, and can be used from the beginning ([8356049](https://github.com/Santi-49/Facefinder/commit/8356049bd0a23459930cb617c283f25cea1bcfa2))
+
 ## [1.66.0](https://github.com/Santi-49/Facefinder/compare/v1.65.4...v1.66.0) (2027-01-02)
 
 
