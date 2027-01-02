@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.64.3](https://github.com/Santi-49/Facefinder/compare/v1.64.2...v1.64.3) (2027-01-02)
+
+
+### Bug Fixes
+
+* the menu of the groups does not go out below the window ([7080499](https://github.com/Santi-49/Facefinder/commit/70804997cb09acfe0112045895b915b54a593752))
+
 ## [1.64.2](https://github.com/Santi-49/Facefinder/compare/v1.64.1...v1.64.2) (2027-01-02)
 
 
