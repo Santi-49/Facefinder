@@ -10,12 +10,14 @@ import ctypes
 import hashlib
 import json
 import logging
+import os
 import re
 import shutil
 import sqlite3
 import sys
-from collections import Counter
+from collections import Counter, deque
 from collections.abc import Callable
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated
@@ -44,6 +46,8 @@ FILE = re.compile(r"photos/[0-9a-f]{2}/[0-9a-f]{24}\.(jpg|mp4)")  # as the list 
 HEAVY = 30_000_000  # bytes of a photo that would take long to open in a television
 FREE = 500_000_000  # bytes that are always left in the disk
 USUAL = {"jpg": 600_000, "mp4": 6_000_000}  # bytes of a copy, until some of them are made
+AT_ONCE = max(1, min(4, (os.cpu_count() or 1) // 2))  # copies, as each uses some processors
+GONE = "El disco se ha desconectado. Conéctalo y vuelve a empezar: sigue por donde iba."
 USED = "disk"  # in the settings, once there is a disk
 
 
@@ -260,28 +264,15 @@ def fill(
         _fit(plan)
         if not plan.wanted:
             raise DiskError("El disco está lleno. Haz sitio, o elige otro.")
-    failed = 0
-    con = db.join(saver.database)
+    con, begun = db.join(saver.database), False
     try:
         _begin(plan.folder)
+        begun = True
         _write_faces(plan.folder, saver, media)
-        for number, name in enumerate(plan.missing):
-            if number % 50 == 0 and shutil.disk_usage(plan.folder).free < FREE:
-                write_list(plan, saver)
-                raise DiskError("El disco se ha llenado. Lo copiado hasta ahora vale.")
-            try:
-                photo = plan.wanted[name]
-                spare = plan.copied.get(photo.id)
-                _copy(con, media, photo, _place(plan.folder, name), saver.disk_original, spare)
-            except Exception as error:  # a damaged video fails in many ways
-                if not _is_ours(plan.folder):
-                    raise DiskError(
-                        "El disco se ha desconectado. Conéctalo y vuelve a empezar: sigue por donde"
-                        " iba."
-                    ) from error
-                log.warning("Not copied to the disk: %s, %s", plan.wanted[name].id, error)
-                failed += 1
-            going(1)
+        write_list(plan, saver)  # what the disk already has can be seen from now on
+        # The videos go last, as they are what takes long
+        plan.missing.sort(key=lambda name: bool(plan.wanted[name].duration))
+        failed = _copy_all(plan, saver, media, going)
         write_list(plan, saver)
         with con:  # from now on, the television may ask for the new ones
             con.execute(
@@ -294,9 +285,49 @@ def fill(
         write_list(plan, saver)  # the television can already use what there is
         raise
     except OSError as error:
+        if begun and not _is_ours(plan.folder):
+            raise DiskError(GONE) from error
         raise DiskError(f"No se puede escribir en el disco: {error.strerror or error}") from error
     finally:
         con.close()
+    return failed
+
+
+def _copy_all(plan: Plan, saver: Saver, media: Media, going: Callable[[int], None]) -> int:
+    """Copy what is missing, some at once. Return how many could not be read."""
+
+    def copy(name: str) -> None:
+        photo = plan.wanted[name]
+        target, clip = _place(plan.folder, name), saver.clip_path(photo.id)
+        if photo.duration and _is_whole(clip) and not saver.can_reshape(photo.id, clip):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            _write(target, clip.read_bytes())  # it was already made to be seen from here
+            return
+        con = db.join(saver.database)  # one of its own, as each works in another thread
+        try:
+            _copy(con, media, photo, target, saver.disk_original, plan.copied.get(photo.id))
+        finally:
+            con.close()
+
+    failed, left = 0, deque(plan.missing)
+    copying: dict[Future, str] = {}
+    with ThreadPoolExecutor(AT_ONCE) as pool:
+        for number in range(len(plan.missing)):
+            if number % 50 == 0 and shutil.disk_usage(plan.folder).free < FREE:
+                wait(copying)
+                write_list(plan, saver)
+                raise DiskError("El disco se ha llenado. Lo copiado hasta ahora vale.")
+            while left and len(copying) < AT_ONCE:
+                name = left.popleft()
+                copying[pool.submit(copy, name)] = name
+            one = next(iter(wait(copying, return_when=FIRST_COMPLETED).done))
+            name = copying.pop(one)
+            if error := one.exception():  # a damaged video fails in many ways
+                if not _is_ours(plan.folder):
+                    raise DiskError(GONE) from error
+                log.warning("Not copied to the disk: %s, %s", plan.wanted[name].id, error)
+                failed += 1
+            going(1)
     return failed
 
 

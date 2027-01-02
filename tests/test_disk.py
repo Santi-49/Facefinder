@@ -51,8 +51,9 @@ def test_looking_writes_nothing_and_filling_only_in_its_folder(ready):
     assert not again.missing and not again.old
 
 
-def test_it_goes_on_after_being_cut(ready):
+def test_it_goes_on_after_being_cut(ready, monkeypatch):
     drive, saver, media = ready
+    monkeypatch.setattr(disk, "AT_ONCE", 1)
 
     def cut(done):
         raise KeyboardInterrupt
@@ -69,6 +70,31 @@ def test_it_goes_on_after_being_cut(ready):
     disk.fill(plan, saver, media)
     assert kept.stat().st_mtime_ns == moment and not list(folder.rglob("*.part"))
     assert not disk.look(drive, saver).missing
+
+
+def test_photos_go_before_videos_and_a_piece_that_was_made_is_used(ready, monkeypatch):
+    drive, saver, media = ready
+    monkeypatch.setattr(disk, "AT_ONCE", 1)
+    wanted = disk.list_wanted(saver)
+    first = next(iter(wanted))
+    video = "0" * 24 + ".mp4"
+    wanted = {video: replace(wanted.pop(first), duration=2.0)} | wanted
+    monkeypatch.setattr(disk, "list_wanted", lambda _: wanted)
+    monkeypatch.setattr(disk, "make_clip", lambda *_: pytest.fail("it is made again"))
+    clip = saver.clip_path(wanted[video].id)
+    clip.parent.mkdir(parents=True, exist_ok=True)
+    clip.write_bytes(b"a piece")
+    folder, seen = drive / disk.OURS, []
+
+    def going(_):
+        assert (folder / disk.LIST).exists()  # from the beginning
+        seen.append({path.suffix for path in folder.glob("photos/*/*")})
+
+    plan = disk.look(drive, saver)
+    assert plan.missing[0] == video
+    assert disk.fill(plan, saver, media, going) == 0
+    assert seen == [{".jpg"}, {".jpg", ".mp4"}]
+    assert next(folder.glob("photos/*/*.mp4")).read_bytes() == b"a piece"
 
 
 def test_what_is_not_wanted_any_more_goes_and_the_rest_stays(ready):
