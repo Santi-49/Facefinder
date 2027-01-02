@@ -61,6 +61,19 @@ def test_what_is_deleted_or_changed_stays_in_the_copy(con, index, photos, drive)
     assert not backup.look(con, drive).missing
 
 
+def test_a_photo_known_by_its_copy_in_another_computer_is_found(con, index, photos, drive):
+    index()
+    backup.fill(backup.look(con, drive), con)
+    before = backup.find_copied(con, drive)
+    assert before
+    with con:  # there it has other labels inside
+        con.execute("UPDATE photos SET hash = randomblob(32) WHERE hash NOTNULL")
+    assert backup.find_copied(con, drive) == before
+    with con:  # it was changed later here
+        con.execute("UPDATE files SET mtime = mtime + 9")
+    assert not backup.find_copied(con, drive)
+
+
 def test_a_photo_that_was_moved_is_not_copied_again(con, index, photos, drive):
     index()
     backup.fill(backup.look(con, drive), con)
