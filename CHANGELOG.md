@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.65.0](https://github.com/Santi-49/Facefinder/compare/v1.64.3...v1.65.0) (2027-01-02)
+
+
+### Features
+
+* the portrait of each person is a whole face where they look well ([4fdcf74](https://github.com/Santi-49/Facefinder/commit/4fdcf74e27e08a9dbce151f7827ecc22cc64c6b6))
+
 ## [1.64.3](https://github.com/Santi-49/Facefinder/compare/v1.64.2...v1.64.3) (2027-01-02)
 
 
