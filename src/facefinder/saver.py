@@ -860,7 +860,7 @@ class Chooser:
         groups: dict[frozenset[int], list[int]] = {}
         for item, photo in self.photos.items():
             wrong = alone and photo.extra or self._for_guests and not photo.who & self.guests
-            if photo.year and not wrong and self._can_come(item):
+            if photo.who and photo.year and not wrong and self._can_come(item):
                 groups.setdefault(photo.who, []).append(item)
         years = {who: [self.photos[i].year for i in items] for who, items in groups.items()}
         return {w: items for w, items in groups.items() if max(years[w]) - min(years[w]) >= APART}
