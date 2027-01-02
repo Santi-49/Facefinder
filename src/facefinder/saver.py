@@ -2227,7 +2227,8 @@ class Saver:
         return bytes.fromhex(self._saved("secret"))
 
     def _saved(self, key: str) -> str:
-        row = self._con.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+        with self._lock:  # the one that prepares the photos uses the same connection
+            row = self._con.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
         return row[0] if row else ""
 
     def _years(self) -> list[int]:
