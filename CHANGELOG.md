@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.66.2](https://github.com/Santi-49/Facefinder/compare/v1.66.1...v1.66.2) (2027-01-02)
+
+
+### Bug Fixes
+
+* an update is installed only once, and the installer closes the program first ([#140](https://github.com/Santi-49/Facefinder/issues/140)) ([6551925](https://github.com/Santi-49/Facefinder/commit/6551925dfd0e6e4a4c729dadf775d4d9ab6a73b3))
+
 ## [1.66.1](https://github.com/Santi-49/Facefinder/compare/v1.66.0...v1.66.1) (2027-01-02)
 
 
