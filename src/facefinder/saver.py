@@ -67,6 +67,7 @@ NEAR = 45  # days
 PLACE_EVERY = 3  # photos of people of a trip for each one of the place
 CROWD = 30  # photos still to come of the same days for which one more is seen each time
 VISIT = 8 * 3600  # seconds that the guests stay, until the user says when they leave
+AFTERWARDS = 3600  # seconds that the guests can still look for their photos once they have gone
 REST = 3 * 3600  # seconds until a photo may come back
 QUICKEST, SLOWEST = 15, 60  # seconds for each photo when it is automatic
 USUAL = 30  # the same, without guests
@@ -1280,14 +1281,16 @@ class Saver:
         with self._lock:
             alone = not self.settings.everything and set(people) == set(self.settings.family)
             usual = not people or alone
+            leaving = usual and self._guests()  # they are remembered, as they can look for a while
             if usual:
-                self.settings.until = 0
+                self.settings.until = time.time() if leaving else 0
                 self.settings.later = {}
             elif not self._guests():  # choosing again does not change when they leave
                 if not self._expected():
                     self.settings.until = time.time() + VISIT
                 self.settings.since = time.time()  # or they have come before their time
-            self.settings.guests = [] if usual else sorted({int(p) for p in people})
+            if not leaving:
+                self.settings.guests = [] if usual else sorted({int(p) for p in people})
             self._save()
             self._start_again()
 
@@ -1476,6 +1479,11 @@ class Saver:
         """Whether the guests who have the link have gone. What comes now is not for them."""
         return self.settings.visited and not self._guests()
 
+    @property
+    def has_others_coming(self) -> bool:
+        """Whether the guests who have the link have gone, and others are expected."""
+        return self.is_over and self._expected()
+
     def empty(self) -> None:
         """Forget the photos of the guests, and what they had scanned."""
         self._kept.empty()
@@ -1494,16 +1502,22 @@ class Saver:
         return self._kept.files()
 
     def kept_for_guests(self) -> dict[int, Path]:
-        """Return those that the guests can see: if some were chosen, only photos of them."""
+        """Return those that can be seen: only photos of the guests, until a while after they go."""
         kept = self.kept()
-        if not self.settings.guests:
+        if not self._latest():
             return kept
         theirs = self.who_is_in(kept)[0]
         return {photo: path for photo, path in kept.items() if theirs.get(photo)}
 
     def _takers(self) -> set[int]:
-        """Return the guests who do not live here, also once they have gone."""
-        return set(self.settings.guests) - set(self._home()) - set(self.settings.avoid)
+        """Return the guests who do not live here: also those to come, or who have just gone."""
+        guests = self.settings.guests if self._expected() else self._latest()
+        return set(guests) - set(self._home()) - set(self.settings.avoid)
+
+    def _latest(self) -> list[int]:
+        """Return the guests who are here, or who were a while ago."""
+        show = self.settings
+        return show.guests if show.since <= time.time() < show.until + AFTERWARDS else []
 
     def dates(self, photos: Iterable[int]) -> dict[int, str]:
         """Return when some photos were taken."""
@@ -1515,6 +1529,7 @@ class Saver:
     def takers(self) -> list[dict]:
         """Return who can look for all their photos: only the guests."""
         with self._lock:
+            self._follow()  # they may have been chosen in another computer
             takers = self._takers()
             return [p for p in self._people() if p["id"] in takers]
 
@@ -1557,7 +1572,7 @@ class Saver:
         marks = ",".join(str(int(photo)) for photo in photos)
         with self._lock:
             takers = self._takers()
-            every = not self.settings.guests
+            every = not self._latest()
             people = {p["id"]: p for p in self._people() if every or p["id"] in takers}
             rows = self._con.execute(
                 f"SELECT DISTINCT photo_id, person_id FROM faces WHERE photo_id IN ({marks})"

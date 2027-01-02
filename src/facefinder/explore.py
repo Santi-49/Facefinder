@@ -67,6 +67,7 @@ def explore(
     saver: Saver,
     media: Media,
     text: TextSearch,
+    takers: Callable[[str], list[dict]],
     may_control: Callable[..., bool],
     is_ours: Callable[[Request], bool],
     remember: Callable[[Response], None],
@@ -86,9 +87,13 @@ def explore(
 
     Everything = Annotated[bool, Depends(is_open)]
 
-    def allowed() -> set[int]:
+    Takers = Annotated[list[dict], Depends(takers)]
+
+    def allowed(guests: Takers) -> set[int]:
         """Return what can be seen without the PIN: those kept and, if the user lets it, theirs."""
-        return saved() | (theirs() if saver.settings.all_photos else set())
+        return saved() | (theirs() if saver.settings.all_photos and guests else set())
+
+    Allowed = Annotated[set[int], Depends(allowed)]
 
     def saved() -> set[int]:
         return set(saver.kept_for_guests())
@@ -102,8 +107,8 @@ def explore(
             remembered = key, {i for i, *_ in saver.photos_to_take(videos=True)}
         return remembered[1]
 
-    def check(item: int, everything: Everything) -> None:
-        if not everything and item not in allowed():
+    def check(item: int, everything: bool, some: set[int]) -> None:
+        if not everything and item not in some:
             raise HTTPException(404)
 
     @router.post("/open")
@@ -143,15 +148,15 @@ def explore(
         headers = {"Cache-Control": "no-store"}
         return HTMLResponse((STATIC / "explore.html").read_text("utf-8"), headers=headers)
 
-    def ways(unlocked: bool) -> list[str]:
+    def ways(unlocked: bool, guests: list[dict]) -> list[str]:
         """Return among which photos can be searched, with the PIN or without it."""
-        free = (saver.settings.all_photos or unlocked) and saver.takers()
+        free = (saver.settings.all_photos or unlocked) and guests
         return ["guardadas"] + ["invitados"] * bool(free) + ["todas"] * bool(saver.settings.pin)
 
     @router.get("/find")
-    def find(request: Request, unlocked: Everything) -> dict:
+    def find(request: Request, unlocked: Everything, guests: Takers) -> dict:
         way = request.query_params.get("ver", "")
-        possible = [one for one in ways(unlocked) if one != "todas" or unlocked]
+        possible = [one for one in ways(unlocked, guests) if one != "todas" or unlocked]
         if way not in possible:
             way = possible[-1]
         everything = way == "todas"
@@ -164,7 +169,7 @@ def explore(
             else:
                 known = [
                     db.Person(p["id"], p["name"], False, p["face"], born.get(p["id"]), 0)
-                    for p in (saver.takers() if way == "invitados" else saver.who_is_in(some)[1])
+                    for p in (guests if way == "invitados" else saver.who_is_in(some)[1])
                 ]
             library = Known(con, known)
             search, year = Search.read(library, request.query_params), None
@@ -216,7 +221,7 @@ def explore(
         return {
             "open": everything,
             "way": way,
-            "ways": ways(unlocked),
+            "ways": ways(unlocked, guests),
             "locked": not unlocked,
             "too_many": too_many,
             "people": [
@@ -251,8 +256,8 @@ def explore(
             raise HTTPException(403)
 
     @router.get("/queue")
-    def queue(everything: Everything, control: Control) -> dict:
-        waiting = [photo for photo in saver.asked() if everything or photo in allowed()]
+    def queue(everything: Everything, some: Allowed, control: Control) -> dict:
+        waiting = [photo for photo in saver.asked() if everything or photo in some]
         dates = saver.dates(waiting)
         return {
             "control": control,
@@ -260,24 +265,24 @@ def explore(
         }
 
     @router.post("/queue", dependencies=[Depends(check_control)])
-    def ask(value: Annotated[int, Body(embed=True)], everything: Everything) -> dict:
-        check(value, everything)
+    def ask(value: Annotated[int, Body(embed=True)], everything: Everything, some: Allowed) -> dict:
+        check(value, everything, some)
         try:
             saver.ask(value)
         except ValueError as error:
             raise HTTPException(409, str(error)) from None
-        return queue(everything, control=True)
+        return queue(everything, some, control=True)
 
     @router.delete("/queue/{item}", dependencies=[Depends(check_control)])
-    def unask(item: int, everything: Everything) -> dict:
-        check(item, everything)
+    def unask(item: int, everything: Everything, some: Allowed) -> dict:
+        check(item, everything, some)
         saver.unask(item)
-        return queue(everything, control=True)
+        return queue(everything, some, control=True)
 
     @router.get("/media/face/{person}")
-    def face(person: int, everything: Everything) -> FileResponse:
-        some = saver.takers() if saver.settings.all_photos else []
-        some += saver.who_is_in(saved())[1]
+    def face(person: int, everything: Everything, guests: Takers) -> FileResponse:
+        some = guests if saver.settings.all_photos else []
+        some = some + saver.who_is_in(saved())[1]
         cover = next((one["face"] for one in some if one["id"] == person), None)
         if cover is None and everything:
             with closing(db.join(saver.database)) as con:
@@ -289,8 +294,8 @@ def explore(
         return FileResponse(path)
 
     @router.get("/media/video/{item}")
-    def video(item: int, everything: Everything, copy: bool = False) -> FileResponse:
-        check(item, everything)
+    def video(item: int, everything: Everything, some: Allowed, copy: bool = False) -> FileResponse:
+        check(item, everything, some)
         with one_film:  # asked for twice, it is only copied once
             path = media.film(item, lambda _: True, copy)
         if not path:
@@ -303,18 +308,20 @@ def explore(
         yield media.get("preview", item)
 
     @router.get("/media/file/{item}")
-    def file(item: int, everything: Everything) -> FileResponse:
-        check(item, everything)
+    def file(item: int, everything: Everything, some: Allowed) -> FileResponse:
+        check(item, everything, some)
         path = next(filter(None, copies(item)), None)
         if not path:
             raise HTTPException(404)
         return FileResponse(path, filename=f"Foto {item}{path.suffix.lower()}")
 
     @router.post("/zip")
-    def choose(value: Annotated[list[int], Body(embed=True)], everything: Everything) -> str:
+    def choose(
+        value: Annotated[list[int], Body(embed=True)], everything: Everything, some: Allowed
+    ) -> str:
         """Keep which photos are wanted, as they do not fit in the address of a download."""
         for item in value:
-            check(item, everything)
+            check(item, everything, some)
         now = time.time()
         for old in [key for key, (until, _) in asked_for.items() if until < now]:
             del asked_for[old]
@@ -333,14 +340,14 @@ def explore(
 
     @router.get("/media/{kind}/{item}")
     def picture(
-        kind: Literal["thumb", "preview"], item: int, everything: Everything
+        kind: Literal["thumb", "preview"], item: int, everything: Everything, some: Allowed
     ) -> FileResponse:
-        check(item, everything)
+        check(item, everything, some)
         path = media.get(kind, item)
         if not path:
             raise HTTPException(404)
         # What only the PIN lets see does not stay in the browser
-        keep = "max-age=3600" if item in allowed() else "no-store"
+        keep = "max-age=3600" if item in some else "no-store"
         return FileResponse(path, headers={"Cache-Control": keep})
 
     return router

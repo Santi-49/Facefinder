@@ -246,6 +246,11 @@ def _screens(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
         ours = _is_ours(saver, request)
         return ours or (saver.settings.screens_control and not is_late(key))
 
+    def takers(key: str) -> list[dict]:
+        """Return whose photos can be searched. Who has gone does not see those of who comes."""
+        others = saver.has_others_coming and not is_same(key, saver.settings.screen_key)
+        return [] if others else saver.takers()
+
     router = APIRouter(prefix="/pantalla/{key}", dependencies=[Depends(door)])
 
     @router.get("/media/file/{item}", dependencies=[Depends(check)])
@@ -255,7 +260,7 @@ def _screens(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
 
     router.include_router(_pictures(saver, media), dependencies=[Depends(check)])
     ours = partial(_is_ours, saver), partial(_remember, saver)
-    router.include_router(explore(saver, media, text, may_control, *ours))
+    router.include_router(explore(saver, media, text, takers, may_control, *ours))
 
     @router.get("/")
     def screen() -> HTMLResponse:
@@ -265,7 +270,7 @@ def _screens(saver: Saver, media: Media, text: TextSearch) -> APIRouter:
     @router.get("/tv/state")
     def look(key: str, control: Annotated[bool, Depends(may_control)]) -> dict:
         page = (STATIC / "tv.html").stat().st_mtime
-        free = saver.settings.all_photos and saver.takers()
+        free = saver.settings.all_photos and takers(key)
         state = saver.watch(only_look=True) | {
             "page": page,
             "search": "open" if free else "locked" if saver.settings.pin else "",

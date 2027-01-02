@@ -1811,8 +1811,8 @@ def test_guests_see_those_kept_and_all_theirs_only_if_they_may(con, saver, tmp_p
     assert look("ver=guardadas")[2] == {both} and code(f"media/file/{other}") == 200
     for kind in ("file", "preview", "thumb"):
         assert code(f"media/{kind}/{alone}") == 404
-    saver.settings.until = 0  # they have gone, but the link goes on for a while
-    assert look()[1] == [ben]
+    saver.show_people([])  # they have gone, but the link goes on for a while
+    assert look() == ("invitados", [ben], theirs)
     families.save_family(con, "", families.Family("Los de casa", [ana, ben], home=True))
     assert look() == ("guardadas", [], set())  # those of the house are never shown
     families.save_family(con, "Los de casa", families.Family("Los de casa", [ana], home=True))
