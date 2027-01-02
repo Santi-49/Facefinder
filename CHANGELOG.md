@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.65.1](https://github.com/Santi-49/Facefinder/compare/v1.65.0...v1.65.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* the trips open at once, also when they have to be looked for ([0474155](https://github.com/Santi-49/Facefinder/commit/04741553164ddd7498ffd4e7d152a41119bfce1f))
+
 ## [1.65.0](https://github.com/Santi-49/Facefinder/compare/v1.64.3...v1.65.0) (2027-01-02)
 
 
