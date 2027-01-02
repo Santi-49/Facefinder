@@ -241,6 +241,9 @@ class Television:
     def connect(self, wait: float = WAIT) -> None:
         """Connect, waiting for the user to accept on the television."""
         if not answers(self._ip, DEBUG, 2):
+            # To look for its other port takes minutes, and with no network there is none
+            if not answers(self._ip, REMOTE, 3):
+                raise TelevisionError(LOST)
             self._connect_paired()
             return
         answer = self._run("connect", self._name, check=False)
