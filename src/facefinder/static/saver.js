@@ -34,14 +34,42 @@
   const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   const $ = (name) => root.querySelector(`[data-part="${name}"]`);
 
-  async function call(action, value) {
+  // What is changed here goes before what the computer says until it has it: it takes a while to
+  // answer, and it would take out what was chosen meanwhile
+  let changes = {}, sending = {}, settled = 0;
+  function take(answer, began) {
+    if (began < settled) return;  // it was told before the last change
+    state = { ...answer, ...sending, ...changes };
+  }
+
+  // All that is changed while the computer answers goes together afterwards
+  async function change(values) {
+    Object.assign(changes, values);
+    Object.assign(state, values);
+    draw();
+    if (Object.keys(sending).length) return;
+    while (Object.keys(changes).length) {
+      [sending, changes] = [changes, {}];
+      const { family, ...others } = sending;
+      if (Object.keys(others).length) await call('change', others, !family);
+      if (family) await call('family', family, true);
+    }
+  }
+
+  async function call(action, value, last) {
+    const began = performance.now();
     try {
       const answer = await fetch(`${api}/${action}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }),
       });
-      if (answer.ok) { state = await answer.json(); draw(); } else if (answer.status === 403) location.reload();
+      const told = answer.ok && await answer.json();
+      if (last) sending = {};
+      if (told) { take(told, began); settled = performance.now(); draw(); } else if (answer.status === 403) location.reload();
       else if (action === 'take') put('note', `<div class="bar note" role="status"><span>${safe((await answer.json()).detail)}.</span></div>`);
-    } catch { silent(); }
+    } catch {
+      if (last) sending = {};
+      silent();
+    }
   }
 
   let failed = 0;  // times in a row that the computer has not answered
@@ -172,8 +200,7 @@
   }
   const drawHomely = () => put('homely', state.people.map((p) => face(p, 'homely', homely)).join(''));
   function answerUsual(people) {
-    state.usual_asked = true;
-    call('change', { usual_asked: true }).then(() => people.length && call('family', people));
+    change({ usual_asked: true, ...(people.length && { family: people }) });
     $('first').firstChild.close();
   }
 
@@ -269,12 +296,14 @@
   async function applyPlan() {
     if (!plan.people.length) { plan.problem = 'Elige a alguien.'; drawPlan(); return; }
     const [since, until] = stay();
+    const began = performance.now();
     const answer = await fetch(`${api}/expect`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ value: { people: plan.people, since: plan.here ? 0 : since, until, later: plan.later } }),  // the clock of a phone may be other
     }).catch(() => ({}));
     if (!answer.ok) { plan.problem = 'No se ha podido. Revisa las horas.'; drawPlan(); return; }
-    state = await answer.json();
+    take(await answer.json(), began);
+    settled = performance.now();
     $('plan').firstChild.close();
   }
 
@@ -560,9 +589,7 @@
   function chooseTrip(key) {
     const all = journeys || [];  // they may not have been asked for yet
     all.forEach((one) => { one.on = Boolean(key) && one.on !== (one.key === key); });
-    state.trips = all.filter((one) => one.on).map((one) => one.key);
-    draw();
-    call('change', { trips: state.trips });
+    change({ trips: all.filter((one) => one.on).map((one) => one.key) });
   }
 
   function cast() {
@@ -713,11 +740,12 @@
   }
 
   async function setPin(value) {
+    const began = performance.now();
     const answer = await fetch(`${api}/pin`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }),
     });
     pinned = !answer.ok ? 'Tienen que ser entre 4 y 8 números.' : value ? 'PIN guardado.' : 'Ya no se pide PIN.';
-    if (answer.ok) { state = await answer.json(); if (state.pin) askNumber(); }
+    if (answer.ok) { take(await answer.json(), began); settled = performance.now(); if (state.pin) askNumber(); }
     document.activeElement.blur();
     draw();
   }
@@ -796,7 +824,7 @@
       drawHomely();
     }
     else if (action === 'usual-all') answerUsual([]);
-    else if (action === 'usual-none') call('family', []);
+    else if (action === 'usual-none') change({ family: [] });
     else if (action === 'begin') begin();
     else if (action === 'unkeep-all') {
       emptied = state.kept.slice();
@@ -809,10 +837,8 @@
     else if (action === 'usual-done') answerUsual(homely);
     else if (action === 'usual') {
       const id = Number(value);
-      state.family = state.family.includes(id) ? state.family.filter((other) => other !== id) : [...state.family, id];
+      change({ family: state.family.includes(id) ? state.family.filter((other) => other !== id) : [...state.family, id] });
       root.querySelector('[data-usual]').innerHTML = usualFaces();  // draw leaves it alone while writing
-      draw();
-      call('family', state.family);
     }
     else if (action === 'now') chooseTele();
     else if (action === 'allow') allow();
@@ -822,13 +848,11 @@
     else if (action === 'back') call('people', []);
     else if (action === 'year') {
       const picked = Number(value);
-      state.years = !picked ? [] : state.years.includes(picked) ? state.years.filter((y) => y !== picked) : [...state.years, picked];
-      draw();
-      call('change', { years: state.years });
-    } else if (action === 'option') call('change', { [value]: !state[value] });
+      change({ years: !picked ? [] : state.years.includes(picked) ? state.years.filter((y) => y !== picked) : [...state.years, picked] });
+    } else if (action === 'option') change({ [value]: !state[value] });
     else if (action === 'folder') {
       const id = Number(value);
-      call('change', { hidden: state.hidden.includes(id) ? state.hidden.filter((other) => other !== id) : [...state.hidden, id] });
+      change({ hidden: state.hidden.includes(id) ? state.hidden.filter((other) => other !== id) : [...state.hidden, id] });
     } else if (action === 'open') { open = open === value ? '' : value; draw(); if (open === 'trips') askJourneys(); if (open === 'tv') askTeles(); }
     else if (action === 'tag') { tag = tag === value ? '' : value; draw(); }
     else if (action === 'trip') chooseTrip(value);
@@ -837,12 +861,12 @@
     else if (action === 'cast-try') askCast('/try', '', 'Abriéndola en la tele…');
     else if (action === 'cast-off') askCast('', '', '');
     else if (action === 'fold') { unfolded = unfolded === value ? '' : value; draw(); }
-    else if (action === 'what') call('change', { everything: value === 'all', scenery: value !== 'people' });
-    else if (action === 'what-guests') call('change', { guest_scenery: value === 'places' });
-    else if (action === 'calm' || action === 'all_photos' || action === 'screens_control') call('change', { [action]: value === 'true' });
+    else if (action === 'what') change({ everything: value === 'all', scenery: value !== 'people' });
+    else if (action === 'what-guests') change({ guest_scenery: value === 'places' });
+    else if (action === 'calm' || action === 'all_photos' || action === 'screens_control') change({ [action]: value === 'true' });
     else if (action === 'pin') setPin(value === 'none' ? '' : root.querySelector('[data-pin]').value);
-    else if (action === 'seconds' || action === 'memory') call('change', { [action]: Number(value) });
-    else if (MORE[action]) call('change', { [action]: value !== '-1', ...(value !== '-1' && { [MORE[action]]: Number(value) }) });
+    else if (action === 'seconds' || action === 'memory') change({ [action]: Number(value) });
+    else if (MORE[action]) change({ [action]: value !== '-1', ...(value !== '-1' && { [MORE[action]]: Number(value) }) });
     else if (action === 'reject') { call('reject', Number(value)); tell(value); }
     else if (action === 'stop') call('stop');
     else if (action === 'forget') forget(Number(value));
@@ -893,7 +917,7 @@
     const { type, value, dataset } = event.target;
     if ('seconds' in dataset && value) {
       event.target.blur();
-      call('change', { seconds: Math.min(3600, Math.max(3, Math.round(Number(value)) || 3)) });
+      change({ seconds: Math.min(3600, Math.max(3, Math.round(Number(value)) || 3)) });
       return;
     }
     if (type === 'time' && value && plan) { plan[dataset.plan] = value; countPhotos(); }
@@ -901,9 +925,7 @@
 
   function avoid(id) {
     const never = !state.avoid.includes(id);
-    state.avoid = never ? [...state.avoid, id] : state.avoid.filter((other) => other !== id);
-    draw();
-    call('change', { avoid: state.avoid });
+    change({ avoid: never ? [...state.avoid, id] : state.avoid.filter((other) => other !== id) });
     const name = safe((state.people.find((p) => p.id === id) || {}).name);
     put('note', `<div class="bar note" role="status"><span>${never ? `No saldrá ninguna foto con ${name}.` : `${name} puede volver a salir.`}</span><button class="btn" data-do="avoid" data-value="${id}">Deshacer</button></div>`);
     clearTimeout(undo);
@@ -912,6 +934,7 @@
   async function refresh() {
     try {
       if (!document.hidden) {
+        const began = performance.now();
         const answer = await fetch(`${api}/state`).catch(() => null);
         if (answer && answer.status === 403) { location.reload(); return; }  // now there is a PIN to write
         if (!answer) failed += 1;
@@ -919,7 +942,7 @@
         if (!answer || !answer.ok) throw new Error('no answer');
         if (failed >= 3) put('note', '');
         failed = 0;
-        state = await answer.json();
+        take(await answer.json(), began);
         draw();
         const offered = new URLSearchParams(location.search).get('tele');  // from the notice that there is one
         if (home && offered) { history.replaceState(null, '', location.pathname); open = 'tv'; addTele(offered); }
