@@ -194,6 +194,8 @@ change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 [YuNet](https://github.com/opencv/opencv_zoo) ·
 [InsightFace](https://github.com/deepinsight/insightface) ·
+[Progressive Teacher](https://github.com/opencv/opencv_zoo) ·
+[OCEC](https://github.com/PINTO0309/OCEC) ·
 [SigLIP 2](https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX) ·
 [NiceGUI](https://nicegui.io) ·
 [Leaflet](https://leafletjs.com) ·
