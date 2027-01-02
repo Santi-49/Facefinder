@@ -400,6 +400,7 @@ body:has(.bar:not(.note)) .bar.note { bottom: calc(var(--space-5) + var(--tabs) 
   .row.end { flex-direction: column-reverse; align-items: stretch; } .row.end > .push { display: none; }
   .ask .days { flex-direction: column; }
 }
+.family-menu { max-height: 50vh !important; }  /* so that it always fits above or below the pointer */
 .more-menu, .family-menu { box-sizing: border-box; min-width: 232px; padding: var(--space-2) !important; border: 1px solid var(--line); border-radius: var(--round-3) !important; background: var(--bg) !important; color: var(--ink); box-shadow: var(--shadow) !important; }
 :is(.more-menu, .family-menu, .ask .family-lines) .btn { display: flex; justify-content: flex-start; width: 100%; padding-inline: var(--space-3); font-weight: 400; text-align: left; white-space: normal; } .more-menu .btn .label { justify-content: flex-start; }
 :is(.more-menu, .family-menu) p { max-width: 280px; padding: var(--space-2) var(--space-3); font: var(--support) "Familjen Grotesk", sans-serif; }
