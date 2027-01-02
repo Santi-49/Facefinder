@@ -73,6 +73,8 @@ CHOICES = (
     "guest_scenery", "all_photos", "screens_control", "usual_asked", "pin",
 )  # fmt: skip
 CHOSEN = ("family", "avoid")  # the same, with people
+# What changes when the guests come, and how it was, so that any computer does it and undoes it
+VISIT = ("later", "before_visit")
 TELEVISION = ("tv_ip", "cast_id", "house")  # in the settings of the program
 # The disk of the television, which is of all the house, and who is in it
 DISK = (
@@ -730,6 +732,11 @@ def _read_more(con: sqlite3.Connection) -> dict[tuple[str, str], object]:
             "until": saver.get("until", 0),
         }
     found |= {("saver", name): {"is": one} for name in TELEVISION if (one := _get(con, name, ""))}
+    visit = saver.get("later", {}), read_setting(con, "before_visit", {})
+    for name, kept in zip(VISIT, visit, strict=True):
+        kept = {key: value for key, value in kept.items() if key in CHOICES}
+        if kept or _record(con, "saver", name):  # nothing prepared here says nothing of the others
+            found["saver", name] = {"is": kept}
     if _get(con, "tv_ip", None) == "":  # it was taken out, and not only never set up
         found["saver", "tv_ip"] = {"is": ""}
     disk = {name: _get(con, name, "") for name in TEXTS}
@@ -828,6 +835,12 @@ def _show_more(con: sqlite3.Connection, here: dict[str, int], kinds: Iterable[st
                 saver[record.key] = [here[uid] for uid in value["people"] if uid in here]
             elif record.key in CHOICES:
                 saver[record.key] = value["is"]
+            elif record.key in VISIT:
+                kept = {key: one for key, one in value["is"].items() if key in CHOICES}
+                if record.key == "later":
+                    saver["later"] = kept
+                else:
+                    _set(con, record.key, json.dumps(kept))
         elif record.kind == "families":
             old = {f["name"]: f["people"] for f in now.get(("families", "all"), [])}
             private = find_private(con)[1]  # the others do not know them
