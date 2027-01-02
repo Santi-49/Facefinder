@@ -250,7 +250,7 @@ def test_the_corner_tells_all_that_goes_on(tmp_path):
     assert told == ["Sincronizando, faltan 30", "Enviando a Ana", "Disco de la tele, 25 %"]
 
 
-def test_the_corner_has_a_ring_for_each_kind_and_words_only_with_one():
+def test_the_corner_has_a_ring_with_words_for_each_kind():
     from facefinder.shell import Task, write_status
 
     idle = Task("process", "Todo al día", 1)
@@ -264,7 +264,7 @@ def test_the_corner_has_a_ring_for_each_kind_and_words_only_with_one():
     one = write_status([copy], idle)
     assert ">Copia, 50 %</span>" in one and "Faltan 2 horas" in one and "#copy" in one
     two = write_status([copy, sync, sync], idle)
-    assert two.count("<a ") == 2 and "</span><span>" not in two and "ring busy" in two
+    assert two.count("<a ") == 2 and two.count("</span><span>") == 2 and "ring busy" in two
     assert "<b>" not in two
 
 

@@ -355,7 +355,7 @@ def _describe_work(work: Processor, sharing: object = None) -> Task | None:
 
 
 def write_status(tasks: list[Task], idle: Task) -> str:
-    """Return the markup of the corner: a ring for each kind, with words if there is only one."""
+    """Return the markup of the corner: a ring for each kind, with what it does in words."""
     kinds = {kind: [task for task in tasks if task.kind == kind] for kind in KINDS}
     kinds = {kind: some for kind, some in kinds.items() if some} or {idle.kind: [idle]}
     rings = []
@@ -367,9 +367,8 @@ def write_status(tasks: list[Task], idle: Task) -> str:
             ring = f'<span class="ring" style="--done:{100 * share:.1f}"></span>'
         rings.append(
             f'<a href="/procesar#{kind}" class="status {kind}" data-tip="{tip}"'
-            f' aria-label="{tip}">{ring}'
-            + (f"<span>{escape(text)}</span>" if len(kinds) == 1 else "") + "</a>"
-        )  # fmt: skip
+            f' aria-label="{tip}">{ring}<span>{escape(text)}</span></a>'
+        )
     return "".join(rings)
 
 

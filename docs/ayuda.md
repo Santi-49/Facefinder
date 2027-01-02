@@ -79,7 +79,7 @@ ordenador: sigue donde lo dejó.
 | Que salgan en la tele unas fotos concretas | Elígelas, o abre una, y pulsa «Poner en la cola de la tele». Salen cuando les toca. «Vaciar la cola», en «Salvapantallas», lo quita |
 | Enseñar fotos en la tele mientras las miras | «En directo», arriba a la derecha en «Fotos», «Personas», «Viajes» y «Mapa». La foto que abres sale en la tele al momento, y no pasa sola. «Salir del directo» lo deja como estaba. Solo puede estar una persona a la vez |
 | Poner en la tele las fotos de este ordenador | «Salvapantallas», «Tomar el control». O «En qué tele», «Poner fotos». Sirve desde cualquier ordenador al que la tele haya dado permiso, aunque la preparara otro y esté apagado |
-| Saber qué está haciendo | Abajo en el menú hay una rueda por cada cosa: verde si procesa, azul si sincroniza y naranja si copia. Al señalarla dice qué hace, cuánto lleva y cuánto falta. Al pulsarla se abre «Actividad» |
+| Saber qué está haciendo | Abajo en el menú hay una rueda por cada cosa: verde si procesa, azul si sincroniza y naranja si copia. Al lado pone qué hace y cuánto lleva, y al señalarla, también cuánto falta. Al pulsarla se abre «Actividad» |
 | Saber qué hay en cada disco externo | «Dispositivos», «Discos». Salen los de toda la casa, y dónde está o se vio cada uno. En los tres puntos, «Cambiar el nombre»: cambia en todos los ordenadores |
 | Usar en este ordenador un disco de otro de casa | Conéctalo. No hay que configurar nada: salen sus fotos con los nombres puestos. Los dos ordenadores tienen que estar emparejados |
 | Quitar un disco que ya no tengo | «Dispositivos», los tres puntos del disco, «Ya no tengo este disco». Si lo conectas otra vez, vuelve |
