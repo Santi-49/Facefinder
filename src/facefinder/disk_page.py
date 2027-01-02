@@ -72,6 +72,11 @@ class Filler:
     def running(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
 
+    @property
+    def stopping(self) -> bool:
+        """Whether it is leaving what it was doing."""
+        return self.running and self._stop
+
     def start(self, path: Path, most: int, original: bool = False) -> None:
         """Copy what is missing in a disk."""
         if self.running:
@@ -105,6 +110,7 @@ class Filler:
     def _fill(self) -> None:
         try:
             plan = disk.look(self.disk, self._saver)
+            self._going(0)
             self.total = len(plan.wanted)
             self.done = self.total - len(plan.missing)
             failed = disk.fill(plan, self._saver, self._media, self._going, self._tell)

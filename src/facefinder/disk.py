@@ -15,6 +15,7 @@ import re
 import shutil
 import sqlite3
 import sys
+import threading
 from collections import Counter, deque
 from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
@@ -47,6 +48,7 @@ HEAVY = 30_000_000  # bytes of a photo that would take long to open in a televis
 FREE = 500_000_000  # bytes that are always left in the disk
 USUAL = {"jpg": 600_000, "mp4": 6_000_000}  # bytes of a copy, until some of them are made
 AT_ONCE = max(1, min(4, (os.cpu_count() or 1) // 2))  # copies, as each uses some processors
+LOOK_EVERY = 0.5  # seconds between two looks at whether the user wants to stop
 GONE = "El disco se ha desconectado. Conéctalo y vuelve a empezar: sigue por donde iba."
 USED = "disk"  # in the settings, once there is a disk
 
@@ -295,6 +297,7 @@ def fill(
 
 def _copy_all(plan: Plan, saver: Saver, media: Media, going: Callable[[int], None]) -> int:
     """Copy what is missing, some at once. Return how many could not be read."""
+    cut = threading.Event()
 
     def copy(name: str) -> None:
         photo = plan.wanted[name]
@@ -305,29 +308,36 @@ def _copy_all(plan: Plan, saver: Saver, media: Media, going: Callable[[int], Non
             return
         con = db.join(saver.database)  # one of its own, as each works in another thread
         try:
-            _copy(con, media, photo, target, saver.disk_original, plan.copied.get(photo.id))
+            spare = plan.copied.get(photo.id)
+            _copy(con, media, photo, target, saver.disk_original, spare, lambda: not cut.is_set())
         finally:
             con.close()
 
     failed, left = 0, deque(plan.missing)
     copying: dict[Future, str] = {}
     with ThreadPoolExecutor(AT_ONCE) as pool:
-        for number in range(len(plan.missing)):
-            if number % 50 == 0 and shutil.disk_usage(plan.folder).free < FREE:
-                wait(copying)
-                write_list(plan, saver)
-                raise DiskError("El disco se ha llenado. Lo copiado hasta ahora vale.")
-            while left and len(copying) < AT_ONCE:
-                name = left.popleft()
-                copying[pool.submit(copy, name)] = name
-            one = next(iter(wait(copying, return_when=FIRST_COMPLETED).done))
-            name = copying.pop(one)
-            if error := one.exception():  # a damaged video fails in many ways
-                if not _is_ours(plan.folder):
-                    raise DiskError(GONE) from error
-                log.warning("Not copied to the disk: %s, %s", plan.wanted[name].id, error)
-                failed += 1
-            going(1)
+        try:
+            for number in range(len(plan.missing)):
+                if number % 50 == 0 and shutil.disk_usage(plan.folder).free < FREE:
+                    wait(copying)
+                    write_list(plan, saver)
+                    raise DiskError("El disco se ha llenado. Lo copiado hasta ahora vale.")
+                while left and len(copying) < AT_ONCE:
+                    name = left.popleft()
+                    copying[pool.submit(copy, name)] = name
+                while not (done := wait(copying, LOOK_EVERY, FIRST_COMPLETED).done):
+                    going(0)  # a video takes long, and the user may want to stop
+                one = next(iter(done))
+                name = copying.pop(one)
+                if error := one.exception():  # a damaged video fails in many ways
+                    if not _is_ours(plan.folder):
+                        raise DiskError(GONE) from error
+                    log.warning("Not copied to the disk: %s, %s", plan.wanted[name].id, error)
+                    failed += 1
+                going(1)
+        except BaseException:
+            cut.set()  # the others leave what they are doing
+            raise
     return failed
 
 
@@ -622,10 +632,11 @@ def _copy(
     target: Path,
     original: bool = False,
     spare: Path | None = None,
+    goes_on: Callable[[], bool] = lambda: True,
 ) -> None:
     """Make a copy that any television can show, smaller unless all its quality is wanted.
 
-    If the original is not here, it is made from the one of a backup.
+    If the original is not here, it is made from the one of a backup. A video can be left halfway.
     """
     target.parent.mkdir(parents=True, exist_ok=True)
     made = media.path("preview", photo.id)
@@ -638,8 +649,10 @@ def _copy(
         raise ValueError("its disk is not connected")
     if photo.duration:
         partial = target.with_name(target.name + ".part")
-        make_clip(source, partial, *photo.clip)
-        partial.replace(target)
+        if make_clip(source, partial, *photo.clip, lambda second: goes_on()):
+            partial.replace(target)
+        else:
+            partial.unlink(missing_ok=True)
         return
     data = source.read_bytes()
     if original and data.startswith(b"\xff\xd8"):  # already a JPEG

@@ -82,10 +82,17 @@ def meter(name: str, one, in_bytes: bool = True, stop: str = "Parar") -> Callabl
             html(f"<b>{escape(name)}</b>")
             text = html("", "small").props("role=status")
             more = html("", "small")
-        button(stop, one.stop)
+        ends = button(stop, one.stop)
+        with ends:
+            leaving = html("Parando…", "span").classes("label")
+        words = ends.default_slot.children[0]
     bar = html("").classes("meter")
 
     def refresh() -> None:
+        stopping = one.stopping
+        words.set_visibility(not stopping)
+        leaving.set_visibility(stopping)
+        ends.props(add="disabled") if stopping else ends.props(remove="disabled")
         step, share = getattr(one, "step", ""), min(1, one.done / one.total) if one.total else 0
         if step:  # it is not known by the photos
             share = one.step_share

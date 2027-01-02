@@ -3,6 +3,7 @@
 import hashlib
 import json
 import shutil
+import threading
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -264,7 +265,7 @@ def test_the_disk_knows_who_can_be_a_guest_only_if_they_are_chosen(
     saver.change(family=[ben])
     (tmp_path / "copy.jpg").write_bytes(b"picture")
 
-    def write(con, media, photo, target, original, spare=None):
+    def write(con, media, photo, target, original, spare=None, *_):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(b"photo")
 
@@ -329,6 +330,33 @@ def test_only_what_fits_is_copied_and_it_says_how_many_are_left(ready, monkeypat
     filler.start(drive, 0)
     filler._thread.join()
     assert "1 foto" in filler.text and "No han cabido 1" in filler.text
+
+
+def test_a_long_video_is_left_halfway_when_the_user_stops(ready, monkeypatch):
+    drive, saver, media = ready
+    monkeypatch.setattr(disk, "AT_ONCE", 1)
+    wanted = {name: replace(p, duration=9.0) for name, p in disk.list_wanted(saver).items()}
+    monkeypatch.setattr(disk, "list_wanted", lambda _: wanted)
+    begun = threading.Event()
+
+    def endless(source, target, start, length, going):
+        target.write_bytes(b"half")
+        begun.set()
+        end = time.monotonic() + 20
+        while going(0) and time.monotonic() < end:
+            time.sleep(0.01)
+        return False
+
+    monkeypatch.setattr(disk, "make_clip", endless)
+    filler = Filler(saver, media)
+    filler.start(drive, 0)
+    assert begun.wait(10)
+    assert filler.running and not filler.stopping
+    filler.stop()
+    filler._thread.join(5)
+    assert not filler.running and filler.stopped and "Parado" in filler.text
+    folder = drive / disk.OURS
+    assert (folder / disk.LIST).exists() and not [p for p in folder.glob("photos/*/*")]
 
 
 def test_several_computers_fill_the_same_disk(ready):

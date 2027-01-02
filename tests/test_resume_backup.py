@@ -222,3 +222,18 @@ def test_the_names_can_be_stopped_and_leave_the_old_ones(house):
         backup._copy_names(house.con, house.drive / FOLDER, stop, lambda *some: told.append(some))
         stop(0)  # a small one ends before it is asked
     assert names.read_bytes()[:12] == before[:12] and told
+
+
+def test_what_was_stopped_at_the_very_end_does_not_begin_with_the_television(house, monkeypatch):
+    copier, begun = house.lib.copier, []
+    check = backup.check
+
+    def stopped(*some):
+        copier.stop()  # all is copied, and there is nothing left to cut
+        return check(*some)
+
+    monkeypatch.setattr(backup, "check", stopped)
+    copier.after = lambda: begun.append(1)
+    copier.copy(house.plan(), True)
+    copier._thread.join()
+    assert copier.text.startswith("Listo") and not begun
