@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.66.3](https://github.com/Santi-49/Facefinder/compare/v1.66.2...v1.66.3) (2027-01-02)
+
+
+### Bug Fixes
+
+* the photos that are not shared any more go from the other computers at once ([#141](https://github.com/Santi-49/Facefinder/issues/141)) ([afdb2f9](https://github.com/Santi-49/Facefinder/commit/afdb2f9f567cde2aa8f7fa9b5861b4a9363b8ca7))
+
 ## [1.66.2](https://github.com/Santi-49/Facefinder/compare/v1.66.1...v1.66.2) (2027-01-02)
 
 
