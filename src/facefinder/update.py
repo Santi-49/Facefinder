@@ -27,6 +27,9 @@ SOON = (15, 60, 300, 600)  # if it could not look, or it is not ready: each time
 PIECE = 2 << 20
 AT_ONCE = 8  # pieces
 TRIES = 4  # of each one
+CLOSING = 60  # seconds that the program may take to close. After that it is ended
+
+_leaving = threading.Event()  # closing takes a while, and only one thing may open at the end
 
 
 class ComingError(ValueError):
@@ -234,9 +237,14 @@ def restart(leave: Callable[[], None]) -> None:
 
 
 def _leave_and_start(leave: Callable[[], None], program: str, options: str) -> None:
+    if _leaving.is_set():  # two installers at once leave the program without some of its files
+        return
+    _leaving.set()
     program, options = (text.replace("'", "''") for text in (program, options))
     order = (
-        f"Wait-Process -Id {os.getpid()} -ErrorAction SilentlyContinue;"
+        "$ErrorActionPreference = 'SilentlyContinue';"
+        f" $open = Get-Process -Id {os.getpid()};"
+        f" if ($open) {{ $open | Wait-Process -Timeout {CLOSING}; $open | Stop-Process -Force }};"
         f" Start-Process '{program}' '{options}'"
     )
     subprocess.Popen(
