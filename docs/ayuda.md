@@ -64,10 +64,11 @@ ordenador: sigue donde lo dejó.
 | Que una foto no salga en la tele | «Fotos» o «Viajes»: apúntala con el ratón y pulsa la tecla T. O elige varias, «No sacar en la tele». Lleva un ojo tachado. Con T otra vez, vuelve a salir |
 | Recuperar una foto que quitaste de la tele | «Salvapantallas», «Quién y qué sale», «Más opciones», «Fotos que quitaste» |
 | Ver la tele o descargar fotos desde el móvil | «Salvapantallas», «Móviles y otras pantallas» |
+| Ver lo que sale en la tele en una tableta u otra pantalla | «Salvapantallas», escanea el código «Segunda pantalla», debajo de «Desde el móvil» |
 | Que salgan solo fotos con personas, también paisajes, o todas | «Salvapantallas», «Qué sale». Se elige aparte para cuando hay invitados, y también en «Invitados» |
 | Que vuelvan a salir las fotos vistas hace poco | «Salvapantallas», «Cómo se ve», «Más opciones», «Recordar las vistas» |
 | Que vuelvan a salir solo las fotos de los invitados | Mientras están: «Salvapantallas», «Volver a empezar», junto a sus nombres. Las demás siguen como vistas |
-| Poner, cambiar o quitar el PIN del móvil | «Salvapantallas», «La tele y los móviles», «PIN para el móvil». En una instalación nueva ya hay uno: sale junto al código, y cada móvil lo escribe una vez |
+| Poner, cambiar o quitar el PIN del móvil | «Salvapantallas», «La tele y los móviles», «PIN para el móvil». En una instalación nueva ya hay uno: está junto al código «Desde el móvil», oculto hasta que pulsas el ojo. Cada móvil lo escribe una vez |
 | Añadir, quitar o mover una carpeta | «Dispositivos» |
 | Ver las fotos de otro ordenador de casa | «Dispositivos», «Otros ordenadores» |
 | Que se abra al encender el ordenador | «Ajustes», al final del menú |
