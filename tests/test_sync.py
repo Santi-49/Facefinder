@@ -3,6 +3,7 @@
 import json
 import random
 import sqlite3
+import time
 from functools import partial
 from pathlib import Path
 
@@ -569,3 +570,47 @@ def test_the_usual_television_taken_out_goes_from_all_the_house(house):
     meet(one, other)
     meet(other, one)
     assert [televisions.list_known(c.con) for c in (one, other)] == [[], []]
+
+
+def test_what_is_prepared_for_a_visit_is_known_in_all_the_computers(house):
+    one, other = house(2)
+    read = db.read_setting
+
+    def write(computer, key, value):
+        with computer.con as con:
+            con.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (key, json.dumps(value)))
+
+    def later(computer):
+        return read(computer.con, "saver", {})["later"]
+
+    write(one, "saver", {"later": {"seconds": 15, "key": "mine"}})
+    write(other, "saver", {"later": {}})
+    meet(other, one)  # the one that has nothing prepared does not take it out
+    assert later(one)["seconds"] == 15 and later(other) == {"seconds": 15}  # and no keys
+    write(other, "saver", {"later": {}})  # they come, with the first computer off
+    write(other, "before_visit", {"seconds": [60, 15]})
+    meet(one, other)
+    assert later(one) == {} and read(one.con, "before_visit", {}) == {"seconds": [60, 15]}
+    write(one, "before_visit", {})  # and they go with the other one off
+    meet(one, other)
+    assert read(other.con, "before_visit", {"seconds": []}) == {}
+
+
+def test_the_computer_that_was_told_changes_the_settings_when_the_guests_come(house, saver):
+    one, _ = house(2)
+    with one.con as con:
+        con.execute(
+            "INSERT INTO settings VALUES ('saver', ?)", (json.dumps({"later": {"seconds": 15}}),)
+        )
+    sync.turn_on(saver._con)
+    sync.read_message(saver._con, sync.write_message(one.con))
+    ben = saver._con.execute("SELECT id FROM people WHERE name = 'Ben'").fetchone()[0]
+    now = time.time()
+    saver._follow()
+    assert saver.settings.later == {"seconds": 15} and saver.settings.seconds == 60
+    saver.settings.guests, saver.settings.since, saver.settings.until = [ben], now - 1, now + 3600
+    saver.watch()
+    assert saver.settings.seconds == 15
+    saver.show_people([])
+    saver.watch()
+    assert saver.settings.seconds == 60

@@ -66,6 +66,7 @@ from .drive_page import drive_page
 from .fetch import Fetcher
 from .folders import find_absent, find_moved, list_folders
 from .labels import Labels
+from .letters import Letters
 from .live import Live
 from .lookup import lookup_page
 from .media import Media
@@ -732,7 +733,11 @@ def build_saver(lib: Library, saver: Saver, network: Network) -> None:
                 saver.take()
 
     updates = televisions.Updates(
-        connect, saver.list_showing, local_address, lib.disks.saw_in_television
+        connect,
+        saver.list_showing,
+        local_address,
+        lib.disks.saw_in_television,
+        Letters(lib.sharing.pairs),
     )
 
     def look_for_old() -> None:

@@ -134,6 +134,9 @@ LOST = (
 MISSING = "A esta tele le falta Facefinder. En «Dispositivos», «Teles», pulsa «Añadir tele»."
 
 
+LETTERS = "/data/local/tmp/facefinder"  # where it lets the computers write, and no app read
+
+
 class TelevisionError(Exception):
     """What went wrong, told to the user."""
 
@@ -318,6 +321,18 @@ class Television:
         told = self._run("-s", self._name, "shell", f"cat /storage/*/{MARK}", check=False)
         found = re.search(r'"disk": "(disk-[0-9a-f]{12})"', told)
         return found[1] if found else ""
+
+    def read_letters(self, place: Path) -> list[Path]:
+        """Bring to a folder what the computers of the house left in it: see letters.py."""
+        self._run("-s", self._name, "pull", LETTERS, str(place), check=False)  # or there is none
+        return sorted(place.glob("*/*.bin"))
+
+    def leave_letter(self, path: Path) -> None:
+        """Leave something in it, whole or not at all, for the others."""
+        there = f"{LETTERS}/{path.name}"
+        self._shell(f"mkdir -p {LETTERS}")
+        self._run("-s", self._name, "push", str(path), f"{there}.part")
+        self._shell(f"mv -f {there}.part {there}")
 
     def is_showing(self) -> bool:
         """Tell whether what is seen now is the app, opened or as the screensaver."""
