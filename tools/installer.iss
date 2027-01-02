@@ -13,6 +13,8 @@ DefaultDirName={localappdata}\Programs\Facefinder
 DisableDirPage=auto
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
+; Two at once would delete what the other one is writing. The second one goes away
+SetupMutex=Facefinder-Setup
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 SetupIconFile=..\src\facefinder\static\facefinder.ico
@@ -49,3 +51,20 @@ Root: HKCU; Subkey: "Software\Classes\AppUserModelId\Facefinder"; ValueType: non
 
 [Run]
 Filename: "{app}\Facefinder.exe"; Parameters: "{param:OPENS|app}"; Description: "Abrir Facefinder"; Flags: nowait postinstall
+
+[Code]
+// Closes the program before anything is touched, also when it is only next to the clock: a file
+// in use would leave it half installed. taskkill returns 128 when there is none left
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Left, Code: Integer;
+begin
+  for Left := 40 downto 1 do
+  begin
+    if not Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Facefinder.exe', '', SW_HIDE,
+                ewWaitUntilTerminated, Code) or (Code = 128) then
+      Exit;
+    Sleep(250);
+  end;
+  Result := 'No se ha podido cerrar Facefinder. Reinicia el ordenador y vuelve a abrir este instalador.';
+end;

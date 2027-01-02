@@ -167,6 +167,9 @@ la tele sacando fotos ni con invitados, tampoco si están apuntados y aún no ha
 Mientras se descarga una versión nueva puedes pulsar «Actualizar al terminar». Si se corta la descarga,
 sigue por donde iba.
 
+El instalador cierra Facefinder él solo, también si está junto al reloj, y nunca hay dos instalando a la vez.
+Si una actualización deja el programa sin abrirse, instala encima la última versión: no se pierde nada.
+
 Al cerrar, abrir o actualizar el programa sigue la misma foto, también si estaba en pausa. Mientras no
 haya una tele puesta, las fotos esperan. Empiezan al conectarse la tele o al pulsar el botón de
 seguir en «Salvapantallas».
