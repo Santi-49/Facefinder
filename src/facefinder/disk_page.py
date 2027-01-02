@@ -27,6 +27,8 @@ from .shell import (
 
 log = logging.getLogger(__name__)
 
+LATELY = 600  # seconds that say how long is left, as a video may take as long as many photos
+
 REMOVABLE, FIXED = 2, 3  # what GetDriveTypeW calls them
 CLOUD = ("Google Drive", "OneDrive", "Dropbox", "iCloud")  # they are not really disks
 SOME = {"500": 500, "2.000": 2000, "Todas": 0}
@@ -60,7 +62,7 @@ class Filler:
         self._stop = False
         self.disk: Path | None = None
         self.done = self.total = 0
-        self.pace = Pace()
+        self.pace = Pace(recent=LATELY)
         self.step, self.step_share = "", 0.0  # what it does, if it is not to copy photos
         self.text = ""  # how it ended
         self.failed = self.stopped = False  # and whether it was because of a problem, or the user
@@ -76,7 +78,7 @@ class Filler:
             return
         self._saver.limit_disk(most, original)
         self.disk, self.done, self.total, self.text = path, 0, 0, ""
-        self.pace = Pace()
+        self.pace = Pace(recent=LATELY)
         self._stop = self.failed = self.stopped = False
         self.step = ""
         self._thread = threading.Thread(target=self._fill, daemon=True)

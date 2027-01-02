@@ -119,3 +119,14 @@ def test_how_long_is_left_goes_by_what_was_done_lately():
     assert "Queda menos de un minuto" in say(65e9, 66e9, pace)
     assert "Acabando" in say(66e9, 66e9, pace)
     assert "Calculando" in say(1e9, 66e9, Pace())
+
+
+def test_a_long_video_hardly_changes_how_long_is_left():
+    at = 0.0
+    pace = Pace(lambda: at, recent=600)
+    for done in range(60):
+        at = done * 10.0
+        pace.note(done)
+    before = pace.left(60, 120)
+    at += 110  # nothing ends meanwhile
+    assert pace.left(60, 120) < 1.3 * before

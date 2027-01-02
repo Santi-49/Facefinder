@@ -24,8 +24,8 @@ def write_size(size: float) -> str:
 class Pace:
     """Measures how quickly something goes, by what it has done lately."""
 
-    def __init__(self, now: Callable[[], float] = time.monotonic) -> None:
-        self._now = now
+    def __init__(self, now: Callable[[], float] = time.monotonic, recent: float = RECENT) -> None:
+        self._now, self._recent = now, recent
         self._steps: deque[tuple[float, float]] = deque()
 
     def note(self, done: float) -> None:
@@ -34,7 +34,7 @@ class Pace:
         if self._steps and now - self._steps[-1][0] < 1:
             return
         self._steps.append((now, done))
-        while now - self._steps[0][0] > RECENT:
+        while now - self._steps[0][0] > self._recent:
             self._steps.popleft()
 
     @property
