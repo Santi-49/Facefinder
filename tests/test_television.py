@@ -326,3 +326,14 @@ def test_a_television_has_asked_only_if_it_was_since_then(saver, monkeypatch):
     saver.hear(IP)
     assert saver.has_asked(IP, 999) and not saver.has_asked(IP, 1001)
     assert not saver.has_asked("192.168.1.99", 999)
+
+
+def test_a_television_with_no_network_is_not_looked_for_during_minutes(monkeypatch):
+    monkeypatch.setattr(television, "answers", lambda ip, port, wait=1: False)
+    asked = []
+    monkeypatch.setattr(
+        television.Television, "_run", lambda self, *args, **more: asked.append(args)
+    )
+    with pytest.raises(television.TelevisionError, match="No encuentro la tele"):
+        television.Television("adb", IP).connect()
+    assert not asked

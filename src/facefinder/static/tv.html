@@ -262,6 +262,11 @@ function watchOver() {
     heard = Date.now();
     if (window.Disk.open()) return;
   }
+  // The disk may have been connected after the computer went off
+  if (!mirror && !rests && $('black').classList.contains('on') && Date.now() - heard > 20000 && window.Disk && (!guests || window.Disk.guests)) {
+    heard = Date.now();
+    if (window.Disk.open()) return;
+  }
   if (own || Date.now() - heard < 6000 || Date.now() < due + 2000 || $('black').classList.contains('on')) return;
   // What was stopped stays, but not for hours: it would mark the screen
   if (!(paused ? Date.now() - heard > 600000 : !goAlone())) return;
