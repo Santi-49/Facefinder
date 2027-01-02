@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.66.6](https://github.com/Santi-49/Facefinder/compare/v1.66.5...v1.66.6) (2027-01-02)
+
+
+### Bug Fixes
+
+* the television finds its disk although it is connected later ([#149](https://github.com/Santi-49/Facefinder/issues/149)) ([a1cb542](https://github.com/Santi-49/Facefinder/commit/a1cb542960d4d52cef238a5b55ebe39b407f8283))
+
 ## [1.66.5](https://github.com/Santi-49/Facefinder/compare/v1.66.4...v1.66.5) (2027-01-02)
 
 
