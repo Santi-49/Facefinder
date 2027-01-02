@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.65.3](https://github.com/Santi-49/Facefinder/compare/v1.65.2...v1.65.3) (2027-01-02)
+
+
+### Bug Fixes
+
+* the guests look for their photos until an hour after they go, and from when they are expected ([#130](https://github.com/Santi-49/Facefinder/issues/130)) ([d4b9069](https://github.com/Santi-49/Facefinder/commit/d4b9069576d9f45c333b22b7f1676038a98c2776))
+
 ## [1.65.2](https://github.com/Santi-49/Facefinder/compare/v1.65.1...v1.65.2) (2027-01-02)
 
 
