@@ -14,6 +14,7 @@ from collections.abc import Callable, Container
 from concurrent.futures import ThreadPoolExecutor
 
 from .db import read_setting
+from .letters import Letters
 from .television import (
     DEBUG,
     REMOTE,
@@ -296,8 +297,10 @@ class Updates:
     def __init__(
         self, connect: Callable[[str], Television], showing: Callable[[], Container[str]] = tuple,
         address: Callable[[], str] = str, saw: Callable[[str, str], None] = lambda ip, disk: None,
+        letters: Letters | None = None,
     ) -> None:  # fmt: skip
         self._connect, self._showing = connect, showing  # those that show the photos from here
+        self._letters = letters  # what the computers tell each other through them
         self._saw = saw  # which disk each one has: see disks.py
         self._address, self._searched = address, -AGAIN  # of this computer, to look around
         self._asked: dict[str, float] = {}  # those that are on, and when
@@ -309,6 +312,7 @@ class Updates:
             if not is_there(ip):
                 self._asked.pop(ip, None)  # as soon as it is on again
                 continue
+            self._pass_on(con, ip)
             now = time.monotonic()
             if now - self._asked.get(ip, -AGAIN) < AGAIN:
                 continue
@@ -331,6 +335,16 @@ class Updates:
             if ids.get(identity, ip) != ip:
                 log.info("A television is now in another address")
                 _note(con, ip, identity, name)
+
+    def _pass_on(self, con: sqlite3.Connection, ip: str) -> None:
+        """Take what the other computers left in a television, and leave what is known here."""
+        if not self._letters or not self._letters.is_due(con, ip):
+            return
+        try:
+            if self._letters.exchange(con, ip, self._connect(ip)):
+                log.info("A television brought what another computer decided")
+        except Exception as error:  # it is tried again later
+            log.info("A television did not pass on the settings: %s", error)
 
     def _update(self, ip: str) -> None:
         television = self._connect(ip)

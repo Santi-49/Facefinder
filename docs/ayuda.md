@@ -140,6 +140,10 @@ Todas las teles están en «Dispositivos», «Teles». Ahí se añaden, se les c
 cuándo se encienden y se apagan, en sus tres puntos. Las fotos se ponen desde «Salvapantallas», «En qué
 tele», en una o en todas. En todas salen las mismas a la vez. La lista es la misma en los ordenadores de la casa.
 
+Los ordenadores emparejados también se dejan en la tele los ajustes de la casa: las teles, los invitados, los
+grupos, los viajes y los nombres. Así los tienen aunque nunca estén encendidos a la vez. Van cifrados y no llevan
+fotos ni caras. Cada ordenador tiene que tener permiso en esa tele.
+
 Las que ya has usado se encuentran solas, aunque el router les cambie la dirección. Su aplicación se
 actualiza sola al encenderlas, desde un ordenador que ya tenga permiso en esa tele: el que la preparó, o
 uno que aceptaste con el mando.

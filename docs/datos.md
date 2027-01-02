@@ -48,6 +48,8 @@ Son datos que nadie decide. Se copian tal cual, y el más nuevo sustituye al ant
 - **Por el wifi:** al abrir el programa, dos ordenadores se cuentan todas las fichas una vez. Desde
   entonces solo se mandan las nuevas: cambiar un nombre ocupa menos de 1 KB.
 - **En un disco:** la carpeta oculta `.facefinder` lleva lo mismo, cifrado. Está en [los discos de casa](disco.md).
+- **En la tele:** cada ordenador con permiso deja un archivo pequeño, cifrado, con lo decidido para la casa. Sin
+  fotos ni caras.
 - **Lo privado:** las fichas de las carpetas que no compartes no salen.
 
 ## Dónde está en el ordenador

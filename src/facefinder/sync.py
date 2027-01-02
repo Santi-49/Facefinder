@@ -60,6 +60,7 @@ MORE = (
     "disk_name",
 )  # what is not about one person or face
 # What is said of a trip: where it is in the settings, by trip, and how its card calls it
+OF_PHOTOS = ("face", "unwanted", "trip_photo")  # the kinds that are about one photo
 ABOUT_TRIPS = {
     "trip_name": ("trip_names", "name"),
     "trip_label": ("trip_labels", "is"),
@@ -238,8 +239,13 @@ def is_on(con: sqlite3.Connection) -> bool:
     return bool(_get(con, "sync_id", ""))
 
 
-def write_message(con: sqlite3.Connection, computer: str | None = None) -> dict:
-    """Return everything that another computer needs, or any of them if it is not said which."""
+def write_message(
+    con: sqlite3.Connection, computer: str | None = None, decided: bool = False
+) -> dict:
+    """Return everything that another computer needs, or any of them if it is not said which.
+
+    It can be only what was decided for the house, with nothing of each photo nor of the faces.
+    """
     if not is_on(con):
         raise SyncError("Primero hay que encender la sincronización.")
     _catch_up(con)
@@ -250,14 +256,20 @@ def write_message(con: sqlite3.Connection, computer: str | None = None) -> dict:
     records = [[kind, key, json.loads(value), *more] for kind, key, value, *more in rows]
     private = find_private(con, computer)
     records = _leave_out(records, *private)
+    if decided:
+        records = [record for record in records if record[0] not in OF_PHOTOS]
     # Of what it is told, this is not for the others
     photos, others = (sorted(a - b) for a, b in zip(find_private(con), private, strict=True))
-    people = [key for kind, key, *_ in records if kind == "person"]
-    return {
+    message = {
         "version": VERSION,
         "from": _get(con, "sync_id", ""),
         "now": int(time.time() * 1000),
         "records": records,
+    }
+    if decided:
+        return message
+    people = [key for kind, key, *_ in records if kind == "person"]
+    return message | {
         "looks": _describe(con, people, private[0]),
         "examples": _tell_examples(con, people, private[0]),
         "only": {"photos": photos, "people": others},
@@ -416,6 +428,18 @@ def mark(con: sqlite3.Connection, decided: bool = False) -> str:
     more = _read_more(con)
     seen = 0 if decided else _get(con, "sync_seen", 0)
     text = json.dumps([SHARED, *known, *dirty, seen, private, sorted(more.items())])
+    return hashlib.sha1(text.encode()).hexdigest()
+
+
+def mark_settings(con: sqlite3.Connection) -> str:
+    """Return something that changes with what is told when it is only what was decided."""
+    people = con.execute(
+        "SELECT COUNT(*), TOTAL(stamp) FROM sync_records WHERE kind IN ('person', 'same')"
+    ).fetchone()
+    dirty = con.execute("SELECT COUNT(*) FROM sync_dirty WHERE kind = 'person'").fetchone()
+    private = [read_setting(con, PRIVATE, []), read_setting(con, SOME, {})]
+    more = [one for one in _read_more(con).items() if one[0][0] not in OF_PHOTOS]
+    text = json.dumps([*people, *dirty, private, sorted(more)])
     return hashlib.sha1(text.encode()).hexdigest()
 
 

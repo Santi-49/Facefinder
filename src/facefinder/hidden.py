@@ -101,7 +101,7 @@ def _read_index(con: sqlite3.Connection, root: Path) -> dict[str, int]:
     return index if isinstance(index, dict) else {}
 
 
-def _is_current(con: sqlite3.Connection, path: Path) -> bool:
+def is_current(con: sqlite3.Connection, path: Path) -> bool:
     """Tell whether something is closed with the key that is used now."""
     with path.open("rb") as file:
         return file.read(12)[4:].decode("ascii", "replace") == vault.current(con)[0]
@@ -141,7 +141,7 @@ def teach(
     theirs = kept.list_known() if kept.exists else []
     first, known = set(first), {*ours, *theirs}
     path = root / FOLDER / KNOWN
-    if index and index.keys() <= known and not _is_current(con, path / INDEX):
+    if index and index.keys() <= known and not is_current(con, path / INDEX):
         shutil.rmtree(path)  # somebody left the house: it is written again with the new key
         index = {}
     missing = [one for one in known if one not in index and one not in private]
