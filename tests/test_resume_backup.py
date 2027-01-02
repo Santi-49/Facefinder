@@ -11,6 +11,7 @@ import pytest
 from facefinder import backup, db, externals, idle, remind, resume
 from facefinder.backup import FOLDER, PHOTOS
 from facefinder.backup_page import Copier
+from facefinder.disk import LIST, OURS
 from facefinder.resume import Resumer
 
 
@@ -71,6 +72,22 @@ def test_a_copy_that_was_cut_goes_on_by_itself(house, monkeypatch):
     assert look(house) == "" and not house.plan().missing and not left(house)
     assert house.lib.copier.alone and house.lib.copier.text.startswith("Listo")
     assert db.read_setting(house.con, remind.BACKUP, {})["place"] == str(house.drive)
+
+
+def test_the_television_learns_how_the_photos_that_moved_are_called(house, con, index, photos):
+    house.lib.copier.copy(house.plan(), True)
+    house.lib.copier._thread.join()
+    start = f"{FOLDER}/{PHOTOS}/{photos.name}"
+    listed = house.drive / OURS / LIST
+    listed.parent.mkdir(parents=True)
+    listed.write_text(json.dumps({"photos": [{"original": f"{start}/2012/a.png"}]}), "utf-8")
+    (photos / "2012" / "a.png").rename(photos / "new name.png")
+    index()
+    house.lib.copier.copy(house.plan(), True)
+    house.lib.copier._thread.join()
+    assert not house.lib.copier.failed and not left(house)
+    told = json.loads(listed.read_text("utf-8"))["photos"]
+    assert told == [{"original": f"{start}/new name.png"}]
 
 
 def test_it_waits_for_the_disk_and_for_the_power(house, monkeypatch, tmp_path):
