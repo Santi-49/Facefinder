@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.66.4](https://github.com/Santi-49/Facefinder/compare/v1.66.3...v1.66.4) (2027-01-02)
+
+
+### Bug Fixes
+
+* how long is left for the disk of the television does not jump with each video ([c164c93](https://github.com/Santi-49/Facefinder/commit/c164c938ba0a8da61ebc8df3c18dbca96dc57c7f))
+* to stop a disk leaves the videos halfway at once, and the button says it ([8712347](https://github.com/Santi-49/Facefinder/commit/87123476807f960b0d9f8a412331fd3102838f69))
+* two parts of the screensaver do not use the database at the same time ([5c531cd](https://github.com/Santi-49/Facefinder/commit/5c531cd32f659e7e1b71c16ea4c86668d15b4fd6))
+
 ## [1.66.3](https://github.com/Santi-49/Facefinder/compare/v1.66.2...v1.66.3) (2027-01-02)
 
 
