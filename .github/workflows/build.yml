@@ -57,6 +57,27 @@ jobs:
             if ($time -eq 1) { Set-Content "$where\data\mine.txt" "mine" }
           }
           if (-not (Test-Path "$where\data\mine.txt")) { throw "The data was lost" }
+      - name: Check that two installers at once, with the program open, leave it well
+        timeout-minutes: 5
+        run: |
+          $setup = (Get-Item dist/Facefinder-Setup-*.exe).FullName
+          $where = "$env:RUNNER_TEMP\installed"
+          $old = Start-Process "$where\Facefinder.exe" "app --hidden" -PassThru
+          Start-Sleep 10
+          if ($old.HasExited) { throw "The program was not open" }
+          $both = 1, 2 | ForEach-Object {
+            Start-Process $setup "/SILENT /SUPPRESSMSGBOXES /NORESTART `"/DIR=$where`" `"/LOG=$env:RUNNER_TEMP\setup$_.txt`"" -PassThru
+          }
+          $both | ForEach-Object { $null = $_.Handle; $_.WaitForExit() }
+          $codes = @($both.ExitCode | Sort-Object)
+          "They ended with $codes"
+          Get-ChildItem "$env:RUNNER_TEMP\setup*.txt" | ForEach-Object { $_.Name; Get-Content $_ | Select-Object -Last 8 }
+          if (-not $old.HasExited) { throw "The program was not closed" }
+          if ($codes[0] -ne 0 -or $codes[1] -eq 0) { throw "Only one of them had to install" }
+          Get-Process Facefinder -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 5
+          $done = Start-Process "$where\Facefinder.exe" "check $env:RUNNER_TEMP\check2.txt" -Wait -PassThru
+          if ($done.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\check2.txt"; throw "Something is missing" }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: Facefinder-Setup

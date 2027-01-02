@@ -165,6 +165,20 @@ def test_it_updates_alone_only_when_nobody_uses_it(tmp_path, monkeypatch):
     assert not updater.may_install(False)
 
 
+def test_only_one_installer_opens_however_long_it_takes_to_close(tmp_path, monkeypatch):
+    opened, left = [], []
+    monkeypatch.setattr(update, "_leaving", threading.Event())
+    monkeypatch.setattr(update.subprocess, "Popen", lambda order, **_: opened.append(order[-1]))
+    setup = tmp_path / "setup.exe"
+    setup.touch()
+    updater = update.Updater(tmp_path)
+    updater.ready = "9.9.9", setup
+    for _ in range(3):  # it is looked at every few seconds, also while it is closing
+        updater.install(lambda: left.append(1))
+    update.restart(lambda: left.append(1))
+    assert len(opened) == len(left) == 1 and str(setup) in opened[0]
+
+
 def test_nothing_that_matters_is_cut_by_an_update(tmp_path):
     from facefinder import update
     from facefinder.shell import Library
