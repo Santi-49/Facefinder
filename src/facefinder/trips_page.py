@@ -1,7 +1,8 @@
 """The pages of the trips: all of them, and the photos of one."""
 
+import asyncio
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from html import escape
@@ -52,6 +53,7 @@ from .trips import (
 )
 from .viewer import Viewer
 
+PATIENCE = 0.5  # seconds without saying that it is still looking
 SHOWN = 10  # labels in view, and people of a trip
 
 
@@ -122,6 +124,23 @@ def _read_all(lib: Library) -> _All:
     return _All(trips, covers, removed, labels, went)
 
 
+async def _wait[T](read: Callable[[Library], T], lib: Library, text: str) -> T:
+    """Read what a page needs. If it takes long, the page is seen meanwhile, with a text."""
+    job = asyncio.create_task(run.io_bound(read, lib))
+    done, _ = await asyncio.wait([job], timeout=PATIENCE)
+    if done:
+        return job.result()
+    says = html(text, "p").classes("mute").props("role=status")
+    await ui.context.client.connected()  # NiceGUI sends the page now, and not an error after 3 s
+    try:
+        found = await job
+    except Exception:
+        says.set_content("No se ha podido. Vuelve a abrir esta página.")
+        raise
+    says.delete()
+    return found
+
+
 def _link(trip: Trip) -> str:
     return f"/viaje?cual={quote(trip.key, safe='')}"
 
@@ -148,8 +167,6 @@ def _choose(lib: Library, known: _All, chosen: Filter) -> list[Trip]:
 
 async def trips_page(lib: Library, chosen: Filter) -> None:
     """Show every trip and every day out, by year."""
-    known = await run.io_bound(_read_all, lib)
-    trips, covers, removed = known.trips, known.covers, known.removed
 
     def update(**changes) -> None:
         for name, value in changes.items():
@@ -199,6 +216,8 @@ async def trips_page(lib: Library, chosen: Filter) -> None:
                 button("Cambiar el nombre de la etiqueta", call_label, "plain")
 
     with page(lib, "Viajes"):
+        known = await _wait(_read_all, lib, "Buscando tus viajes…")
+        trips, covers, removed = known.trips, known.covers, known.removed
 
         @ui.refreshable
         def listing() -> None:
@@ -307,9 +326,9 @@ def _short(trip: Trip, whole: bool = False) -> str:
 
 async def trip_page(lib: Library, key: str) -> None:
     """Show the photos of a trip, by day."""
-    trips, labels = await run.io_bound(_read, lib)
-    trip = find_again(key, trips)
     with page(lib, "Viajes"):
+        trips, labels = await _wait(_read, lib, "Buscando el viaje…")
+        trip = find_again(key, trips)
         if not trip:
             with ui.element("div").classes("stack"):
                 html("Este viaje ya no está", "h1")
