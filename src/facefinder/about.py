@@ -83,7 +83,8 @@ PARTS = (
     ("Desde el móvil", (
         "Escanea el código de «Salvapantallas» con el wifi de casa. Puedes pasar fotos, elegir"
         " invitados y cambiar los ajustes.",
-        "Cada móvil pide una vez el PIN que sale junto al código. Si no lo tienes, puedes ponerlo.",
+        "Cada móvil pide una vez el PIN que está junto al código: pulsa el ojo para verlo."
+        " Si no lo tienes, puedes ponerlo.",
     )),
     ("La tele sin el ordenador", (
         "Prepara un disco o un USB en «Dispositivos», «Añadir disco». Puede estar conectado al"

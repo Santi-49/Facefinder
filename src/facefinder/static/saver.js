@@ -385,8 +385,12 @@
     put('who', who());
     put('set', settings());
     if (home) {
+      const look = peeking ? 'Ocultar el PIN' : 'Ver el PIN';
       put('phone', `<section class="card saver-phone"><img src="${api}/qr.svg" alt="Código para abrir los controles en el móvil">
-        <div><h2>Desde el móvil</h2><p>Escanea el código con el wifi de casa. ${state.pin && number ? `PIN: <b>${safe(number)}</b>` : ''}</p></div></section>`);
+        <div><h2>Desde el móvil</h2><p>Escanea el código con el wifi de casa.</p>${state.pin && number ? `<p class="phone-pin">PIN: ${
+  peeking ? `<b>${safe(number)}</b>` : '<b role="img" aria-label="oculto">••••</b>'}<button class="btn only plain" data-do="peek" title="${look}" aria-label="${look}">${icon(peeking ? 'eye-off' : 'eye')}</button></p>` : ''}</div></section>
+        ${screens ? `<section class="card saver-phone"><img src="${api}/screens.svg" alt="Código para abrir la segunda pantalla">
+        <div><h2>Segunda pantalla</h2><p>Para ver lo que sale en la tele en una tableta, otro móvil u otro ordenador.</p></div></section>` : ''}`);
     }
   }
 
@@ -424,6 +428,7 @@
   const every = (key) => (state[key] ? `Cada ${named(EVERY, often(key))}`.replace('1 h', 'hora') : 'No');
 
   let number = '';  // the PIN, which only this computer is told
+  let peeking = false;  // whether it is being shown, because somebody may be looking at the screen
   const askNumber = () => home && fetch(`${api}/pin`).then((answer) => answer.json()).then((now) => { if (now !== number) { number = now; draw(); } }).catch(() => {});
 
   function settings() {
@@ -756,6 +761,7 @@
     else if (action === 'copy') {
       navigator.clipboard.writeText(screens).then(() => { copied = true; draw(); setTimeout(() => { copied = false; draw(); }, 2500); });
     }
+    else if (action === 'peek') { peeking = !peeking; draw(); }
     else if (action === 'code') { coded = true; call('code', true); setTimeout(() => { coded = false; draw(); }, 10000); }
     else if (action === 'arrived') {
       const until = next(hour(state.until));  // the same hour, but tonight if they were coming tomorrow
