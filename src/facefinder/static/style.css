@@ -454,8 +454,8 @@ body:has(.bar:not(.note)) .bar.note { bottom: calc(var(--space-5) + var(--tabs) 
 .lead { max-width: 640px; }
 .journeys { container-type: inline-size; display: flex; flex-wrap: wrap; gap: var(--space-6) var(--gutter); }
 .journeys section { --cols: 1; --size: calc((100cqw - (var(--cols) - 1) * var(--gutter)) / var(--cols) - .1px); width: min(100%, var(--count) * (var(--size) + var(--gutter)) - var(--gutter)); } .journeys h2 { margin-bottom: var(--space-3); }
-/* Each year begins its own line, with a rule above */
-@media (min-width: 600px) { .journeys:not(.best) { gap: var(--space-5); } .journeys:not(.best) section { width: 100%; } .journeys:not(.best) section + section { padding-top: var(--space-5); border-top: 1px solid var(--line); } }
+/* Each year begins its own line */
+@media (min-width: 600px) { .journeys:not(.best) { gap: var(--space-7); } .journeys:not(.best) section { width: 100%; } }
 @media (min-width: 840px) { .journeys:not(.best) section { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: var(--gutter); --size: calc((100cqw - 72px - var(--cols) * var(--gutter)) / var(--cols) - .1px); } }
 @container (min-width: 320px) { .journeys section { --cols: 2; } } @container (min-width: 760px) { .journeys section { --cols: 3; } } @container (min-width: 1040px) { .journeys section { --cols: 4; } } @container (min-width: 1500px) { .journeys section { --cols: 5; } }
 .journeys section div { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--size), 1fr)); gap: var(--space-5) var(--gutter); }
