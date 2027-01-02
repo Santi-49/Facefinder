@@ -991,6 +991,11 @@ def test_then_and_now_shows_the_same_people_years_apart():
     assert pairs and all(b.year - a.year >= 6 and a.who == b.who for a, b in pairs)
 
 
+def test_then_and_now_needs_somebody_known():
+    chooser = Chooser(saver_photos([((), 40)]), {1}, {}, everyone=True)
+    assert chooser.choose(pair=True)
+
+
 def test_guests_leave_after_their_hours(saver, monkeypatch):
     usual = saver.people()
     saver.show_people(usual[:1])
