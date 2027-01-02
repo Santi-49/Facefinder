@@ -4,6 +4,7 @@ from collections.abc import Callable
 from html import escape
 
 from nicegui import ui
+from nicegui.events import GenericEventArguments
 
 from . import db, families
 from .shell import Library, button, html, tell
@@ -21,19 +22,25 @@ class FamilyMenu:
     ) -> None:
         self._lib, self._changed, self._create = lib, changed, create
         self._person: db.Person | None = None
-        with box or ui.context_menu().classes("family-menu") as self._menu:
+        # It opens when it is full: if it opened empty, its place would not count with its height
+        with box or ui.context_menu().props("no-parent-event").classes("family-menu") as self._menu:
             self._content = ui.element("div").classes("ask" if box else "")
 
     def add(self, face: ui.element, person: db.Person) -> None:
         """Open it with the right button on this face."""
-        face.on("contextmenu", lambda: self._show(person))
+
+        def show(event: GenericEventArguments) -> None:
+            self._fill(person)
+            self._menu.run_method("show", event.args)
+
+        face.on("contextmenu.prevent", show, ["clientX", "clientY"])
 
     def open(self, person: db.Person) -> None:
         """Open it as a dialog, for whoever does not know about the right button."""
-        self._show(person)
+        self._fill(person)
         self._menu.open()
 
-    def _show(self, person: db.Person) -> None:
+    def _fill(self, person: db.Person) -> None:
         self._person = person
         everyone = families.list_families(self._lib.con)
         now = next((family for family in everyone if person.id in family.people), None)
