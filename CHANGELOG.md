@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.64.2](https://github.com/Santi-49/Facefinder/compare/v1.64.1...v1.64.2) (2027-01-02)
+
+
+### Bug Fixes
+
+* no lines between the years in the trips ([cdd1465](https://github.com/Santi-49/Facefinder/commit/cdd1465a7c408dd54129b4b00a38009595ff4e93))
+
 ## [1.64.1](https://github.com/Santi-49/Facefinder/compare/v1.64.0...v1.64.1) (2027-01-01)
 
 
