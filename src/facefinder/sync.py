@@ -222,7 +222,7 @@ def turn_off(con: sqlite3.Connection) -> str:
             con.execute(f"DROP TABLE IF EXISTS sync_{name}")
         con.execute(
             "DELETE FROM settings WHERE key IN ('sync_id', 'sync_seen', 'sync_left', 'sync_more',"
-            " 'sync_saver')"
+            " 'sync_saver', 'sync_shown')"
         )
     return file
 
@@ -451,12 +451,16 @@ def read_message(
     for some in batched(better, AT_ONCE, strict=False):
         give_turn()
         with con:
-            won += [record for record in some if _store(con, record, batch)]
+            new = [record for record in some if _store(con, record, batch)]
+            if any(record.kind in MORE for record in new):  # if it is cut here: see _find_unseen
+                _set(con, SHOWN, "[]")
+            won += new
     with con:
         con.executemany(
             "INSERT OR REPLACE INTO sync_looks VALUES (?, ?)", message.get("looks", {}).items()
         )
         root, here = _show_the_rest(con)
+        _set(con, SHOWN, json.dumps(MORE))
         learnt = "examples" in message and _keep_examples(con, message["from"], message["examples"])
         con.execute("DELETE FROM sync_undo WHERE batch <= ?", (batch - KEPT,))
         newest = max([_get(con, "sync_seen", 0), *(record.stamp for record in news)])
@@ -582,6 +586,7 @@ def _set(con: sqlite3.Connection, key: str, value) -> None:
 
 
 BEHIND = "sync_behind"  # in the settings: whether some older record was not shown yet
+SHOWN = "sync_shown"  # the same: the kinds of MORE whose records have all been shown here
 
 
 def _catch_up(con: sqlite3.Connection) -> None:
@@ -612,9 +617,28 @@ def _collect(con: sqlite3.Connection) -> None:
         "DELETE FROM sync_people WHERE person_id NOT IN (SELECT id FROM people) OR person_id IN"
         " (SELECT id FROM people WHERE name GLOB 'Grupo [0-9]*')"
     )
+    if unseen := _find_unseen(con, me):
+        _show_the_rest(con, unseen)
+    _set(con, SHOWN, json.dumps(MORE))
     again |= _collect_more(con, me)
     if again:
         _show(con)
+
+
+def _find_unseen(con: sqlite3.Connection, me: str) -> list[str]:
+    """Return the kinds of MORE that others told and were never shown here.
+
+    An older version keeps what it does not know, and the program may close in the middle of an
+    exchange. What is missing here then was not taken out by the user, and nobody has to lose it.
+    """
+    if _get(con, SHOWN, ""):
+        shown = read_setting(con, SHOWN, [])
+        return [kind for kind in MORE if kind not in shown]
+    # It was not noted before: nothing of that kind was ever told from here
+    rows = con.execute(
+        "SELECT kind FROM sync_records GROUP BY kind HAVING TOTAL(origin = ?) = 0", (me,)
+    )
+    return [kind for (kind,) in rows if kind in MORE and kind != "saver"]
 
 
 def _note_changes(con: sqlite3.Connection, many: int = -1) -> bool:
@@ -706,6 +730,8 @@ def _read_more(con: sqlite3.Connection) -> dict[tuple[str, str], object]:
             "until": saver.get("until", 0),
         }
     found |= {("saver", name): {"is": one} for name in TELEVISION if (one := _get(con, name, ""))}
+    if _get(con, "tv_ip", None) == "":  # it was taken out, and not only never set up
+        found["saver", "tv_ip"] = {"is": ""}
     disk = {name: _get(con, name, "") for name in TEXTS}
     found |= {("saver", name): {"is": str(one)} for name, one in disk.items() if one != ""}
     for name in DISK_PEOPLE:
@@ -775,11 +801,11 @@ def _collect_more(con: sqlite3.Connection, me: str) -> bool:
     return begins
 
 
-def _show_more(con: sqlite3.Connection, here: dict[str, int]) -> None:
+def _show_more(con: sqlite3.Connection, here: dict[str, int], kinds: Iterable[str]) -> None:
     """Leave them here as the records say."""
     now = _read_more(con)
     saver = {}
-    for record in (r for kind in MORE for r in _records(con, kind)):
+    for record in (r for kind in kinds for r in _records(con, kind)):
         value = _as_here(con, record)
         if value == now.get((record.kind, record.key)):
             continue
@@ -788,7 +814,7 @@ def _show_more(con: sqlite3.Connection, here: dict[str, int]) -> None:
                 continue
             if record.key in TELEVISION:
                 _set(con, record.key, str(value["is"]))
-                if record.key == "tv_ip":
+                if record.key == "tv_ip" and value["is"]:
                     _set(con, "tv_new", 1)  # it has to let this computer in
             elif record.key in TEXTS:
                 _set(con, record.key, str(value["is"]))
@@ -1007,14 +1033,16 @@ def _show(con: sqlite3.Connection) -> None:
     con.execute("DELETE FROM sync_quiet")
 
 
-def _show_the_rest(con: sqlite3.Connection) -> tuple[dict[str, str], dict[str, int]]:
+def _show_the_rest(
+    con: sqlite3.Connection, kinds: Iterable[str] = MORE
+) -> tuple[dict[str, str], dict[str, int]]:
     """Write all but the faces. Return which person stays of each one, and who they are here."""
     con.execute("INSERT INTO sync_quiet VALUES (1)")
     root, alive = _list_people(con)
     while _join_alike(con, alive):
         root, alive = _list_people(con)
     here = _show_people(con, root, alive)
-    _show_more(con, here)
+    _show_more(con, here, kinds)
     con.execute("DELETE FROM sync_quiet")
     return root, here
 

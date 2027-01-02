@@ -529,3 +529,43 @@ def test_a_television_that_only_shows_the_time_does_so_from_any_computer(house):
         computer.touch(partial(televisions.rest, computer.con, ip, on))
         meet(one, other)
         assert [televisions.rests(c.con, ip) for c in (one, other)] == [on, on]
+
+
+@pytest.mark.parametrize("noted", [True, False])
+def test_a_television_that_was_told_and_not_shown_is_not_taken_out(house, monkeypatch, noted):
+    """The program closed in the middle, or it was a version that did not know of televisions."""
+    one, other = house(2)
+    meet(one, other)
+    here = {"id": "a", "ip": "192.168.1.5", "name": "Old", "network": ""}
+    told = [
+        here | {"name": "Salon"},
+        {"id": "b", "ip": "192.168.0.9", "name": "Alp", "network": ""},
+    ]
+    televisions._write(one.con, televisions.KNOWN, told)
+    with monkeypatch.context() as patch:
+        patch.setattr(sync, "_show_the_rest", lambda con: 1 / 0)
+        with pytest.raises(ZeroDivisionError):
+            sync.read_message(other.con, sync.write_message(one.con))
+    if not noted:
+        with other.con as con:
+            con.execute("DELETE FROM settings WHERE key = 'sync_shown'")
+    televisions._write(other.con, televisions.KNOWN, [here])
+    meet(one, other)
+    for computer in (one, other):
+        assert {t["name"] for t in televisions.list_known(computer.con)} == {"Salon", "Alp"}
+    televisions.forget(other.con, "b")  # and what the user does take out goes from both
+    meet(one, other)
+    assert [t["name"] for t in televisions.list_known(one.con)] == ["Salon"]
+
+
+def test_the_usual_television_taken_out_goes_from_all_the_house(house):
+    one, other = house(2)
+    televisions._write(one.con, televisions.KNOWN, [{"id": "a", "ip": "192.168.1.5", "name": "A"}])
+    with one.con as con:
+        con.execute("INSERT INTO settings VALUES ('tv_ip', '192.168.1.5')")
+    meet(one, other)
+    assert [t["name"] for t in televisions.list_known(other.con)] == ["A"]
+    televisions.forget(one.con, "a")
+    meet(one, other)
+    meet(other, one)
+    assert [televisions.list_known(c.con) for c in (one, other)] == [[], []]
