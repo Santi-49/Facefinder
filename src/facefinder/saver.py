@@ -78,6 +78,11 @@ BRIEFLY = 60  # seconds that the television may be lost, as when the network fai
 REOPENED = 15 * 60  # the same when the program has been closed, as an update takes a while
 KEEP_EVERY = 10  # seconds between two notes of where it is, in case the computer goes off
 FAILURES = 8  # photos that cannot be read, one after another, before going slower
+SETTLED = 0.5  # seconds without changes until the photos are looked at: several years in a row
+FIRST_ONES = 4  # slides chosen in a hurry with new settings, before all the photos are compared
+ENOUGH = 3  # new slides ready that take the place of those from before
+CHOOSING = 0.2  # seconds choosing slides in a row, as whoever presses a button waits meanwhile
+LOOKING = -1.0  # instead of when they were looked at, while they are
 LOOK_AGAIN = 120  # seconds between two looks at all the photos, if some cannot be read
 PATIENCE = 10  # seconds waiting for the photo that was there when it was closed
 CLIP = 25  # seconds of a video that are shown
@@ -208,6 +213,7 @@ class Slide:
     asked: bool = False  # whether someone put it in the queue
     picked: bool = False  # whether it is part of what was sent to the television together
     live: bool = False  # whether somebody has just opened it to be seen there
+    old: bool = False  # whether it was chosen with other settings: only until there are new ones
 
 
 def _screenshots(con) -> set[int]:
@@ -358,6 +364,26 @@ def load_photos(
         if stack not in best or len(photo.who) > len(best[stack].who):
             best[stack] = photo
     return {photo.id: photo for photo in best.values()}
+
+
+def find_taken_out(
+    con: sqlite3.Connection, photos: Iterable[int], hidden: Iterable[int], avoid: Iterable[int]
+) -> set[int]:
+    """Return which of some photos must not be seen: of those people or folders, or unwanted."""
+    asked = [json.dumps(list(ids)) for ids in (photos, avoid, hidden)]
+    rows = con.execute(
+        """SELECT p.id FROM photos p WHERE p.id IN (SELECT value FROM json_each(?)) AND (
+             EXISTS (SELECT 1 FROM faces f WHERE f.photo_id = p.id
+                     AND f.person_id IN (SELECT value FROM json_each(?)))
+             OR NOT EXISTS (SELECT 1 FROM files x JOIN folders d ON d.id = x.folder_id AND d.active
+                            WHERE x.photo_id = p.id AND x.state != 3
+                              AND d.id NOT IN (SELECT value FROM json_each(?)))
+             OR COALESCE(p.stack, p.id) IN (
+               SELECT COALESCE(o.stack, o.id) FROM unwanted u JOIN photos o ON o.id = u.photo_id))
+        """,
+        asked,
+    )
+    return {photo for (photo,) in rows}
 
 
 def _plain(con, photos: Iterable[int]) -> set[int]:
@@ -946,7 +972,13 @@ class Saver:
         self._chooser: Chooser | None = None
         self._trips = trips or Trips()
         self._for: tuple = ()
-        self._loaded = 0.0
+        self._show = replace(self.settings)  # those that the chooser was made with
+        self._rough = False  # whether it was made in a hurry, without comparing the photos
+        self._loaded = 0.0  # when it was made, LOOKING meanwhile, or 0 to make it again
+        self._noticed: tuple = ()  # the last settings that made it start again
+        self._how: tuple = ()  # the same with those that only change the order
+        self._changed = 0.0  # when the settings changed for the last time
+        self._filling = False  # whether there are more slides to choose
         self._place = self._read_place()  # what was on the screen when the program was closed
         self._was_paused = bool(self._place.get("paused"))  # before the television left
         self._closed_at = float(self._place.get("at") or 0)
@@ -1026,6 +1058,7 @@ class Saver:
             self._threads = [threading.Thread(target=self._prepare, daemon=True) for _ in "ab"]
             # And one only for what somebody asked for, who is waiting for it
             self._threads.append(threading.Thread(target=self._prepare, args=(True,), daemon=True))
+            self._threads.append(threading.Thread(target=self._keep_looking, daemon=True))
             for thread in self._threads:
                 thread.start()
 
@@ -1037,7 +1070,7 @@ class Saver:
                 return False
             if self._is_preparing:
                 return True
-            return sum(self._is_ready(slide) for slide in self._queue) < 5
+            return sum(self._is_ready(slide) and not slide.old for slide in self._queue) < 5
 
     def change(self, **values) -> None:
         """Change some settings."""
@@ -1311,9 +1344,8 @@ class Saver:
         with self._lock:
             if not self._guests():
                 raise ValueError("there are no guests")
-            if not self._chooser or self._for != self._wanted():  # they have just come
-                self._for = self._wanted()
-                self._look_again()
+            if not self._chooser or self._rough or self._for != self._wanted():
+                self._look_again()  # they have just come
             guests = json.dumps(self._visiting() or self.settings.guests)
             rows = self._con.execute(  # with the copies, as if one was seen all of them were
                 """SELECT id FROM photos WHERE COALESCE(stack, id) IN (
@@ -1638,7 +1670,7 @@ class Saver:
             # Photos that the television can show by itself while the computer does not answer
             following = [
                 self._describe(slide)
-                for slide in self._queue
+                for slide in self._coming()
                 if not rests
                 and self._is_ready(slide)
                 and not any(photo.duration for photo in slide.photos)
@@ -1695,7 +1727,7 @@ class Saver:
                 self._set_current(slide)
                 self._gone, self._since = gone, now - gone
                 self.keep_place()  # with the moment where the video was
-            elif now - self._loaded > PATIENCE:
+            elif self._loaded > 0 and now - self._loaded > PATIENCE:
                 self._first = None
         elif self._resumed and not (self._current or self._left_alone):
             self._advance()  # something has to be seen, even if it is paused
@@ -1771,7 +1803,7 @@ class Saver:
             settings = asdict(self.settings)
             for name in SECRET[1:]:
                 settings.pop(name)
-            slides = [self._describe(slide) for slide in list(self._queue)[:SHOWN_NEXT]]
+            slides = [self._describe(slide) for slide in self._coming()[:SHOWN_NEXT]]
             if self.settings.trips:  # without those whose photos are not here any more
                 trips = self._trips.list(self._con)
                 settings["trips"] = [key for key in settings["trips"] if find_again(key, trips)]
@@ -1794,7 +1826,10 @@ class Saver:
                 "films": self._films(),
                 "absent": self.absent,
                 "nothing": bool(
-                    self._chooser and not self._chooser.photos and not self._chooser.videos
+                    self._chooser
+                    and self._for == self._noticed
+                    and not self._chooser.photos
+                    and not self._chooser.videos
                 ),
                 "starting": self._con.execute("SELECT 1 FROM files WHERE state = 0").fetchone()
                 is not None,
@@ -1872,7 +1907,8 @@ class Saver:
 
     def _seconds(self) -> int:
         """Return how long each photo stays."""
-        return self.settings.seconds or (self._chooser.seconds if self._chooser else USUAL)
+        shared = self._chooser and self._guests()
+        return self.settings.seconds or (self._chooser.seconds if shared else USUAL)
 
     def _guests(self) -> bool:
         show = self.settings
@@ -2246,8 +2282,7 @@ class Saver:
             show.everything,
             tuple(show.years), tuple(show.trips), show.scenery, show.guest_scenery,
             tuple(show.hidden), tuple(show.avoid), tuple(self._away()),
-            show.videos, show.calm, show.seconds,
-            show.pairs and show.pairs_every, show.birthdays and show.birthdays_every,
+            show.videos, show.memory, self._guests() and show.seconds,
         )  # fmt: skip
 
     def _save(self) -> None:
@@ -2294,7 +2329,7 @@ class Saver:
             self._begins = True
             if self._current and 0 <= now - self._awaited[1] < ASKED_FOR:
                 return
-        following = next((slide for slide in self._queue if self._is_ready(slide)), None)
+        following = next((slide for slide in self._coming() if self._is_ready(slide)), None)
         if not following:
             return  # better the same photo than none
         self._first = None
@@ -2304,6 +2339,11 @@ class Saver:
         if self._current and self._current.picked and not following.picked:
             self._ended = time.time()
         self._set_current(following)
+        photos = {photo.id for photo in following.photos}
+        if following.old:  # it may have been chosen again with the new settings
+            self._queue = deque(
+                s for s in self._queue if s.asked or photos.isdisjoint(p.id for p in s.photos)
+            )
         self._remember([photo.id for photo in following.photos])
         if following.birthday:
             with self._con:
@@ -2404,13 +2444,78 @@ class Saver:
         return all(p.id in usable and (not guests or p.who & guests) for p in slide.photos)
 
     def _start_again(self) -> None:
-        """Leave what was chosen to come next. The photo on the television ends its time."""
-        self._leave_asked()
-        self._loaded = 0
+        """Choose again what comes next. The photo on the television ends its time.
 
-    def _leave_asked(self) -> None:
-        """Leave in the queue only what someone asked for."""
-        self._queue = deque(slide for slide in self._queue if slide.asked)
+        Those that were ready go on until there are new ones, so that there is never a gap.
+        """
+        self._loaded, self._changed, self._noticed = 0, time.time(), self._wanted()
+        self._make_old()
+
+    def _notice_changes(self) -> None:
+        """Start again if something has changed, as when the guests come or go."""
+        show = self.settings
+        if self._wanted() != self._noticed:
+            self._start_again()
+        how = (
+            show.calm, show.pairs and show.pairs_every,
+            show.birthdays and show.birthdays_every,
+        )  # fmt: skip
+        if how != self._how:
+            self._how = how
+            if not self._chooser:
+                return
+            coming = {p.id for s in self._queue if not s.asked for p in s.photos}
+            for photo in {i for one in coming for i in self._chooser.alike(one)} - self._seen:
+                self._chooser.shown.pop(photo, None)  # not seen after all
+            self._make_old()  # the photos are the same: there is nothing to look at
+
+    def _make_old(self) -> None:
+        """Leave what was chosen to come only until there is something else."""
+        slides = [s for s in self._queue if not s.asked and self._is_ready(s)]
+        out = self._find_out(slides) if slides else set()
+        self._queue = deque(
+            [s for s in self._queue if s.asked]
+            + [replace(s, old=True) for s in slides if out.isdisjoint(p.id for p in s.photos)]
+        )
+
+    def _find_out(self, slides: list[Slide]) -> set[int]:
+        """Return the photos of some slides that the user has just taken out.
+
+        The others may not be of what is chosen now, but nobody minds to see them a while longer.
+        """
+        show, before = self.settings, self._show
+        photos = {photo.id: photo for slide in slides for photo in slide.photos}
+        out = find_taken_out(self._con, photos, show.hidden, [*show.avoid, *self._away()])
+        if guests := set(self._visiting() or self._guests() and show.guests or ()):
+            return out | {i for i, photo in photos.items() if not photo.who & guests}
+        years = set(before.years) - set(show.years) if show.years else set()
+        trips = set(before.trips) - set(show.trips) if show.trips else set()
+        family = set(self._chosen())
+        gone = set(before.family) - family if family else set()
+        places = show.everything or show.scenery or show.trips
+        out |= {
+            i for i, photo in photos.items()
+            if photo.year in years
+            or photo.who & gone and not photo.who & family
+            or photo.nobody and not places
+            or photo.duration and not show.videos
+        }  # fmt: skip
+        if trips:
+            kept = self._trips.photos(self._con, show.trips)
+            out |= photos.keys() & (self._trips.photos(self._con, list(trips)) - kept)
+        if not self._congratulates():
+            out |= {photo.id for slide in slides if slide.birthday for photo in slide.photos}
+        return out
+
+    def _coming(self) -> list[Slide]:
+        """Return what comes next in order: what is ready of the new, and then those from before."""
+        if not any(slide.old for slide in self._queue):
+            return list(self._queue)
+
+        def place(slide: Slide) -> int:
+            return 0 if slide.asked else 2 if slide.old else 1 if self._is_ready(slide) else 3
+
+        return sorted(self._queue, key=place)
 
     def asked(self) -> list[int]:
         """Return the photos that someone put in the queue, in order."""
@@ -2602,7 +2707,7 @@ class Saver:
     def _forget(self, photos: set[int]) -> None:
         """Take photos out of what comes next, and look at which ones there are."""
         self._drop(photos)
-        self._loaded = 0
+        self._loaded, self._changed = 0, time.time()
 
     def _drop(self, photos: set[int]) -> None:
         """Take out photos that cannot be read. They were marked, so they do not come soon.
@@ -2615,7 +2720,7 @@ class Saver:
             kept = [s for s in slides if not photos & {p.id for p in s.photos}]
             slides.clear()
             slides.extend(kept)
-        if time.time() - self._loaded > LOOK_AGAIN:
+        if self._loaded > 0 and time.time() - self._loaded > LOOK_AGAIN:
             self._loaded = 0
 
     def tell_place(self, photo: Photo) -> dict[str, str]:
@@ -2650,15 +2755,7 @@ class Saver:
         return {"photos": photos, "asked": slide.asked}
 
     def _choose(self) -> Slide | None:
-        """Choose the next slide, looking again at the photos when something changed."""
-        self._end_trips()
-        wanted = self._wanted()
-        if wanted != self._for:
-            self._leave_asked()
-            self._for = wanted
-            self._loaded = 0
-        if not self._chooser or time.time() - self._loaded > 900:
-            self._look_again()
+        """Choose the next slide."""
         if self._chooser.is_empty_for_guests and self._current and not self._current.asked:
             self._current = None  # one of the house does not stay there for hours
         show = self.settings
@@ -2686,74 +2783,129 @@ class Saver:
                 "INSERT OR REPLACE INTO settings VALUES ('birthday_on', ?)", (json.dumps(day),)
             )
 
-    def _look_again(self) -> None:
-        """Read which photos there are now, going on from where it was."""
-        people, before, show = self.people(), self._chooser, self.settings
-        shown = _read_shown(self._con, show.memory)
-        self._seen = set(shown)
-        born = {
-            i: b
-            for i, b in self._con.execute("SELECT id, born FROM people WHERE born IS NOT NULL")
-            if len(b) == 10
-        }
-        done = self._con.execute(
-            "SELECT person_id, year FROM birthdays WHERE day = ?", (date.today().isoformat(),)
-        ).fetchall()
-        done += [(s.birthday, s.photos[0].year) for s in self._queue if s.birthday]
-        alone = not self._guests()
-        lost = self._lost | self._find_out_of_reach()
-        usable, scenery = self._load_usable(
-            self._con, people, show, self._away(), alone, lost, self._visiting()
-        )
-        everyone = not self._chosen()
-        if alone and not everyone and not usable and not scenery:
-            # A computer with few photos may have none of those of the house: better any than none
-            people, everyone = [p["id"] for p in self._people()], True
-            usable, scenery = self._load_usable(
-                self._con, people, replace(show, everything=True), self._away(), True, lost
-            )
-        looks = load_looks(self._con, usable.keys() | shown.keys())
-        self._chooser = Chooser(
-            usable,
-            people,
-            shown,
-            born,
-            before and before.seen,
-            done,
-            self._visiting(),
-            looks,
-            show.until if self._guests() else 0,
-            show.seconds,
-            show.since,
-            everyone,
-            scenery,
-        )
-        for slide in self._queue:
-            for photo in slide.photos:
-                self._chooser.mark(photo.id)
-        self._loaded = time.time()
-        if before:
-            self._chooser.go_on(before)
-        elif not self._resumed:
-            self._resume()
+    def _keep_looking(self) -> None:
+        """Look at the photos when something changes, apart from who prepares them."""
+        while self.settings.on:
+            try:
+                with self._lock:
+                    self._welcome()
+                    self._end_trips()
+                    self._notice_changes()
+                    now = time.time()
+                    # A change of the clock must not leave it waiting
+                    waits = self._chooser and 0 <= now - self._changed < SETTLED
+                    due = not self._chooser or not 0 < now - self._loaded <= 900
+                if due and not waits:
+                    self._look_again()
+            except Exception:
+                log.exception("The screensaver could not look at the photos")
+                with self._lock:
+                    self._loaded = 0.0
+                time.sleep(5)
+            time.sleep(0.1)
 
-    def _find_out_of_reach(self) -> set[int]:
+    def _look_again(self) -> None:
+        """Read which photos there are now, going on from where it was.
+
+        It takes seconds, and the lock is only taken at the ends. With other settings there are
+        two turns: the first is enough to choose some slides, and the second compares the photos.
+        """
+        started = time.time()
+        with self._lock:
+            people, show, wanted = self.people(), replace(self.settings), self._wanted()
+            away, guests, alone = self._away(), self._visiting(), not self._guests()
+            lost, chosen = set(self._lost), self._chosen()
+            anybody = [person["id"] for person in self._people()]
+            hurry = self._for != wanted or all(slide.old or slide.asked for slide in self._queue)
+            self._loaded = LOOKING
+        con = db.join(self.database)
+        try:
+            shown = _read_shown(con, show.memory)
+            born = {
+                i: b
+                for i, b in con.execute("SELECT id, born FROM people WHERE born IS NOT NULL")
+                if len(b) == 10
+            }
+            lost |= self._find_out_of_reach(con)
+            usable, scenery = self._load_usable(con, people, show, away, alone, lost, guests)
+            everyone = not chosen
+            if alone and not everyone and not usable and not scenery:
+                # A computer with few photos may have none of those of the house: better any
+                people, everyone = anybody, True
+                usable, scenery = self._load_usable(
+                    con, people, replace(show, everything=True), away, True, lost
+                )
+
+            def make(seen_at: dict[int, float], looks: dict[int, np.ndarray] | None) -> Chooser:
+                return Chooser(
+                    usable,
+                    people,
+                    seen_at,
+                    born,
+                    guests=guests,
+                    looks=looks,
+                    until=0 if alone else show.until,
+                    seconds=show.seconds,
+                    since=show.since,
+                    everyone=everyone,
+                    scenery=scenery,
+                )
+
+            if hurry and not self._use(make(dict(shown), None), show, wanted, started, True):
+                return  # it has changed meanwhile
+            looks = load_looks(con, usable.keys() | shown.keys())
+            self._use(make(shown, looks), show, wanted, started)
+        finally:
+            con.close()
+
+    def _use(
+        self, chooser: Chooser, show: Settings, wanted: tuple, started: float, rough: bool = False
+    ) -> bool:
+        """Choose with this from now on, unless the user has changed something meanwhile."""
+        with self._lock:
+            if self._wanted() != wanted:
+                self._loaded = 0.0
+                return False
+            before = self._chooser
+            if before:
+                chooser.seen = before.seen
+                chooser.go_on(before)
+            day = (date.today().isoformat(),)
+            rows = self._con.execute("SELECT person_id, year FROM birthdays WHERE day = ?", day)
+            chooser.congratulated = set(rows.fetchall()) | {
+                (s.birthday, s.photos[0].year) for s in self._queue if s.birthday and not s.old
+            }
+            self._seen = set(_read_shown(self._con, show.memory))
+            # What has been seen while this was made, and what is going to be
+            new = self._con.execute("SELECT photo_id FROM shown WHERE at >= ?", (started,))
+            marked = {photo for (photo,) in new}
+            marked |= {p.id for s in self._queue if not s.old for p in s.photos}
+            for photo in marked:
+                chooser.mark(photo)
+            self._chooser, self._for, self._show, self._rough = chooser, wanted, show, rough
+            if self._loaded == LOOKING and not rough:  # else there is something else to look at
+                self._loaded = time.time()
+            if not before and not self._resumed:
+                self._resume()
+            return True
+
+    def _find_out_of_reach(self, con: sqlite3.Connection) -> set[int]:
         """Return the photos of a disk that is not plugged in, unless there is a copy of them."""
         if not self._missing:
             return set()
         folders = {
             folder: Path(path) in self._missing
-            for folder, path in self._con.execute("SELECT id, path FROM folders WHERE active")
+            for folder, path in con.execute("SELECT id, path FROM folders WHERE active")
         }
         there: dict[int, bool] = {}
-        rows = self._con.execute("SELECT photo_id, folder_id FROM files WHERE state NOT IN (3, 5)")
+        rows = con.execute("SELECT photo_id, folder_id FROM files WHERE state NOT IN (3, 5)")
         for photo, folder in rows:
             if photo and folder in folders:
                 there[photo] = there.get(photo, False) or not folders[folder]
         out = {photo for photo, is_there in there.items() if not is_there}
         out -= self._media.list_kept("preview") | self._media.list_kept("clip")
         if near := self.near():
-            rows = self._con.execute("SELECT id, hash FROM photos WHERE hash NOTNULL")
+            rows = con.execute("SELECT id, hash FROM photos WHERE hash NOTNULL")
             out -= {photo for photo, digest in rows if digest.hex() in near}
         return out
 
@@ -2848,20 +3000,41 @@ class Saver:
         if asked:
             return self._take_unread([slide for slide in self._queue if slide.asked])
         self._welcome()
-        if self._wanted() != self._for or not self._loaded:
-            self._queue.extend(filter(None, [self._choose()]))
-        while len(self._queue) < AHEAD:
+        self._fill()
+        first = [self._first] if self._first else []
+        return self._take_unread([*first, *self._queue])
+
+    def _fill(self) -> None:
+        """Choose what is missing, unless the photos have to be looked at before."""
+        self._filling = False
+        self._notice_changes()
+        if not self._chooser or self._noticed != self._for:
+            return
+        whole = self._loaded > 0
+        if not whole and not (self._rough and self._loaded == LOOKING):
+            return  # what there is was chosen with something that has changed
+        end = time.monotonic() + CHOOSING
+        most = AHEAD if whole else FIRST_ONES
+        new = [slide for slide in self._queue if not slide.old]
+        while len(new) < most:
+            if time.monotonic() > end:
+                self._filling = True
+                break
             slide = self._choose()
             if not slide:
                 break
-            before = self._queue[-1] if self._queue else self._first or self._current
+            before = new[-1] if new else self._first or self._current
             for _ in range(TRIES):  # with few photos, the same one could come twice in a row
                 if not before or slide.photos != before.photos:
                     break
                 slide = self._choose() or slide
-            self._queue.append(slide)
-        first = [self._first] if self._first else []
-        return self._take_unread([*first, *self._queue])
+            new.append(slide)
+        old = [slide for slide in self._queue if slide.old]
+        ready = sum(self._is_ready(slide) for slide in new if not slide.asked)
+        waiting = self._filling or any(not (s.asked or self._is_ready(s)) for s in new)
+        if ready >= ENOUGH or whole and not waiting:
+            old = []
+        self._queue = deque([*new, *old])
 
     def _take_unread(self, slides: list[Slide]) -> Photo | None:
         for slide in slides:
@@ -2880,7 +3053,7 @@ class Saver:
                 with self._lock:
                     photo = self._plan(asked)
                 if not photo:
-                    time.sleep(0.5)
+                    time.sleep(0.02 if self._filling and not asked else 0.5)
                     continue
                 read = self._load(photo, asked)
                 with self._lock:
