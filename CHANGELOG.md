@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.66.5](https://github.com/Santi-49/Facefinder/compare/v1.66.4...v1.66.5) (2027-01-02)
+
+
+### Bug Fixes
+
+* changing what the television shows loses no choice and leaves no gap ([#148](https://github.com/Santi-49/Facefinder/issues/148)) ([55ee7ad](https://github.com/Santi-49/Facefinder/commit/55ee7adc54b1f8ad00cc4a6a6829d5ed03bd267a))
+* each wheel of the menu says what it does, also when there are several ([#145](https://github.com/Santi-49/Facefinder/issues/145)) ([e11ae12](https://github.com/Santi-49/Facefinder/commit/e11ae127cc007f3460fc444291e233de5f808a9e))
+
 ## [1.66.4](https://github.com/Santi-49/Facefinder/compare/v1.66.3...v1.66.4) (2027-01-02)
 
 
