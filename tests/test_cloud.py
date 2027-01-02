@@ -9,7 +9,7 @@ from test_only_some import three  # noqa: F401
 from test_safe import certificates, join, pair  # noqa: F401
 from test_share import House, face, house  # noqa: F401
 
-from facefinder import backup, cloud, db, people, share, stock, sync
+from facefinder import backup, cloud, db, identify, people, share, stock, sync
 from facefinder.folders import add_folder, list_folders
 from facefinder.index import index_photos, progress, scan_folders
 from facefinder.media import Media
@@ -231,3 +231,24 @@ def test_a_photo_knows_all_the_places_where_it_is(con, index):
     disk.here = True
     reach.look(con, [disk], list)
     assert reach.places_of(photo) == () and join_names(["A", "B", "C"]) == "A, B y C"
+
+
+def test_the_faces_that_another_one_named_are_not_compared_again(house, monkeypatch):  # noqa: F811
+    people.move(house.one.con, [face(house.one, "a.png")], "Ana")
+    go_without(house)
+    con = house.two.con
+    compared = []
+    choose = identify.choose_finalists
+    monkeypatch.setattr(
+        identify, "choose_finalists", lambda rough: compared.append(len(rough)) or choose(rough)
+    )
+    con.execute("UPDATE faces SET source = 'auto' WHERE person_id NOTNULL")
+    before = con.execute("SELECT id, person_id, source FROM faces ORDER BY id").fetchall()
+    identify.identify(con)
+    assert sum(compared) == 1  # only the one without a name, and only once
+    assert con.execute("SELECT id, person_id, source FROM faces ORDER BY id").fetchall() == before
+
+    compared.clear()  # when the photos are here too, they are compared as any other
+    con.execute("UPDATE files SET state = ?", (db.DONE,))
+    identify.identify(con)
+    assert sum(compared) >= 2

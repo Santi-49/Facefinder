@@ -172,8 +172,13 @@ def identify(
     threshold: float = THRESHOLD,
     going: Callable[[float], None] = lambda share: None,
 ) -> int:
-    """Name every face that looks like a known person. Return how many have a name."""
+    """Name every face that looks like a known person. Return how many have a name.
+
+    Those of the photos of other computers were already compared there. What they said is kept, and
+    the rest are only compared once, at the end, with what is learnt from the photos of here.
+    """
     turns = 0
+    settled, away = sync.find_settled(con)
     rows, looks = [], []
     for *row, look in con.execute(
         """SELECT f.id, f.photo_id, f.person_id, f.source, f.score, COALESCE(p.year, 0),
@@ -183,6 +188,10 @@ def identify(
     ):
         rows.append(row)
         looks.append(look)
+    turn = [2 if row[0] in settled else 1 if row[1] in away else 0 for row in rows]
+    order = sorted(range(len(rows)), key=turn.__getitem__)
+    rows, looks = [rows[i] for i in order], [looks[i] for i in order]
+    ours, compared = turn.count(0), len(rows) - turn.count(2)
     # Faces that are blurred or lying down look like each other, whoever they are. With one of them
     # as an example, somebody would get all the others
     clear = np.array([bool(row[7]) for row in rows], bool)
@@ -215,7 +224,7 @@ def identify(
         int,
     ).reshape(-1, 2)
 
-    def compare(everyone: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    def compare(everyone: np.ndarray, start: int, end: int) -> list[np.ndarray]:
         """Return who each face looks most like, how much, and the distance to the next one."""
         examples = choose_examples(everyone, years, sound)
         refs, whose = pool[examples].astype(np.float32), everyone[examples]
@@ -223,35 +232,42 @@ def identify(
         columns = np.searchsorted(people, known)
         groups = [slice(*ends) for ends in pairwise([*starts, len(whose)])]
         book = Yearbook(refs, whose, years[examples])
-        told = []
+        told = [(np.zeros(0, int), np.zeros(0, np.float32), np.zeros(0, np.float32))]
         nonlocal turns
         turns += 1
-        for first in range(0, len(rows), PART):
-            going((turns - 1 + first / len(rows)) / (ROUNDS + 1))
-            vectors = pool[first : min(first + PART, len(rows))].astype(np.float32)
+        for first in range(start, end, PART):
+            going((turns - 1 + (first - start) / (end - start)) / (ROUNDS + 1))
+            last = min(first + PART, end)
+            vectors = pool[first:last].astype(np.float32)
             chosen = choose_finalists(book.score(vectors))
             scores = np.full((len(vectors), len(people)), -1, np.float32)
             scores[:, columns] = score_finalists(vectors, refs, groups, chosen)
-            here = rejected[(rejected[:, 0] >= first) & (rejected[:, 0] < first + PART)]
+            here = rejected[(rejected[:, 0] >= first) & (rejected[:, 0] < last)]
             scores[here[:, 0] - first, here[:, 1]] = -1
             told.append(decide(scores, named))
             time.sleep(0)  # the pages may be waiting
-        return tuple(map(np.concatenate, zip(*told, strict=True)))
+        return [np.concatenate(some) for some in zip(*told, strict=True)]
 
     owners = given
     for _ in range(ROUNDS):
-        best, top, gap = compare(np.r_[owners, others])
-        learnt = (top >= LEARN) & (gap >= LEARN_MARGIN) & ~trusted & ~moving & clear
-        if (np.where(learnt, people[best], given) == owners).all():
+        found = compare(np.r_[owners, others], 0, ours)
+        best, top, gap = found
+        learnt = (top >= LEARN) & (gap >= LEARN_MARGIN) & (~trusted & ~moving & clear)[:ours]
+        now = np.r_[np.where(learnt, people[best], given[:ours]), given[ours:]]
+        if (now == owners).all():
             break
-        owners = np.where(learnt, people[best], given)
+        owners = now
+    if compared > ours:
+        rest = compare(np.r_[owners, others], ours, compared)
+        best, top, gap = (np.r_[one, other] for one, other in zip(found, rest, strict=True))
     sure = (top >= threshold) & (gap >= MARGIN)
     # An example only leaves its person when it clearly does not belong there
-    sure |= trusted & (people[best] == given) & (top >= KEEP)
-    sure &= clear
+    sure |= trusted[:compared] & (people[best] == given[:compared]) & (top >= KEEP)
+    sure &= clear[:compared]
 
     # Nobody appears twice in a photo: the best face keeps the name
     taken = {(row[1], row[2]) for row in rows if row[3] == "manual" and row[1]}
+    taken |= {(row[1], row[2]) for row in rows[compared:]}
     updates, count = [], len(taken)
     for i in np.argsort(-top):
         face, photo, current, source, before, *_ = rows[i]
