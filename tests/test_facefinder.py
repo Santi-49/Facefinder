@@ -1839,7 +1839,7 @@ def test_the_link_of_the_guests_shows_nothing_new_once_they_have_gone(saver, mon
     theirs = f"/pantalla/{saver.settings.guest_key}"
     assert client.get(f"{theirs}/tv/state").json()["slide"]
     now = time.time()
-    monkeypatch.setattr("facefinder.saver.time.time", lambda: now + 15)
+    monkeypatch.setattr("facefinder.saver.time.time", lambda: now + 25)
     assert not saver.watch()["code"]  # it goes away by itself
     for leave in (lambda: setattr(saver.settings, "until", 0), lambda: saver.show_people([])):
         leave()

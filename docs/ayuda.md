@@ -153,7 +153,7 @@ ordenador la usa otra vez solo.
 | Arriba | Abre los ajustes. Ahí está «Dejar solo el reloj». Si la tele solo muestra el reloj, sale «Poner las fotos» |
 | Abajo | Esa foto no vuelve a salir. OK lo deshace |
 | OK | Guarda la foto |
-| OK dos veces seguidas | Muestra diez segundos el código para verlas y descargarlas en el móvil |
+| OK dos veces seguidas | Muestra veinte segundos el código para verlas y descargarlas en el móvil |
 | Atrás | Vuelve a la tele |
 
 Una versión nueva nunca corta una copia, el disco de la tele, el procesado, un vídeo que se prepara ni las

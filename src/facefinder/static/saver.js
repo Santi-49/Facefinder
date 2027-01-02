@@ -499,7 +499,7 @@
         television,
         line('screens', 'Móviles y otras pantallas', named(SCREENS, state.screens_control), () => `<div class="row"><button class="btn" data-do="code">${coded ? 'Ya está en la tele' : 'Mostrar el código en la tele'}</button>${
   home && screens ? `<a class="btn" href="${safe(screens)}" target="_blank" rel="noopener">Abrir la segunda pantalla</a>` : ''}${
-  tip('Sale diez segundos. Se escanea con el wifi de casa y sirve hasta las 6:00. También sale pulsando OK dos veces en el mando.')}</div>
+  tip('Sale veinte segundos. Se escanea con el wifi de casa y sirve hasta las 6:00. También sale pulsando OK dos veces en el mando.')}</div>
         <div class="choice">Qué hacen en la tele${choices('screens_control', SCREENS, state.screens_control)}</div>
         ${home ? `<details class="tip"><summary>Usar una tableta u otro ordenador</summary><p>Este enlace no caduca:</p>
         <div class="saver-screens"><img src="${api}/screens.svg" alt="Código para abrirlo en otra pantalla"><div>
@@ -762,7 +762,7 @@
       navigator.clipboard.writeText(screens).then(() => { copied = true; draw(); setTimeout(() => { copied = false; draw(); }, 2500); });
     }
     else if (action === 'peek') { peeking = !peeking; draw(); }
-    else if (action === 'code') { coded = true; call('code', true); setTimeout(() => { coded = false; draw(); }, 10000); }
+    else if (action === 'code') { coded = true; call('code', true); setTimeout(() => { coded = false; draw(); }, 20000); }
     else if (action === 'arrived') {
       const until = next(hour(state.until));  // the same hour, but tonight if they were coming tomorrow
       call('people', state.guests).then(() => call('until', until));
