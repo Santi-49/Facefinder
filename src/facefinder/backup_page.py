@@ -70,6 +70,11 @@ class Copier:
     def running(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
 
+    @property
+    def stopping(self) -> bool:
+        """Whether it is leaving what it was doing."""
+        return self.running and self._stop
+
     def copy(
         self, plan: backup.Plan, everything: bool, order: dict | None = None, alone: bool = False
     ) -> None:
@@ -188,7 +193,7 @@ class Copier:
             if self.doing == "Copiando":
                 self.text = "Se ha parado. Se vuelve a intentar solo, y sigue por donde iba."
         else:
-            if self.after:
+            if self.after and not self._stop:  # it may be asked when there is nothing left to cut
                 self.after()
         finally:
             log.info("The backup ends: %d of %d", self.done, self.total)
